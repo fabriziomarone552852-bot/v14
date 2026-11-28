@@ -97,6 +97,13 @@ export const getNotificationTypeBadge = (interactionType: string): NotificationB
         badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
         dotClass: 'bg-amber-500',
       };
+    case 'TIME_CAPSULE_UNLOCKED':
+      return {
+        label: 'Capsula Temporale',
+        category,
+        badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+        dotClass: 'bg-indigo-500',
+      };
     case 'SERIES_REVIEW_COMMENT':
     case 'SERIES_REVIEW_COMMENT_THREAD':
       return {
@@ -212,6 +219,13 @@ export const getNotificationNavigationTarget = (
       return {
         route: `/trackers/film?tmdb_id=${interaction.movie_tmdb_id}&open_review=true&open_review_log_id=${interaction.reference_id}`,
         loadingMessage: 'Apertura recensione...',
+      };
+    case 'TIME_CAPSULE_UNLOCKED':
+      return {
+        route: interaction.reference_id
+          ? `/time-capsule?capsuleId=${interaction.reference_id}`
+          : '/time-capsule',
+        loadingMessage: 'Apertura capsula temporale...',
       };
     default:
       return null;

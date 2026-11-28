@@ -24,11 +24,13 @@ const CategoryEditPage = React.lazy(() => import('@/views/Archive/CategoryEditPa
 const CountdownsPage = React.lazy(() => import('@/views/Archive/CountdownsPage'));
 const HabitsPage = React.lazy(() => import('@/views/Archive/HabitsPage'));
 const NotesPage = React.lazy(() => import('@/views/Archive/NotesPage'));
+const QuotesPage = React.lazy(() => import('@/views/Archive/QuotesPage'));
 const ReviewsPage = React.lazy(() => import('@/views/Archive/ReviewsPage'));
 const TagsPage = React.lazy(() => import('@/views/Archive/TagsPage'));
 const SuppliersPage = React.lazy(() => import('@/views/Archive/SuppliersPage'));
 const ShoppingArchivePage = React.lazy(() => import('@/views/Archive/ShoppingArchivePage'));
 const NotificationsPage = React.lazy(() => import('@/views/Archive/NotificationsPage'));
+const MobileTimeCapsuleView = React.lazy(() => import('../views/MobileTimeCapsuleView'));
 
 export const MobileRoutes: React.FC = () => {
   return (
@@ -79,10 +81,12 @@ export const MobileRoutes: React.FC = () => {
         <Route path="/countdowns" element={<CountdownsPage />} />
         <Route path="/habits" element={<HabitsPage />} />
         <Route path="/notes" element={<NotesPage />} />
+        <Route path="/quotes" element={<QuotesPage />} />
         <Route path="/reviews" element={<ReviewsPage />} />
         <Route path="/tags" element={<TagsPage />} />
         <Route path="/fornitori" element={<SuppliersPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/time-capsule" element={<MobileTimeCapsuleView />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>

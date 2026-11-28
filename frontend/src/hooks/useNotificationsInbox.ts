@@ -142,6 +142,11 @@ export const useNotificationsInbox = (options?: UseNotificationsInboxOptions) =>
     setSelectedFriendId(null);
   };
 
+  const handleOpenTimeCapsules = () => {
+    navigate('/time-capsule');
+    handleClose();
+  };
+
   return {
     activeTab,
     setActiveTab,
@@ -167,6 +172,7 @@ export const useNotificationsInbox = (options?: UseNotificationsInboxOptions) =>
     removeFriendship,
     handleNotificationClick,
     handleSendMessage,
+    handleOpenTimeCapsules,
     handleClose,
     isNavigating,
     navigatingMessage,

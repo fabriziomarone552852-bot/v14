@@ -12,6 +12,7 @@ import {
   StoreIcon,
   ShoppingIcon,
   BellIcon,
+  QuoteIcon,
 } from '@/components/shared/utils/Icons';
 import type { UserModulePreferences } from '@/types/settings';
 
@@ -21,6 +22,7 @@ export type ArchiveModuleId =
   | 'tasks'
   | 'events'
   | 'notes'
+  | 'quotes'
   | 'countdowns'
   | 'habits'
   | 'categories'
@@ -160,6 +162,17 @@ export const ARCHIVE_SECTIONS: ArchiveSectionDefinition[] = [
         accentBg: 'bg-rose-50 group-hover:bg-rose-100/80',
         accentText: 'text-rose-600',
         preferenceKey: 'agenda',
+      },
+      {
+        id: 'quotes',
+        group: 'organization',
+        title: 'Citazioni & Autori',
+        description: 'Gestisci le tue citazioni personali e consulta per autore tutte le frasi del mazzo giornaliero.',
+        shortDescription: 'Frasi personali, mazzo base e ricerca per autore',
+        to: '/quotes',
+        icon: QuoteIcon,
+        accentBg: 'bg-indigo-50 group-hover:bg-indigo-100/80',
+        accentText: 'text-indigo-600',
       },
     ],
   },

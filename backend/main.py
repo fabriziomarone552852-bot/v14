@@ -42,6 +42,8 @@ from backend.domains.users.router import router as users_router
 from backend.domains.social.router import router as social_router
 from backend.domains.weather.router import router as weather_router
 from backend.domains.horoscope.router import router as horoscope_router
+from backend.domains.time_capsules.router import router as time_capsules_router
+from backend.domains.quotes.router import router as quotes_router
 
 
 def ensure_shopping_seed_data() -> None:
@@ -136,6 +138,8 @@ app.include_router(movies_router)
 app.include_router(social_router)
 app.include_router(weather_router)
 app.include_router(horoscope_router)
+app.include_router(time_capsules_router)
+app.include_router(quotes_router)
 
 from fastapi import Request
 from fastapi.responses import JSONResponse

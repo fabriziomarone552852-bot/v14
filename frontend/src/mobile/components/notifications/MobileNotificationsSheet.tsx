@@ -58,6 +58,7 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
     removeFriendship,
     handleNotificationClick,
     handleSendMessage,
+    handleOpenTimeCapsules,
     handleClose,
     isNavigating,
     navigatingMessage,
@@ -138,7 +139,7 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
               setSelectedFriendId(null);
             }}
           >
-            Messaggi Effimeri
+            Messaggi
             {hasUnreadMessaggi && (
               <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full animate-pulse" />
             )}
@@ -170,6 +171,7 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
               messageText={messageText}
               setMessageText={setMessageText}
               handleSendMessage={handleSendMessage}
+              onOpenTimeCapsules={handleOpenTimeCapsules}
             />
           )}
         </div>

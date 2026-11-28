@@ -82,6 +82,13 @@ def list_interactions(
     unread_only: bool = False,
     limit: Optional[int] = None,
 ) -> List[schemas.InteractionResponse]:
+    try:
+        from backend.domains.time_capsules.service import deliver_due_capsules_for_user
+
+        deliver_due_capsules_for_user(db, current_user.id)
+    except Exception:
+        db.rollback()
+
     interactions = repo.list_for_user(db, current_user.id, unread_only=unread_only, limit=limit)
     return [_hydrate_interaction(db, int_obj) for int_obj in interactions]
 

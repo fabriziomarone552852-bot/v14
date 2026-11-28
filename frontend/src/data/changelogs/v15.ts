@@ -3,11 +3,32 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.6.0',
+    version: '15.6.0',
+    date: 'Novembre 2026',
+    title: 'Time Capsule, Citazioni Sincronizzate & Restyling Tab Messaggi',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Nuova sezione Lettere al Futuro Te (Time Capsule): scrivi lettere o promemoria cifrati che restano nascosti fino alla data di sblocco scelta, su Web e Mobile.',
+      'Citazione del Giorno sincronizzata tra tutti i dispositivi con il nuovo archivio `Citazioni & Autori` (`/quotes`) per gestire le proprie frasi personali e consultarle per autore.',
+    ],
+    features: [
+      'Sezione dedicata `/time-capsule` su Desktop e modale a tutta pagina su Mobile (`Scrivi al futuro te`) con preset scadenza, contatore anonimo capsule in viaggio, cifratura `Fernet` at-rest e notifica permanente allo sblocco.',
+      'Sincronizzazione centralizzata della Citazione del Giorno (`quotes.csv` + citazioni personali private per utente) con rotazione senza ripetizioni su PC e smartphone.',
+      'Nuovo modulo Archivio `Citazioni & Autori` (`/quotes` Desktop & Mobile) con slider Citazioni/Autori, tabella autori con conteggio e filtri rapidi, e CRUD ottimistico delle proprie citazioni (autore opzionale con fallback `Personale`).',
+    ],
+    improvements: [
+      'Rinominata la tab "Messaggi Effimeri" in "Messaggi", aggiunto il pulsante "Scrivi al futuro te!" sopra gli amici e spostato l\'avviso di autodistruzione nel placeholder del campo testo.',
+    ],
+    fixes: [],
+  },
+  {
     id: 'v15.5.2',
     version: '15.5.2',
     date: 'Novembre 2026',
     title: 'Fix Schermata Bianca e Blocco Post-Login (useTaskFormLogic)',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Risolto il loop infinito di rendering dopo il login che causava schermata bianca o blocco sul caricamento.',

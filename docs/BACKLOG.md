@@ -17,9 +17,7 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 | **CAL-002** | Filtro Categorie Eventi nel Calendario Homepage (Menu Ingranaggio ⚙️) | `calendar` / UI | 🔴 Da Iniziare | 🔴 Da Iniziare | 🟡 **Media-Alta** |
 | **FEAT-011** | Sezione Lavoro & Gestione Turni di Lavoro (Punto da definire con Daniela) | `work` / shifts | 🔴 Da Definire | 🔴 Da Definire | 🟡 **Media-Alta** |
 | **FEAT-005** | Sezione Liste Tematiche & Personalizzate (Posti, Siti, Wishlist, Giochi) | `custom_lists` | 🟡 Parziale | 🟡 Parziale | 🔴 **Massima (Passo Fondamentale)** |
-| **FEAT-010** | Database & Sincronizzazione Centralizzata Quotes (Citazioni del Giorno) | `core` / quotes | 🔴 Da Implementare | 🔴 Da Implementare | 🟡 **Media** |
 | **AI-001** | Studio & Integrazione Intelligenza Artificiale (Voice, Breakdown, Briefing) | `ai` / assistant | 🔴 Da Analizzare | 🔴 Da Analizzare | 🟡 **Media-Alta (Ricerca)** |
-| **FEAT-016** | Lettere al Futuro Me (Time Capsule nascoste fino allo scadere del countdown impostato) | `capsules` / personal | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media** |
 | **HOME-001** | Widget Homepage con Oroscopo & Modale "Oggi in pillole" (Backend & UI pronti nel cassetto) | `home` / UI | 🟢 Pronto (in pausa) | 🟡 In Pausa (nel cassetto) | 🟢 **Bassa** |
 
 *Legenda Stati:*
@@ -127,9 +125,7 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 
 > 🗄️ **Modulo Meteo Open-Meteo Desktop & Mobile Completato**: L'intera revisione e integrazione del sistema meteo (`WEATHER-002`, inclusi Open-Meteo 16gg, storico mensile on-demand, finestra atmosferica Desktop con fasi lunari reali, striscia rotante Citazione ↔ Meteo in Home Mobile, widget in Giorno/Settimana/Mese, ricerca città in modale centrato e modale dettagli a tutta pagina su smartphone) è stata completata e archiviata in [`docs/BACKLOG_ARCHIVE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/BACKLOG_ARCHIVE.md).
 
-### [FEAT-010] Database & Sincronizzazione Centralizzata Citazioni Giornaliere (Quotes)
-- **Descrizione**: Centralizzare le citazioni giornaliere (Quotes) tramite tabella database dedicata nel backend, in modo che tutti gli utenti e dispositivi visualizzino la stessa identica citazione del giorno in modo sincronizzato e consistente.
-- **Stato**: 🔴 Da Implementare *(Priorità: Media)*.
+> 🗄️ **Sincronizzazione Citazioni & Archivio Citazioni Personali Completato (`FEAT-010`)**: La sincronizzazione centralizzata della citazione del giorno (`user_quotes` + `daily_quote_selections`, mazzo unito `quotes.csv` + frasi personali per utente) e il modulo Archivio **Citazioni & Autori** (`/quotes` Desktop & Mobile con slider Citazioni/Autori, tabella conteggi per autore e ricerca filtrata) sono stati completati e archiviati in [`docs/BACKLOG_ARCHIVE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/BACKLOG_ARCHIVE.md).
 
 ---
 
@@ -149,13 +145,7 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 
 ## ✉️ 8. Capsule Temporali & Messaggi al Futuro
 
-### [FEAT-016] Lettere al Futuro Me (Time Capsule stile FutureMe)
-- **Descrizione**: Funzionalità di capsula temporale ispirata a **FutureMe** che permette all'utente di scrivere e inviare una lettera indirizzata a sé stesso nel futuro, impostando un **countdown** (o data/ora di scadenza) per lo sblocco.
-- **Comportamento & Regole Chiave**:
-  - **Occultamento Totale fino allo Scadere del Countdown**: Una volta inviata, la lettera viene **nascosta e non è più visibile all'utente** (né consultabile, rileggibile o modificabile) fino allo scadere del countdown impostato (il blocco deve valere sia lato UI che lato backend, evitando l'esposizione del contenuto prima dello scadere del tempo).
-  - **Scelta Countdown / Scadenza Flessibile**: Possibilità di impostare un countdown/data precisa futura o preset rapidi (es. tra 3 mesi, 6 mesi, 1 anno, 5 anni).
-  - **Consegna & Storico Permanente**: Allo scadere del countdown impostato, la lettera torna visibile, viene sbloccata e segnalata tramite notifica permanente nell'app nella raccolta di lettere ricevute.
-- **Stato**: 🔴 Da Strutturare / Da Implementare *(Desktop & Mobile — Priorità: Media)*.
+> 🗄️ **Lettere al Futuro Te (Time Capsule) Completato (`FEAT-016` — Desktop & Mobile)**: Il dominio backend cifrato at-rest (`time_capsules`, Fernet + occultamento lato server fino a `unlock_at`), la notifica permanente allo sblocco (`TIME_CAPSULE_UNLOCKED`), il restyling della tab `Messaggi`, la pagina Desktop dedicata (`/time-capsule`) e il modale mobile a tutta pagina (`MobileTimeCapsuleView` con cassetto dal basso e finestra scelta scadenza) sono stati completati e archiviati in [`docs/BACKLOG_ARCHIVE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/BACKLOG_ARCHIVE.md).
 
 ---
 

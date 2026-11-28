@@ -29,6 +29,7 @@ export const NotificationsSidebar: React.FC = () => {
     removeFriendship,
     handleNotificationClick,
     handleSendMessage,
+    handleOpenTimeCapsules,
     handleClose,
   } = useNotificationsInbox({
     isOpen,
@@ -76,7 +77,7 @@ export const NotificationsSidebar: React.FC = () => {
               setSelectedFriendId(null);
             }}
           >
-            Messaggi Effimeri
+            Messaggi
             {hasUnreadMessaggi && <span className="absolute top-2 right-1 w-2 h-2 bg-red-500 rounded-full"></span>}
           </button>
         </div>
@@ -105,6 +106,7 @@ export const NotificationsSidebar: React.FC = () => {
               messageText={messageText}
               setMessageText={setMessageText}
               handleSendMessage={handleSendMessage}
+              onOpenTimeCapsules={handleOpenTimeCapsules}
             />
           )}
         </div>

@@ -9,6 +9,8 @@ interface UseDynamicPageSizeOptions {
   minItems?: number;
   maxItems?: number;
   defaultPageSize?: number;
+  /** Impostare a false per griglie multi-riga in cui firstElementChild è l'intera griglia e non una singola riga */
+  measureFirstChild?: boolean;
 }
 
 export function useDynamicPageSize<T extends HTMLElement = HTMLDivElement>({
@@ -19,6 +21,7 @@ export function useDynamicPageSize<T extends HTMLElement = HTMLDivElement>({
   minItems = 1,
   maxItems = 40,
   defaultPageSize = 8,
+  measureFirstChild = true,
 }: UseDynamicPageSizeOptions): { containerRef: (node: T | null) => void; pageSize: number } {
   const [pageSize, setPageSize] = useState<number>(defaultPageSize);
   const [element, setElement] = useState<T | null>(null);
@@ -35,11 +38,13 @@ export function useDynamicPageSize<T extends HTMLElement = HTMLDivElement>({
       const width = element.clientWidth;
       if (height <= 0) return;
 
-      // Misuriamo l'altezza effettiva del primo elemento figlio nel DOM se presente
+      // Misuriamo l'altezza effettiva del primo elemento figlio nel DOM se abilitato e presente
       let effectiveRowHeight = rowHeight;
-      const firstChild = element.firstElementChild as HTMLElement | null;
-      if (firstChild && firstChild.offsetHeight > 0) {
-        effectiveRowHeight = firstChild.offsetHeight;
+      if (measureFirstChild) {
+        const firstChild = element.firstElementChild as HTMLElement | null;
+        if (firstChild && firstChild.offsetHeight > 0) {
+          effectiveRowHeight = firstChild.offsetHeight;
+        }
       }
 
       const availableHeight = Math.max(0, height - headerHeight - safetyBuffer);
@@ -75,7 +80,7 @@ export function useDynamicPageSize<T extends HTMLElement = HTMLDivElement>({
       resizeObserver.disconnect();
       mutationObserver.disconnect();
     };
-  }, [element, rowHeight, headerHeight, safetyBuffer, columns, minItems, maxItems]);
+  }, [element, rowHeight, headerHeight, safetyBuffer, columns, minItems, maxItems, measureFirstChild]);
 
   return { containerRef, pageSize };
 }

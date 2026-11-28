@@ -8,6 +8,8 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **FEAT-010** | Sincronizzazione Centralizzata Quotes, Citazioni Personali & Modulo Archivio `Citazioni & Autori` (`/quotes` Desktop & Mobile con slider Citazioni/Autori e tabella conteggi) | `core` / quotes | 🟢 Completato | 🟢 Completato | Novembre 2026 |
+| **FEAT-016** | Lettere al Futuro Te — Time Capsule (Backend Cifrato `Fernet`, Notifica Sblocco, Webpage Desktop & Modale Mobile `/time-capsule`) | `capsules` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **FEAT-013** | Archivio Notifiche & Avvisi Permanente (`/notifications` Desktop & Mobile, Filtri, Deep-Link & Lettura 0ms) | `notifications` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **ARCHIVE-001** | Riallineamento Hub Archivio Desktop/Mobile, Scrollbar Reattive, Catalogo Prodotti in `Spesa & Liste` & Selettore Viste | `archive` / shopping | 🟢 Supportato | 🟢 Completato | Novembre 2026 |
 | **SHOPPING-023** | Restyling Mobile Shopping: Area Marca Unificata, Modale "Altri Marchi", Dettaglio Prodotto a 2 Tab (`Storico & Analisi Prezzi` / `Marche`) & Pulizia Catalogo Rapido | `shopping` / mobile | 🟢 Supportato | 🟢 Completato | Novembre 2026 |
@@ -117,6 +119,30 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [FEAT-010] Database, Sincronizzazione Citazioni Giornaliere & Modulo Archivio `Citazioni & Autori` (🟢 Completato)
+
+#### 📋 Descrizione & Funzionalità Implementate
+Centralizzata nel backend la gestione della citazione del giorno e introdotto l'archivio personale su Desktop e Mobile:
+- **Backend & Migrazione (`backend/domains/quotes/`, `q6r7s8t9u0v1`)**:
+  - Tabella `user_quotes` per le citazioni personali private per utente (`text`, `author` opzionale con fallback visuale `"Personale"`).
+  - Tabella `daily_quote_selections` con vincolo univoco `(scope_key, quote_date)`: usa `scope_key = "global"` per utenti senza citazioni personali (stessa citazione per tutti) e `"user:<id>"` per utenti con almeno una citazione personale (mazzo unito `quotes.csv` + frasi personali visibili solo al proprietario, sincronizzate tra tutti i dispositivi e con svuotamento automatico dello storico al completamento del mazzo).
+  - Lettura dinamica di [`quotes.csv`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/public/quotes.csv) (`csv_loader.py` con cache `mtime`) così da includere automaticamente future integrazioni al file senza migrazioni DB.
+  - Endpoint `/api/v1/quotes/daily` e CRUD `/api/v1/quotes/personal`.
+- **Frontend & Archivio (`/quotes` Desktop & Mobile)**:
+  - Aggiornato [`useDailyQuote.ts`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/src/hooks/useDailyQuote.ts) su TanStack Query con cache locale anti-sfarfallio e refresh a mezzanotte, mantenendo invariata la UI dei widget Home.
+  - Nuovo modulo [`QuotesPage.tsx`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/src/views/Archive/QuotesPage.tsx) integrato in [`archiveModules.ts`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/src/data/archiveModules.ts) con mutazioni ottimistiche a 0ms (`usePersonalQuotes.ts`), slider `Citazioni` / `Autori`, tabella autori ordinabile con conteggio citazioni e filtro rapido per autore, origine (`Tutte` / `Personali` / `Base`) e parola chiave.
+  - Fix `useDynamicPageSize` (`measureFirstChild: false`) per stabilizzare la paginazione nelle griglie multi-riga.
+
+### [FEAT-016] Lettere al Futuro Te (Time Capsule) — Backend, Webpage Desktop & Mobile (🟢 Completato)
+
+#### 📋 Descrizione & Funzionalità Implementate
+Realizzata l'infrastruttura completa delle capsule temporali e le interfacce dedicate Desktop e Mobile:
+- **Backend & Cifratura At-Rest (`backend/domains/time_capsules/`)**: tabella `time_capsules` (migrazioni Alembic `n4o5p6q7r8s9` e `p5q6r7s8t9u0`), cifratura simmetrica `Fernet` (`enc:v1:`) su `title` e `content` con chiave `TIME_CAPSULE_ENCRYPTION_KEY` (o derivata HKDF da `SECRET_KEY`), occultamento reale lato API prima di `unlock_at`, contatore anonimo delle capsule sigillate in viaggio ed eliminazione consentita solo dopo lo sblocco.
+- **Notifica Permanente & Push (`TIME_CAPSULE_UNLOCKED`)**: rilascio atomico tramite `unlock_notified_at` in fase di fetch interazioni con messaggio `"La tua capsula temporale sigillata il DD/MM/YYYY si è sbloccata!"`, supporto push Android e deep-link diretto `/time-capsule?capsuleId=<id>`.
+- **Restyling Tab Messaggi (`MessagesTab.tsx`, `NotificationsSidebar.tsx`, `MobileNotificationsSheet.tsx`)**: tab rinominata in `"Messaggi"`, rimozione box blu informativo, aggiunta pulsante `"Scrivi al futuro te!"` sopra la lista amici e spostamento dell'avviso di autodistruzione nel placeholder del campo testo.
+- **Webpage Desktop (`/time-capsule`, `TimeCapsulePage.tsx`, `TimeCapsuleComposerCard.tsx`)**: intestazione `"Scrivi al futuro Te"`, layout a 4 colonne senza scrollbar di pagina (3 colonne compositore con titolo, textarea a espansione, preset rapidi + `DatePicker` popover su `"Personalizzato"`, conferma tramite `ConfirmDialog`; 1 colonna destra con contatore anonimo centrato, elenco lettere sbloccate, modale di lettura `TimeCapsuleReadModal` ed eliminazione ottimistica 0ms).
+- **Vista Mobile a Modale a Tutta Pagina (`MobileTimeCapsuleView.tsx`, `MobileTimeCapsuleDrawer.tsx`, `MobileTimeCapsuleExpiryModal.tsx`)**: modale full-page (`MobileBaseModal`) con titolo essenziale `"Scrivi al futuro te"`, pulsante lettera in header accanto alla `X` che apre un cassetto dal basso (`z-[10050]`) con il contatore delle capsule in viaggio in cima e le lettere consegnate sotto (`TimeCapsuleReadModal` a `z-[10070]` con `useBackHandler`), corpo dedicato a oggetto e testo e footer 50/50 con pulsante unico Scadenza (`SelectModalDialog` con preset e `"Personalizzato"` su `DatePicker` overlay) e pulsante `Sigilla`.
 
 ### [FEAT-013] Archivio Notifiche & Avvisi Permanente — Desktop & Mobile (🟢 Completato)
 

@@ -23,9 +23,11 @@ def import_all_models() -> None:
     import backend.domains.monthly_entries.models  # noqa: F401
     import backend.domains.notifications.models  # noqa: F401
     import backend.domains.planning.models  # noqa: F401
+    import backend.domains.quotes.models  # noqa: F401
     import backend.domains.shopping.models  # noqa: F401
     import backend.domains.system_boot.models  # noqa: F401
     import backend.domains.tasks.models  # noqa: F401
+    import backend.domains.time_capsules.models  # noqa: F401
     import backend.domains.trackers.models  # noqa: F401
     import backend.domains.users.models  # noqa: F401
     import backend.domains.yearly_entries.models  # noqa: F401

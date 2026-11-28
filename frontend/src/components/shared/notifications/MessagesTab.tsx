@@ -1,4 +1,5 @@
 import React from 'react';
+import { Clock } from 'lucide-react';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { SearchIcon, CloseIcon } from '@/components/shared/utils/Icons';
 
@@ -26,19 +27,25 @@ interface Props {
   messageText: string;
   setMessageText: (t: string) => void;
   handleSendMessage: (id: number) => void;
-  
+  onOpenTimeCapsules?: () => void;
 }
 
 export const MessagesTab: React.FC<Props> = ({
   validFriends, selectedFriendId, setSelectedFriendId, friends, isSearching, setIsSearching, searchQuery, setSearchQuery,
-  messageText, setMessageText, handleSendMessage, 
+  messageText, setMessageText, handleSendMessage, onOpenTimeCapsules,
 }) => {
   return (
     <div className="flex flex-col gap-4 h-full">
-              <div className="bg-blue-50 text-blue-800 p-3 rounded-lg text-xs leading-relaxed">
-                <p className="font-semibold mb-1">Seleziona un amico per inviare un messaggio effimero.</p>
-                <p>Il messaggio si autodistruggerà appena verrà letto!</p>
-              </div>
+              {onOpenTimeCapsules && (
+                <button
+                  type="button"
+                  onClick={onOpenTimeCapsules}
+                  className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Clock className="w-4 h-4 shrink-0" />
+                  <span>Scrivi al futuro te!</span>
+                </button>
+              )}
               
               <div className="flex flex-col gap-2 flex-1">
                 <div className="flex items-center justify-between mb-1 h-8">
@@ -135,7 +142,7 @@ export const MessagesTab: React.FC<Props> = ({
                             <textarea
                               value={messageText}
                               onChange={(e) => setMessageText(e.target.value)}
-                              placeholder={`Scrivi un messaggio a ${friend.username}...`}
+                              placeholder="Il messaggio si autodistruggerà appena verrà letto!"
                               className="w-full text-sm bg-gray-50 border border-gray-200 rounded-lg p-3 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all min-h-[80px]"
                               autoFocus
                             />

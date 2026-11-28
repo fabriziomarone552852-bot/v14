@@ -19,6 +19,7 @@ const ARCHIVE_PATHS = [
   '/countdowns',
   '/habits',
   '/notes',
+  '/quotes',
   '/reviews',
   '/tags',
   '/fornitori',

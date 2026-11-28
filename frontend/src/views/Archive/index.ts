@@ -7,6 +7,7 @@ export { default as CategoryEditPage } from './CategoryEditPage';
 export { default as CountdownsPage } from './CountdownsPage';
 export { default as HabitsPage } from './HabitsPage';
 export { default as NotesPage } from './NotesPage';
+export { default as QuotesPage } from './QuotesPage';
 export { default as ReviewsPage } from './ReviewsPage';
 export { default as TagsPage } from './TagsPage';
 export { default as SuppliersPage } from './SuppliersPage';

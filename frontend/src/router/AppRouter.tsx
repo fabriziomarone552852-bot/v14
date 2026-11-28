@@ -24,6 +24,7 @@ const AdminPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/AdminPage'
 const NotFoundPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/NotFoundPage')) : () => null;
 const TVSeriesPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/TVSeriesPage')) : () => null;
 const MoviePage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/MoviePage')) : () => null;
+const TimeCapsulePage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/TimeCapsulePage')) : () => null;
 
 
 // Pagine Archivio Desktop
@@ -35,6 +36,7 @@ const CategoryEditPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Arc
 const CountdownsPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/CountdownsPage')) : () => null;
 const HabitsPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/HabitsPage')) : () => null;
 const NotesPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/NotesPage')) : () => null;
+const QuotesPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/QuotesPage')) : () => null;
 const ReviewsPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/ReviewsPage')) : () => null;
 const TagsPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/TagsPage')) : () => null;
 const SuppliersPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/SuppliersPage')) : () => null;
@@ -118,11 +120,13 @@ const AppRouter: React.FC = () => {
           <Route path="/countdowns" element={<CountdownsPage />} />
           <Route path="/habits" element={<HabitsPage />} />
           <Route path="/notes" element={<NotesPage />} />
+          <Route path="/quotes" element={<QuotesPage />} />
           <Route path="/reviews" element={<ReviewsPage />} />
           <Route path="/tags" element={<TagsPage />} />
           <Route path="/fornitori" element={<SuppliersPage />} />
           <Route path="/shopping-archive" element={<ShoppingArchivePage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/time-capsule" element={<TimeCapsulePage />} />
           <Route path="/shopping" element={<ShoppingPage />} />
 
           
