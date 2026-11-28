@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Novembre 2026',
     title: 'Time Capsule, Promemoria Task/Eventi & Citazioni Sincronizzate',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Promemoria multipli e notifiche push automatiche per Task ed Eventi (anche ricorrenti), con sblocco in background all\'ora esatta anche per le Capsule Temporali.',
       'Nuova sezione Lettere al Futuro Te (Time Capsule): scrivi lettere o promemoria cifrati che restano nascosti fino alla data di sblocco scelta, su Web e Mobile.',
