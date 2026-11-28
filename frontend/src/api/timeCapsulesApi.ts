@@ -16,6 +16,9 @@ export const timeCapsulesApi = {
   getById: (capsuleId: number) =>
     api.get<TimeCapsuleResponse>(`/api/v1/time-capsules/${capsuleId}`),
 
+  markAsRead: (capsuleId: number) =>
+    api.patch<TimeCapsuleResponse, Record<string, never>>(`/api/v1/time-capsules/${capsuleId}/read`, {}),
+
   remove: (capsuleId: number) =>
     api.delete<void>(`/api/v1/time-capsules/${capsuleId}`),
 };

@@ -1,4 +1,5 @@
 import type { Category } from './categories';
+import type { ReminderRule } from './reminders';
 
 export type { Category };
 export type Priorita = 'Alta' | 'Media' | 'Bassa';
@@ -20,6 +21,7 @@ export interface DbTask {
   data_fatto?: string | null;
   user_id: number;
   parent_id?: number | null;
+  reminders?: ReminderRule[] | null;
   subtasks: DbTask[]; 
 }
 
@@ -35,6 +37,7 @@ export interface TaskSummary {
   description: string;
   location: string;
   parent_id?: number | null;
+  reminders?: ReminderRule[] | null;
   isUrgentFromSubtask?: boolean;
   hasActiveSubtasks?: boolean;
   isPromotedSubtask?: boolean;

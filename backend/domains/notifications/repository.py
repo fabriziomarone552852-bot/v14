@@ -5,7 +5,12 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
-from backend.domains.notifications.models import DevicePushToken, Interaction, SystemBroadcast
+from backend.domains.notifications.models import (
+    DevicePushToken,
+    Interaction,
+    ReminderDispatch,
+    SystemBroadcast,
+)
 
 
 def list_for_user(
@@ -191,5 +196,13 @@ def list_active_push_tokens_for_users(db: Session, user_ids: List[int]) -> List[
         .all()
     )
     return list({r[0] for r in rows if r[0]})
+
+
+def clear_reminder_dispatches(db: Session, entity_type: str, entity_id: int) -> None:
+    """Rimuove i record di invio promemoria per consentire nuovi invii dopo modifica/eliminazione."""
+    db.query(ReminderDispatch).filter(
+        ReminderDispatch.entity_type == entity_type,
+        ReminderDispatch.entity_id == entity_id,
+    ).delete(synchronize_session=False)
 
 

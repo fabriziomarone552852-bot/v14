@@ -11,6 +11,7 @@ from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from backend.core.schemas import ORMBaseModel, StrictBaseModel
 from backend.domains.categories.schemas import CategoryResponse
+from backend.domains.notifications.reminder_types import ReminderRule
 from backend.domains.tasks.models import PrioritaEnum
 
 T = TypeVar("T")
@@ -27,6 +28,7 @@ class TaskCreate(StrictBaseModel):
     user_category_id: Optional[int] = None
     luogo: Optional[str] = Field(None, max_length=255)
     parent_id: Optional[int] = None
+    reminders: Optional[List[ReminderRule]] = None
 
     @field_validator("data_start", "data_scadenza", mode="after")
     @classmethod
@@ -67,6 +69,7 @@ class TaskUpdate(StrictBaseModel):
     fatto: Optional[bool] = None
     data_fatto: Optional[datetime] = None
     parent_id: Optional[int] = None
+    reminders: Optional[List[ReminderRule]] = None
 
     @field_validator("data_start", "data_scadenza", "data_fatto", mode="after")
     @classmethod
@@ -118,6 +121,7 @@ class TaskResponse(ORMBaseModel):
     data_fatto: Optional[datetime] = None
     user_id: int
     parent_id: Optional[int]
+    reminders: Optional[List[ReminderRule]] = None
     subtasks: List["TaskResponse"] = Field(default_factory=list)
 
 

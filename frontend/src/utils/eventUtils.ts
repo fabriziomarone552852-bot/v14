@@ -238,7 +238,8 @@ export const mapDbEventsToCalendarEvents = (
       tutto_il_giorno: Boolean(e.tutto_il_giorno), 
       
       rrule: typeof e.rrule === 'string' ? e.rrule : undefined,
-      esclusioni: typeof e.esclusioni === 'string' ? e.esclusioni : undefined
+      esclusioni: typeof e.esclusioni === 'string' ? e.esclusioni : undefined,
+      reminders: Array.isArray(e.reminders) ? e.reminders : null,
     };
 
     acc.push(eventFormattato);

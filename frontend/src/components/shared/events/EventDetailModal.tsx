@@ -6,6 +6,7 @@ import BaseModal from '@/components/shared/dialog/BaseModal';
 import { Badge } from '@/components/shared/utils/Badges';
 import { CopyIcon, EditIcon, TrashIcon, ArrowRightLongIcon } from '@/components/shared/utils/Icons';
 import { LocationPreview } from '@/components/shared/form';
+import { ReminderSummaryBadges } from '@/components/shared/reminders/ReminderSummaryBadges';
 import { useEventDetailLogic } from '@/hooks/forms/useEventDetailLogic';
 
 export interface EventDeletePayload {
@@ -139,6 +140,10 @@ const EventDetailModal: React.FC<EventDetailModalProps> = ({
                 🔄 {translateRRule(selectedEvent.rrule, selectedEvent.dateStr)}
               </div>
             )}
+            <ReminderSummaryBadges
+              reminders={selectedEvent.reminders}
+              mode={selectedEvent.tutto_il_giorno || !selectedEvent.time ? 'event-allday' : 'event-timed'}
+            />
           </div>
 
           {selectedEvent.location && (

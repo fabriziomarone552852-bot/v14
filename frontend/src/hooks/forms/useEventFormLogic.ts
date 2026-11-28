@@ -1,8 +1,9 @@
 // src/hooks/forms/useEventFormLogic.ts
 import { useState, useEffect, useMemo, useRef } from 'react';
-import type { CalendarEvent, Category, DbEvent } from '@/types';
+import type { CalendarEvent, Category, DbEvent, ReminderContextMode, ReminderRule } from '@/types';
 import { getLocalTodayStr, formatTimeToServer, combineDateAndTime } from '@/utils/dateUtils';
 import { parseRRule, buildRRule } from '@/utils/rruleUtils';
+import { normalizeReminderList } from '@/utils/reminderUtils';
 import { useCategories } from '@/hooks/useCategories';
 import { useEventMutations } from '@/hooks/mutations/useEventMutations';
 import { useConfirm } from '@/context/ConfirmContext';
@@ -18,6 +19,7 @@ export interface EventFormState {
   category: string;
   luogo: string;
   tutto_il_giorno: boolean;
+  reminders: ReminderRule[];
 }
 
 export interface EventPayload {
@@ -30,6 +32,7 @@ export interface EventPayload {
   user_category_id?: number;
   luogo: string | null;
   rrule: string | null;
+  reminders: ReminderRule[] | null;
 }
 
 export interface UseEventFormLogicProps {
@@ -68,6 +71,7 @@ export const useEventFormLogic = ({
     category: '',
     luogo: '',
     tutto_il_giorno: false,
+    reminders: [],
   });
 
   const [activeDatePicker, setActiveDatePicker] = useState<
@@ -96,6 +100,10 @@ export const useEventFormLogic = ({
           category: eventToEdit.category || '',
           luogo: eventToEdit.location || '',
           tutto_il_giorno: !!eventToEdit.tutto_il_giorno,
+          reminders: normalizeReminderList(
+            eventToEdit.reminders,
+            eventToEdit.tutto_il_giorno || !eventToEdit.time ? 'event-allday' : 'event-timed'
+          ),
         });
 
         const {
@@ -128,6 +136,7 @@ export const useEventFormLogic = ({
           category: resolvedCategory,
           luogo: eventToDuplicate.location || '',
           tutto_il_giorno: false,
+          reminders: [],
         });
         setIsRecurrent(false);
         setRruleFreq('WEEKLY');
@@ -144,6 +153,7 @@ export const useEventFormLogic = ({
           category: '',
           luogo: '',
           tutto_il_giorno: false,
+          reminders: [],
         });
         setIsRecurrent(false);
         setRruleFreq('WEEKLY');
@@ -211,6 +221,9 @@ export const useEventFormLogic = ({
       newEventForm.tutto_il_giorno ||
       (!newEventForm.ora_inizio?.trim() && !newEventForm.ora_fine?.trim());
 
+    const effectiveReminderMode: ReminderContextMode = isAllDay ? 'event-allday' : 'event-timed';
+    const normalizedReminders = normalizeReminderList(newEventForm.reminders, effectiveReminderMode);
+
     const payload: EventPayload = {
       titolo: newEventForm.titolo,
       descrizione: newEventForm.descrizione ? newEventForm.descrizione : null,
@@ -220,6 +233,7 @@ export const useEventFormLogic = ({
       user_category_id: categoryId,
       luogo: newEventForm.luogo || null,
       rrule: generatedRRule,
+      reminders: normalizedReminders.length > 0 ? normalizedReminders : null,
     };
 
     if (eventToEdit && eventToEdit.originalId !== undefined) {

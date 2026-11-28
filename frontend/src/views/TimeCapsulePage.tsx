@@ -94,7 +94,7 @@ export const TimeCapsulePage: React.FC = () => {
             isLoading={logic.isLoading}
             isError={logic.isError}
             onRetry={logic.refetch}
-            onOpenCapsule={logic.setSelectedCapsule}
+            onOpenCapsule={logic.handleOpenCapsule}
             onDeleteCapsule={logic.handleDeleteCapsule}
             panelClass={ARCHIVE_PANEL_CLASS}
           />

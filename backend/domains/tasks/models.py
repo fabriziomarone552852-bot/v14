@@ -8,7 +8,7 @@ import enum
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.core.database import Base
@@ -82,6 +82,8 @@ class Task(Base):
         nullable=True,
         index=True,
     )
+
+    reminders: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
 
     category: Mapped[Optional["UserCategory"]] = relationship(
         "UserCategory",

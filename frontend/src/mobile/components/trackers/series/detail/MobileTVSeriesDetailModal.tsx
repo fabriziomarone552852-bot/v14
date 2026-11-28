@@ -268,6 +268,7 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
             tmdbSeries={tmdbSeries}
             userTracking={userTracking}
             logs={currentEpisode.logs || []}
+            isHistoricMode={isHistoricMode}
             initialView={internalReviewLogId ? 'review_detail' : 'main'}
             initialReviewLogId={internalReviewLogId}
           />

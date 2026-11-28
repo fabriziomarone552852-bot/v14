@@ -19,6 +19,7 @@ export interface NotificationResponse {
   season_number?: number | null;
   episode_id?: number | null;
   movie_tmdb_id?: number | null;
+  target_date?: string | null;
 }
 
 export interface NotificationCreate {

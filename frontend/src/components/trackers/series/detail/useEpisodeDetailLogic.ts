@@ -1,21 +1,24 @@
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+// src/components/trackers/series/detail/useEpisodeDetailLogic.ts
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import type {
   TMDBEpisode,
   TMDBSeries,
   UserEpisodeLog,
   UnifiedReviewData,
   SeriesQuote,
-  ReviewComment,
 } from '@/types/trackers';
 import { useFriendsEpisodeReviews, useTVPlatforms } from '@/hooks/queries/useTrackersQueries';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
-import { useNotifications } from '@/hooks/useNotifications';
 import { useConfirm } from '@/context/ConfirmContext';
-import { useAuth } from '@/context/AuthContext';
-import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { buildUnifiedPlatforms } from '@/components/trackers/shared/platformUtils';
+import {
+  getTodayIsoDate,
+  computeMyEpisodeAverage,
+  computeFriendsEpisodeAverage,
+  getEpisodeImagePlaceholder,
+} from './episodeDetailUtils';
+import { useEpisodeReviewComments } from './useEpisodeReviewComments';
 
 export type EpisodeViewState =
   | 'main'
@@ -30,6 +33,7 @@ interface UseEpisodeDetailLogicProps {
   episode: TMDBEpisode;
   tmdbSeries?: TMDBSeries;
   logs: UserEpisodeLog[];
+  isHistoricMode?: boolean;
   initialView?: EpisodeViewState;
   initialReviewLogId?: number;
 }
@@ -38,6 +42,7 @@ export const useEpisodeDetailLogic = ({
   episode,
   tmdbSeries,
   logs,
+  isHistoricMode = false,
   initialView = 'main',
   initialReviewLogId,
 }: UseEpisodeDetailLogicProps) => {
@@ -45,12 +50,9 @@ export const useEpisodeDetailLogic = ({
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
   const [selectedReview, setSelectedReview] = useState<UnifiedReviewData | null>(null);
 
-  const { user } = useAuth();
   const { data: friendsLogsData = [] } = useFriendsEpisodeReviews(episode.id);
   const { data: dbPlatforms = [] } = useTVPlatforms();
-  const { createInteraction } = useNotifications();
   const { confirm } = useConfirm();
-  const queryClient = useQueryClient();
 
   const {
     toggleEpisodeWatched,
@@ -62,89 +64,17 @@ export const useEpisodeDetailLogic = ({
     deleteQuote,
   } = useTrackersMutations();
 
-  const commentMentions = useCommentMentions();
+  const { commentMentions, handleSendComment } = useEpisodeReviewComments({
+    view,
+    setView,
+    selectedReview,
+    setSelectedReview,
+    logs,
+    friendsLogsData,
+    initialReviewLogId,
+  });
 
-  // Initial review navigation
-  useEffect(() => {
-    if (
-      initialReviewLogId &&
-      (logs.length > 0 || friendsLogsData.length > 0) &&
-      !selectedReview
-    ) {
-      const myLog = logs.find((l) => l.id === initialReviewLogId);
-      if (myLog) {
-        setSelectedReview({
-          id: myLog.id,
-          author_id: String(user?.id || ''),
-          author_name: 'Tu',
-          rating: (myLog.rating || 0) / 2,
-          notes: myLog.notes || '',
-          updated_at: myLog.watched_at,
-          comments: myLog.comments || [],
-          is_mine: true,
-          review_visibility: myLog.review_visibility,
-          original_log: myLog,
-        });
-        setView('review_detail');
-        return;
-      }
-
-      const friendLog = friendsLogsData.find((l) => l.id === initialReviewLogId);
-      if (friendLog) {
-        setSelectedReview({
-          id: friendLog.id,
-          author_id: String(friendLog.friend_id),
-          author_name: friendLog.friend_name,
-          author_avatar: friendLog.friend_avatar,
-          rating: (friendLog.rating || 0) / 2,
-          notes: friendLog.notes || '',
-          updated_at: friendLog.watched_at,
-          comments: friendLog.comments || [],
-          is_mine: false,
-          review_visibility: friendLog.review_visibility,
-          original_log: friendLog,
-        });
-        setView('review_detail');
-      }
-    }
-  }, [initialReviewLogId, logs, friendsLogsData, user, selectedReview]);
-
-  // Sync selected review with fresh comments
-  useEffect(() => {
-    if (selectedReview && view === 'review_detail') {
-      if (selectedReview.is_mine) {
-        const updatedLog = logs.find((l) => l.id === selectedReview.id);
-        if (updatedLog) {
-          setSelectedReview((prev) =>
-            prev ? { ...prev, comments: updatedLog.comments || [] } : null
-          );
-        }
-      } else {
-        const updatedLog = friendsLogsData.find((l) => l.id === selectedReview.id);
-        if (updatedLog) {
-          setSelectedReview((prev) =>
-            prev ? { ...prev, comments: updatedLog.comments || [] } : null
-          );
-        }
-      }
-    }
-  }, [friendsLogsData, logs, selectedReview, view]);
-
-  // Resetta il draft del commento quando si esce dalla recensione o si passa a un'altra recensione
-  const prevReviewIdRef = useRef<string | number | null>(null);
-  useEffect(() => {
-    if (view !== 'review_detail') {
-      commentMentions.resetComment();
-      prevReviewIdRef.current = null;
-    } else if (selectedReview) {
-      if (prevReviewIdRef.current !== null && prevReviewIdRef.current !== selectedReview.id) {
-        commentMentions.resetComment();
-      }
-      prevReviewIdRef.current = selectedReview.id;
-    }
-  }, [view, selectedReview?.id, commentMentions]);
-
-  // Form states
+  // Stato form recensione episodio
   const [editingLogId, setEditingLogId] = useState<number | null>(null);
   const [rating, setRating] = useState<number>(0);
   const [review, setReview] = useState<string>('');
@@ -152,56 +82,19 @@ export const useEpisodeDetailLogic = ({
   const [platform, setPlatform] = useState<string>('');
   const [isDropdownOpen, setIsDropdownOpen] = useState<boolean>(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState<boolean>(false);
-  const [reviewDate, setReviewDate] = useState<string>(() => {
-    const d = new Date();
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-  });
+  const [reviewDate, setReviewDate] = useState<string>(getTodayIsoDate);
 
   const allPlatforms = useMemo(() => buildUnifiedPlatforms(dbPlatforms), [dbPlatforms]);
-
-  const myAverage = useMemo(() => {
-    const ratedLogs = logs.filter((l) => typeof l.rating === 'number');
-    if (ratedLogs.length === 0) return null;
-    const sum = ratedLogs.reduce((acc, l) => acc + (l.rating || 0) / 2, 0);
-    return sum / ratedLogs.length;
-  }, [logs]);
-
-  const friendsAverage = useMemo(() => {
-    const userMap: Record<string, number[]> = {};
-    friendsLogsData.forEach((log) => {
-      if (typeof log.rating === 'number') {
-        if (!userMap[log.friend_id]) userMap[log.friend_id] = [];
-        userMap[log.friend_id].push(log.rating / 2);
-      }
-    });
-    const userAverages = Object.values(userMap).map(
-      (ratings) => ratings.reduce((a, b) => a + b, 0) / ratings.length
-    );
-    if (userAverages.length === 0) return null;
-    const totalAvg = userAverages.reduce((a, b) => a + b, 0) / userAverages.length;
-
-    const fractional = totalAvg - Math.floor(totalAvg);
-    let roundedAvg = Math.floor(totalAvg);
-    if (fractional >= 0.25 && fractional <= 0.75) roundedAvg += 0.5;
-    else if (fractional > 0.75) roundedAvg += 1.0;
-
-    return roundedAvg;
-  }, [friendsLogsData]);
-
-  const tmdbValue =
-    typeof episode.vote_average === 'number' ? episode.vote_average / 2 : null;
-
-  const imagePlaceholder = useMemo(() => {
-    if (episode.still_path) return `https://image.tmdb.org/t/p/w500${episode.still_path}`;
-    if (tmdbSeries?.backdrop_path)
-      return `https://image.tmdb.org/t/p/w1280${tmdbSeries.backdrop_path}`;
-    if (tmdbSeries?.poster_path)
-      return `https://image.tmdb.org/t/p/w500${tmdbSeries.poster_path}`;
-    return `https://placehold.co/600x338/e2e8f0/64748b?text=S${episode.season_number}E${episode.episode_number}`;
-  }, [episode, tmdbSeries]);
+  const myAverage = useMemo(() => computeMyEpisodeAverage(logs), [logs]);
+  const friendsAverage = useMemo(
+    () => computeFriendsEpisodeAverage(friendsLogsData),
+    [friendsLogsData]
+  );
+  const tmdbValue = typeof episode.vote_average === 'number' ? episode.vote_average / 2 : null;
+  const imagePlaceholder = useMemo(
+    () => getEpisodeImagePlaceholder(episode, tmdbSeries),
+    [episode, tmdbSeries]
+  );
 
   const openNewReview = useCallback(() => {
     setEditingLogId(null);
@@ -209,12 +102,7 @@ export const useEpisodeDetailLogic = ({
     setReview('');
     setVisibility('friends_only');
     setPlatform('');
-    const d = new Date();
-    setReviewDate(
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-        d.getDate()
-      ).padStart(2, '0')}`
-    );
+    setReviewDate(getTodayIsoDate());
     setView('form');
   }, []);
 
@@ -247,33 +135,23 @@ export const useEpisodeDetailLogic = ({
 
   const handleSave = useCallback(() => {
     const payloadRating = rating > 0 ? Math.round(rating * 2) : null;
+    const payload = {
+      rating: payloadRating,
+      notes: review,
+      review_visibility: visibility,
+      viewing_platform_name: platform || null,
+      watched_at: reviewDate || null,
+    };
+
     if (editingLogId) {
-      updateEpisodeLog({
-        log_id: editingLogId,
-        payload: {
-          rating: payloadRating,
-          notes: review,
-          review_visibility: visibility,
-          viewing_platform_name: platform || null,
-          watched_at: reviewDate || null,
-        },
-      });
+      updateEpisodeLog({ log_id: editingLogId, payload });
     } else {
-      addEpisodeLog({
-        episode_id: episode.id,
-        payload: {
-          rating: payloadRating,
-          notes: review,
-          review_visibility: visibility,
-          viewing_platform_name: platform || null,
-          watched_at: reviewDate || null,
-        },
-      });
+      addEpisodeLog({ episode_id: episode.id, payload });
     }
     setView('reviews');
   }, [editingLogId, updateEpisodeLog, rating, review, visibility, platform, reviewDate, addEpisodeLog, episode.id]);
 
-  // Stato Ottimistico Locale per Watch Count e Citazioni (0ms di latenza visiva)
+  // Stato ottimistico locale per Watch Count e Citazioni (0ms di latenza visiva)
   const serverWatchCount = episode.watch_count ?? (logs.length > 0 ? logs.length : 0);
   const [optimisticWatchCount, setOptimisticWatchCount] = useState<number>(serverWatchCount);
   const [localQuotes, setLocalQuotes] = useState<SeriesQuote[]>(episode.quotes || []);
@@ -293,8 +171,12 @@ export const useEpisodeDetailLogic = ({
     const isCurrentlyWatched = optimisticWatchCount > 0;
     const nextWatched = !isCurrentlyWatched;
     setOptimisticWatchCount(nextWatched ? Math.max(1, optimisticWatchCount + 1) : 0);
-    toggleEpisodeWatched({ episode_id: episode.id, watched: nextWatched });
-  }, [optimisticWatchCount, toggleEpisodeWatched, episode.id]);
+    toggleEpisodeWatched({
+      episode_id: episode.id,
+      watched: nextWatched,
+      is_historic: nextWatched ? isHistoricMode : undefined,
+    });
+  }, [optimisticWatchCount, toggleEpisodeWatched, episode.id, isHistoricMode]);
 
   const handleSaveQuote = useCallback(
     (text: string, quoteId?: number | null) => {
@@ -320,7 +202,15 @@ export const useEpisodeDetailLogic = ({
         showTrackerToast('Citazione salvata con successo', 'success');
       }
     },
-    [addQuote, episode.id, updateQuote, user?.id]
+    [
+      addQuote,
+      episode.episode_number,
+      episode.id,
+      episode.season_number,
+      tmdbSeries?.poster_path,
+      tmdbSeries?.title,
+      updateQuote,
+    ]
   );
 
   const handleDeleteQuote = useCallback(
@@ -331,65 +221,6 @@ export const useEpisodeDetailLogic = ({
     },
     [deleteQuote]
   );
-
-  // Invio Commento Recensione con Aggiornamento Ottimistico (0ms Latency)
-  const handleSendComment = useCallback(() => {
-    const textToSend = commentMentions.commentText.trim();
-    if (!textToSend || !selectedReview) return;
-
-    const tempId = `temp-${Date.now()}`;
-    const newComment: ReviewComment = {
-      id: tempId,
-      author_id: String(user?.id || ''),
-      author_name: user?.username || 'Tu',
-      author_avatar: user?.profile_picture_url || undefined,
-      text: textToSend,
-      created_at: new Date().toISOString(),
-    };
-
-    // 1. Resetta immediatamente il campo di input
-    commentMentions.resetComment();
-
-    // 2. Aggiornamento ottimistico istantaneo dello stato locale
-    setSelectedReview((prev) =>
-      prev ? { ...prev, comments: [...(prev.comments || []), newComment] } : null
-    );
-
-    // 3. Mutazione asincrona in background con rollback in onError
-    createInteraction.mutate(
-      {
-        interaction_type: 'EPISODE_REVIEW_COMMENT',
-        recipient_id: Number(selectedReview.author_id),
-        reference_id: Number(selectedReview.id),
-        content: textToSend,
-      },
-      {
-        onError: () => {
-          showTrackerToast('Impossibile inviare il commento. Riprova.', 'warning');
-          setSelectedReview((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  comments: (prev.comments || []).filter((c) => c.id !== tempId),
-                }
-              : null
-          );
-          queryClient.invalidateQueries({ queryKey: ['trackers'] });
-        },
-        onSettled: () => {
-          queryClient.invalidateQueries({ queryKey: ['trackers'] });
-        },
-      }
-    );
-  }, [
-    commentMentions,
-    createInteraction,
-    queryClient,
-    selectedReview,
-    user?.id,
-    user?.profile_picture_url,
-    user?.username,
-  ]);
 
   return {
     view,

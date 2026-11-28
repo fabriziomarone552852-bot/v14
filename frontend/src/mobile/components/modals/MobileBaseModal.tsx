@@ -21,6 +21,7 @@ interface MobileBaseModalProps {
 
   isLoading?: boolean;
   zIndexClass?: string;
+  backPriority?: number;
 }
 
 export const MobileBaseModal: React.FC<MobileBaseModalProps> = ({
@@ -39,9 +40,10 @@ export const MobileBaseModal: React.FC<MobileBaseModalProps> = ({
   formId,
   isLoading = false,
   zIndexClass = 'z-[9999]',
+  backPriority = 10,
 }) => {
   // Registra la chiusura automatica con il tasto Back hardware/sistema
-  useBackHandler(isOpen && !isLoading, onClose, 10);
+  useBackHandler(isOpen && !isLoading, onClose, backPriority);
 
   if (!isOpen) return null;
 

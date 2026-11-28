@@ -6,6 +6,7 @@ import MobileBaseModal from './MobileBaseModal';
 import { Badge } from '@/components/shared/utils/Badges';
 import { CopyIcon, EditIcon, TrashIcon, ArrowRightLongIcon } from '@/components/shared/utils/Icons';
 import { LocationPreview } from '@/components/shared/form';
+import { ReminderSummaryBadges } from '@/components/shared/reminders/ReminderSummaryBadges';
 import { useEventDetailLogic } from '@/hooks/forms/useEventDetailLogic';
 import type { EventDeletePayload } from '@/components/shared/events/EventDetailModal';
 import { MobileEventRecurringDeleteView } from './event';
@@ -102,6 +103,10 @@ export const MobileEventDetailModal: React.FC<MobileEventDetailModalProps> = ({
                 🔄 {translateRRule(selectedEvent.rrule, selectedEvent.dateStr)}
               </div>
             )}
+            <ReminderSummaryBadges
+              reminders={selectedEvent.reminders}
+              mode={selectedEvent.tutto_il_giorno || !selectedEvent.time ? 'event-allday' : 'event-timed'}
+            />
           </div>
 
           {/* Rigo Data e Orari (Card azzurra) */}

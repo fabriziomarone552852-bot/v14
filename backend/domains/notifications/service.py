@@ -74,6 +74,27 @@ def _hydrate_interaction(db: Session, int_obj: Interaction) -> schemas.Interacti
         if s_list:
             int_dict["context_title"] = s_list.name
 
+    elif int_obj.interaction_type == "TASK_REMINDER":
+        from backend.domains.tasks.models import Task
+        task = db.query(Task).filter(Task.id == int_obj.reference_id).first()
+        if task:
+            int_dict["context_title"] = task.titolo
+            if task.data_scadenza:
+                int_dict["target_date"] = task.data_scadenza.strftime("%Y-%m-%d")
+
+    elif int_obj.interaction_type == "EVENT_REMINDER":
+        import re
+        from backend.domains.events.models import Event
+        event = db.query(Event).filter(Event.id == int_obj.reference_id).first()
+        if event:
+            int_dict["context_title"] = event.titolo
+            date_match = re.search(r"(\d{2})/(\d{2})/(\d{4})", int_obj.content or "")
+            if date_match:
+                day_s, mon_s, year_s = date_match.groups()
+                int_dict["target_date"] = f"{year_s}-{mon_s}-{day_s}"
+            elif event.data_inizio:
+                int_dict["target_date"] = event.data_inizio.strftime("%Y-%m-%d")
+
     return schemas.InteractionResponse(**int_dict)
 
 def list_interactions(

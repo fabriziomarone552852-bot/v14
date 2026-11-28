@@ -88,6 +88,7 @@ def _to_response(capsule: TimeCapsule) -> schemas.TimeCapsuleResponse:
         created_at=capsule.created_at,
         unlock_at=capsule.unlock_at,
         unlock_notified_at=capsule.unlock_notified_at,
+        read_at=capsule.read_at,
     )
 
 
@@ -148,6 +149,22 @@ def get_unlocked_capsule(
             detail="Capsula temporale non trovata o non ancora sbloccata.",
         )
     return _to_response(capsule)
+
+
+def mark_unlocked_capsule_read(
+    db: Session,
+    current_user: User,
+    capsule_id: int,
+) -> schemas.TimeCapsuleResponse:
+    now_utc = datetime.now(timezone.utc)
+    capsule = repo.get_unlocked_by_id(db, capsule_id, current_user.id, now_utc)
+    if not capsule:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Capsula temporale non trovata o non ancora sbloccata.",
+        )
+    updated = repo.mark_unlocked_as_read(db, capsule, now_utc)
+    return _to_response(updated)
 
 
 def delete_unlocked_capsule(

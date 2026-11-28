@@ -11,6 +11,7 @@ from pydantic import Field, field_validator, model_validator
 
 from backend.core.schemas import ORMBaseModel, StrictBaseModel
 from backend.domains.categories.schemas import CategoryResponse
+from backend.domains.notifications.reminder_types import ReminderRule
 
 T = TypeVar("T")
 
@@ -26,6 +27,7 @@ class EventCreate(StrictBaseModel):
     luogo: Optional[str] = Field(None, max_length=255)
     user_category_id: Optional[int] = None
     rrule: Optional[str] = Field(None, max_length=255)
+    reminders: Optional[List[ReminderRule]] = None
 
     @field_validator("titolo")
     @classmethod
@@ -53,6 +55,7 @@ class EventUpdate(StrictBaseModel):
     luogo: Optional[str] = Field(None, max_length=255)
     user_category_id: Optional[int] = None
     rrule: Optional[str] = Field(None, max_length=255)
+    reminders: Optional[List[ReminderRule]] = None
     esclusioni: Optional[str] = None
 
     @field_validator("titolo")
@@ -88,6 +91,7 @@ class EventResponse(ORMBaseModel):
     category_name: Optional[str] = None
     rrule: Optional[str] = Field(None, max_length=255)
     esclusioni: Optional[str] = None
+    reminders: Optional[List[ReminderRule]] = None
     google_event_id: Optional[str] = None
 
 

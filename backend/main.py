@@ -5,6 +5,7 @@ from backend.core.models import import_all_models
 
 import_all_models()
 
+import asyncio
 import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Response
@@ -85,10 +86,20 @@ def ensure_shopping_seed_data() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from backend.domains.notifications.reminder_scheduler import reminder_scheduler_loop
+
     os.makedirs(get_settings().upload_dir, exist_ok=True)
     ensure_database_schema_compat()
     ensure_shopping_seed_data()
-    yield
+    scheduler_task = asyncio.create_task(reminder_scheduler_loop())
+    try:
+        yield
+    finally:
+        scheduler_task.cancel()
+        try:
+            await scheduler_task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(title="Vita API", version="4.0", lifespan=lifespan)

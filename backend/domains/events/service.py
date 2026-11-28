@@ -11,6 +11,8 @@ from backend.domains.events import repository as repo
 from backend.domains.events import schemas
 from backend.domains.events.models import Event
 from backend.domains.events.recurrence import expand_events_for_range
+from backend.domains.notifications import repository as notif_repo
+from backend.domains.notifications.reminder_types import normalize_reminders
 from backend.domains.google_calendar.service import (
     delete_event_from_google,
     sync_event_to_google,
@@ -65,6 +67,12 @@ def _validate_user_category(
 def create_event(db: Session, current_user: User, event_in: schemas.EventCreate) -> Event:
     _validate_user_category(db, current_user, event_in.user_category_id)
 
+    normalized_reminders = normalize_reminders(
+        event_in.reminders,
+        allow_subday=not event_in.tutto_il_giorno,
+        allow_zero=True,
+    )
+
     db_event = Event(
         titolo=event_in.titolo,
         descrizione=event_in.descrizione,
@@ -75,6 +83,7 @@ def create_event(db: Session, current_user: User, event_in: schemas.EventCreate)
         user_category_id=event_in.user_category_id,
         user_id=current_user.id,
         rrule=event_in.rrule,
+        reminders=normalized_reminders,
     )
     repo.add(db, db_event)
 
@@ -144,9 +153,31 @@ def update_event(
     if event_in.user_category_id is not None:
         _validate_user_category(db, current_user, event_in.user_category_id)
 
+    old_start = db_event.data_inizio
+    old_all_day = db_event.tutto_il_giorno
+    old_rrule = db_event.rrule
+    old_esclusioni = db_event.esclusioni
+    old_reminders = db_event.reminders
+
     update_data = event_in.model_dump(exclude_unset=True)
     for key, value in update_data.items():
         setattr(db_event, key, value)
+
+    if "reminders" in update_data or ("tutto_il_giorno" in update_data and db_event.tutto_il_giorno):
+        db_event.reminders = normalize_reminders(
+            db_event.reminders,
+            allow_subday=not db_event.tutto_il_giorno,
+            allow_zero=True,
+        )
+
+    if (
+        db_event.data_inizio != old_start
+        or db_event.tutto_il_giorno != old_all_day
+        or db_event.rrule != old_rrule
+        or db_event.esclusioni != old_esclusioni
+        or db_event.reminders != old_reminders
+    ):
+        notif_repo.clear_reminder_dispatches(db, "event", db_event.id)
 
     repo.commit(db)
     db.refresh(db_event)
@@ -169,6 +200,7 @@ def delete_event(db: Session, current_user: User, event_id: int) -> None:
         raise HTTPException(status_code=404, detail=_NOT_FOUND)
 
     google_event_id = db_event.google_event_id
+    notif_repo.clear_reminder_dispatches(db, "event", db_event.id)
     repo.delete(db, db_event)
 
     # Sincronizzazione automatica cancellazione su Google Calendar

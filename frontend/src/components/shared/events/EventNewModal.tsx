@@ -1,6 +1,6 @@
 // src/components/shared/events/EventNewModal.tsx
-import React from 'react';
-import { CategoryGenre, type DbEvent, type CalendarEvent } from '@/types';
+import React, { useState } from 'react';
+import { CategoryGenre, type DbEvent, type CalendarEvent, type ReminderContextMode } from '@/types';
 import DatePicker from '@/components/shared/utils/DatePicker/DatePicker';
 import CategorySelect from '@/components/shared/utils/CategorySelect';
 import BaseModal from '@/components/shared/dialog/BaseModal';
@@ -8,6 +8,9 @@ import { CancelIcon } from '@/components/shared/utils/Icons';
 import { RecurrenceEditor } from '@/components/shared/utils/RecurrenceEditor';
 import TimeInput from '@/components/shared/utils/TimeInput';
 import { FormInput, FormTextarea, LocationAutocompleteInput } from '@/components/shared/form';
+import { ReminderTriggerButton } from '@/components/shared/reminders/ReminderTriggerButton';
+import { ReminderPickerModal } from '@/components/shared/reminders/ReminderPickerModal';
+import { normalizeReminderList } from '@/utils/reminderUtils';
 import { useEventFormLogic } from '@/hooks/forms/useEventFormLogic';
 
 interface NewEventModalProps {
@@ -53,7 +56,15 @@ const NewEventModal: React.FC<NewEventModalProps> = ({
     onEventSaved,
   });
 
+  const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
+
   if (!isOpen) return null;
+
+  const effectiveIsAllDay = newEventForm.tutto_il_giorno || !newEventForm.ora_inizio.trim();
+  const reminderMode: ReminderContextMode = effectiveIsAllDay ? 'event-allday' : 'event-timed';
+  const displayedReminders = effectiveIsAllDay
+    ? normalizeReminderList(newEventForm.reminders, 'event-allday')
+    : newEventForm.reminders;
 
   return (
     <BaseModal
@@ -100,12 +111,15 @@ const NewEventModal: React.FC<NewEventModalProps> = ({
               id="allDayToggle"
               checked={newEventForm.tutto_il_giorno}
               onChange={(e) =>
-                setNewEventForm({
-                  ...newEventForm,
+                setNewEventForm((prev) => ({
+                  ...prev,
                   tutto_il_giorno: e.target.checked,
                   ora_inizio: '',
                   ora_fine: '',
-                })
+                  reminders: e.target.checked
+                    ? normalizeReminderList(prev.reminders, 'event-allday')
+                    : prev.reminders,
+                }))
               }
               className="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500 cursor-pointer"
             />
@@ -126,7 +140,11 @@ const NewEventModal: React.FC<NewEventModalProps> = ({
             <DatePicker
               value={newEventForm.data_inizio}
               onChange={(date) =>
-                setNewEventForm({ ...newEventForm, data_inizio: date })
+                setNewEventForm((prev) => ({
+                  ...prev,
+                  data_inizio: date,
+                  reminders: date ? prev.reminders : [],
+                }))
               }
               isOpen={activeDatePicker === 'start'}
               onToggle={() =>
@@ -138,9 +156,17 @@ const NewEventModal: React.FC<NewEventModalProps> = ({
           </div>
 
           <div className="relative">
-            <label className="block text-xs font-bold text-gray-500 uppercase mb-1">
-              Ora Inizio
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-bold text-gray-500 uppercase">
+                Ora Inizio
+              </label>
+              <ReminderTriggerButton
+                hasTargetDate={Boolean(newEventForm.data_inizio)}
+                reminders={displayedReminders}
+                onClick={() => setIsReminderModalOpen(true)}
+                titleWhenDisabled="Imposta prima una data di inizio per attivare i promemoria"
+              />
+            </div>
             <TimeInput
               value={newEventForm.ora_inizio}
               onChange={(newTime: string) =>
@@ -234,6 +260,14 @@ const NewEventModal: React.FC<NewEventModalProps> = ({
           </div>
         </div>
       </form>
+
+      <ReminderPickerModal
+        isOpen={isReminderModalOpen}
+        onClose={() => setIsReminderModalOpen(false)}
+        value={displayedReminders}
+        onChange={(reminders) => setNewEventForm((prev) => ({ ...prev, reminders }))}
+        mode={reminderMode}
+      />
     </BaseModal>
   );
 };

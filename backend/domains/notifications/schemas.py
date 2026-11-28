@@ -41,6 +41,7 @@ class InteractionResponse(ORMBaseModel):
     season_number: Optional[int] = None
     episode_id: Optional[int] = None
     movie_tmdb_id: Optional[int] = None
+    target_date: Optional[str] = None
 
 
 class SystemBroadcastCreate(StrictBaseModel):

@@ -1,6 +1,7 @@
 // src/hooks/forms/useTaskFormLogic.ts
 import { useState, useEffect, useMemo, useRef } from 'react';
-import type { Category, DbTask, TaskSummary } from '@/types';
+import type { Category, DbTask, ReminderRule, TaskSummary } from '@/types';
+import { normalizeReminderList } from '@/utils/reminderUtils';
 import { getLocalTodayStr } from '@/utils/dateUtils';
 import { useCategories } from '@/hooks/useCategories';
 import { useTaskMutations } from '@/hooks/mutations/useTaskMutations';
@@ -26,6 +27,7 @@ export interface TaskFormState {
   category: string;
   luogo: string;
   parent_id: string;
+  reminders: ReminderRule[];
 }
 
 export interface UseTaskFormLogicProps {
@@ -66,6 +68,7 @@ export const useTaskFormLogic = ({
     category: '',
     luogo: '',
     parent_id: '',
+    reminders: [],
   });
 
   const [pendingSubtasksToClone, setPendingSubtasksToClone] = useState<SubtaskTemplateNode[]>([]);
@@ -124,6 +127,7 @@ export const useTaskFormLogic = ({
         category: taskToEdit.category || '',
         luogo: taskToEdit.location || '',
         parent_id: taskToEdit.parent_id ? String(taskToEdit.parent_id) : '',
+        reminders: normalizeReminderList(rawTask?.reminders ?? taskToEdit.reminders, 'task'),
       });
       setIsSubtaskPanelOpen(!!taskToEdit.parent_id);
       setPendingSubtasksToClone((prev) => (prev.length === 0 ? prev : []));
@@ -147,6 +151,7 @@ export const useTaskFormLogic = ({
           category: resolvedCategory,
           luogo: taskToDuplicate.location || '',
           parent_id: '',
+          reminders: [],
         });
         setIsSubtaskPanelOpen(false);
         setPendingSubtasksToClone(subtasksToClone ?? []);
@@ -161,6 +166,7 @@ export const useTaskFormLogic = ({
           category: '',
           luogo: '',
           parent_id: initialParentId ? String(initialParentId) : '',
+          reminders: [],
         });
         setIsSubtaskPanelOpen(!!initialParentId);
         setPendingSubtasksToClone((prev) => (prev.length === 0 ? prev : []));
@@ -208,6 +214,10 @@ export const useTaskFormLogic = ({
       );
       const categoryId = categoriaScelta ? Number(categoriaScelta.id) : undefined;
 
+      const normalizedReminders = newTaskForm.data_scadenza
+        ? normalizeReminderList(newTaskForm.reminders, 'task')
+        : [];
+
       const pacchettoPerIlServer: Partial<DbTask> = {
         titolo: newTaskForm.titolo,
         descrizione: newTaskForm.descrizione || null,
@@ -217,6 +227,7 @@ export const useTaskFormLogic = ({
         user_category_id: categoryId,
         luogo: newTaskForm.luogo || null,
         parent_id: newTaskForm.parent_id ? Number(newTaskForm.parent_id) : null,
+        reminders: normalizedReminders.length > 0 ? normalizedReminders : null,
       };
 
       let savedTask: DbTask | undefined;

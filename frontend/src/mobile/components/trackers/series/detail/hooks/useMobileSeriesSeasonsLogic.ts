@@ -34,7 +34,7 @@ export const useMobileSeriesSeasonsLogic = ({
   const [drawerTarget, setDrawerTarget] = useState<MobileWatchActionTarget | null>(null);
   const [rewatchTarget, setRewatchTarget] = useState<{ episode: TMDBEpisode } | null>(null);
 
-  const { toggleEpisodeWatched, updateSeries } = useTrackersMutations();
+  const { toggleEpisodeWatched, batchToggleEpisodesWatched, updateSeries } = useTrackersMutations();
   const { data: extras } = useSeriesExtras(tmdbSeries.tmdb_id);
 
   useEffect(() => {
@@ -143,11 +143,12 @@ export const useMobileSeriesSeasonsLogic = ({
       if (!requireTracking()) return;
 
       if (seasonMinWatchCount === 0) {
-        seasonEpisodes.forEach((ep) => {
-          if ((ep.watch_count || 0) === 0) {
-            toggleEpisodeWatched({ episode_id: ep.id, watched: true, is_historic: isHistoricMode });
-          }
-        });
+        const items = seasonEpisodes
+          .filter((ep) => (ep.watch_count || 0) === 0)
+          .map((ep) => ({ episode_id: ep.id, watched: true, is_historic: isHistoricMode }));
+        if (items.length > 0) {
+          batchToggleEpisodesWatched({ items });
+        }
       } else {
         setDrawerTarget({
           type: 'season',
@@ -158,7 +159,7 @@ export const useMobileSeriesSeasonsLogic = ({
         });
       }
     },
-    [requireTracking, toggleEpisodeWatched, getSeasonTitle, isHistoricMode]
+    [requireTracking, batchToggleEpisodesWatched, getSeasonTitle, isHistoricMode]
   );
 
   // Esecuzione azioni dal Drawer
@@ -173,11 +174,17 @@ export const useMobileSeriesSeasonsLogic = ({
       toggleEpisodeWatched({ episode_id: drawerTarget.id, watched: true, is_historic: isHistoricMode });
     } else {
       const seasonEpisodes = seasonsMap[drawerTarget.id] || [];
-      seasonEpisodes.forEach((ep) => {
-        toggleEpisodeWatched({ episode_id: ep.id, watched: true, is_historic: isHistoricMode });
-      });
+      if (seasonEpisodes.length > 0) {
+        batchToggleEpisodesWatched({
+          items: seasonEpisodes.map((ep) => ({
+            episode_id: ep.id,
+            watched: true,
+            is_historic: isHistoricMode,
+          })),
+        });
+      }
     }
-  }, [drawerTarget, episodes, userTracking, seasonsMap, toggleEpisodeWatched, isHistoricMode]);
+  }, [drawerTarget, episodes, userTracking, seasonsMap, toggleEpisodeWatched, batchToggleEpisodesWatched, isHistoricMode]);
 
   const handleConfirmSingleWatch = useCallback(() => {
     if (!rewatchTarget) return;
@@ -197,20 +204,24 @@ export const useMobileSeriesSeasonsLogic = ({
 
   const handleDrawerResetWatch = useCallback(() => {
     if (!drawerTarget) return;
+    const items: Array<{ episode_id: number; watched: boolean }> = [];
     if (drawerTarget.type === 'episode') {
       for (let i = 0; i < drawerTarget.watchCount; i++) {
-        toggleEpisodeWatched({ episode_id: drawerTarget.id, watched: false });
+        items.push({ episode_id: drawerTarget.id, watched: false });
       }
     } else {
       const seasonEpisodes = seasonsMap[drawerTarget.id] || [];
       seasonEpisodes.forEach((ep) => {
         const count = ep.watch_count || 0;
         for (let i = 0; i < count; i++) {
-          toggleEpisodeWatched({ episode_id: ep.id, watched: false });
+          items.push({ episode_id: ep.id, watched: false });
         }
       });
     }
-  }, [drawerTarget, seasonsMap, toggleEpisodeWatched]);
+    if (items.length > 0) {
+      batchToggleEpisodesWatched({ items });
+    }
+  }, [drawerTarget, seasonsMap, batchToggleEpisodesWatched]);
 
   const handleDrawerSubWatch = useCallback(() => {
     if (!drawerTarget) return;
@@ -218,11 +229,13 @@ export const useMobileSeriesSeasonsLogic = ({
       toggleEpisodeWatched({ episode_id: drawerTarget.id, watched: false });
     } else {
       const seasonEpisodes = seasonsMap[drawerTarget.id] || [];
-      seasonEpisodes.forEach((ep) => {
-        toggleEpisodeWatched({ episode_id: ep.id, watched: false });
-      });
+      if (seasonEpisodes.length > 0) {
+        batchToggleEpisodesWatched({
+          items: seasonEpisodes.map((ep) => ({ episode_id: ep.id, watched: false })),
+        });
+      }
     }
-  }, [drawerTarget, seasonsMap, toggleEpisodeWatched]);
+  }, [drawerTarget, seasonsMap, toggleEpisodeWatched, batchToggleEpisodesWatched]);
 
   return {
     selectedEpisode,

@@ -104,6 +104,20 @@ export const getNotificationTypeBadge = (interactionType: string): NotificationB
         badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
         dotClass: 'bg-indigo-500',
       };
+    case 'TASK_REMINDER':
+      return {
+        label: 'Promemoria Task',
+        category,
+        badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+        dotClass: 'bg-orange-500',
+      };
+    case 'EVENT_REMINDER':
+      return {
+        label: 'Promemoria Evento',
+        category,
+        badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+        dotClass: 'bg-blue-500',
+      };
     case 'SERIES_REVIEW_COMMENT':
     case 'SERIES_REVIEW_COMMENT_THREAD':
       return {
@@ -226,6 +240,16 @@ export const getNotificationNavigationTarget = (
           ? `/time-capsule?capsuleId=${interaction.reference_id}`
           : '/time-capsule',
         loadingMessage: 'Apertura capsula temporale...',
+      };
+    case 'TASK_REMINDER':
+      return {
+        route: interaction.target_date ? `/giorno?date=${interaction.target_date}` : '/giorno',
+        loadingMessage: 'Apertura giornata task...',
+      };
+    case 'EVENT_REMINDER':
+      return {
+        route: interaction.target_date ? `/giorno?date=${interaction.target_date}` : '/giorno',
+        loadingMessage: 'Apertura giornata evento...',
       };
     default:
       return null;

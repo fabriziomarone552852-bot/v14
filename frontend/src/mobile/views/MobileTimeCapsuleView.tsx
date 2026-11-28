@@ -8,9 +8,9 @@ import {
   TIME_CAPSULE_PRESETS,
   useTimeCapsulePageLogic,
 } from '@/components/time-capsules/useTimeCapsulePageLogic';
-import { TimeCapsuleReadModal } from '@/components/time-capsules/TimeCapsuleReadModal';
 import { MobileTimeCapsuleDrawer } from '@/mobile/components/time-capsules/MobileTimeCapsuleDrawer';
 import { MobileTimeCapsuleExpiryModal } from '@/mobile/components/time-capsules/MobileTimeCapsuleExpiryModal';
+import { MobileTimeCapsuleReadModal } from '@/mobile/components/time-capsules/MobileTimeCapsuleReadModal';
 
 const MOBILE_CAPSULE_FORM_ID = 'mobile-time-capsule-form';
 
@@ -92,7 +92,7 @@ export const MobileTimeCapsuleView: React.FC = () => {
       className="relative p-2 rounded-xl text-gray-600 hover:text-indigo-600 hover:bg-indigo-50 active:scale-95 transition-all cursor-pointer"
     >
       <Mail className="h-5 w-5" />
-      {logic.unlockedCapsules.length > 0 && (
+      {logic.hasUnreadUnlocked && (
         <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-indigo-600 ring-2 ring-gray-50" />
       )}
     </button>
@@ -203,11 +203,11 @@ export const MobileTimeCapsuleView: React.FC = () => {
         isLoading={logic.isLoading}
         isError={logic.isError}
         onRetry={logic.refetch}
-        onOpenCapsule={logic.setSelectedCapsule}
+        onOpenCapsule={logic.handleOpenCapsule}
         onDeleteCapsule={logic.handleDeleteCapsule}
       />
 
-      <TimeCapsuleReadModal
+      <MobileTimeCapsuleReadModal
         capsule={logic.selectedCapsule}
         onClose={() => logic.setSelectedCapsule(null)}
         onDelete={logic.handleDeleteCapsule}

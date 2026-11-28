@@ -1,5 +1,5 @@
 // src/components/shared/tasks/TaskNewModal.tsx
-import React from 'react';
+import React, { useState } from 'react';
 import { type DbTask, type TaskSummary, CategoryGenre } from '@/types';
 import type { SubtaskTemplateNode } from '@/utils/taskDuplicateUtils';
 import DatePicker from '@/components/shared/utils/DatePicker/DatePicker';
@@ -10,6 +10,8 @@ import { TaskPendingSubtasksBanner } from '@/components/shared/tasks/TaskPending
 import { CloseIcon, CheckCircleIcon } from '@/components/shared/utils/Icons';
 import PrioritySelect from '@/components/shared/utils/PrioritySelect';
 import { FormInput, FormTextarea, LocationAutocompleteInput } from '@/components/shared/form';
+import { ReminderTriggerButton } from '@/components/shared/reminders/ReminderTriggerButton';
+import { ReminderPickerModal } from '@/components/shared/reminders/ReminderPickerModal';
 import { useTaskFormLogic } from '@/hooks/forms/useTaskFormLogic';
 
 interface TaskNewModalProps {
@@ -60,6 +62,8 @@ const TaskNewModal: React.FC<TaskNewModalProps> = ({
     initialDate,
     onTaskSaved,
   });
+
+  const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
 
   if (!isOpen) return null;
 
@@ -165,10 +169,24 @@ const TaskNewModal: React.FC<TaskNewModalProps> = ({
 
         <div className="grid grid-cols-2 gap-4 items-end">
           <div className="w-full">
-            <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Scadenza</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-bold text-gray-500 uppercase">Scadenza</label>
+              <ReminderTriggerButton
+                hasTargetDate={Boolean(newTaskForm.data_scadenza)}
+                reminders={newTaskForm.reminders}
+                onClick={() => setIsReminderModalOpen(true)}
+                titleWhenDisabled="Imposta prima una scadenza per attivare i promemoria"
+              />
+            </div>
             <DatePicker 
               value={newTaskForm.data_scadenza}
-              onChange={(date) => setNewTaskForm({ ...newTaskForm, data_scadenza: date })}
+              onChange={(date) =>
+                setNewTaskForm((prev) => ({
+                  ...prev,
+                  data_scadenza: date,
+                  reminders: date ? prev.reminders : [],
+                }))
+              }
               isOpen={isDatePickerOpen}
               onToggle={() => setIsDatePickerOpen(!isDatePickerOpen)}
               onClose={() => setIsDatePickerOpen(false)}
@@ -184,6 +202,14 @@ const TaskNewModal: React.FC<TaskNewModalProps> = ({
         </div>
 
       </form>
+
+      <ReminderPickerModal
+        isOpen={isReminderModalOpen}
+        onClose={() => setIsReminderModalOpen(false)}
+        value={newTaskForm.reminders}
+        onChange={(reminders) => setNewTaskForm((prev) => ({ ...prev, reminders }))}
+        mode="task"
+      />
     </BaseModal>
   );
 };

@@ -1,4 +1,5 @@
 export * from './categories';
+export type * from './reminders';
 export type * from './tasks';
 export type * from './events';
 export type * from './dailyentries';

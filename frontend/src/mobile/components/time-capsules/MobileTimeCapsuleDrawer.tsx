@@ -137,17 +137,30 @@ export const MobileTimeCapsuleDrawer: React.FC<MobileTimeCapsuleDrawerProps> = (
                   locale: it,
                 });
                 const displayTitle = capsule.title?.trim() || `Lettera del ${sealedDateStr}`;
+                const isUnread = !capsule.read_at;
 
                 return (
                   <article
                     key={capsule.id}
                     onClick={() => onOpenCapsule(capsule)}
-                    className="group rounded-2xl border border-slate-200/90 bg-slate-50/60 hover:bg-white active:scale-[0.99] p-3.5 flex flex-col gap-2 transition-all cursor-pointer"
+                    className={`group rounded-2xl border p-3.5 flex flex-col gap-2 transition-all cursor-pointer active:scale-[0.99] ${
+                      isUnread
+                        ? 'border-indigo-200 bg-indigo-50/40 hover:bg-white'
+                        : 'border-slate-200/90 bg-slate-50/60 hover:bg-white'
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-xs font-bold text-slate-900 line-clamp-1">
-                        {displayTitle}
-                      </h3>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {isUnread && (
+                          <span
+                            className="w-2 h-2 rounded-full bg-indigo-600 shrink-0"
+                            aria-label="Non letta"
+                          />
+                        )}
+                        <h3 className="text-xs font-bold text-slate-900 line-clamp-1">
+                          {displayTitle}
+                        </h3>
+                      </div>
                       <button
                         type="button"
                         onClick={(e) => {

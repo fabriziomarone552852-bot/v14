@@ -26,6 +26,7 @@ export interface MobileEpisodeDetailViewProps {
   tmdbSeries: TMDBSeries;
   userTracking: UserSeriesTracking | null;
   logs: UserEpisodeLog[];
+  isHistoricMode?: boolean;
   initialView?: EpisodeViewState;
   initialReviewLogId?: number;
 }
@@ -35,11 +36,12 @@ export const MobileEpisodeDetailView: React.FC<MobileEpisodeDetailViewProps> = (
   tmdbSeries,
   userTracking,
   logs,
+  isHistoricMode = false,
   initialView = 'main',
   initialReviewLogId,
 }) => {
   const [drawerTarget, setDrawerTarget] = useState<MobileWatchActionTarget | null>(null);
-  const { toggleEpisodeWatched, deleteEpisodeLog } = useTrackersMutations();
+  const { toggleEpisodeWatched, batchToggleEpisodesWatched, deleteEpisodeLog } = useTrackersMutations();
 
   const {
     view,
@@ -80,6 +82,7 @@ export const MobileEpisodeDetailView: React.FC<MobileEpisodeDetailViewProps> = (
     episode,
     tmdbSeries,
     logs,
+    isHistoricMode,
     initialView,
     initialReviewLogId,
   });
@@ -108,12 +111,16 @@ export const MobileEpisodeDetailView: React.FC<MobileEpisodeDetailViewProps> = (
   };
 
   const handleDrawerAddWatch = () => {
-    toggleEpisodeWatched({ episode_id: episode.id, watched: true });
+    toggleEpisodeWatched({ episode_id: episode.id, watched: true, is_historic: isHistoricMode });
   };
 
   const handleDrawerResetWatch = () => {
+    const items: Array<{ episode_id: number; watched: boolean }> = [];
     for (let i = 0; i < watchCount; i++) {
-      toggleEpisodeWatched({ episode_id: episode.id, watched: false });
+      items.push({ episode_id: episode.id, watched: false });
+    }
+    if (items.length > 0) {
+      batchToggleEpisodesWatched({ items });
     }
   };
 

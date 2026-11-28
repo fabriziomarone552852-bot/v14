@@ -64,7 +64,7 @@ export const MobileSeasonMainOverview: React.FC<MobileSeasonMainOverviewProps> =
   onOpenMyReviews,
 }) => {
   const [drawerTarget, setDrawerTarget] = useState<MobileWatchActionTarget | null>(null);
-  const { toggleEpisodeWatched } = useTrackersMutations();
+  const { batchToggleEpisodesWatched } = useTrackersMutations();
 
   const isWatched = seasonMinWatchCount > 0;
 
@@ -96,33 +96,46 @@ export const MobileSeasonMainOverview: React.FC<MobileSeasonMainOverviewProps> =
         watchCount: seasonMinWatchCount,
       });
     } else {
-      episodes.forEach((ep) => {
-        if ((ep.watch_count || 0) === 0) {
-          toggleEpisodeWatched({ episode_id: ep.id, watched: true, is_historic: isHistoricMode });
-        }
-      });
+      const items = episodes
+        .filter((ep) => (ep.watch_count || 0) === 0)
+        .map((ep) => ({ episode_id: ep.id, watched: true, is_historic: isHistoricMode }));
+      if (items.length > 0) {
+        batchToggleEpisodesWatched({ items });
+      }
     }
   };
 
   const handleDrawerAddWatch = () => {
-    episodes.forEach((ep) => {
-      toggleEpisodeWatched({ episode_id: ep.id, watched: true, is_historic: isHistoricMode });
-    });
+    if (episodes.length > 0) {
+      batchToggleEpisodesWatched({
+        items: episodes.map((ep) => ({
+          episode_id: ep.id,
+          watched: true,
+          is_historic: isHistoricMode,
+        })),
+      });
+    }
   };
 
   const handleDrawerResetWatch = () => {
+    const items: Array<{ episode_id: number; watched: boolean }> = [];
     episodes.forEach((ep) => {
       const count = ep.watch_count || 0;
       for (let i = 0; i < count; i++) {
-        toggleEpisodeWatched({ episode_id: ep.id, watched: false });
+        items.push({ episode_id: ep.id, watched: false });
       }
     });
+    if (items.length > 0) {
+      batchToggleEpisodesWatched({ items });
+    }
   };
 
   const handleDrawerSubWatch = () => {
-    episodes.forEach((ep) => {
-      toggleEpisodeWatched({ episode_id: ep.id, watched: false });
-    });
+    if (episodes.length > 0) {
+      batchToggleEpisodesWatched({
+        items: episodes.map((ep) => ({ episode_id: ep.id, watched: false })),
+      });
+    }
   };
 
   return (

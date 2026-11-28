@@ -1,15 +1,19 @@
 // src/mobile/components/modals/event/MobileEventDateTimeSection.tsx
 import React from 'react';
 import type { EventFormState } from '@/hooks/forms/useEventFormLogic';
+import type { ReminderRule } from '@/types/reminders';
 import DatePicker from '@/components/shared/utils/DatePicker/DatePicker';
 import TimeInput from '@/components/shared/utils/TimeInput';
 import { CancelIcon } from '@/components/shared/utils/Icons';
+import { ReminderTriggerButton } from '@/components/shared/reminders/ReminderTriggerButton';
 
 interface MobileEventDateTimeSectionProps {
   newEventForm: EventFormState;
   setNewEventForm: React.Dispatch<React.SetStateAction<EventFormState>>;
   activeDatePicker: 'start' | 'end' | 'until' | null;
   setActiveDatePicker: (picker: 'start' | 'end' | 'until' | null) => void;
+  displayedReminders: ReminderRule[];
+  onOpenReminderModal: () => void;
 }
 
 export const MobileEventDateTimeSection: React.FC<MobileEventDateTimeSectionProps> = ({
@@ -17,6 +21,8 @@ export const MobileEventDateTimeSection: React.FC<MobileEventDateTimeSectionProp
   setNewEventForm,
   activeDatePicker,
   setActiveDatePicker,
+  displayedReminders,
+  onOpenReminderModal,
 }) => {
   return (
     <>
@@ -29,7 +35,11 @@ export const MobileEventDateTimeSection: React.FC<MobileEventDateTimeSectionProp
           <DatePicker
             value={newEventForm.data_inizio}
             onChange={(date) =>
-              setNewEventForm((prev) => ({ ...prev, data_inizio: date }))
+              setNewEventForm((prev) => ({
+                ...prev,
+                data_inizio: date,
+                reminders: date ? prev.reminders : [],
+              }))
             }
             isOpen={activeDatePicker === 'start'}
             onToggle={() =>
@@ -42,9 +52,17 @@ export const MobileEventDateTimeSection: React.FC<MobileEventDateTimeSectionProp
         </div>
 
         <div className="w-full">
-          <label className="block text-xs font-bold text-gray-500 uppercase mb-1">
-            Ora Inizio
-          </label>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-xs font-bold text-gray-500 uppercase">
+              Ora Inizio
+            </label>
+            <ReminderTriggerButton
+              hasTargetDate={Boolean(newEventForm.data_inizio)}
+              reminders={displayedReminders}
+              onClick={onOpenReminderModal}
+              titleWhenDisabled="Imposta prima una data di inizio per attivare i promemoria"
+            />
+          </div>
           <TimeInput
             value={newEventForm.ora_inizio}
             onChange={(newTime: string) =>

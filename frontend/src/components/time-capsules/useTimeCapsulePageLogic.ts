@@ -55,12 +55,16 @@ export const useTimeCapsulePageLogic = () => {
   const {
     sealedCount,
     unlockedCapsules,
+    unreadUnlockedCount,
+    hasUnreadUnlocked,
     isLoading,
     isError,
     refetch,
     sealCapsule,
+    markAsRead,
     deleteCapsule,
   } = useTimeCapsules();
+  const { mutate: markAsReadMutate } = markAsRead;
 
   const initialTarget = useMemo(() => computePresetDate('3m'), []);
 
@@ -72,6 +76,16 @@ export const useTimeCapsulePageLogic = () => {
 
   const [selectedCapsule, setSelectedCapsule] = useState<TimeCapsuleResponse | null>(null);
   const [feedback, setFeedback] = useState<ToastFeedback | null>(null);
+
+  const handleOpenCapsule = useCallback(
+    (capsule: TimeCapsuleResponse) => {
+      setSelectedCapsule(capsule);
+      if (!capsule.read_at) {
+        markAsReadMutate(capsule.id);
+      }
+    },
+    [markAsReadMutate]
+  );
 
   const showFeedback = useCallback((type: 'success' | 'error', message: string) => {
     setFeedback({ type, message });
@@ -98,7 +112,7 @@ export const useTimeCapsulePageLogic = () => {
 
     const foundLocal = unlockedCapsules.find((c) => c.id === parsedId);
     if (foundLocal) {
-      setSelectedCapsule(foundLocal);
+      handleOpenCapsule(foundLocal);
       const next = new URLSearchParams(searchParams);
       next.delete('capsuleId');
       setSearchParams(next, { replace: true });
@@ -111,7 +125,7 @@ export const useTimeCapsulePageLogic = () => {
         .getById(parsedId)
         .then((res) => {
           if (!cancelled && res) {
-            setSelectedCapsule(res);
+            handleOpenCapsule(res);
           }
         })
         .catch(() => {
@@ -133,7 +147,7 @@ export const useTimeCapsulePageLogic = () => {
     }
 
     return undefined;
-  }, [searchParams, setSearchParams, unlockedCapsules, isLoading, showFeedback]);
+  }, [searchParams, setSearchParams, unlockedCapsules, isLoading, showFeedback, handleOpenCapsule]);
 
   const handleSelectPreset = (preset: Exclude<TimeCapsulePresetId, 'custom'>) => {
     const target = computePresetDate(preset);
@@ -237,6 +251,8 @@ export const useTimeCapsulePageLogic = () => {
   return {
     sealedCount,
     unlockedCapsules,
+    unreadUnlockedCount,
+    hasUnreadUnlocked,
     isLoading,
     isError,
     refetch,
@@ -254,6 +270,7 @@ export const useTimeCapsulePageLogic = () => {
     isSealing: sealCapsule.isPending,
     selectedCapsule,
     setSelectedCapsule,
+    handleOpenCapsule,
     feedback,
     setFeedback,
     showFeedback,

@@ -23,6 +23,7 @@ export const mapDbTaskToUITask = (t: DbTask): UITask => ({
   description: t.descrizione || '',
   location: t.luogo || '',
   parent_id: t.parent_id,
+  reminders: t.reminders ?? null,
   subtasks: [],
 });
 
@@ -48,6 +49,7 @@ export const mapTaskToSummary = (
     description: t.descrizione ?? "",
     location: t.luogo ?? "",
     parent_id: t.parent_id,
+    reminders: t.reminders ?? null,
     hasActiveSubtasks: !!t.subtasks && t.subtasks.some(st => !st.fatto),
     ...extraProps
   };

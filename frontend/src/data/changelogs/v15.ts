@@ -6,22 +6,27 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     id: 'v15.6.0',
     version: '15.6.0',
     date: 'Novembre 2026',
-    title: 'Time Capsule, Citazioni Sincronizzate & Restyling Tab Messaggi',
+    title: 'Time Capsule, Promemoria Task/Eventi & Citazioni Sincronizzate',
     isLatest: true,
     published: false,
     highlights: [
+      'Promemoria multipli e notifiche push automatiche per Task ed Eventi (anche ricorrenti), con sblocco in background all\'ora esatta anche per le Capsule Temporali.',
       'Nuova sezione Lettere al Futuro Te (Time Capsule): scrivi lettere o promemoria cifrati che restano nascosti fino alla data di sblocco scelta, su Web e Mobile.',
       'Citazione del Giorno sincronizzata tra tutti i dispositivi con il nuovo archivio `Citazioni & Autori` (`/quotes`) per gestire le proprie frasi personali e consultarle per autore.',
     ],
     features: [
+      'Promemoria multipli su Task ed Eventi (Desktop & Mobile): icona sveglia accanto a Scadenza/Data con modale centrale multi-selezione tra preimpostati e personalizzati (minuti, ore, giorni, settimane, mesi), notifiche push Android dedicate e apertura diretta del giorno.',
       'Sezione dedicata `/time-capsule` su Desktop e modale a tutta pagina su Mobile (`Scrivi al futuro te`) con preset scadenza, contatore anonimo capsule in viaggio, cifratura `Fernet` at-rest e notifica permanente allo sblocco.',
       'Sincronizzazione centralizzata della Citazione del Giorno (`quotes.csv` + citazioni personali private per utente) con rotazione senza ripetizioni su PC e smartphone.',
       'Nuovo modulo Archivio `Citazioni & Autori` (`/quotes` Desktop & Mobile) con slider Citazioni/Autori, tabella autori con conteggio e filtri rapidi, e CRUD ottimistico delle proprie citazioni (autore opzionale con fallback `Personale`).',
     ],
     improvements: [
+      'Capsule Temporali: sblocco automatico in background all\'orario previsto, modali di lettura dedicati su Desktop e Mobile e indicatore visivo limitato alle sole lettere non ancora lette.',
       'Rinominata la tab "Messaggi Effimeri" in "Messaggi", aggiunto il pulsante "Scrivi al futuro te!" sopra gli amici e spostato l\'avviso di autodistruzione nel placeholder del campo testo.',
     ],
-    fixes: [],
+    fixes: [
+      'Spunta istantanea (0ms) per episodi e stagioni Serie TV anche in Modalità Inserimento Storico su Mobile, con salvataggio in blocco delle stagioni senza rallentamenti ed estensione della modalità storica al dettaglio episodio.',
+    ],
   },
   {
     id: 'v15.5.2',

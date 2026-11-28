@@ -22,6 +22,7 @@ CHANNEL_GENERAL = "vita_general"
 CHANNEL_SHOPPING = "vita_shopping"
 CHANNEL_SOCIAL = "vita_social"
 CHANNEL_ALERTS = "vita_alerts"
+CHANNEL_REMINDERS = "vita_reminders"
 
 VITA_ACCENT_COLOR = "#10B981"
 VITA_SMALL_ICON = "ic_stat_vita"
@@ -334,6 +335,14 @@ def _build_interaction_push_payload(
         if hydrated.reference_id:
             data["route"] = f"/time-capsule?capsuleId={hydrated.reference_id}"
         return ("🕰️ Capsula Temporale sbloccata", _truncate(hydrated.content), CHANNEL_GENERAL, data)
+
+    if itype == "TASK_REMINDER":
+        data["route"] = f"/giorno?date={hydrated.target_date}" if hydrated.target_date else "/giorno"
+        return ("⏰ Promemoria Task", _truncate(hydrated.content), CHANNEL_REMINDERS, data)
+
+    if itype == "EVENT_REMINDER":
+        data["route"] = f"/giorno?date={hydrated.target_date}" if hydrated.target_date else "/giorno"
+        return ("📅 Promemoria Evento", _truncate(hydrated.content), CHANNEL_REMINDERS, data)
 
     if itype == "SYSTEM_ALERT":
         data["open_notifications_sheet"] = "true"

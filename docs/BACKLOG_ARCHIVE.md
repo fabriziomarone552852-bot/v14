@@ -8,6 +8,9 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-047** | Ottimizzazione 0ms Inserimento Storico Episodi/Stagioni Serie TV Mobile, Salvataggio Batch & Modularizzazione Hook Trackers (<270 righe) | `trackers` / mobile & arch | 🟢 Supportato | 🟢 Completato | Novembre 2026 |
+| **CAPSULE-001** | Verifica Lettura Lettere dal Futuro Sbloccate, Stato Lettura (`read_at`) & Modali Lettura Desktop/Mobile | `capsules` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
+| **NOTIF-002** | Promemoria Multipli Task & Eventi (Modale Centrale `Personalizzata`, Scheduler Proxmox, Push `vita_reminders` & Sblocco Automatico Time Capsule) | `notifications` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **FEAT-010** | Sincronizzazione Centralizzata Quotes, Citazioni Personali & Modulo Archivio `Citazioni & Autori` (`/quotes` Desktop & Mobile con slider Citazioni/Autori e tabella conteggi) | `core` / quotes | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **FEAT-016** | Lettere al Futuro Te — Time Capsule (Backend Cifrato `Fernet`, Notifica Sblocco, Webpage Desktop & Modale Mobile `/time-capsule`) | `capsules` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **FEAT-013** | Archivio Notifiche & Avvisi Permanente (`/notifications` Desktop & Mobile, Filtri, Deep-Link & Lettura 0ms) | `notifications` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
@@ -119,6 +122,31 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-047] Ottimizzazione 0ms Inserimento Storico Episodi/Stagioni Serie TV Mobile & Modularizzazione Hook Trackers (🟢 Completato)
+
+#### 📋 Descrizione & Funzionalità Implementate
+Eliminata la latenza su smartphone durante la spunta storica (e normale) di episodi e stagioni Serie TV, con contestuale scomposizione modulare degli hook oltre soglia dimensionale:
+- **Optimistic UI Sincrona a 0ms & Batch Stagioni (`useEpisodeWatchMutations.ts` + `episodeWatchCacheUtils.ts`)**: aggiornamento sincrono in RAM delle cache `detail` e `series` prima di `cancelQueries`, snapshot isolato per singolo `episode_id` (rollback sicuro anche con tocchi concorrenti), mutazione `batchToggleEpisodesWatched` (concorrenza controllata a blocchi di 6) per intere stagioni/reset multipli senza cicli `forEach`, ottimizzazione `markAllEpisodesWatched` e invalidazione finale unica (`isMutating <= 1`).
+- **Propagazione `isHistoricMode` & Rimozione `JSON.stringify`**: passato `isHistoricMode` anche a `MobileEpisodeDetailView` / `useEpisodeDetailLogic` e sostituito il confronto profondo `JSON.stringify` in `useTVSeriesPageLogic` con controllo diretto per riferimento.
+- **Scomposizione Modulare (<270 righe per file, Zero `any`)**: suddivisi `useTrackersMutations.ts` (in `useEpisodeWatchMutations`, `episodeWatchCacheUtils`, `useEpisodeLogMutations`, `useSeriesQuoteMutations`, `useMediaListAndPlatformMutations`), `useTVSeriesPageLogic.ts` (in `useSeriesDetailNavigationState`, `useSeriesTMDBSearchAndDiscover`) e `useEpisodeDetailLogic.ts` (in `useEpisodeReviewComments`, `episodeDetailUtils`).
+
+### [CAPSULE-001] Verifica Lettura Lettere dal Futuro Sbloccate, Stato Lettura (`read_at`) & Modali Desktop/Mobile (🟢 Completato)
+
+#### 📋 Descrizione & Funzionalità Implementate
+Verificato e rifinito end-to-end il flusso di apertura, visualizzazione e stato di lettura delle capsule temporali sbloccate:
+- **Stato Lettura Persistente (`read_at`)**: aggiunta colonna `read_at` su `time_capsules` (migrazione Alembic idempotente `s8t9u0v1w2x3` + compatibilità avvio in `backend/core/models.py`), endpoint `PATCH /api/v1/time-capsules/{capsule_id}/read` e mutation ottimistica a `0ms` in `useTimeCapsules.ts` (aggiornata sia al tap in lista/cassetto sia via deep-link da notifica). Il pallino sull'icona busta su mobile e gli indicatori sulle card segnalano esclusivamente le lettere sbloccate non ancora lette.
+- **Modale Lettura Mobile Full-Screen (`MobileTimeCapsuleReadModal.tsx`)**: modale dedicato a tutta pagina su `MobileBaseModal` (`z-[10070]`, `backPriority={30}` superiore al cassetto, intercettazione `Escape`), intestazione essenziale `"dal DD MMMM YYYY HH:mm"`, cestino rapido a sinistra della `X`, corpo pulito con oggetto, `"Consegnata il DD MMMM YYYY alle HH:mm"` e testo lettera senza footer inferiore.
+- **Modale Lettura Desktop (`TimeCapsuleReadModal.tsx`)**: spostato in `createPortal(..., document.body)` (`z-[9999]`) per oscurare correttamente l'intera viewport compreso il menu laterale; header neutro `bg-slate-50` con `"dal DD MMMM YYYY HH:mm"`, cestino + `X` nello stile Task/Eventi, corpo diretto senza riquadri ridondanti né footer e helper condiviso `timeCapsuleUtils.ts`.
+
+### [NOTIF-002] Promemoria Multipli Task & Eventi, Scheduler Proxmox & Sblocco Automatico Time Capsule (🟢 Completato)
+
+#### 📋 Descrizione & Funzionalità Implementate
+Implementato il sistema completo di promemoria multipli automatici su Task ed Eventi (Desktop & Mobile) con esecuzione periodica su `vita_backend` (Proxmox):
+- **Modello Dati & Migrazione Idempotente (`r7s8t9u0v1w2`)**: aggiunta colonna `reminders` (`JSON` array di regole `{ value, unit }`) su `tasks` ed `events` + tabella tecnica `reminder_dispatches` (`UNIQUE(entity_type, entity_id, occurrence_key)`) per garantire zero doppioni al riavvio e supportare pienamente gli eventi ricorrenti (`rrule` + `esclusioni`).
+- **Scheduler Proxmox (`backend/domains/notifications/reminder_scheduler.py`)**: loop asincrono ogni 60s in `lifespan` con finestra catch-up di 10 minuti, calcolo calendario reale (`dateutil.relativedelta` in `Europe/Rome`, invio alle `09:00` per Task ed Eventi *Tutto il giorno*), esclusione task completati (`fatto = True`), pulizia automatica dispatch su modifica/cancellazione e sblocco automatico in background delle Capsule Temporali scadute tramite `deliver_due_capsules_for_user`.
+- **Notifiche Push & Deep-Link**: nuovo canale Android `vita_reminders`, tipi permanenti `TASK_REMINDER` / `EVENT_REMINDER` con `target_date` e apertura diretta di `/giorno?date=YYYY-MM-DD` tramite `DayContext`.
+- **UI Desktop & Mobile (`ReminderTriggerButton`, `ReminderPickerModal`, `ReminderUnitPickerModal`, `ReminderSummaryBadges`)**: pulsante sveglia all'estremo destro di `Scadenza` / `Ora Inizio` (grigio disabilitato senza data, blu attivo con data e promemoria impostati), modale centrale stile `Nuova Categoria` con multi-selezione preimpostati + sezione *Personalizzata* su rigo unico (numero + selettore frequenza + `+ Aggiungi`) e badge riepilogo nei modali di dettaglio.
 
 ### [FEAT-010] Database, Sincronizzazione Citazioni Giornaliere & Modulo Archivio `Citazioni & Autori` (🟢 Completato)
 

@@ -40,6 +40,16 @@ def get_time_capsule_detail(
     return service.get_unlocked_capsule(db, current_user, capsule_id)
 
 
+@router.patch("/{capsule_id}/read", response_model=schemas.TimeCapsuleResponse)
+def mark_time_capsule_read(
+    capsule_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Segna una capsula sbloccata come letta dall'utente."""
+    return service.mark_unlocked_capsule_read(db, current_user, capsule_id)
+
+
 @router.delete("/{capsule_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_time_capsule(
     capsule_id: int,

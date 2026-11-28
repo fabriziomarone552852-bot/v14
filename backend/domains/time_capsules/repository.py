@@ -87,6 +87,15 @@ def claim_unlock_notification(db: Session, capsule_id: int, now_utc: datetime) -
     return updated == 1
 
 
+def mark_unlocked_as_read(db: Session, capsule: TimeCapsule, read_at: datetime) -> TimeCapsule:
+    """Segna una capsula sbloccata come letta se non è già stata aperta in precedenza."""
+    if capsule.read_at is None:
+        capsule.read_at = read_at
+        db.commit()
+        db.refresh(capsule)
+    return capsule
+
+
 def delete(db: Session, capsule: TimeCapsule) -> None:
     db.delete(capsule)
     db.commit()

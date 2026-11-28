@@ -201,6 +201,22 @@ def ensure_database_schema_compat() -> None:
             """,
             "CREATE INDEX IF NOT EXISTS ix_device_push_tokens_user_id ON device_push_tokens(user_id);",
             "CREATE INDEX IF NOT EXISTS ix_device_push_tokens_is_active ON device_push_tokens(is_active);",
+            "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS reminders JSON;",
+            "ALTER TABLE events ADD COLUMN IF NOT EXISTS reminders JSON;",
+            """
+            CREATE TABLE IF NOT EXISTS reminder_dispatches (
+                id SERIAL PRIMARY KEY,
+                entity_type VARCHAR(20) NOT NULL,
+                entity_id INTEGER NOT NULL,
+                occurrence_key VARCHAR(120) NOT NULL,
+                target_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                sent_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+                CONSTRAINT uq_reminder_dispatch_key UNIQUE (entity_type, entity_id, occurrence_key)
+            );
+            """,
+            "CREATE INDEX IF NOT EXISTS ix_reminder_dispatches_entity_type ON reminder_dispatches(entity_type);",
+            "CREATE INDEX IF NOT EXISTS ix_reminder_dispatches_entity_id ON reminder_dispatches(entity_id);",
+            "ALTER TABLE time_capsules ADD COLUMN IF NOT EXISTS read_at TIMESTAMP WITH TIME ZONE;",
         ]
 
         for stmt in statements:

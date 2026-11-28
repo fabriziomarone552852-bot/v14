@@ -8,6 +8,7 @@ export interface TimeCapsuleResponse {
   created_at: string;
   unlock_at: string;
   unlock_notified_at: string | null;
+  read_at: string | null;
 }
 
 export interface TimeCapsuleOverviewResponse {

@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.core.database import Base
@@ -58,6 +58,7 @@ class Event(Base):
     rrule: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     esclusioni: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     google_event_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, index=True)
+    reminders: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
 
     category: Mapped[Optional["UserCategory"]] = relationship(
         "UserCategory",

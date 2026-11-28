@@ -1,9 +1,11 @@
 // src/mobile/components/modals/MobileEventNewModal.tsx
 import React, { useState } from 'react';
-import { CategoryGenre, type DbEvent, type CalendarEvent } from '@/types';
+import { CategoryGenre, type DbEvent, type CalendarEvent, type ReminderContextMode } from '@/types';
 import CategorySelect from '@/components/shared/utils/CategorySelect';
 import MobileBaseModal from './MobileBaseModal';
 import { FormInput, FormTextarea, LocationAutocompleteInput } from '@/components/shared/form';
+import { ReminderPickerModal } from '@/components/shared/reminders/ReminderPickerModal';
+import { normalizeReminderList } from '@/utils/reminderUtils';
 import { useEventFormLogic } from '@/hooks/forms/useEventFormLogic';
 import { MobileEventDateTimeSection } from './event/MobileEventDateTimeSection';
 import { MobileEventRecurrenceSection } from './event/MobileEventRecurrenceSection';
@@ -53,8 +55,15 @@ export const MobileEventNewModal: React.FC<MobileEventNewModalProps> = ({
   });
 
   const [isFreqModalOpen, setIsFreqModalOpen] = useState(false);
+  const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
 
   if (!isOpen) return null;
+
+  const effectiveIsAllDay = newEventForm.tutto_il_giorno || !newEventForm.ora_inizio.trim();
+  const reminderMode: ReminderContextMode = effectiveIsAllDay ? 'event-allday' : 'event-timed';
+  const displayedReminders = effectiveIsAllDay
+    ? normalizeReminderList(newEventForm.reminders, 'event-allday')
+    : newEventForm.reminders;
 
   return (
     <>
@@ -105,6 +114,8 @@ export const MobileEventNewModal: React.FC<MobileEventNewModalProps> = ({
             setNewEventForm={setNewEventForm}
             activeDatePicker={activeDatePicker}
             setActiveDatePicker={setActiveDatePicker}
+            displayedReminders={displayedReminders}
+            onOpenReminderModal={() => setIsReminderModalOpen(true)}
           />
 
           {/* Rigo 5: Tutto il giorno / Ricorrenza */}
@@ -157,6 +168,15 @@ export const MobileEventNewModal: React.FC<MobileEventNewModalProps> = ({
         rruleFreq={rruleFreq}
         setRruleFreq={setRruleFreq}
         rruleInterval={rruleInterval}
+      />
+
+      {/* Modal Scelta Promemoria */}
+      <ReminderPickerModal
+        isOpen={isReminderModalOpen}
+        onClose={() => setIsReminderModalOpen(false)}
+        value={displayedReminders}
+        onChange={(reminders) => setNewEventForm((prev) => ({ ...prev, reminders }))}
+        mode={reminderMode}
       />
     </>
   );

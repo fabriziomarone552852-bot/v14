@@ -44,3 +44,7 @@ class TimeCapsule(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    read_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )

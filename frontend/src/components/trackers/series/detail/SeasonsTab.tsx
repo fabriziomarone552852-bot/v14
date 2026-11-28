@@ -44,7 +44,7 @@ export const SeasonsTab: React.FC<SeasonsTabProps> = ({
     initialEpisode ? initialEpisode.season_number : initialSeasonNumber
   );
 
-  const { toggleEpisodeWatched } = useTrackersMutations();
+  const { toggleEpisodeWatched, batchToggleEpisodesWatched } = useTrackersMutations();
   const { data: extras } = useSeriesExtras(tmdbSeries.tmdb_id);
 
   // Mappa dei metadati completi delle stagioni da TMDB extras
@@ -116,28 +116,32 @@ export const SeasonsTab: React.FC<SeasonsTabProps> = ({
   ) => {
     if (!requireTracking(e)) return;
     const isChecked = seasonMinWatchCount > 0;
+    const items: Array<{ episode_id: number; watched: boolean; is_historic?: boolean }> = [];
 
     for (const ep of seasonEpisodes) {
       const current = ep.watch_count || 0;
       if (isChecked) {
-        toggleEpisodeWatched({ episode_id: ep.id, watched: false });
+        items.push({ episode_id: ep.id, watched: false });
       } else if (current <= seasonMinWatchCount) {
-        toggleEpisodeWatched({ episode_id: ep.id, watched: true, is_historic: isHistoricMode });
+        items.push({ episode_id: ep.id, watched: true, is_historic: isHistoricMode });
       }
+    }
+    if (items.length > 0) {
+      batchToggleEpisodesWatched({ items });
     }
   };
 
   const changeAllEpisodes = (episodes: TMDBEpisode[], delta: number, targetCount: number) => {
     if (!requireTracking()) return;
-    for (const ep of episodes) {
-      const current = ep.watch_count || 0;
-      if (current === targetCount) {
-        if (delta > 0) {
-          toggleEpisodeWatched({ episode_id: ep.id, watched: true, is_historic: isHistoricMode });
-        } else if (delta < 0) {
-          toggleEpisodeWatched({ episode_id: ep.id, watched: false });
-        }
-      }
+    const items = episodes
+      .filter((ep) => (ep.watch_count || 0) === targetCount)
+      .map((ep) => ({
+        episode_id: ep.id,
+        watched: delta > 0,
+        is_historic: delta > 0 ? isHistoricMode : undefined,
+      }));
+    if (items.length > 0) {
+      batchToggleEpisodesWatched({ items });
     }
   };
 

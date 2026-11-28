@@ -9,6 +9,7 @@ import { TaskTreeNode } from '@/components/shared/utils/TaskTreeNode';
 import { TaskCopySubtasksModal } from '@/components/shared/tasks/TaskCopySubtasksModal';
 import { formatToItalianShortDate } from '@/utils/dateUtils';
 import { LocationPreview } from '@/components/shared/form';
+import { ReminderSummaryBadges } from '@/components/shared/reminders/ReminderSummaryBadges';
 import { useTaskDetailLogic } from '@/hooks/forms/useTaskDetailLogic';
 
 interface TaskDetailModalProps {
@@ -148,6 +149,7 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 Scadenza: {selectedTask.deadline ? formatToItalianShortDate(selectedTask.deadline) : 'Nessuna'}
               </span>
             </div>
+            <ReminderSummaryBadges reminders={selectedTask.reminders} mode="task" />
           </div>
 
           {selectedTask.location && (

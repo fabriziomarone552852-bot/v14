@@ -43,6 +43,7 @@ class TimeCapsuleResponse(ORMBaseModel):
     created_at: datetime
     unlock_at: datetime
     unlock_notified_at: Optional[datetime] = None
+    read_at: Optional[datetime] = None
 
 
 class TimeCapsuleOverviewResponse(StrictBaseModel):

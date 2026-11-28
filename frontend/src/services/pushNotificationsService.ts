@@ -56,6 +56,16 @@ const ANDROID_CHANNELS: Channel[] = [
     lights: true,
     lightColor: '#F59E0B',
   },
+  {
+    id: 'vita_reminders',
+    name: 'Promemoria Task ed Eventi',
+    description: 'Avvisi programmati per scadenze task ed eventi in agenda',
+    importance: 4,
+    visibility: 1,
+    vibration: true,
+    lights: true,
+    lightColor: '#2563EB',
+  },
 ];
 
 export const isNativePushSupported = (): boolean => {

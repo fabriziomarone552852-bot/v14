@@ -1,4 +1,5 @@
 import type { Category } from './categories';
+import type { ReminderRule } from './reminders';
 
 export interface DbEvent {
   id: number;
@@ -14,6 +15,7 @@ export interface DbEvent {
   category_name?: string | null;
   rrule?: string | null;
   esclusioni?: string | null;
+  reminders?: ReminderRule[] | null;
 }
 
 export interface CalendarEvent {
@@ -31,4 +33,5 @@ export interface CalendarEvent {
   tutto_il_giorno?: boolean;
   rrule?: string;
   esclusioni?: string | null;
+  reminders?: ReminderRule[] | null;
 }
