@@ -137,14 +137,14 @@ async def import_episode_watch_row(
             tracking = UserSeriesTracking(
                 user_id=user.id,
                 series_tmdb_id=tmdb_id,
-                status="watching",
+                status="watching" if season_num > 0 else "to_watch",
                 added_at=first_watched or watched_at,
             )
             db.add(tracking)
             db.flush()
             result["series_imported"] += 1
         existing_series_trackings[tmdb_id] = tracking
-    elif tracking.status == "to_watch":
+    elif tracking.status == "to_watch" and season_num > 0:
         tracking.status = "watching"
         tracking.updated_at = datetime.now(timezone.utc)
 

@@ -128,7 +128,7 @@ export const useEpisodeWatchMutations = () => {
 
       const markUnwatchedList = (episodes?: TMDBEpisode[]) =>
         episodes?.map((ep) =>
-          (ep.watch_count || 0) > 0
+          (ep.season_number || 0) <= 0 || (ep.watch_count || 0) > 0
             ? ep
             : applyDeltasToEpisode(
                 ep,

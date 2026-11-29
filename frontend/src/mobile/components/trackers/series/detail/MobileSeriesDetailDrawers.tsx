@@ -12,6 +12,7 @@ import { MobileTrackerListsDrawer } from '../../shared/detail/MobileTrackerLists
 import { MobileTrackerListManagerModal } from '../../shared/detail/MobileTrackerListManagerModal';
 import { TrackerListDetailModal } from '@/components/trackers/shared/detail/TrackerListDetailModal';
 import { MobileSeriesOptionsModal } from './MobileSeriesOptionsModal';
+import { computeSeriesStatusFromEpisodes } from '@/utils/seriesStatusUtils';
 
 export interface MobileSeriesDetailDrawersProps {
   tmdbSeries: TMDBSeries;
@@ -129,10 +130,7 @@ export const MobileSeriesDetailDrawers: React.FC<MobileSeriesDetailDrawersProps>
           }
         }}
         onResumeSeries={() => {
-          const hasWatched = Boolean(
-            tmdbSeries.episodes?.some((ep) => ep.is_watched || (ep.watch_count ?? 0) > 0)
-          );
-          const targetStatus = hasWatched ? 'watching' : 'to_watch';
+          const targetStatus = computeSeriesStatusFromEpisodes(tmdbSeries.episodes);
           if (targetTmdbId) {
             updateSeries({
               id: targetTmdbId,

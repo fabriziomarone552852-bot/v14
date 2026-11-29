@@ -3,12 +3,33 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.8.2',
+    version: '15.8.2',
+    date: 'Novembre 2026',
+    title: 'Completamento Serie TV Senza Episodi Speciali',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Gli Episodi Speciali (Stagione 0) non bloccano più il completamento delle Serie TV: completate tutte le stagioni regolari, la serie passa automaticamente a Completata/In attesa (e chiude regolarmente i Rewatch).',
+      'Anche "Segna tutta la serie come vista", il prossimo episodio da guardare e la ripresa di una serie abbandonata ora considerano solo le stagioni regolari, lasciando gli speciali opzionali e spuntabili singolarmente.',
+    ],
+    features: [],
+    improvements: [
+      'Aggiornamento istantaneo a 0ms dello stato della serie (Da iniziare / In corso / Completata) al tocco sugli episodi regolari e riallineamento automatico delle serie già presenti in database.',
+      'Allineate le statistiche di previsione episodi rimanenti e media rewatch al conteggio delle sole stagioni regolari.',
+    ],
+    fixes: [
+      'Risolto il bug per cui le serie con Episodi Speciali non visti rimanevano bloccate su "In corso" anche dopo aver terminato tutti gli episodi regolari.',
+      'Evitato che la visione di un solo episodio speciale (o il suo import da Bingers) sposti una serie mai iniziata in "In corso" o compaia prima della Stagione 1 come prossimo episodio.',
+    ],
+  },
+  {
     id: 'v15.8.1',
     version: '15.8.1',
     date: 'Novembre 2026',
     title: 'Tasto Indietro Mobile Unificato su Tutta l\'App',
-    isLatest: true,
-    published: false,
+    isLatest: false,
+    published: true,
     highlights: [
       'Tasto Indietro su Mobile ripensato in ordine reale di apertura: ogni finestra, cassetto, selettore o sotto-schermata si chiude sempre nell\'ordine esatto in cui è stato aperto.',
       'Risolto in Serie TV e Film il conflitto per cui premere Indietro nella scheda dettaglio faceva arretrare di nascosto la ricerca sottostante invece di chiudere la scheda.',

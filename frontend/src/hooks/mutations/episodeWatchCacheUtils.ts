@@ -6,6 +6,7 @@ import type {
   TMDBEpisode,
   UserEpisodeLog,
 } from '@/types/trackers';
+import { computeSeriesStatusFromEpisodes, getRegularEpisodes } from '@/utils/seriesStatusUtils';
 
 export const EPISODE_WATCH_MUTATION_KEY = ['trackers', 'episodeWatch'] as const;
 
@@ -130,7 +131,11 @@ export const applyEpisodesDeltaSynchronously = (
         captureSnapshot(ep);
         return applyDeltasToEpisode(ep, deltas, nowIso);
       });
-      return { ...s, episodes: updatedEpisodes };
+      const nextStatus =
+        s.status === 'dropped' || getRegularEpisodes(updatedEpisodes).length === 0
+          ? s.status
+          : computeSeriesStatusFromEpisodes(updatedEpisodes);
+      return { ...s, status: nextStatus, episodes: updatedEpisodes };
     });
     return listChanged ? updatedList : old;
   });
@@ -170,13 +175,19 @@ export const rollbackEpisodesFromSnapshot = (
     const nextList = old.map((s) => {
       if (!s.episodes || !s.episodes.some((ep) => shouldRestore(ep.id))) return s;
       listChanged = true;
+      const restoredEpisodes = s.episodes.map((ep) => {
+        if (!shouldRestore(ep.id)) return ep;
+        const snap = previousByEpisode.get(ep.id)!;
+        return { ...ep, watch_count: snap.watch_count, is_watched: snap.is_watched, logs: snap.logs };
+      });
+      const restoredStatus =
+        s.status === 'dropped' || getRegularEpisodes(restoredEpisodes).length === 0
+          ? s.status
+          : computeSeriesStatusFromEpisodes(restoredEpisodes);
       return {
         ...s,
-        episodes: s.episodes.map((ep) => {
-          if (!shouldRestore(ep.id)) return ep;
-          const snap = previousByEpisode.get(ep.id)!;
-          return { ...ep, watch_count: snap.watch_count, is_watched: snap.is_watched, logs: snap.logs };
-        }),
+        status: restoredStatus,
+        episodes: restoredEpisodes,
       };
     });
     return listChanged ? nextList : old;

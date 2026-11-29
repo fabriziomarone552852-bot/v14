@@ -10,6 +10,7 @@ import type {
   UpcomingEpisode,
   GenericSuccessResponse,
 } from '@/types/trackers';
+import { computeSeriesStatusFromEpisodes, getRegularEpisodes } from '@/utils/seriesStatusUtils';
 
 export interface EpisodeLogMutationPayload {
   rating?: number | null;
@@ -77,9 +78,17 @@ const syncUpdatedEpisodeToCaches = (
       if (!Array.isArray(old)) return old;
       return old.map((s) => {
         if (!s.episodes || !s.episodes.some((ep) => ep.id === updatedEp.id)) return s;
+        const updatedEpisodes = s.episodes.map((ep) =>
+          ep.id === updatedEp.id ? { ...ep, ...updatedEp } : ep
+        );
+        const nextStatus =
+          s.status === 'dropped' || getRegularEpisodes(updatedEpisodes).length === 0
+            ? s.status
+            : computeSeriesStatusFromEpisodes(updatedEpisodes);
         return {
           ...s,
-          episodes: s.episodes.map((ep) => (ep.id === updatedEp.id ? { ...ep, ...updatedEp } : ep)),
+          status: nextStatus,
+          episodes: updatedEpisodes,
         };
       });
     });
@@ -147,11 +156,17 @@ export const useEpisodeLogMutations = () => {
           if (!Array.isArray(old)) return old;
           return old.map((s) => {
             if (!s.episodes?.some((ep) => ep.id === episode_id)) return s;
+            const updatedEpisodes = s.episodes.map((ep) =>
+              ep.id === episode_id ? appendOptimisticLogToEpisode(ep, payload) : ep
+            );
+            const nextStatus =
+              s.status === 'dropped' || getRegularEpisodes(updatedEpisodes).length === 0
+                ? s.status
+                : computeSeriesStatusFromEpisodes(updatedEpisodes);
             return {
               ...s,
-              episodes: s.episodes.map((ep) =>
-                ep.id === episode_id ? appendOptimisticLogToEpisode(ep, payload) : ep
-              ),
+              status: nextStatus,
+              episodes: updatedEpisodes,
             };
           });
         }

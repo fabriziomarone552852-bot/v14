@@ -130,15 +130,25 @@ def mark_episode_watched(db: Session, user_id: int, episode_id: int, is_historic
     return tracking
 
 def mark_all_episodes_watched(db: Session, user_id: int, tmdb_series_id: int, is_historic: bool = False) -> None:
-    # Get all episodes for the series
-    stmt = select(TMDBEpisode).where(TMDBEpisode.series_tmdb_id == tmdb_series_id)
+    # Considera solo gli episodi delle stagioni regolari (esclude gli Episodi Speciali / Stagione 0)
+    stmt = select(TMDBEpisode).where(
+        TMDBEpisode.series_tmdb_id == tmdb_series_id,
+        TMDBEpisode.season_number > 0,
+    )
     episodes = db.execute(stmt).scalars().all()
-    
-    # Get existing logs
-    logs_stmt = select(UserEpisodeLog.episode_id).where(UserEpisodeLog.user_id == user_id)
+    if not episodes:
+        return
+
+    episode_ids = [ep.id for ep in episodes]
+
+    # Get existing logs for this series' regular episodes
+    logs_stmt = select(UserEpisodeLog.episode_id).where(
+        UserEpisodeLog.user_id == user_id,
+        UserEpisodeLog.episode_id.in_(episode_ids),
+    )
     existing_episode_ids = set(db.execute(logs_stmt).scalars().all())
     
-    # Create logs only for unwatched episodes
+    # Create logs only for unwatched regular episodes
     watched_at = None if is_historic else datetime.now(timezone.utc)
     new_logs = []
     for ep in episodes:

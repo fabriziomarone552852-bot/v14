@@ -8,6 +8,7 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-050** | Esclusione Episodi Speciali (Stagione 0) da Completamento Serie TV, Rewatch, Prossimo Episodio, "Segna Tutto Visto", Ottimistico 0ms & Riallineamento DB (`t9u0v1w2x3y4`) | `trackers` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **MOBILE-001** | Navigazione Tasto Indietro Mobile Unificata (LIFO) su Tutta l'App (Agenda, Calendari, Spesa, Trackers, Archivio, Selettori & Modali) + Modularizzazione Componenti Trackers | `mobile` / UI & arch | 🟢 Supportato | 🟢 Completato | Novembre 2026 |
 | **TRACKERS-049** | Finestra Rapida Visione Episodio Mobile, Diario Pulito (Sezioni Vuote & Ordine Episodi), Cristallizzazione Date Recensioni & Prossime Uscite Senza Uscite Future (Opzione 1B) | `trackers` / mobile & fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **TRACKERS-048** | Sincronizzazione Bidirezionale Film con Bingers & Nuova Integrazione Letterboxd (Import/Export ZIP & CSV, Matching Parallelo TMDB) + Fix Touch/Slittamento `StarRating` Mobile | `trackers` / sync & mobile | 🟢 Completato | 🟢 Completato | Novembre 2026 |
@@ -125,6 +126,18 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-050] Esclusione Episodi Speciali (Stagione 0) da Completamento Serie TV, Rewatch & Riallineamento DB (🟢 Completato)
+
+#### 📋 Descrizione & Funzionalità Implementate
+Uniformata la logica di completamento delle Serie TV su backend, frontend Desktop/Mobile e database affinché gli **Episodi Speciali (`season_number == 0`)** non blocchino mai lo stato di completamento, restando comunque visibili, consultabili, spuntabili e votabili singolarmente:
+- **Backend (`service.py`, `repository.py`, `bingers_import_series.py`, `test_series_completion_specials.py`)**:
+  - Filtrato `TMDBEpisode.season_number > 0` in `_sync_series_status` (calcolo `to_watch`/`watching`/`watched` e chiusura automatica `is_rewatching`), `watch_next_episode`, `_build_series_response_with_next`, `mark_all_episodes_watched`, `get_trackers_stats` (previsione episodi rimanenti e media rewatch serie) e nell'importazione `watches.csv` di Bingers.
+  - Copertura verificata con 6 nuovi unit test dedicati in `backend/tests/test_series_completion_specials.py`.
+- **Frontend & Optimistic UI 0ms (`seriesStatusUtils.ts`, `episodeWatchCacheUtils.ts`, `useEpisodeLogMutations.ts`, `useEpisodeWatchMutations.ts`, `SeriesDetailModal.tsx`, `MobileSeriesDetailDrawers.tsx`)**:
+  - Introdotto l'helper condiviso `seriesStatusUtils.ts` (`getRegularEpisodes`, `computeSeriesStatusFromEpisodes`) per calcolare lo stato della serie sulle sole stagioni regolari in modo coerente su Desktop e Mobile: aggiornamento ottimistico istantaneo a `0ms` dello stato serie al toggle/log episodio, salto della Stagione 0 in `markAllEpisodesWatched` e ripristino esatto dello stato alla ripresa di una serie abbandonata.
+- **Migrazione Idempotente & Riallineamento DB (`t9u0v1w2x3y4_recalculate_series_status_excluding_specials.py`)**:
+  - Applicata con successo sia su `test-smart` (`alembic-test.bat upgrade head`) sia su Proxmox produzione `family-smart` (`alembic-proxmox.bat upgrade head`), riallineando automaticamente le serie rimaste in `watching` solo per via di speciali non visti (inclusa *The Office (US)* in produzione).
 
 ### [MOBILE-001] Navigazione Tasto Indietro Mobile Unificata (LIFO) su Tutta l'App & Modularizzazione Trackers (🟢 Completato)
 

@@ -29,10 +29,22 @@ def _sync_series_status(db: Session, user_id: int, tmdb_series_id: int):
     if tracking.status == "dropped":
         return
 
-    total_eps_stmt = sqlalchemy.select(sqlalchemy.func.count(TMDBEpisode.id)).where(TMDBEpisode.series_tmdb_id == tmdb_series_id)
+    # Escludi gli episodi speciali (Stagione 0) dal calcolo del completamento e del rewatch
+    total_eps_stmt = sqlalchemy.select(sqlalchemy.func.count(TMDBEpisode.id)).where(
+        TMDBEpisode.series_tmdb_id == tmdb_series_id,
+        TMDBEpisode.season_number > 0,
+    )
     total_eps = db.execute(total_eps_stmt).scalar() or 0
 
-    watched_eps_stmt = sqlalchemy.select(sqlalchemy.func.count(sqlalchemy.func.distinct(UserEpisodeLog.episode_id)))        .join(TMDBEpisode, TMDBEpisode.id == UserEpisodeLog.episode_id)        .where(UserEpisodeLog.user_id == user_id, TMDBEpisode.series_tmdb_id == tmdb_series_id)
+    watched_eps_stmt = (
+        sqlalchemy.select(sqlalchemy.func.count(sqlalchemy.func.distinct(UserEpisodeLog.episode_id)))
+        .join(TMDBEpisode, TMDBEpisode.id == UserEpisodeLog.episode_id)
+        .where(
+            UserEpisodeLog.user_id == user_id,
+            TMDBEpisode.series_tmdb_id == tmdb_series_id,
+            TMDBEpisode.season_number > 0,
+        )
+    )
     watched_eps = db.execute(watched_eps_stmt).scalar() or 0
 
     if watched_eps == 0:
@@ -50,7 +62,10 @@ def _sync_series_status(db: Session, user_id: int, tmdb_series_id: int):
                     sqlalchemy.func.count(UserEpisodeLog.id).label("cnt")
                 )
                 .outerjoin(UserEpisodeLog, (UserEpisodeLog.episode_id == TMDBEpisode.id) & (UserEpisodeLog.user_id == user_id))
-                .where(TMDBEpisode.series_tmdb_id == tmdb_series_id)
+                .where(
+                    TMDBEpisode.series_tmdb_id == tmdb_series_id,
+                    TMDBEpisode.season_number > 0,
+                )
                 .group_by(TMDBEpisode.id)
                 .subquery()
             )
@@ -867,6 +882,8 @@ def watch_next_episode(db: Session, current_user: User, tmdb_id: int) -> TVSerie
     
     next_ep = None
     for tmdb_ep, user_logs, quotes in episodes_data:
+        if (tmdb_ep.season_number or 0) <= 0:
+            continue
         if len(user_logs) == 0:
             # First unwatched episode found
             next_ep = tmdb_ep
@@ -889,6 +906,8 @@ def _build_series_response_with_next(db, current_user, tracking, episodes_data, 
     
     # Trova il next_episode_to_watch
     for tmdb_ep, user_logs, quotes in episodes_data:
+        if (tmdb_ep.season_number or 0) <= 0:
+            continue
         if len(user_logs) == 0:
             response.next_episode_to_watch = _build_episode_response(tmdb_ep, user_logs, quotes, db=db)
             break
@@ -1607,7 +1626,7 @@ def get_full_stats(db: Session, current_user: User):
     watched_eps_by_series = defaultdict(int)
     for ep_id, logs in ep_watch_counts.items():
         ep = ep_map.get(ep_id)
-        if ep and len(logs) > 0:
+        if ep and (ep.season_number or 0) > 0 and len(logs) > 0:
             watched_eps_by_series[ep.series_tmdb_id] += 1
             
     remaining_episodes = 0
@@ -1809,7 +1828,8 @@ def get_full_stats(db: Session, current_user: User):
             total_first_watch_episodes += 1
             ep = ep_map.get(ep_id)
             if ep:
-                series_ep_counts[ep.series_tmdb_id].append(count)
+                if (ep.season_number or 0) > 0:
+                    series_ep_counts[ep.series_tmdb_id].append(count)
             if count > 1:
                 total_rewatch_episodes += (count - 1)
                 if ep:

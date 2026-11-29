@@ -1,5 +1,5 @@
 {
-    "version": "15.8.1",
+    "version": "15.8.2",
     "driveUrl": "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
-    "notes": "Sistemazione completa del tasto Indietro su Mobile in tutta l'app (Serie TV, Film, Agenda, Spesa, Impostazioni, Archivio, selettori e popup) con chiusura sempre fedele all'ultimo livello aperto."
+    "notes": "Gli Episodi Speciali (Stagione 0) non bloccano più il completamento delle Serie TV né il prossimo episodio da guardare, restando comunque consultabili e spuntabili a parte."
 }

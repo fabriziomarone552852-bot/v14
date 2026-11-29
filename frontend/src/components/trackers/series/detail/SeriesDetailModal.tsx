@@ -23,6 +23,7 @@ import {
   type TabType,
 } from './useSeriesDetailModalLogic';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
+import { computeSeriesStatusFromEpisodes } from '@/utils/seriesStatusUtils';
 
 export type { TabType } from './useSeriesDetailModalLogic';
 
@@ -132,10 +133,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
 
   const handleResume = () => {
     const targetTmdbId = tmdbSeries.tmdb_id || userTracking?.series_tmdb_id;
-    const hasWatched = Boolean(
-      tmdbSeries.episodes?.some((ep) => ep.is_watched || (ep.watch_count ?? 0) > 0)
-    );
-    const targetStatus = hasWatched ? 'watching' : 'to_watch';
+    const targetStatus = computeSeriesStatusFromEpisodes(tmdbSeries.episodes);
     if (targetTmdbId) {
       updateSeries({
         id: targetTmdbId,
