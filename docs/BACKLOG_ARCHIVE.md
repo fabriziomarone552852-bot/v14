@@ -8,6 +8,7 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-049** | Finestra Rapida Visione Episodio Mobile, Diario Pulito (Sezioni Vuote & Ordine Episodi), Cristallizzazione Date Recensioni & Prossime Uscite Senza Uscite Future (Opzione 1B) | `trackers` / mobile & fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **TRACKERS-048** | Sincronizzazione Bidirezionale Film con Bingers & Nuova Integrazione Letterboxd (Import/Export ZIP & CSV, Matching Parallelo TMDB) + Fix Touch/Slittamento `StarRating` Mobile | `trackers` / sync & mobile | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **TRACKERS-047** | Ottimizzazione 0ms Inserimento Storico Episodi/Stagioni Serie TV Mobile, Salvataggio Batch & Modularizzazione Hook Trackers (<270 righe) | `trackers` / mobile & arch | 🟢 Supportato | 🟢 Completato | Novembre 2026 |
 | **CAPSULE-001** | Verifica Lettura Lettere dal Futuro Sbloccate, Stato Lettura (`read_at`) & Modali Lettura Desktop/Mobile | `capsules` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
@@ -123,6 +124,21 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-049] Finestra Rapida Visione Episodio Mobile, Diario Pulito, Cristallizzazione Date Recensioni & Prossime Uscite Senza Uscite Future (🟢 Completato)
+
+#### 📋 Descrizione & Funzionalità Implementate
+Migliorata l'esperienza quotidiana delle Serie TV su smartphone (Diario e Prossime Uscite) e introdotta la cristallizzazione rigorosa delle date/orari di visione sul backend:
+- **Finestra Rapida Visione & Recensione Episodio (`MobileQuickWatchEpisodeModal.tsx`)**:
+  - Al tap sul pallino vuoto di un episodio nel Diario o nelle Prossime Uscite Mobile si apre una finestra centrale proporzionata (`74dvh`, `max-h-[600px]`, angoli arrotondati, `z-[10040]`) con banner backdrop 16:9 + titolo episodio sovrapposto, stelle centrate con drag fluido, area commento espandibile, barra **Data / Dove / Privacy** (modali centrali sovrapposti a `z-[10050]`/`z-[10060]`) e tasti **Annulla / Salva**.
+  - Al salvataggio crea un'unica voce di log (`POST /trackers/episodes/{id}/logs`) con aggiornamento ottimistico a `0ms` in `useEpisodeLogMutations.ts` (Diario, Dettaglio, Prossime Uscite + rollback su errore) e sincronizzazione automatica dello stato serie (`_sync_series_status`) anche su `add_episode_log` e `delete_episode_log` in `backend/domains/trackers/service.py`.
+- **Pulizia Sezioni Vuote & Ordinamento Storico Diario Mobile (`MobileTVSeriesDiarySlide.tsx`, `diarySortUtils.ts`, `useMobileTVDiaryLogic.ts`)**:
+  - *"I prossimi da guardare"*, *"Da riprendere"* e *"Nuove serie"* vengono nascoste automaticamente quando vuote (eliminando il vecchio riquadro segnaposto); se tutte e tre sono vuote compare un `EmptyState` centrato (*"Al momento non hai serie da guardare."*) mantenendo lo storico accessibile tirando verso il basso.
+  - Ordinamento deterministico dello storico (`sortDiaryWatchedHistory`): a parità di giorno locale, episodi della stessa serie vengono sempre mostrati in ordine crescente di stagione ed episodio (es. `E1050` sopra e `E1051` subito sotto).
+- **Cristallizzazione Data/Ora Recensioni Episodi (`reviewDateUtils.ts`, `useEpisodeDetailLogic.ts`, `router.py`, `service.py`, `test_episode_log_dates.py`)**:
+  - Modificare voto, recensione, piattaforma o privacy senza cambiare giorno omette `watched_at` dal `PATCH` (con ulteriore verifica `Europe/Rome` lato server), lasciando cristallizzati data e orario originali; solo il cambio data esplicito imposta `00:00 UTC` (e una nuova recensione del giorno corrente cristallizza l'ora attuale). Corretto anche il calcolo della data locale nel form (`toLocalIsoDate`).
+- **Prossime Uscite Mobile Senza Uscite Future — Opzione 1B (`MobileTVEpisodesTimeline.tsx`, `useMobileTVEpisodesTimeline.ts`, `useMobileTVTimelineData.ts`, `tvEpisodesTimelineUtils.ts`)**:
+  - In assenza di episodi oggi o futuri, la vista parte ancorata in fondo sull'`EmptyState` a schermo intero con tutte le ultime uscite nascoste sopra in ordine cronologico crescente (tirando verso il basso come nel Diario, con recupero illimitato oltre i 2-3 mesi, compensazione scorrimento pre-paint a `0ms` e refactoring modulare dell'hook da 506 a 232 righe).
 
 ### [TRACKERS-048] Sincronizzazione Bidirezionale Film con Bingers & Letterboxd + Fix Touch/Slittamento `StarRating` Mobile (🟢 Completato)
 

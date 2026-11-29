@@ -3,23 +3,27 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
-    id: 'v15.7.1',
-    version: '15.7.1',
+    id: 'v15.8.0',
+    version: '15.8.0',
     date: 'Novembre 2026',
-    title: 'Prossime Uscite Mobile, Cristallizzazione Date Episodi & Ordinamento Diario',
+    title: 'Finestra Rapida Episodi Mobile, Diario Pulito & Prossime Uscite',
     isLatest: true,
     published: false,
     highlights: [
-      'Prossime Uscite Serie TV Mobile senza uscite future: schermata vuota centrata a schermo intero con ultime puntate già uscite nascoste sopra, accessibili tirando verso il basso come nel Diario.',
-      'Data e orario delle visioni episodio cristallizzati: aggiungere o modificare voto, recensione o piattaforma giorni dopo non altera più l\'orario originale.',
-      'Storico Diario Serie TV Mobile ordinato per numero di episodio a parità di giorno per episodi della stessa serie.',
+      'Nuova finestra rapida su Mobile (Diario e Prossime Uscite): spuntando un episodio puoi subito inserire voto, commento, data, piattaforma e privacy in un\'unica voce.',
+      'Diario Serie TV Mobile più pulito: le sezioni vuote scompaiono automaticamente e lo storico ordina per numero di episodio a parità di giorno.',
+      'Prossime Uscite Serie TV Mobile senza uscite future: stato vuoto centrato con ultime puntate già uscite accessibili tirando verso il basso come nel Diario.',
+    ],
+    features: [
+      'Finestra centrale dedicata al tap sul pallino episodio (Diario e Prossime Uscite Mobile) con backdrop, titolo sul banner, stelle centrate, commento, Data/Dove/Privacy e salvataggio istantaneo senza recensioni duplicate.',
     ],
     improvements: [
-      'Timeline Serie TV Mobile: precaricamento automatico delle puntate passate oltre i 2-3 mesi senza flash vuoti, compensazione scorrimento pre-paint a 0ms e refactoring modulare degli hook.',
+      'Data e orario delle visioni episodio cristallizzati: modificare voto, recensione o piattaforma giorni dopo conserva intatto l\'orario originale.',
+      'Timeline Serie TV Mobile senza uscite future: recupero automatico delle puntate passate oltre i 2-3 mesi, scorrimento senza scatti e hook modularizzati.',
     ],
     fixes: [
-      'Risolto l\'azzeramento a mezzanotte dell\'orario di visione quando si modificava una recensione episodio senza cambiare giorno, correggendo anche il calcolo della data locale nel form.',
-      'Risolta l\'inversione nell\'ordine dello storico del Diario Mobile quando più episodi della stessa serie venivano visti o registrati nello stesso giorno.',
+      'Nascoste le sezioni vuote del Diario Mobile ("I prossimi da guardare", "Da riprendere", "Nuove serie") con stato vuoto centrato se non ci sono serie da guardare.',
+      'Corretti l\'ordinamento dello storico Diario per episodi della stessa serie visti nello stesso giorno, la data locale nel form recensioni e l\'aggiornamento dello stato serie al salvataggio/eliminazione di un log.',
     ],
   },
   {

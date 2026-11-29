@@ -2,6 +2,8 @@
 import { useMemo, useState, useCallback } from 'react';
 import type { TVSeries, TMDBEpisode } from '@/types/trackers';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
+import type { EpisodeLogMutationPayload } from '@/hooks/mutations/useEpisodeLogMutations';
+import type { QuickWatchEpisodeTarget } from '../../MobileQuickWatchEpisodeModal';
 import {
   sortDiaryWatchedHistory,
   type DiaryEpisodeItem,
@@ -10,14 +12,37 @@ import {
 
 export type { DiaryEpisodeItem, WatchedHistoryItem } from '../diarySortUtils';
 
+export interface DiaryQuickWatchTarget extends QuickWatchEpisodeTarget {
+  seriesTmdbId: number;
+  enableRewatchSeriesOnSave?: boolean;
+}
+
+const buildDiaryQuickWatchTarget = (
+  targetSeries: TVSeries,
+  targetEpisode: TMDBEpisode,
+  enableRewatchSeriesOnSave = false
+): DiaryQuickWatchTarget => ({
+  episodeId: targetEpisode.id,
+  seriesTmdbId: targetSeries.tmdb_id,
+  seriesTitle: targetSeries.title,
+  seasonNumber: targetEpisode.season_number,
+  episodeNumber: targetEpisode.episode_number,
+  episodeTitle: targetEpisode.title,
+  backdropPath: targetEpisode.still_path || targetSeries.backdrop_path,
+  enableRewatchSeriesOnSave,
+});
+
 export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
-  const { toggleEpisodeWatched, updateSeries } = useTrackersMutations();
+  const { addEpisodeLog, updateSeries } = useTrackersMutations();
 
   // Stato modale per richiesta conferma rewatch (singolo vs intera serie)
   const [rewatchConfirmTarget, setRewatchConfirmTarget] = useState<{
     series: TVSeries;
     episode: TMDBEpisode;
   } | null>(null);
+
+  // Stato finestra rapida per segnare l'episodio come visto + voto/recensione correlata
+  const [quickWatchTarget, setQuickWatchTarget] = useState<DiaryQuickWatchTarget | null>(null);
 
   // Helper formattazione data relativa per lo storico
   const formatWatchedDate = useCallback((dateStr: string) => {
@@ -219,42 +244,57 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
     (targetSeries: TVSeries, targetEpisode: TMDBEpisode) => {
       const isAlreadyWatched = (targetEpisode.watch_count || 0) > 0;
 
-      if (isAlreadyWatched) {
-        // Se la serie è già in rewatch attivo, incrementa direttamente la visione
-        if (targetSeries.is_rewatching) {
-          toggleEpisodeWatched({ episode_id: targetEpisode.id, watched: true });
-        } else {
-          // Altrimenti mostra il dialog per chiedere se guardare solo questo episodio o avviare il rewatch
-          setRewatchConfirmTarget({
-            series: targetSeries,
-            episode: targetEpisode,
-          });
-        }
-      } else {
-        // Prima visione dell'episodio
-        toggleEpisodeWatched({ episode_id: targetEpisode.id, watched: true });
+      if (isAlreadyWatched && !targetSeries.is_rewatching) {
+        // Episodio già visto fuori da un rewatch attivo: chiedi conferma singolo vs rewatch serie
+        setRewatchConfirmTarget({
+          series: targetSeries,
+          episode: targetEpisode,
+        });
+        return;
       }
+
+      // Prima visione o episodio del ciclo rewatch attivo: apri finestra rapida voto/commento
+      setQuickWatchTarget(buildDiaryQuickWatchTarget(targetSeries, targetEpisode));
     },
-    [toggleEpisodeWatched]
+    []
   );
 
-  // Azione Dialog: Solo questo episodio
+  // Azione Dialog Rewatch: Solo questo episodio -> apre la finestra rapida per registrarlo
   const handleConfirmSingleWatch = useCallback(() => {
     if (!rewatchConfirmTarget) return;
-    toggleEpisodeWatched({ episode_id: rewatchConfirmTarget.episode.id, watched: true });
+    setQuickWatchTarget(
+      buildDiaryQuickWatchTarget(rewatchConfirmTarget.series, rewatchConfirmTarget.episode, false)
+    );
     setRewatchConfirmTarget(null);
-  }, [rewatchConfirmTarget, toggleEpisodeWatched]);
+  }, [rewatchConfirmTarget]);
 
-  // Azione Dialog: Continua il rewatch della serie
+  // Azione Dialog Rewatch: Continua il rewatch della serie -> apre la finestra rapida e attiva rewatch al salvataggio
   const handleConfirmRewatchSeries = useCallback(() => {
     if (!rewatchConfirmTarget) return;
-    toggleEpisodeWatched({ episode_id: rewatchConfirmTarget.episode.id, watched: true });
-    updateSeries({
-      id: rewatchConfirmTarget.series.id,
-      updates: { is_rewatching: true },
-    });
+    setQuickWatchTarget(
+      buildDiaryQuickWatchTarget(rewatchConfirmTarget.series, rewatchConfirmTarget.episode, true)
+    );
     setRewatchConfirmTarget(null);
-  }, [rewatchConfirmTarget, toggleEpisodeWatched, updateSeries]);
+  }, [rewatchConfirmTarget]);
+
+  const handleCloseQuickWatch = useCallback(() => {
+    setQuickWatchTarget(null);
+  }, []);
+
+  const handleConfirmQuickWatch = useCallback(
+    (payload: EpisodeLogMutationPayload) => {
+      if (!quickWatchTarget) return;
+      addEpisodeLog({ episode_id: quickWatchTarget.episodeId, payload });
+      if (quickWatchTarget.enableRewatchSeriesOnSave) {
+        updateSeries({
+          id: quickWatchTarget.seriesTmdbId,
+          updates: { is_rewatching: true },
+        });
+      }
+      setQuickWatchTarget(null);
+    },
+    [quickWatchTarget, addEpisodeLog, updateSeries]
+  );
 
   return {
     nextToWatch,
@@ -266,6 +306,9 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
     setRewatchConfirmTarget,
     handleConfirmSingleWatch,
     handleConfirmRewatchSeries,
+    quickWatchTarget,
+    handleCloseQuickWatch,
+    handleConfirmQuickWatch,
   };
 };
 

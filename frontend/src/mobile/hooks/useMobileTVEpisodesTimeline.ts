@@ -32,6 +32,9 @@ export function useMobileTVEpisodesTimeline({
     fetchEarlier,
     fetchLater,
     handleToggleWatch,
+    quickWatchTarget,
+    handleCloseQuickWatch,
+    handleConfirmQuickWatch,
     resetData,
   } = useMobileTVTimelineData(series);
 
@@ -221,6 +224,9 @@ export function useMobileTVEpisodesTimeline({
     handleScroll,
     handleScrollToToday,
     handleToggleWatch,
+    quickWatchTarget,
+    handleCloseQuickWatch,
+    handleConfirmQuickWatch,
     handleResetTimeline,
   };
 }

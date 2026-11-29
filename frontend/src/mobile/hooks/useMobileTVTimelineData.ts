@@ -3,6 +3,8 @@ import { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useUpcomingEpisodes, fetchUpcomingEpisodes } from '@/hooks/queries/useTrackersQueries';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
+import type { EpisodeLogMutationPayload } from '@/hooks/mutations/useEpisodeLogMutations';
+import type { QuickWatchEpisodeTarget } from '../components/trackers/series/MobileQuickWatchEpisodeModal';
 import type { UpcomingEpisode, TVSeries } from '@/types/trackers';
 import {
   getCleanAirDate,
@@ -17,7 +19,7 @@ const MIN_PREFETCH_FUTURE_EPISODES = 7;
 
 export function useMobileTVTimelineData(series?: TVSeries[]) {
   const queryClient = useQueryClient();
-  const { toggleEpisodeWatched } = useTrackersMutations();
+  const { toggleEpisodeWatched, addEpisodeLog } = useTrackersMutations();
 
   const hasInitializedRef = useRef<boolean>(false);
   const isFetchingEarlierRef = useRef<boolean>(false);
@@ -31,6 +33,7 @@ export function useMobileTVTimelineData(series?: TVSeries[]) {
   const [isFetchingLater, setIsFetchingLater] = useState<boolean>(false);
   const [hasReachedStartOfHistory, setHasReachedStartOfHistory] = useState<boolean>(false);
   const [hasReachedEndOfFuture, setHasReachedEndOfFuture] = useState<boolean>(false);
+  const [quickWatchTarget, setQuickWatchTarget] = useState<QuickWatchEpisodeTarget | null>(null);
 
   const todayStr = useMemo(() => formatLocalDateISO(new Date()), []);
   const { startDateStr, endDateStr } = useMemo(() => getInitialTimelineWindow(), []);
@@ -243,8 +246,12 @@ export function useMobileTVTimelineData(series?: TVSeries[]) {
     const futureCount = anchorIndex >= 0 ? episodes.length - anchorIndex : 0;
 
     if (futureCount < MIN_PREFETCH_FUTURE_EPISODES) {
-      void fetchLater();
+      const timerId = setTimeout(() => {
+        void fetchLater();
+      }, 0);
+      return () => clearTimeout(timerId);
     }
+    return undefined;
   }, [
     hasFutureEpisodes,
     isInitialQueryLoading,
@@ -258,9 +265,23 @@ export function useMobileTVTimelineData(series?: TVSeries[]) {
 
   const handleToggleWatch = useCallback(
     (episode: UpcomingEpisode) => {
+      // Se non ancora visto: apre la finestra rapida per segnare visto + voto/commento correlato
+      if (!episode.is_watched) {
+        setQuickWatchTarget({
+          episodeId: episode.episode_id,
+          seriesTitle: episode.series_title,
+          seasonNumber: episode.season_number,
+          episodeNumber: episode.episode_number,
+          episodeTitle: episode.episode_title,
+          backdropPath: episode.episode_still_path || episode.series_backdrop_path,
+        });
+        return;
+      }
+
+      // Se già visto: rimuove la visione in modo ottimistico (0ms)
       setEpisodes((prev) =>
         prev.map((ep) =>
-          ep.episode_id === episode.episode_id ? { ...ep, is_watched: !ep.is_watched } : ep
+          ep.episode_id === episode.episode_id ? { ...ep, is_watched: false } : ep
         )
       );
 
@@ -269,7 +290,7 @@ export function useMobileTVTimelineData(series?: TVSeries[]) {
         (old) => {
           if (!old) return old;
           return old.map((ep) =>
-            ep.episode_id === episode.episode_id ? { ...ep, is_watched: !ep.is_watched } : ep
+            ep.episode_id === episode.episode_id ? { ...ep, is_watched: false } : ep
           );
         }
       );
@@ -277,15 +298,13 @@ export function useMobileTVTimelineData(series?: TVSeries[]) {
       toggleEpisodeWatched(
         {
           episode_id: episode.episode_id,
-          watched: !episode.is_watched,
+          watched: false,
         },
         {
           onError: () => {
             setEpisodes((prev) =>
               prev.map((ep) =>
-                ep.episode_id === episode.episode_id
-                  ? { ...ep, is_watched: episode.is_watched }
-                  : ep
+                ep.episode_id === episode.episode_id ? { ...ep, is_watched: true } : ep
               )
             );
             queryClient.invalidateQueries({ queryKey: ['trackers', 'upcoming'] });
@@ -296,11 +315,44 @@ export function useMobileTVTimelineData(series?: TVSeries[]) {
     [queryClient, toggleEpisodeWatched]
   );
 
+  const handleCloseQuickWatch = useCallback(() => {
+    setQuickWatchTarget(null);
+  }, []);
+
+  const handleConfirmQuickWatch = useCallback(
+    (payload: EpisodeLogMutationPayload) => {
+      if (!quickWatchTarget) return;
+      const targetEpisodeId = quickWatchTarget.episodeId;
+
+      setEpisodes((prev) =>
+        prev.map((ep) =>
+          ep.episode_id === targetEpisodeId ? { ...ep, is_watched: true } : ep
+        )
+      );
+
+      addEpisodeLog(
+        { episode_id: targetEpisodeId, payload },
+        {
+          onError: () => {
+            setEpisodes((prev) =>
+              prev.map((ep) =>
+                ep.episode_id === targetEpisodeId ? { ...ep, is_watched: false } : ep
+              )
+            );
+          },
+        }
+      );
+      setQuickWatchTarget(null);
+    },
+    [quickWatchTarget, addEpisodeLog]
+  );
+
   const resetData = useCallback(() => {
     setEpisodes([]);
     setIsInitializing(true);
     setHasReachedStartOfHistory(false);
     setHasReachedEndOfFuture(false);
+    setQuickWatchTarget(null);
     hasInitializedRef.current = false;
     hasReachedStartOfHistoryRef.current = false;
     hasReachedEndOfFutureRef.current = false;
@@ -322,6 +374,9 @@ export function useMobileTVTimelineData(series?: TVSeries[]) {
     fetchEarlier,
     fetchLater,
     handleToggleWatch,
+    quickWatchTarget,
+    handleCloseQuickWatch,
+    handleConfirmQuickWatch,
     resetData,
   };
 }

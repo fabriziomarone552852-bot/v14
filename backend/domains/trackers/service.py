@@ -1040,6 +1040,7 @@ def add_episode_log(db: Session, current_user: User, episode_id: int, notes: str
     )
     db.add(new_log)
     db.commit()
+    _sync_series_status(db, current_user.id, tmdb_ep.series_tmdb_id)
     
     # Ricarica e restituisci l'episodio
     logs_stmt = sqlalchemy.select(UserEpisodeLog).where(UserEpisodeLog.user_id == current_user.id, UserEpisodeLog.episode_id == episode_id).order_by(UserEpisodeLog.watched_at.desc().nullslast(), UserEpisodeLog.id.desc())
@@ -1115,6 +1116,8 @@ def delete_episode_log(db: Session, current_user: User, log_id: int) -> TVEpisod
     
     ep_stmt = sqlalchemy.select(TMDBEpisode).where(TMDBEpisode.id == episode_id)
     tmdb_ep = db.execute(ep_stmt).scalar_one_or_none()
+    if tmdb_ep:
+        _sync_series_status(db, current_user.id, tmdb_ep.series_tmdb_id)
     
     logs_stmt = sqlalchemy.select(UserEpisodeLog).where(UserEpisodeLog.user_id == current_user.id, UserEpisodeLog.episode_id == episode_id).order_by(UserEpisodeLog.watched_at.desc())
     user_logs = list(db.execute(logs_stmt).scalars().all())

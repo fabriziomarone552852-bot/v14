@@ -3,6 +3,7 @@ import React from 'react';
 import type { UpcomingEpisode, TVSeries } from '@/types/trackers';
 import { useMobileTVEpisodesTimeline } from '@/mobile/hooks/useMobileTVEpisodesTimeline';
 import MobileTVEpisodeHorizontalCard from './MobileTVEpisodeHorizontalCard';
+import MobileQuickWatchEpisodeModal from './MobileQuickWatchEpisodeModal';
 import TimelineLoadingCard from './TimelineLoadingCard';
 import TimelineBackToTodayButton from './TimelineBackToTodayButton';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
@@ -44,6 +45,9 @@ export const MobileTVEpisodesTimeline: React.FC<MobileTVEpisodesTimelineProps> =
     handleScroll,
     handleScrollToToday,
     handleToggleWatch,
+    quickWatchTarget,
+    handleCloseQuickWatch,
+    handleConfirmQuickWatch,
     handleResetTimeline,
   } = useMobileTVEpisodesTimeline({ series, activePageIndex });
 
@@ -157,6 +161,13 @@ export const MobileTVEpisodesTimeline: React.FC<MobileTVEpisodesTimelineProps> =
         visible={showBackToToday}
         isAnchorBelow={isTodayAnchorBelow}
         onClick={handleScrollToToday}
+      />
+
+      {/* FINESTRA CENTRALE RAPIDA PER SEGNARE VISTO + VOTO/COMMENTO/DATA/PIATTAFORMA/PRIVACY */}
+      <MobileQuickWatchEpisodeModal
+        target={quickWatchTarget}
+        onClose={handleCloseQuickWatch}
+        onSave={handleConfirmQuickWatch}
       />
     </div>
   );

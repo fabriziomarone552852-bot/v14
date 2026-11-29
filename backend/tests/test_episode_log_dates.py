@@ -9,11 +9,17 @@ from sqlalchemy.orm import sessionmaker
 
 from backend.core.database import Base
 from backend.core.models import import_all_models
-from backend.domains.trackers.models import TMDBEpisode, TMDBSeries, UserEpisodeLog
+from backend.domains.trackers.models import (
+    TMDBEpisode,
+    TMDBSeries,
+    UserEpisodeLog,
+    UserSeriesTracking,
+)
 from backend.domains.trackers.router import EpisodeLogCreate
 from backend.domains.trackers.service import (
     ROME_TZ,
     add_episode_log,
+    delete_episode_log,
     resolve_episode_watched_at,
     update_episode_log,
 )
@@ -216,6 +222,36 @@ class EpisodeLogDatesTests(unittest.TestCase):
             else past_log.watched_at
         )
         self.assertEqual(saved_past, datetime.combine(past_day, datetime.min.time(), tzinfo=timezone.utc))
+
+    def test_add_episode_log_creates_single_entry_and_syncs_series_status(self) -> None:
+        tracking = UserSeriesTracking(
+            user_id=self.user.id,
+            series_tmdb_id=self.series.tmdb_id,
+            status="to_watch",
+        )
+        self.db.add(tracking)
+        self.db.commit()
+
+        resp = add_episode_log(
+            self.db,
+            self.user,
+            self.episode.id,
+            notes="Ottima puntata",
+            review_visibility="friends_only",
+            rating=9,
+            watched_at_date=datetime.now(timezone.utc),
+            viewing_platform_name="Crunchyroll",
+        )
+
+        self.assertEqual(resp.watch_count, 1)
+        self.assertEqual(len(resp.logs), 1)
+        self.assertEqual(resp.logs[0].rating, 9)
+        self.db.refresh(tracking)
+        self.assertEqual(tracking.status, "watched")
+
+        delete_episode_log(self.db, self.user, resp.logs[0].id)
+        self.db.refresh(tracking)
+        self.assertEqual(tracking.status, "to_watch")
 
 
 if __name__ == "__main__":
