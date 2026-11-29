@@ -45,8 +45,14 @@ export const MobileEpisodeReviewForm: React.FC<MobileEpisodeReviewFormProps> = (
             {editingLogId ? "Modifica Recensione" : "Nuova Recensione"}
           </h2>
         </div>
-        <div className="flex flex-col items-center justify-center py-1 border-b border-gray-100">
-          <StarRating value={rating} onChange={setRating} hideNumber iconClassName="w-6 h-6" />
+        <div className="flex flex-col items-center justify-center py-1.5 border-b border-gray-100">
+          <StarRating
+            value={rating}
+            onChange={setRating}
+            hideNumber
+            iconClassName="w-8 h-8"
+            gapClassName="gap-2"
+          />
         </div>
       </div>
 

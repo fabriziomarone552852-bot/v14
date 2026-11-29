@@ -3,6 +3,7 @@ import React from 'react';
 import { Calendar, RefreshCw, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import type { useGoogleCalendarIntegration } from '@/hooks/useGoogleCalendarIntegration';
 import { MobileBingersSyncCard } from './MobileBingersSyncCard';
+import { MobileLetterboxdSyncCard } from './MobileLetterboxdSyncCard';
 import { MobileWeatherSettingsCard } from './MobileWeatherSettingsCard';
 
 export interface MobileSyncSettingsSectionProps {
@@ -146,6 +147,9 @@ export const MobileSyncSettingsSection: React.FC<MobileSyncSettingsSectionProps>
 
       {/* Card Bingers & Trackers */}
       <MobileBingersSyncCard />
+
+      {/* Card Letterboxd (Film) */}
+      <MobileLetterboxdSyncCard />
     </div>
   );
 };

@@ -3,11 +3,36 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.7.0',
+    version: '15.7.0',
+    date: 'Novembre 2026',
+    title: 'Sincronizzazione Film Bingers & Letterboxd + Stelle Touch Fluide',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Sincronizzazione bidirezionale Bingers estesa ai Film: importa ed esporta catalogo film, visioni/rewatch nel Diario, voti calibrati su 5 stelle e liste personali miste su Desktop e Mobile.',
+      'Nuova integrazione Letterboxd (Desktop & Mobile): importa lo ZIP ufficiale o i singoli CSV (visti, watchlist, diario, voti, recensioni, preferiti e liste) con abbinamento automatico su TMDB, oppure esporta i tuoi film nel formato Letterboxd.',
+      'Valutazioni a stelle fluide su smartphone: risolto il tocco sfalsato e introdotto lo slittamento continuo col dito a mezze stelle nei form recensione.',
+    ],
+    features: [
+      'Bingers Sync completo Serie TV + Film (`library`, `watches`, `ratings`, `lists` e `.zip`), con promozione automatica dei film visti, gestione rewatch incrementali, liste miste e riepilogo a 6 contatori.',
+      'Letterboxd Sync in Impostazioni → Sincronizzazione (Desktop & Mobile): abbinamento automatico parallelo su TMDB in italiano, esclusione delle cartelle `deleted/` e `orphaned/`, unione intelligente di Diario/Recensioni/Visti con data reale di visione, import preferiti ed export ZIP compatibile con Letterboxd.',
+    ],
+    improvements: [
+      'Stelle più grandi e comode al tocco nei form recensione Mobile (Film, Serie TV, Stagioni ed Episodi) e timeout esteso lato server per import di archivi numerosi.',
+      'Modularizzazione dei motori di sincronizzazione backend per mantenere i file snelli e manutenibili.',
+    ],
+    fixes: [
+      'Risolto il doppio evento touch/click in `StarRating` che azzerava o sfalsava il voto su cellulare, introducendo il trascinamento fluido da 0 a 5 stelle con pointer capture.',
+      'Corretta nel pannello gestione liste Desktop (`TrackerListManagerModal`) l\'anteprima dei film presenti nelle liste miste.',
+    ],
+  },
+  {
     id: 'v15.6.0',
     version: '15.6.0',
     date: 'Novembre 2026',
     title: 'Time Capsule, Promemoria Task/Eventi & Citazioni Sincronizzate',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Promemoria multipli e notifiche push automatiche per Task ed Eventi (anche ricorrenti), con sblocco in background all\'ora esatta anche per le Capsule Temporali.',

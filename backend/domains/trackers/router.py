@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from datetime import datetime, timezone
 
-from backend.domains.trackers import bingers_sync
+from backend.domains.trackers import bingers_sync, letterboxd_sync
 
 from backend.core.deps import get_db, get_current_app_user
 from backend.domains.trackers import repository
@@ -766,3 +766,32 @@ def export_bingers_data(
         headers={"Content-Disposition": f'attachment; filename="{filename}"'}
     )
 
+
+
+# --- Letterboxd Sync (Import / Export Film) ---
+
+@router.post("/sync/letterboxd/import")
+async def import_letterboxd_data(
+    files: List[UploadFile] = File(...),
+    current_user: User = Depends(get_current_app_user),
+    db: Session = Depends(get_db),
+):
+    """Importa archivio ZIP o file CSV esportati da Letterboxd (watched, watchlist, diary, ratings, reviews, likes, lists)."""
+    return await letterboxd_sync.process_letterboxd_import(db, current_user, files)
+
+
+@router.get("/sync/letterboxd/export")
+def export_letterboxd_data(
+    current_user: User = Depends(get_current_app_user),
+    db: Session = Depends(get_db),
+):
+    """Esporta il catalogo Film dell'utente in formato ZIP compatibile con l'importer ufficiale di Letterboxd."""
+    zip_buffer = letterboxd_sync.generate_letterboxd_export_archive(db, current_user)
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    filename = f"vita_letterboxd_export_{timestamp}.zip"
+
+    return StreamingResponse(
+        zip_buffer,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

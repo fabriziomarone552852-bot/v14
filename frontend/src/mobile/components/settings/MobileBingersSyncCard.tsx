@@ -42,7 +42,7 @@ export const MobileBingersSyncCard: React.FC = () => {
             <h3 className="text-sm font-bold text-gray-900">Bingers & Trackers</h3>
             <div className="flex items-center gap-1.5 mt-0.5">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
-                <Sparkles className="w-2.5 h-2.5 text-purple-600" /> Sincronizzazione Dati
+                <Sparkles className="w-2.5 h-2.5 text-purple-600" /> Serie TV & Film
               </span>
             </div>
           </div>
@@ -50,7 +50,7 @@ export const MobileBingersSyncCard: React.FC = () => {
       </div>
 
       <p className="text-xs text-gray-500 leading-relaxed">
-        Importa l'archivio ZIP o i file CSV esportati da Bingers per sincronizzare serie, diario puntate viste, voti e liste, oppure scarica il backup.
+        Importa l&apos;archivio ZIP o i file CSV esportati da Bingers per sincronizzare Serie TV, Film, visioni nel Diario, voti e liste personali, oppure scarica il backup completo.
       </p>
 
       {/* Pulsanti Azione Touch */}
@@ -120,33 +120,37 @@ export const MobileBingersSyncCard: React.FC = () => {
             <span>Riepilogo Dati Importati</span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div className="bg-gray-50 border border-gray-100 rounded-xl p-2.5 text-center">
+          <div className="grid grid-cols-3 gap-2">
+            <div className="bg-gray-50 border border-gray-100 rounded-xl p-2 text-center">
               <div className="text-base font-extrabold text-purple-700">{report.series_imported}</div>
-              <div className="text-[10px] font-semibold text-gray-500">Serie Aggiunte</div>
+              <div className="text-[10px] font-semibold text-gray-500">Serie TV</div>
             </div>
 
-            <div className="bg-gray-50 border border-gray-100 rounded-xl p-2.5 text-center">
+            <div className="bg-gray-50 border border-gray-100 rounded-xl p-2 text-center">
+              <div className="text-base font-extrabold text-indigo-700">{report.movies_imported ?? 0}</div>
+              <div className="text-[10px] font-semibold text-gray-500">Film</div>
+            </div>
+
+            <div className="bg-gray-50 border border-gray-100 rounded-xl p-2 text-center">
               <div className="text-base font-extrabold text-blue-700">{report.episodes_logged}</div>
-              <div className="text-[10px] font-semibold text-gray-500">Puntate nel Diario</div>
+              <div className="text-[10px] font-semibold text-gray-500">Puntate</div>
             </div>
 
-            <div className="bg-gray-50 border border-gray-100 rounded-xl p-2.5 text-center">
+            <div className="bg-gray-50 border border-gray-100 rounded-xl p-2 text-center">
+              <div className="text-base font-extrabold text-sky-700">{report.movie_watches_logged ?? 0}</div>
+              <div className="text-[10px] font-semibold text-gray-500">Visioni Film</div>
+            </div>
+
+            <div className="bg-gray-50 border border-gray-100 rounded-xl p-2 text-center">
               <div className="text-base font-extrabold text-amber-600">{report.ratings_imported}</div>
-              <div className="text-[10px] font-semibold text-gray-500">Voti & Stelle</div>
+              <div className="text-[10px] font-semibold text-gray-500">Voti</div>
             </div>
 
-            <div className="bg-gray-50 border border-gray-100 rounded-xl p-2.5 text-center">
+            <div className="bg-gray-50 border border-gray-100 rounded-xl p-2 text-center">
               <div className="text-base font-extrabold text-emerald-700">{report.lists_created}</div>
-              <div className="text-[10px] font-semibold text-gray-500">Liste Personali</div>
+              <div className="text-[10px] font-semibold text-gray-500">Nuove Liste</div>
             </div>
           </div>
-
-          {report.movies_skipped > 0 && (
-            <div className="text-[10px] text-gray-500 italic bg-amber-50/60 border border-amber-200/50 rounded-lg px-2.5 py-1.5">
-              Nota: {report.movies_skipped} film rilevati nel file sono stati ignorati in attesa dell'attivazione della sezione Film.
-            </div>
-          )}
         </div>
       )}
     </div>

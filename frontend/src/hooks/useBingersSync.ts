@@ -6,7 +6,9 @@ import { apiClient } from '@/api/client';
 export interface BingersImportReport {
   success: boolean;
   series_imported: number;
+  movies_imported: number;
   episodes_logged: number;
+  movie_watches_logged: number;
   ratings_imported: number;
   lists_created: number;
   movies_skipped: number;
@@ -56,11 +58,12 @@ export const useBingersSync = () => {
       setReport(data);
 
       if (data.success) {
+        const totalWatches = (data.episodes_logged || 0) + (data.movie_watches_logged || 0);
         setMessage({
           type: 'success',
-          text: `Sincronizzazione completata con successo! ${data.series_imported} serie, ${data.episodes_logged} visioni e ${data.lists_created} liste importate.`,
+          text: `Sincronizzazione completata! ${data.series_imported} serie, ${data.movies_imported || 0} film, ${totalWatches} visioni e ${data.lists_created} liste importate.`,
         });
-        // Invalida cache per aggiornare istantaneamente tutte le viste serie TV
+        // Invalida cache per aggiornare istantaneamente tutte le viste Serie TV, Film e Liste
         queryClient.invalidateQueries({ queryKey: ['trackers'] });
       } else {
         setMessage({
@@ -98,7 +101,7 @@ export const useBingersSync = () => {
 
       setMessage({
         type: 'success',
-        text: 'Archivio ZIP dei trackers esportato e scaricato correttamente!',
+        text: 'Archivio ZIP completo (Serie TV e Film) esportato e scaricato correttamente!',
       });
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : "Errore durante l'esportazione dei dati.";

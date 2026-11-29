@@ -3,6 +3,7 @@ import React from 'react';
 import { CalendarIcon, CheckCircleIcon, LoadingIcon } from '@/components/shared/utils/Icons';
 import { useGoogleCalendarIntegration } from '@/hooks/useGoogleCalendarIntegration';
 import { BingersSyncCard } from './BingersSyncCard';
+import { LetterboxdSyncCard } from './LetterboxdSyncCard';
 import { WeatherSettingsCard } from './WeatherSettingsCard';
 
 export const IntegrationsSection: React.FC = () => {
@@ -160,6 +161,9 @@ export const IntegrationsSection: React.FC = () => {
 
       {/* Card Bingers & Portabilità Trackers */}
       <BingersSyncCard />
+
+      {/* Card Letterboxd (Import/Export Film) */}
+      <LetterboxdSyncCard />
 
       {/* Card Previsioni Meteo Open-Meteo */}
       <WeatherSettingsCard />

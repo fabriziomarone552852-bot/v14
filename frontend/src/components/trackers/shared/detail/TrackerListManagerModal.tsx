@@ -106,7 +106,7 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
             <svg className="w-4 h-4 text-blue-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            <span>Questa serie è già presente in questa lista.</span>
+            <span>{movieId ? 'Questo film è già presente in questa lista.' : 'Questa serie è già presente in questa lista.'}</span>
           </div>
         )}
 
@@ -114,13 +114,18 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
           <label className="block text-sm font-semibold text-gray-700 mb-2">Contenuto attuale della lista</label>
           {selectedList.items.length === 0 ? (
             <div className="p-4 bg-gray-50 border border-dashed border-gray-300 rounded-xl text-center text-sm text-gray-500">
-              La lista è vuota. {selectedListId !== 'new' && "La serie verrà aggiunta salvando."}
+              La lista è vuota. {selectedListId !== 'new' && (movieId ? 'Il film verrà aggiunto salvando.' : 'La serie verrà aggiunta salvando.')}
             </div>
           ) : (
             <div className="space-y-2">
               {selectedList.items.map((item: MediaListItem) => {
-                const title = item.series?.title || 'Sconosciuto';
-                const posterPath = item.series?.poster_path;
+                const isMovieItem = item.media_type === 'movie' || Boolean(item.movie_tmdb_id);
+                const title = isMovieItem
+                  ? item.movie?.title || 'Film'
+                  : item.series?.title || 'Sconosciuto';
+                const posterPath = isMovieItem
+                  ? item.movie?.poster_path
+                  : item.series?.poster_path;
                 return (
                   <div key={item.id} className="flex items-center gap-3 p-3 bg-gray-50 border border-gray-100 rounded-xl">
                     {posterPath ? (
@@ -132,7 +137,7 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
                     )}
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-gray-900 truncate">{title}</p>
-                      <p className="text-xs text-gray-500 uppercase">SERIE TV</p>
+                      <p className="text-xs text-gray-500 uppercase">{isMovieItem ? 'FILM' : 'SERIE TV'}</p>
                     </div>
                   </div>
                 );

@@ -70,11 +70,11 @@ export const BingersSyncCard: React.FC = () => {
               <h3 className="text-base font-bold text-slate-900">Bingers & Portabilità Trackers</h3>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-100 text-purple-700">
                 <Sparkles className="w-3 h-3 text-purple-600" />
-                Interoperabilità
+                Serie TV & Film
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-500 leading-relaxed max-w-xl">
-              Importa la tua libreria da Bingers (file .zip o singoli CSV) sincronizzando serie, puntate viste nel Diario, voti e liste personali. Puoi anche esportare l'intero archivio per portabilità o backup.
+              Importa la tua libreria da Bingers (file .zip o singoli CSV) sincronizzando Serie TV, Film, visioni e rewatch nel Diario, voti e liste personali miste. Puoi anche esportare l&apos;intero archivio per portabilità o backup.
             </p>
           </div>
         </div>
@@ -147,33 +147,37 @@ export const BingersSyncCard: React.FC = () => {
             <span>Riepilogo Sincronizzazione Dati</span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             <div className="bg-slate-50 border border-slate-100 rounded-2xl p-3 text-center">
               <div className="text-lg font-extrabold text-purple-700">{report.series_imported}</div>
-              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Serie TV Aggiunte</div>
+              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Serie TV</div>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-100 rounded-2xl p-3 text-center">
+              <div className="text-lg font-extrabold text-indigo-700">{report.movies_imported ?? 0}</div>
+              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Film</div>
             </div>
 
             <div className="bg-slate-50 border border-slate-100 rounded-2xl p-3 text-center">
               <div className="text-lg font-extrabold text-blue-700">{report.episodes_logged}</div>
-              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Puntate nel Diario</div>
+              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Puntate Viste</div>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-100 rounded-2xl p-3 text-center">
+              <div className="text-lg font-extrabold text-sky-700">{report.movie_watches_logged ?? 0}</div>
+              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Visioni Film</div>
             </div>
 
             <div className="bg-slate-50 border border-slate-100 rounded-2xl p-3 text-center">
               <div className="text-lg font-extrabold text-amber-600">{report.ratings_imported}</div>
-              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Valutazioni & Voti</div>
+              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Valutazioni</div>
             </div>
 
             <div className="bg-slate-50 border border-slate-100 rounded-2xl p-3 text-center">
               <div className="text-lg font-extrabold text-emerald-700">{report.lists_created}</div>
-              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Liste Personali</div>
+              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Nuove Liste</div>
             </div>
           </div>
-
-          {report.movies_skipped > 0 && (
-            <div className="mt-3 text-[11px] text-slate-500 italic bg-amber-50/60 border border-amber-200/50 rounded-xl px-3 py-2">
-              Nota: {report.movies_skipped} film rilevati nel file sono stati ignorati in attesa dell'attivazione della sezione Film.
-            </div>
-          )}
         </div>
       )}
     </div>

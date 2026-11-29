@@ -8,6 +8,7 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-048** | Sincronizzazione Bidirezionale Film con Bingers & Nuova Integrazione Letterboxd (Import/Export ZIP & CSV, Matching Parallelo TMDB) + Fix Touch/Slittamento `StarRating` Mobile | `trackers` / sync & mobile | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **TRACKERS-047** | Ottimizzazione 0ms Inserimento Storico Episodi/Stagioni Serie TV Mobile, Salvataggio Batch & Modularizzazione Hook Trackers (<270 righe) | `trackers` / mobile & arch | 🟢 Supportato | 🟢 Completato | Novembre 2026 |
 | **CAPSULE-001** | Verifica Lettura Lettere dal Futuro Sbloccate, Stato Lettura (`read_at`) & Modali Lettura Desktop/Mobile | `capsules` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **NOTIF-002** | Promemoria Multipli Task & Eventi (Modale Centrale `Personalizzata`, Scheduler Proxmox, Push `vita_reminders` & Sblocco Automatico Time Capsule) | `notifications` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
@@ -122,6 +123,21 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-048] Sincronizzazione Bidirezionale Film con Bingers & Letterboxd + Fix Touch/Slittamento `StarRating` Mobile (🟢 Completato)
+
+#### 📋 Descrizione & Funzionalità Implementate
+Estesa la portabilità dei Trackers al catalogo Film su Desktop e Mobile (sia per **Bingers** sia con una nuova integrazione dedicata per **Letterboxd**) e risolto il bug di selezione/slittamento touch sulle valutazioni a stelle su smartphone:
+- **Estensione Bingers Sync ai Film (`bingers_sync.py`, `bingers_utils.py`, `bingers_import_series.py`, `bingers_import_movies.py`, `bingers_export.py`)**:
+  - Rimosso il salto temporaneo dei film (`movies_skipped`); importazione ed esportazione completa dei 4 CSV (`library.csv`, `watches.csv`, `ratings.csv`, `lists.csv`) e `.zip` per sia Serie TV sia Film.
+  - Promozione automatica a `watched` per film presenti in `watches.csv` o `ratings.csv`, creazione log di visione automatica se marcati visti da `library.csv`, gestione idempotente dei rewatch incrementali (`plays` da 1 → 2) sia per film che per episodi, creazione tracking serie per episodi standalone e gestione completa delle liste miste (`media_type='movie'` / `'tv'`) inclusa la lista `Preferiti`.
+  - Modularizzazione del vecchio monolite `bingers_sync.py` (785 righe) in 5 moduli coesi e snelli (<340 righe), più fix anteprima liste miste in `TrackerListManagerModal.tsx` e report UI a 6 contatori in `BingersSyncCard.tsx` / `MobileBingersSyncCard.tsx`.
+- **Nuova Integrazione Bidirezionale Letterboxd (`letterboxd_resolver.py`, `letterboxd_sync.py`, `letterboxd_export.py`)**:
+  - Endpoint `POST /trackers/sync/letterboxd/import` e `GET /trackers/sync/letterboxd/export` (con `proxy_read_timeout 180s` in `nginx.conf`), hook `useLetterboxdSync.ts` e card dedicate `LetterboxdSyncCard.tsx` / `MobileLetterboxdSyncCard.tsx` in **Impostazioni → Sincronizzazione**.
+  - Supporto diretto allo `.zip` ufficiale di Letterboxd o a singoli CSV (`watched.csv`, `watchlist.csv`, `diary.csv`, `ratings.csv`, `reviews.csv`, `likes/films.csv`, `lists/*.csv`), escludendo automaticamente `deleted/` e `orphaned/`.
+  - Risoluzione parallela ad alta precisione `(Name, Year) → tmdb_id` (`en-US` + fallback ±1 anno + scoring su titolo/anno/popolarità) con fetch metadati localizzati in italiano (`populate_tmdb_movie_from_raw` estratto in `movie_service.py`), fusione anti-duplicato `diary.csv` + `reviews.csv` + `watched.csv` con priorità a `Watched Date`, preferiti da `likes/films.csv` ed export ZIP compatibile con l'importer ufficiale Letterboxd.
+- **Fix Valutazione a Stelle Touch & Slittamento (`StarRating.tsx`)**:
+  - Sostituito il doppio gestore `onTouchEnd` + `onClick` (causa di azzeramenti/sfalsamenti su WebView mobile) con Pointer Events unificati (`onPointerDown`/`Move`/`Up`/`Cancel` + `setPointerCapture` + `touch-none`), calcolo geometrico preciso sui 5 slot stella e sui gap intermedi per tap a mezze stelle e slittamento fluido da `0.0` a `5.0`, e ingrandimento touch-friendly (`w-8 h-8 gap-2`) nei form recensione mobile (`MobileMovieReviewForm`, `MobileEpisodeReviewForm`, `MobileSeriesReviewForm`).
 
 ### [TRACKERS-047] Ottimizzazione 0ms Inserimento Storico Episodi/Stagioni Serie TV Mobile & Modularizzazione Hook Trackers (🟢 Completato)
 

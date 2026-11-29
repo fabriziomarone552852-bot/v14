@@ -55,9 +55,15 @@ export const MobileSeriesReviewForm: React.FC<MobileSeriesReviewFormProps> = ({
         </div>
 
         {/* STELLINE CENTRATE */}
-        <div className="flex flex-col items-center justify-center py-1 border-b border-gray-100">
+        <div className="flex flex-col items-center justify-center py-1.5 border-b border-gray-100">
           <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">Il Tuo Voto</span>
-          <StarRating value={rating} onChange={setRating} iconClassName="w-6 h-6" hideNumber />
+          <StarRating
+            value={rating}
+            onChange={setRating}
+            iconClassName="w-8 h-8"
+            gapClassName="gap-2"
+            hideNumber
+          />
         </div>
       </div>
 

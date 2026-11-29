@@ -436,16 +436,11 @@ def _extract_italy_release_date(raw_data: dict) -> Optional[date]:
     return None
 
 
-async def sync_tmdb_movie_metadata(db: Session, tmdb_id: int) -> TMDBMovie:
+def populate_tmdb_movie_from_raw(movie: TMDBMovie, raw: dict) -> TMDBMovie:
     """
-    Scarica da TMDB e memorizza o aggiorna le informazioni del film nella tabella globale tmdb_movies.
+    Popola tutti i campi metadati di un'istanza TMDBMovie dal payload raw di TMDB.
+    Usata sia da sync_tmdb_movie_metadata sia dagli importer massivi (es. Letterboxd).
     """
-    raw = await fetch_tmdb_movie_detail_raw(tmdb_id)
-
-    movie = repo.get_tmdb_movie(db, tmdb_id)
-    if not movie:
-        movie = TMDBMovie(tmdb_id=tmdb_id, title=raw.get("title") or "Senza Titolo")
-
     movie.title = raw.get("title") or raw.get("original_title") or "Senza Titolo"
     movie.original_title = raw.get("original_title")
     movie.overview = raw.get("overview")
@@ -491,6 +486,20 @@ async def sync_tmdb_movie_metadata(db: Session, tmdb_id: int) -> TMDBMovie:
     movie.providers_synced_at = datetime.now(timezone.utc)
     movie.credits_summary = extract_movie_credits_summary(raw)
     movie.last_sync_at = datetime.now(timezone.utc)
+    return movie
+
+
+async def sync_tmdb_movie_metadata(db: Session, tmdb_id: int) -> TMDBMovie:
+    """
+    Scarica da TMDB e memorizza o aggiorna le informazioni del film nella tabella globale tmdb_movies.
+    """
+    raw = await fetch_tmdb_movie_detail_raw(tmdb_id)
+
+    movie = repo.get_tmdb_movie(db, tmdb_id)
+    if not movie:
+        movie = TMDBMovie(tmdb_id=tmdb_id, title=raw.get("title") or "Senza Titolo")
+
+    populate_tmdb_movie_from_raw(movie, raw)
     return repo.save_tmdb_movie(db, movie)
 
 
