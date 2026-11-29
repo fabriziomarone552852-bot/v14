@@ -311,7 +311,7 @@ class EpisodeLogCreate(BaseModel):
     rating: int | None = None
     notes: str | None = None
     review_visibility: str | None = "friends_only"
-    watched_at: date | None = None
+    watched_at: date | datetime | None = None
     viewing_platform_name: str | None = None
 
 @router.post("/episodes/{episode_id}/logs", response_model=TVEpisodeResponse, status_code=status.HTTP_201_CREATED)
@@ -330,7 +330,18 @@ def update_episode_log(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    return service.update_episode_log(db, current_user, log_id, payload.notes, payload.review_visibility, payload.rating, payload.watched_at, payload.viewing_platform_name)
+    update_watched_at = "watched_at" in payload.model_fields_set
+    return service.update_episode_log(
+        db,
+        current_user,
+        log_id,
+        payload.notes,
+        payload.review_visibility,
+        payload.rating,
+        payload.watched_at,
+        payload.viewing_platform_name,
+        update_watched_at=update_watched_at,
+    )
 
 @router.delete("/episodes/logs/{log_id}", response_model=TVEpisodeResponse)
 def delete_episode_log(

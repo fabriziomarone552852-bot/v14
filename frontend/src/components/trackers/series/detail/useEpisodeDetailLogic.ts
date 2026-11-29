@@ -9,9 +9,11 @@ import type {
 } from '@/types/trackers';
 import { useFriendsEpisodeReviews, useTVPlatforms } from '@/hooks/queries/useTrackersQueries';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
+import type { EpisodeLogMutationPayload } from '@/hooks/mutations/useEpisodeLogMutations';
 import { useConfirm } from '@/context/ConfirmContext';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { buildUnifiedPlatforms } from '@/components/trackers/shared/platformUtils';
+import { toLocalIsoDate, resolveEpisodeWatchedAtOnSave } from '@/utils/reviewDateUtils';
 import {
   getTodayIsoDate,
   computeMyEpisodeAverage,
@@ -83,6 +85,7 @@ export const useEpisodeDetailLogic = ({
   const [isDropdownOpen, setIsDropdownOpen] = useState<boolean>(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState<boolean>(false);
   const [reviewDate, setReviewDate] = useState<string>(getTodayIsoDate);
+  const [initialReviewDate, setInitialReviewDate] = useState<string>('');
 
   const allPlatforms = useMemo(() => buildUnifiedPlatforms(dbPlatforms), [dbPlatforms]);
   const myAverage = useMemo(() => computeMyEpisodeAverage(logs), [logs]);
@@ -102,17 +105,20 @@ export const useEpisodeDetailLogic = ({
     setReview('');
     setVisibility('friends_only');
     setPlatform('');
+    setInitialReviewDate('');
     setReviewDate(getTodayIsoDate());
     setView('form');
   }, []);
 
   const openEditReview = useCallback((log: UserEpisodeLog) => {
+    const localDate = toLocalIsoDate(log.watched_at);
     setEditingLogId(log.id);
     setRating((log.rating || 0) / 2);
     setReview(log.notes || '');
     setVisibility(log.review_visibility || 'friends_only');
     setPlatform(log.viewing_platform_name || '');
-    setReviewDate(log.watched_at ? log.watched_at.split('T')[0] : '');
+    setInitialReviewDate(localDate);
+    setReviewDate(localDate);
     setView('form');
   }, []);
 
@@ -135,12 +141,18 @@ export const useEpisodeDetailLogic = ({
 
   const handleSave = useCallback(() => {
     const payloadRating = rating > 0 ? Math.round(rating * 2) : null;
-    const payload = {
+    const watchedAtDecision = resolveEpisodeWatchedAtOnSave({
+      isEditing: Boolean(editingLogId),
+      reviewDate,
+      initialReviewDate,
+      todayIsoDate: getTodayIsoDate(),
+    });
+    const payload: EpisodeLogMutationPayload = {
       rating: payloadRating,
       notes: review,
       review_visibility: visibility,
       viewing_platform_name: platform || null,
-      watched_at: reviewDate || null,
+      ...(watchedAtDecision.includeField ? { watched_at: watchedAtDecision.value } : {}),
     };
 
     if (editingLogId) {
@@ -149,7 +161,18 @@ export const useEpisodeDetailLogic = ({
       addEpisodeLog({ episode_id: episode.id, payload });
     }
     setView('reviews');
-  }, [editingLogId, updateEpisodeLog, rating, review, visibility, platform, reviewDate, addEpisodeLog, episode.id]);
+  }, [
+    editingLogId,
+    updateEpisodeLog,
+    rating,
+    review,
+    visibility,
+    platform,
+    reviewDate,
+    initialReviewDate,
+    addEpisodeLog,
+    episode.id,
+  ]);
 
   // Stato ottimistico locale per Watch Count e Citazioni (0ms di latenza visiva)
   const serverWatchCount = episode.watch_count ?? (logs.length > 0 ? logs.length : 0);

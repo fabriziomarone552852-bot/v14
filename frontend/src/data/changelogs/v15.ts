@@ -3,12 +3,32 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.7.1',
+    version: '15.7.1',
+    date: 'Novembre 2026',
+    title: 'Prossime Uscite Mobile, Cristallizzazione Date Episodi & Ordinamento Diario',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Prossime Uscite Serie TV Mobile senza uscite future: schermata vuota centrata a schermo intero con ultime puntate già uscite nascoste sopra, accessibili tirando verso il basso come nel Diario.',
+      'Data e orario delle visioni episodio cristallizzati: aggiungere o modificare voto, recensione o piattaforma giorni dopo non altera più l\'orario originale.',
+      'Storico Diario Serie TV Mobile ordinato per numero di episodio a parità di giorno per episodi della stessa serie.',
+    ],
+    improvements: [
+      'Timeline Serie TV Mobile: precaricamento automatico delle puntate passate oltre i 2-3 mesi senza flash vuoti, compensazione scorrimento pre-paint a 0ms e refactoring modulare degli hook.',
+    ],
+    fixes: [
+      'Risolto l\'azzeramento a mezzanotte dell\'orario di visione quando si modificava una recensione episodio senza cambiare giorno, correggendo anche il calcolo della data locale nel form.',
+      'Risolta l\'inversione nell\'ordine dello storico del Diario Mobile quando più episodi della stessa serie venivano visti o registrati nello stesso giorno.',
+    ],
+  },
+  {
     id: 'v15.7.0',
     version: '15.7.0',
     date: 'Novembre 2026',
     title: 'Sincronizzazione Film Bingers & Letterboxd + Stelle Touch Fluide',
-    isLatest: true,
-    published: false,
+    isLatest: false,
+    published: true,
     highlights: [
       'Sincronizzazione bidirezionale Bingers estesa ai Film: importa ed esporta catalogo film, visioni/rewatch nel Diario, voti calibrati su 5 stelle e liste personali miste su Desktop e Mobile.',
       'Nuova integrazione Letterboxd (Desktop & Mobile): importa lo ZIP ufficiale o i singoli CSV (visti, watchlist, diario, voti, recensioni, preferiti e liste) con abbinamento automatico su TMDB, oppure esporta i tuoi film nel formato Letterboxd.',

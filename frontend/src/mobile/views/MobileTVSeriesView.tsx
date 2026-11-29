@@ -212,6 +212,7 @@ export const MobileTVSeriesView: React.FC = () => {
         >
           <MobileTVEpisodesTimeline
             series={series}
+            activePageIndex={activePageIndex}
             onEpisodeClick={handleTimelineEpisodeClick}
             onOpenSeriesDetail={(ep) => {
               const match = series?.find((s) => s.tmdb_id === ep.series_tmdb_id);

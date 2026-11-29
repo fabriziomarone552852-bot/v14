@@ -2,22 +2,13 @@
 import { useMemo, useState, useCallback } from 'react';
 import type { TVSeries, TMDBEpisode } from '@/types/trackers';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
+import {
+  sortDiaryWatchedHistory,
+  type DiaryEpisodeItem,
+  type WatchedHistoryItem,
+} from '../diarySortUtils';
 
-export interface DiaryEpisodeItem {
-  series: TVSeries;
-  episode: TMDBEpisode;
-  remainingAfter: number;
-  lastActivityDate: Date;
-  isNewRelease?: boolean;
-}
-
-export interface WatchedHistoryItem {
-  logId: number;
-  series: TVSeries;
-  episode: TMDBEpisode;
-  watchedAt: string;
-  watchedDateStr: string;
-}
+export type { DiaryEpisodeItem, WatchedHistoryItem } from '../diarySortUtils';
 
 export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
   const { toggleEpisodeWatched, updateSeries } = useTrackersMutations();
@@ -90,10 +81,9 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
       });
     });
 
-    // Ordina lo storico dal più remoto al più recente:
-    // In questo modo, partendo da "I prossimi da guardare" e salendo verso l'alto,
-    // si incontrano prima le visioni più recenti e man mano quelle più remote nel tempo.
-    historyList.sort((a, b) => new Date(a.watchedAt).getTime() - new Date(b.watchedAt).getTime());
+    // Ordina lo storico dal più remoto (in alto) al più recente (in basso):
+    // A parità di giorno, episodi della stessa serie sono sempre ordinati per stagione ed episodio crescenti.
+    const sortedHistoryList = sortDiaryWatchedHistory(historyList);
 
     // Analisi di ciascuna serie per determinare i prossimi episodi da guardare
     series.forEach((s) => {
@@ -220,7 +210,7 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
       nextToWatch: nextToWatchList,
       onHold: onHoldList,
       unstarted: unstartedList,
-      watchedHistory: historyList,
+      watchedHistory: sortedHistoryList,
     };
   }, [series, formatWatchedDate]);
 

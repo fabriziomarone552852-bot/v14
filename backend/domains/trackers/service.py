@@ -3,6 +3,7 @@ Business logic and external API integrations for Trackers domain.
 """
 from __future__ import annotations
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from typing import List, Optional
 from collections import defaultdict
 
@@ -980,7 +981,38 @@ def update_episode_notes(db: Session, current_user: User, episode_id: int, notes
     return _build_episode_response(tmdb_ep, user_logs, user_quotes, db=db)
 
 
-def add_episode_log(db: Session, current_user: User, episode_id: int, notes: str | None, review_visibility: str | None = None, rating: int | None = None, watched_at_date: date | None = None, viewing_platform_name: str | None = None) -> TVEpisodeResponse:
+ROME_TZ = ZoneInfo("Europe/Rome")
+
+
+def resolve_episode_watched_at(
+    value: datetime | date | None,
+    *,
+    is_new: bool,
+    existing_watched_at: datetime | None = None,
+) -> datetime | None:
+    """Risolve watched_at preservando la cristallizzazione e 00:00 UTC sui cambi data manuali."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return (
+            value.astimezone(timezone.utc)
+            if value.tzinfo is not None
+            else value.replace(tzinfo=timezone.utc)
+        )
+    if not is_new and existing_watched_at is not None:
+        existing_utc = (
+            existing_watched_at.astimezone(timezone.utc)
+            if existing_watched_at.tzinfo is not None
+            else existing_watched_at.replace(tzinfo=timezone.utc)
+        )
+        if existing_utc.astimezone(ROME_TZ).date() == value:
+            return existing_watched_at
+    if is_new and value == datetime.now(ROME_TZ).date():
+        return datetime.now(timezone.utc)
+    return datetime.combine(value, datetime.min.time(), tzinfo=timezone.utc)
+
+
+def add_episode_log(db: Session, current_user: User, episode_id: int, notes: str | None, review_visibility: str | None = None, rating: int | None = None, watched_at_date: datetime | date | None = None, viewing_platform_name: str | None = None) -> TVEpisodeResponse:
     import sqlalchemy
     from datetime import datetime, timezone
     from backend.domains.trackers.models import UserEpisodeLog, TMDBEpisode, TVQuote
@@ -991,9 +1023,7 @@ def add_episode_log(db: Session, current_user: User, episode_id: int, notes: str
     if not tmdb_ep:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Episodio non trovato.")
         
-    watched_dt = None
-    if watched_at_date:
-        watched_dt = datetime.combine(watched_at_date, datetime.min.time()).replace(tzinfo=timezone.utc)
+    watched_dt = resolve_episode_watched_at(watched_at_date, is_new=True)
 
     platform_id = None
     if viewing_platform_name and viewing_platform_name.strip():
@@ -1018,7 +1048,17 @@ def add_episode_log(db: Session, current_user: User, episode_id: int, notes: str
     user_quotes = list(db.execute(quotes_stmt).scalars().all())
     return _build_episode_response(tmdb_ep, user_logs, user_quotes, db=db)
 
-def update_episode_log(db: Session, current_user: User, log_id: int, notes: str | None, review_visibility: str | None = None, rating: int | None = None, watched_at_date: date | None = None, viewing_platform_name: str | None = None) -> TVEpisodeResponse:
+def update_episode_log(
+    db: Session,
+    current_user: User,
+    log_id: int,
+    notes: str | None,
+    review_visibility: str | None = None,
+    rating: int | None = None,
+    watched_at_date: datetime | date | None = None,
+    viewing_platform_name: str | None = None,
+    update_watched_at: bool = True,
+) -> TVEpisodeResponse:
     import sqlalchemy
     from datetime import datetime, timezone
     from backend.domains.trackers.models import UserEpisodeLog, TMDBEpisode, TVQuote
@@ -1033,10 +1073,12 @@ def update_episode_log(db: Session, current_user: User, log_id: int, notes: str 
     log.rating = rating
     if review_visibility:
         log.review_visibility = review_visibility
-    if watched_at_date:
-        log.watched_at = datetime.combine(watched_at_date, datetime.min.time()).replace(tzinfo=timezone.utc)
-    else:
-        log.watched_at = None
+    if update_watched_at:
+        log.watched_at = resolve_episode_watched_at(
+            watched_at_date,
+            is_new=False,
+            existing_watched_at=log.watched_at,
+        )
 
     # Gestione piattaforma: '' = rimuovi, stringa non vuota = imposta, None = non toccare
     if viewing_platform_name is not None:
