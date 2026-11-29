@@ -17,6 +17,7 @@ import { calculateYearProgress, getAgendaDateLabels, getLocalTodayStr } from '@/
 import { mapDbEventsToCalendarEvents } from '@/utils/eventUtils';
 import { logger } from '@/utils/logger';
 import { extractErrorMessage } from '@/utils/errorUtils';
+import { useBackHandler } from '@/utils/backButtonManager';
 import type { CalendarEvent, UITask } from '@/types';
 
 export type ExpandedHomeViewMode = 'none' | 'events' | 'tasks';
@@ -51,6 +52,15 @@ export function useMobileHomeLogic() {
     clearSelection();
     setExpandedView(view);
   };
+
+  useBackHandler(
+    expandedView !== 'none',
+    () => {
+      handleSetExpandedView('none');
+      return true;
+    },
+    10
+  );
 
   // Stato Sincronizzazione Google Calendar
   const [isSyncing, setIsSyncing] = useState<boolean>(false);

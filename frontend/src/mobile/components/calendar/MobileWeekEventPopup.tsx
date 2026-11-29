@@ -3,6 +3,7 @@ import React from 'react';
 import type { CalendarEvent } from '@/types';
 import type { PopupPosition } from '@/mobile/hooks/useMobileWeekCalendarLogic';
 import { getHexColor } from '@/utils/uiUtils';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 interface MobileWeekEventPopupProps {
   selectedEvent: CalendarEvent;
@@ -17,6 +18,8 @@ export const MobileWeekEventPopup: React.FC<MobileWeekEventPopupProps> = ({
   onClose,
   onSelectEvent,
 }) => {
+  useBackHandler(true, onClose, 10);
+
   return (
     <>
       {/* Backdrop trasparente SENZA oscurare nulla sotto */}

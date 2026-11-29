@@ -3,6 +3,7 @@ import React from 'react';
 import type { DbTask } from '@/types';
 import TaskTreeSelector from '@/components/shared/utils/TaskTreeSelector';
 import { CloseIcon } from '@/components/shared/utils/Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 interface MobileTaskParentSelectorOverlayProps {
   isOpen: boolean;
@@ -23,6 +24,8 @@ export const MobileTaskParentSelectorOverlay: React.FC<MobileTaskParentSelectorO
   onSelectParent,
   onMaxDepthReached,
 }) => {
+  useBackHandler(isOpen, onClose, 10);
+
   if (!isOpen) return null;
 
   return (

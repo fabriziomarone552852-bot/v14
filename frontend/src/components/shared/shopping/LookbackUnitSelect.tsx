@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useOutsideClick } from '@/hooks/useOutsideClick';
 import { useDropdownPosition } from '@/hooks/useDropdownPosition';
 import { DropdownIcon } from '@/components/shared/utils/Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export type LookbackUnit = 'days' | 'months' | 'years';
 
@@ -25,6 +26,15 @@ export const LookbackUnitSelect: React.FC<LookbackUnitSelectProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const buttonRef = useRef<HTMLDivElement>(null);
+
+  useBackHandler(
+    isOpen,
+    () => {
+      setIsOpen(false);
+      return true;
+    },
+    10
+  );
 
   const { openUpwards, coords } = useDropdownPosition(buttonRef, {
     isOpen,

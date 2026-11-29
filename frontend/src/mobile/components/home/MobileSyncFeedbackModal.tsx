@@ -2,6 +2,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { SyncIcon } from '@/components/shared/utils/Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface MobileSyncFeedbackModalProps {
   message: string | null;
@@ -12,6 +13,8 @@ export const MobileSyncFeedbackModal: React.FC<MobileSyncFeedbackModalProps> = (
   message,
   onClose,
 }) => {
+  useBackHandler(Boolean(message), onClose, 10);
+
   if (!message) return null;
 
   return createPortal(

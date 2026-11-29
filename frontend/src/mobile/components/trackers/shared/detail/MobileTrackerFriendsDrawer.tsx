@@ -26,7 +26,7 @@ export const MobileTrackerFriendsDrawer: React.FC<MobileTrackerFriendsDrawerProp
   mediaType = 'series',
   emptyMessage,
 }) => {
-  useBackHandler(isOpen, onClose, 20);
+  useBackHandler(isOpen, onClose, 10);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

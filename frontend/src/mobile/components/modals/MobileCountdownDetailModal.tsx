@@ -6,6 +6,7 @@ import type { CountdownItem } from '@/components/day/CountdownWidget';
 import ConfirmDialog from '@/components/shared/dialog/ConfirmDialog';
 import TickDisplay from '@/components/day/utils/TickDisplay';
 import starsGif from '@/assets/stars.gif';
+import { useBackHandler } from '@/utils/backButtonManager';
 import { MobileCountdownDetailHeader } from './countdown/MobileCountdownDetailHeader';
 
 interface MobileCountdownDetailModalProps {
@@ -26,6 +27,8 @@ export const MobileCountdownDetailModal: React.FC<MobileCountdownDetailModalProp
   onRenewClick,
 }) => {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+
+  useBackHandler(isOpen && Boolean(countdown), onClose, 10);
 
   if (!isOpen || !countdown) return null;
 

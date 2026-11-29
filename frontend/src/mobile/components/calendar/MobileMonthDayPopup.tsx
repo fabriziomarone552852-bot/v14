@@ -11,6 +11,7 @@ import {
 } from '@/components/shared/utils/Icons';
 import { MobileMonthMoodPickerModal } from './MobileMonthMoodPickerModal';
 import { WeatherBadge } from '@/components/weather/WeatherBadge';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 interface MobileMonthDayPopupProps {
   isOpen: boolean;
@@ -44,6 +45,8 @@ export const MobileMonthDayPopup: React.FC<MobileMonthDayPopupProps> = ({
   onMoodChange,
 }) => {
   const [isMoodPickerOpen, setIsMoodPickerOpen] = useState(false);
+
+  useBackHandler(isOpen, onClose, 10);
 
   if (!isOpen) return null;
 

@@ -21,7 +21,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
   hasUnread = false,
   onOpenNotifications,
 }) => {
-  useBackHandler(isOpen, onClose, 8);
+  useBackHandler(isOpen, onClose, 10);
   const location = useLocation();
   const { user } = useAuth();
 

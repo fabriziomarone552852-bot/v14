@@ -53,7 +53,7 @@ const LazyDesktopSeriesDetailModal = !IS_MOBILE_BUILD
   : null;
 
 const STACK_Z_INDEX_CLASS = 'z-[10038]';
-const STACK_BACK_HANDLER_PRIORITY = 32;
+const STACK_BACK_HANDLER_PRIORITY = 10;
 
 interface ActiveTrackerStackRendererProps {
   entry: TrackerModalStackEntry;

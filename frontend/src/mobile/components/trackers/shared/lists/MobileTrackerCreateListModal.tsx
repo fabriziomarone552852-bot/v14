@@ -98,14 +98,10 @@ export const MobileTrackerCreateListModal: React.FC<MobileTrackerCreateListModal
   useBackHandler(
     isOpen,
     () => {
-      if (isPrivacyModalOpen) {
-        setIsPrivacyModalOpen(false);
-        return true;
-      }
       onClose();
       return true;
     },
-    30
+    10
   );
 
   if (!isOpen) return null;

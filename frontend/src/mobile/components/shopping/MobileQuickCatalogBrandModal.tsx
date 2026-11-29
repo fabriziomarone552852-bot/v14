@@ -37,7 +37,7 @@ export const MobileQuickCatalogBrandModal: React.FC<MobileQuickCatalogBrandModal
   getExistingItemForBrand,
   onToggleItem,
 }) => {
-  useBackHandler(Boolean(isOpen && product), onClose, 15);
+  useBackHandler(Boolean(isOpen && product), onClose, 10);
 
   if (!isOpen || !product) return null;
 

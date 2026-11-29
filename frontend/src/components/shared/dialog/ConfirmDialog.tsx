@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TrashIcon, WarningIcon } from '@/components/shared/utils/Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -24,6 +25,8 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useBackHandler(isOpen && mounted, onCancel, 10);
 
   if (!isOpen || !mounted) return null;
 

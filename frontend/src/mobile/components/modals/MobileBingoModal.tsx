@@ -3,6 +3,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import type { DbBingoEntry } from '@/types/yearlyentries';
 import { useMobileBingoLogic } from '@/mobile/hooks/useMobileBingoLogic';
+import { useBackHandler } from '@/utils/backButtonManager';
 import { MobileBingoHeader } from './bingo/MobileBingoHeader';
 import { MobileBingoGridSlot } from './bingo/MobileBingoGridSlot';
 import { MobileBingoExpandedCard } from './bingo/MobileBingoExpandedCard';
@@ -46,6 +47,19 @@ export const MobileBingoModal: React.FC<MobileBingoModalProps> = ({
     onToggleDone,
     onDeleteCell,
   });
+
+  useBackHandler(
+    isOpen,
+    () => {
+      if (expandedState) {
+        handleCollapse();
+        return true;
+      }
+      onClose();
+      return true;
+    },
+    10
+  );
 
   if (!isOpen) return null;
 

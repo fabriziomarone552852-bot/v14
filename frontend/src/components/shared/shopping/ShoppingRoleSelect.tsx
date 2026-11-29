@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DropdownIcon, CloseIcon } from '@/components/shared/utils/Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface ShoppingRoleOption {
   code: string;
@@ -30,6 +31,15 @@ export const ShoppingRoleSelect: React.FC<ShoppingRoleSelectProps> = ({
   compact = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+
+  useBackHandler(
+    isOpen,
+    () => {
+      setIsOpen(false);
+      return true;
+    },
+    10
+  );
 
   const selectedRole = ROLES.find((r) => r.code === value) || ROLES[0];
 

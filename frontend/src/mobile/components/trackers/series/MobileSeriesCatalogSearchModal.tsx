@@ -39,7 +39,7 @@ export const MobileSeriesCatalogSearchModal: React.FC<MobileSeriesCatalogSearchM
       onClose();
       return true;
     },
-    30
+    10
   );
 
   useEffect(() => {

@@ -57,7 +57,7 @@ export const MobileSeriesCatalogModal: React.FC<MobileSeriesCatalogModalProps> =
       onClose();
       return true;
     },
-    25
+    10
   );
 
   // Condivide al 100% la logica unificata di filtro, rating calcolato dai log e ordinamento

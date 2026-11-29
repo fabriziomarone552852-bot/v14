@@ -6,6 +6,7 @@ import type { ExpandedViewType, TaskSortMode } from '@/mobile/hooks/useMobileDay
 import { MobileDayEventsExpanded } from './MobileDayEventsSection';
 import { MobileDayTasksExpanded } from './MobileDayTasksSection';
 import { MobileDayRoutinesExpanded } from './MobileDayTrackerSection';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface MobileDayExpandedViewsProps {
   expandedView: ExpandedViewType;
@@ -70,6 +71,15 @@ export const MobileDayExpandedViews: React.FC<MobileDayExpandedViewsProps> = ({
   handleUpdateRoutineCount,
   selectedIds,
 }) => {
+  useBackHandler(
+    expandedView !== 'none',
+    () => {
+      onCloseExpanded();
+      return true;
+    },
+    10
+  );
+
   if (expandedView === 'none') return null;
 
   return (

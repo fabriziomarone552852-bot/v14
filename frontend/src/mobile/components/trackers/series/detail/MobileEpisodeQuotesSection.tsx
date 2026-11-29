@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { AddButton } from '@/components/shared/utils/AddButton';
 import { useConfirm } from '@/context/ConfirmContext';
 import { EditIcon, TrashIcon } from '@/components/shared/utils/Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface MobileEpisodeQuotesSectionProps {
   quotes: SeriesQuote[];
@@ -33,6 +34,24 @@ export const MobileEpisodeQuotesSection: React.FC<MobileEpisodeQuotesSectionProp
   const isLongPressRef = useRef(false);
 
   const { confirm } = useConfirm();
+
+  useBackHandler(
+    isAdding || selectedQuoteIds.length > 0,
+    () => {
+      if (isAdding) {
+        setQuoteText('');
+        setEditingQuoteId(null);
+        setIsAdding(false);
+        return true;
+      }
+      if (selectedQuoteIds.length > 0) {
+        setSelectedQuoteIds([]);
+        return true;
+      }
+      return false;
+    },
+    10
+  );
 
   useEffect(() => {
     if (isAdding && textareaRef.current) {

@@ -3,6 +3,7 @@ import React from 'react';
 import type { ShoppingGroupSummary, ShoppingListSummary } from '@/types/shopping';
 import { ShoppingIcon, CloseIcon } from '@/components/shared/utils/Icons';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
+import { useBackHandler } from '@/utils/backButtonManager';
 import {
   ListItemRow,
   GroupCardHeader,
@@ -61,6 +62,15 @@ export const MobileShoppingListPickerModal: React.FC<MobileShoppingListPickerMod
   });
 
   const { isScrolling, handleScroll } = useFadeScrollbar();
+
+  useBackHandler(
+    isOpen,
+    () => {
+      handleCloseModal();
+      return true;
+    },
+    10
+  );
 
   if (!isOpen) return null;
 

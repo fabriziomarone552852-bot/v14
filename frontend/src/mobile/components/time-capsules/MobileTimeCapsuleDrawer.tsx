@@ -42,7 +42,7 @@ export const MobileTimeCapsuleDrawer: React.FC<MobileTimeCapsuleDrawerProps> = (
   onOpenCapsule,
   onDeleteCapsule,
 }) => {
-  useBackHandler(isOpen, onClose, 20);
+  useBackHandler(isOpen, onClose, 10);
 
   useEffect(() => {
     if (!isOpen) return undefined;

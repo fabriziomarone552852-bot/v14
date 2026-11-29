@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useOutsideClick } from '@/hooks/useOutsideClick';
 import { DropdownIcon, CloseIcon, CheckCircleIcon } from '@/components/shared/utils/Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 import type { Category } from '@/types';
 
 export interface ArchiveFilterCategorySelectProps {
@@ -24,6 +25,15 @@ export const ArchiveFilterCategorySelect: React.FC<ArchiveFilterCategorySelectPr
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [openUpwards, setOpenUpwards] = useState(false);
+
+  useBackHandler(
+    isOpen && overlay,
+    () => {
+      setIsOpen(false);
+      return true;
+    },
+    10
+  );
 
   const ref = useOutsideClick<HTMLDivElement>(() => {
     if (overlay) return;

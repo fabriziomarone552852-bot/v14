@@ -37,7 +37,7 @@ export const MobileTrackerStatsModalShell: React.FC<MobileTrackerStatsModalShell
       onClose();
       return true;
     },
-    20 // Priorità modale attivo (il calendario sovrapposto usa 25)
+    10
   );
 
   if (!isOpen) return null;

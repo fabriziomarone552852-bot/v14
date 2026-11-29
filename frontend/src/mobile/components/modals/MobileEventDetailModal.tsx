@@ -9,6 +9,7 @@ import { LocationPreview } from '@/components/shared/form';
 import { ReminderSummaryBadges } from '@/components/shared/reminders/ReminderSummaryBadges';
 import { useEventDetailLogic } from '@/hooks/forms/useEventDetailLogic';
 import type { EventDeletePayload } from '@/components/shared/events/EventDetailModal';
+import { useBackHandler } from '@/utils/backButtonManager';
 import { MobileEventRecurringDeleteView } from './event';
 
 export interface MobileEventDetailModalProps {
@@ -36,6 +37,15 @@ export const MobileEventDetailModal: React.FC<MobileEventDetailModalProps> = ({
     selectedEvent,
     onDeleteClick,
   });
+
+  useBackHandler(
+    isOpen && showRecurringDeleteOptions,
+    () => {
+      setShowRecurringDeleteOptions(false);
+      return true;
+    },
+    10
+  );
 
   if (!isOpen || !selectedEvent) return null;
 

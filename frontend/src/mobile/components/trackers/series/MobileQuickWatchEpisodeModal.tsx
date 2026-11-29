@@ -75,22 +75,10 @@ const MobileQuickWatchEpisodeModalInner: React.FC<MobileQuickWatchEpisodeModalIn
   useBackHandler(
     true,
     () => {
-      if (isDatePickerOpen) {
-        setIsDatePickerOpen(false);
-        return true;
-      }
-      if (isPlatformModalOpen) {
-        setIsPlatformModalOpen(false);
-        return true;
-      }
-      if (isPrivacyModalOpen) {
-        setIsPrivacyModalOpen(false);
-        return true;
-      }
       onClose();
       return true;
     },
-    35
+    10
   );
 
   const backdropUrl = resolveBackdropUrl(target.backdropPath);

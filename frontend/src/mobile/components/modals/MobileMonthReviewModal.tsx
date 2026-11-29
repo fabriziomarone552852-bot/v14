@@ -16,6 +16,7 @@ import {
   MonthReviewActionButtonsBar,
 } from './review/sections';
 import { useMobileMonthReviewRecapData } from './review/hooks';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export type MobileReviewRecapType = 'events' | 'tasks' | 'habits' | 'charts';
 
@@ -53,6 +54,19 @@ export const MobileMonthReviewModal: React.FC<MobileMonthReviewModalProps> = ({
     allNegative,
     activeHabitsInMonth,
   } = useMobileMonthReviewRecapData(monthDate, reviewData, moodsUI, spheresUI);
+
+  useBackHandler(
+    isOpen,
+    () => {
+      if (activeRecap !== null) {
+        setActiveRecap(null);
+        return true;
+      }
+      onClose();
+      return true;
+    },
+    10
+  );
 
   if (!isOpen) return null;
 

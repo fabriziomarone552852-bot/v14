@@ -57,7 +57,7 @@ export const MobileMovieCatalogModal: React.FC<MobileMovieCatalogModalProps> = (
       onClose();
       return true;
     },
-    25
+    10
   );
 
   const mappedMovieTab: 'all' | 'to_watch' | 'watched' =

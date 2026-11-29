@@ -2,6 +2,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { CloseIcon, CheckCircleIcon } from '@/components/shared/utils/Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export const FREQ_OPTIONS = [
   { value: 'DAILY', labelSingular: 'giorno', labelPlural: 'giorni' },
@@ -25,6 +26,8 @@ export const MobileEventFrequencyPickerModal: React.FC<MobileEventFrequencyPicke
   setRruleFreq,
   rruleInterval,
 }) => {
+  useBackHandler(isOpen, onClose, 10);
+
   if (!isOpen) return null;
 
   return createPortal(

@@ -1,6 +1,7 @@
 // src/mobile/views/MobileShoppingView.tsx
 import React from 'react';
 import { useMobileShoppingLogic } from '../hooks/useMobileShoppingLogic';
+import { useBackHandler } from '@/utils/backButtonManager';
 import MobileShoppingListSelector from '../components/shopping/MobileShoppingListSelector';
 import { MobileShoppingActiveListCard } from '../components/shopping/MobileShoppingActiveListCard';
 import { MobileShoppingQuickCatalog } from '../components/shopping/MobileShoppingQuickCatalog';
@@ -62,6 +63,15 @@ export const MobileShoppingView: React.FC = () => {
     handleToggleCompleteList,
     handleOpenCreateGroupList,
   } = useMobileShoppingLogic();
+
+  useBackHandler(
+    isQuickCatalogOpen,
+    () => {
+      setIsQuickCatalogOpen(false);
+      return true;
+    },
+    10
+  );
 
   if (isInitialLoading) {
     return <PageLoadingState messages={LOADING_MESSAGES.shopping} />;

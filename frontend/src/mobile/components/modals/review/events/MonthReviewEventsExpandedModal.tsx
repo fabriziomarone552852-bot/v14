@@ -1,6 +1,7 @@
 // src/mobile/components/modals/review/events/MonthReviewEventsExpandedModal.tsx
 import React from 'react';
 import { CloseIcon } from '@/components/shared/utils/Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 import type { ReviewEventItem } from './MonthReviewEventsBox';
 
 export interface MonthReviewEventsExpandedModalProps {
@@ -14,6 +15,8 @@ export const MonthReviewEventsExpandedModal: React.FC<MonthReviewEventsExpandedM
   items,
   onClose,
 }) => {
+  useBackHandler(true, onClose, 10);
+
   const isPositive = type === 'positive';
   const theme = isPositive
     ? {

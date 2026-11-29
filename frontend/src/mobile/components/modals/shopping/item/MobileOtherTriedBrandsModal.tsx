@@ -23,7 +23,7 @@ export const MobileOtherTriedBrandsModal: React.FC<MobileOtherTriedBrandsModalPr
   brands,
   onSelectBrand,
 }) => {
-  useBackHandler(isOpen, onClose, 20);
+  useBackHandler(isOpen, onClose, 10);
 
   if (!isOpen) return null;
 

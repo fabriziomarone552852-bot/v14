@@ -7,6 +7,7 @@ import { AddButton } from '@/components/shared/utils/AddButton';
 import { ReviewVisibilityIcon } from '@/components/trackers/shared/detail/ReviewVisibilityBadge';
 import { useConfirm } from '@/context/ConfirmContext';
 import { EditIcon, TrashIcon } from '@/components/shared/utils/Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface MobileSeriesMyReviewsListProps {
   logs: UserSeriesLog[];
@@ -32,6 +33,15 @@ export const MobileSeriesMyReviewsList: React.FC<MobileSeriesMyReviewsListProps>
   const isLongPressRef = useRef(false);
 
   const { confirm } = useConfirm();
+
+  useBackHandler(
+    selectedLogIds.length > 0,
+    () => {
+      setSelectedLogIds([]);
+      return true;
+    },
+    10
+  );
 
   const sortedLogs = [...logs].sort((a, b) => {
     const timeA = a.watched_at ? new Date(a.watched_at).getTime() : 0;

@@ -5,6 +5,7 @@ import { useOutsideClick } from '@/hooks/useOutsideClick';
 import { useDropdownPosition } from '@/hooks/useDropdownPosition';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { DropdownIcon, ShoppingIcon, UsersIcon, CloseIcon } from '@/components/shared/utils/Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 import type { ShoppingListSummary } from '@/types/shopping';
 
 interface ShoppingListSelectProps {
@@ -30,6 +31,15 @@ export const ShoppingListSelect: React.FC<ShoppingListSelectProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const { isScrolling, handleScroll } = useFadeScrollbar();
+
+  useBackHandler(
+    asModal && isOpen && !disabled,
+    () => {
+      setIsOpen(false);
+      return true;
+    },
+    10
+  );
   const ref = useOutsideClick<HTMLDivElement>(() => {
     if (!asModal) setIsOpen(false);
   });

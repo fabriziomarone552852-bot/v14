@@ -1,4 +1,4 @@
-// src/mobile/components/trackers/detail/MobileTVSeriesDetailModal.tsx
+// src/mobile/components/trackers/series/detail/MobileTVSeriesDetailModal.tsx
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
@@ -12,8 +12,6 @@ import {
   type TabType,
 } from '@/components/trackers/series/detail/useSeriesDetailModalLogic';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
-import { useBackHandler } from '@/utils/backButtonManager';
-import { resolveImageUrl } from '@/utils/imageUtils';
 import { Info, Layers, Star } from 'lucide-react';
 import { LoadingIcon } from '@/components/shared/utils/Icons';
 import { MobileSeriesReviewTab } from './MobileSeriesReviewTab';
@@ -27,6 +25,7 @@ import { useSeriesExtras } from '@/hooks/queries/useTrackersQueries';
 import { MobileTrackerDetailBottomBar } from '../../shared/detail/MobileTrackerDetailBottomBar';
 import { MobileSeriesDetailDrawers } from './MobileSeriesDetailDrawers';
 import { useTrackerPersonNavigation } from '@/hooks/trackers/useTrackerPersonNavigation';
+import { useMobileTVSeriesDetailViewState } from './hooks/useMobileTVSeriesDetailViewState';
 
 export interface MobileTVSeriesDetailModalProps {
   isOpen: boolean;
@@ -59,7 +58,7 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
   onGenreClick,
   onPlatformClick,
   zIndexClass,
-  backHandlerPriority = 28,
+  backHandlerPriority = 10,
 }) => {
   const [showFriendsDrawer, setShowFriendsDrawer] = useState(false);
   const [showListsDrawer, setShowListsDrawer] = useState(false);
@@ -118,85 +117,34 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
     onSelectRecommendation?.(rec);
   };
 
-  // Dati dell'episodio correntemente selezionato (sempre allineati ai dati più recenti in memoria)
-  const currentEpisode = internalEpisode
-    ? tmdbSeries.episodes?.find((ep) => ep.id === internalEpisode.id) || internalEpisode
-    : null;
-
-  const rawEpisodeBackdrop = currentEpisode?.still_path || tmdbSeries.backdrop_path;
-  const episodeBackdropUrl = rawEpisodeBackdrop
-    ? rawEpisodeBackdrop.startsWith('http') || rawEpisodeBackdrop.startsWith('data:')
-      ? rawEpisodeBackdrop
-      : rawEpisodeBackdrop.startsWith('/uploads')
-      ? resolveImageUrl(rawEpisodeBackdrop)
-      : `https://image.tmdb.org/t/p/w780${rawEpisodeBackdrop}`
-    : backdropUrl;
-
-  const episodeTitle = currentEpisode
-    ? currentEpisode.title || `Episodio ${currentEpisode.episode_number}`
-    : '';
-
-  const currentSeasonNumber = !currentEpisode ? internalSeasonNumber : null;
-  const currentSeasonInfo =
-    currentSeasonNumber !== null
-      ? extras?.seasons?.find((s) => s.season_number === currentSeasonNumber)
-      : undefined;
-  const currentSeasonTitle =
-    currentSeasonNumber === null
-      ? ''
-      : currentSeasonNumber === 0
-      ? 'Episodi Speciali'
-      : currentSeasonInfo?.name || `Stagione ${currentSeasonNumber}`;
-  const hasSeasonPoster = Boolean(currentSeasonInfo?.poster_path);
-  const seasonBannerUrl = currentSeasonInfo?.poster_path
-    ? `https://image.tmdb.org/t/p/w780${currentSeasonInfo.poster_path}`
-    : backdropUrl;
-
-  // Gestione tasto Indietro hardware Android
-  useBackHandler(
+  const {
+    currentEpisode,
+    episodeBackdropUrl,
+    episodeTitle,
+    currentSeasonNumber,
+    currentSeasonTitle,
+    hasSeasonPoster,
+    seasonBannerUrl,
+    bottomBarTab,
+  } = useMobileTVSeriesDetailViewState({
     isOpen,
-    () => {
-      if (isListManagerOpen) {
-        setIsListManagerOpen(false);
-        return true;
-      }
-      if (showFriendsDrawer) {
-        setShowFriendsDrawer(false);
-        return true;
-      }
-      if (showListsDrawer) {
-        setShowListsDrawer(false);
-        return true;
-      }
-      if (showOptionsModal) {
-        setShowOptionsModal(false);
-        return true;
-      }
-      if (isHistoricMode) {
-        setIsHistoricMode(false);
-        return true;
-      }
-      if (currentEpisode) {
-        if (isStandaloneEpisode) {
-          onClose();
-          return true;
-        }
-        setInternalEpisode(null);
-        return true;
-      }
-      if (currentSeasonNumber !== null) {
-        setInternalSeasonNumber(null);
-        return true;
-      }
-      onClose();
-      return true;
-    },
-    backHandlerPriority
-  );
+    onClose,
+    activeTab,
+    tmdbSeries,
+    backdropUrl,
+    internalEpisode,
+    setInternalEpisode,
+    internalSeasonNumber,
+    setInternalSeasonNumber,
+    seasons: extras?.seasons,
+    isStandaloneEpisode,
+    isHistoricMode,
+    setIsHistoricMode,
+    backHandlerPriority,
+  });
 
   if (!isOpen) return null;
 
-  // Schermata di caricamento dedicata per apertura diretta da notifica prima che i dati dell'episodio siano pronti
   if (initialReviewLogId && currentEpisode && !currentEpisode.title) {
     return createPortal(
       <div
@@ -211,9 +159,6 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
       document.body
     );
   }
-
-  const bottomBarTab: TabType =
-    currentEpisode || currentSeasonNumber !== null ? 'seasons' : activeTab;
 
   const content = (
     <div
@@ -330,7 +275,7 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
         )}
       </div>
 
-      {/* 3. BARRA DI NAVIGAZIONE INFERIORE (Nascosta in modalità solo episodio standalone) */}
+      {/* 3. BARRA DI NAVIGAZIONE INFERIORE */}
       {!isStandaloneEpisode && (
         <MobileTrackerDetailBottomBar<TabType>
           activeTab={bottomBarTab}
@@ -379,7 +324,7 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
         />
       )}
 
-      {/* 5. DRAWERS DAL BASSO E MODALI SECONDARI */}
+      {/* 4. DRAWERS DAL BASSO E MODALI SECONDARI */}
       <MobileSeriesDetailDrawers
         tmdbSeries={tmdbSeries}
         series={series}

@@ -10,6 +10,7 @@ import { MobileReviewDetailView } from '../../shared/detail/MobileReviewDetailVi
 import { MobileTrackerRatingsBar } from '../../shared/detail/MobileTrackerRatingsBar';
 import { MobileSeriesReviewForm } from './MobileSeriesReviewForm';
 import { MobileSeriesMyReviewsList } from './MobileSeriesMyReviewsList';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface MobileSeriesReviewTabProps {
   tmdbSeries: TMDBSeries;
@@ -58,6 +59,28 @@ export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
     userTracking,
     initialReviewLogId,
   });
+
+  // Navigazione a ritroso nelle sotto-schermate recensioni serie
+  useBackHandler(
+    view !== 'main' && (view !== 'review_detail' || Boolean(selectedReview)),
+    () => {
+      if (view === 'form') {
+        setView(logs.length > 0 ? 'my_reviews' : 'main');
+        return true;
+      }
+      if (view === 'review_detail') {
+        setView(selectedReview?.is_mine ? 'my_reviews' : 'friend_detail');
+        return true;
+      }
+      if (view === 'friend_detail') {
+        setView('friends_reviews');
+        return true;
+      }
+      setView('main');
+      return true;
+    },
+    10
+  );
 
   // 1. Form View (Nuova o Modifica Recensione Serie)
   if (view === 'form') {

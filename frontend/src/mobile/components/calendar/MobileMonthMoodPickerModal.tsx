@@ -5,6 +5,7 @@ import { CategoryGenre, type Category } from '@/types';
 import { getHexColor } from '@/utils/uiUtils';
 import { CloseIcon, TrashIcon } from '@/components/shared/utils/Icons';
 import { MobileCategoryModal } from '@/mobile/components/modals/MobileCategoryModal';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 interface MobileMonthMoodPickerModalProps {
   isOpen: boolean;
@@ -24,6 +25,8 @@ export const MobileMonthMoodPickerModal: React.FC<MobileMonthMoodPickerModalProp
   onSelectMood,
 }) => {
   const [isCreateCategoryModalOpen, setIsCreateCategoryModalOpen] = useState(false);
+
+  useBackHandler(isOpen, onClose, 10);
 
   // Filtriamo solo le categorie relative allo stato d'animo
   const moodCategories = useMemo(() => {

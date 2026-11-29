@@ -31,14 +31,14 @@ export const useMobileSettingsLogic = () => {
   const [passwordLoading, setPasswordLoading] = useState<boolean>(false);
   const [notification, setNotification] = useState<SettingsNotification | null>(null);
 
-  // Chiudi dialogo conferma logout con tasto Back hardware
+  // Chiudi dialogo conferma logout con tasto Back hardware (LIFO)
   useBackHandler(
     showLogoutConfirm,
     () => {
       setShowLogoutConfirm(false);
       return true;
     },
-    25
+    10
   );
 
   // Integrazione Google Calendar

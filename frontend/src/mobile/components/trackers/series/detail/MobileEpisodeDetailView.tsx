@@ -20,6 +20,7 @@ import {
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
 import type { MobileWatchActionTarget } from './MobileWatchActionDrawer';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface MobileEpisodeDetailViewProps {
   episode: TMDBEpisode;
@@ -88,6 +89,28 @@ export const MobileEpisodeDetailView: React.FC<MobileEpisodeDetailViewProps> = (
   });
 
   const watchCount = optimisticWatchCount;
+
+  // Navigazione a ritroso nelle sotto-schermate episodio (recensioni, commenti, citazioni)
+  useBackHandler(
+    view !== 'main' && (view !== 'review_detail' || Boolean(selectedReview)),
+    () => {
+      if (view === 'form') {
+        setView(logs.length > 0 ? 'reviews' : 'main');
+        return true;
+      }
+      if (view === 'review_detail') {
+        setView(selectedReview?.is_mine ? 'reviews' : 'friend_detail');
+        return true;
+      }
+      if (view === 'friend_detail') {
+        setView('friends_reviews');
+        return true;
+      }
+      setView('main');
+      return true;
+    },
+    10
+  );
 
   // Gestione tocco pallino visto / rewatch
   const handleCircleClick = (e: React.MouseEvent) => {

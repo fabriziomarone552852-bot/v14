@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useOutsideClick } from '@/hooks/useOutsideClick';
 import { useDropdownPosition } from '@/hooks/useDropdownPosition';
-import { DropdownIcon, CloseIcon, CheckCircleIcon } from './Icons'; 
+import { DropdownIcon, CloseIcon, CheckCircleIcon } from './Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 interface PrioritySelectProps {
   value: 'Alta' | 'Media' | 'Bassa';
@@ -16,6 +17,15 @@ const PrioritySelect: React.FC<PrioritySelectProps> = ({
   overlay = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+
+  useBackHandler(
+    isOpen && overlay,
+    () => {
+      setIsOpen(false);
+      return true;
+    },
+    10
+  );
   
   const ref = useOutsideClick<HTMLDivElement>(() => {
     if (overlay) return;

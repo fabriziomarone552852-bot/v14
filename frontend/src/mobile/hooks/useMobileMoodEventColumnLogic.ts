@@ -2,6 +2,7 @@
 import { useState, useRef } from 'react';
 import type { MoodEventType } from '@/types';
 import type { MoodEvent } from '@/mobile/components/MobileMoodEventCard';
+import { useBackHandler } from '@/utils/backButtonManager';
 import { logger } from '@/utils/logger';
 
 interface UseMobileMoodEventColumnLogicProps {
@@ -148,6 +149,26 @@ export const useMobileMoodEventColumnLogic = ({
 
   const expandedEvent = limitedEvents.find((ev) => ev.id === expandedId);
   const editingEvent = limitedEvents.find((ev) => ev.id === editingId);
+
+  useBackHandler(
+    isAdding || Boolean(editingEvent) || Boolean(expandedEvent),
+    () => {
+      if (isAdding) {
+        setIsAdding(false);
+        return true;
+      }
+      if (editingEvent) {
+        setEditingId(null);
+        return true;
+      }
+      if (expandedEvent) {
+        setExpandedId(null);
+        return true;
+      }
+      return false;
+    },
+    10
+  );
 
   const handleCardTap = (id: number) => {
     if (isDeletingRef.current || Date.now() - lastActionTimestampRef.current < 400) return;

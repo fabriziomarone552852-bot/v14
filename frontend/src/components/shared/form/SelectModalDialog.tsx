@@ -3,6 +3,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { CloseIcon } from '@/components/shared/utils/Icons';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface SelectModalDialogProps {
   isOpen: boolean;
@@ -33,6 +34,8 @@ export const SelectModalDialog: React.FC<SelectModalDialogProps> = ({
   children,
 }) => {
   const { handleScroll, scrollbarClass } = useFadeScrollbar();
+
+  useBackHandler(isOpen, onClose, 10);
 
   if (!isOpen) return null;
 

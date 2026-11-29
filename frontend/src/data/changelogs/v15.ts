@@ -3,12 +3,34 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.8.1',
+    version: '15.8.1',
+    date: 'Novembre 2026',
+    title: 'Tasto Indietro Mobile Unificato su Tutta l\'App',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Tasto Indietro su Mobile ripensato in ordine reale di apertura: ogni finestra, cassetto, selettore o sotto-schermata si chiude sempre nell\'ordine esatto in cui è stato aperto.',
+      'Risolto in Serie TV e Film il conflitto per cui premere Indietro nella scheda dettaglio faceva arretrare di nascosto la ricerca sottostante invece di chiudere la scheda.',
+      'Supporto esteso in modo uniforme a tutta l\'app mobile: Agenda, Calendari, Spesa, Trackers, Archivio, Impostazioni, selettori centrali e finestre di conferma.',
+    ],
+    features: [],
+    improvements: [
+      'Chiusura graduale passo-passo nei percorsi annidati: sotto-schermate di recensioni, commenti, citazioni e selezioni multiple in Serie TV/Film, navigazione tra sottotask, ruota scelta casuale, schede espanse del Bingo e sotto-viste dell\'Archivio.',
+      'Selettore visibilità delle liste personali Mobile convertito in modale centrale touch-friendly e stabilizzata la coda di chiusura anche durante aggiornamenti in background.',
+    ],
+    fixes: [
+      'Corrette le priorità conflittuali tra ricerca, schede dettaglio e cassetti azioni in Serie TV e Film, oltre al rientro corretto dall\'editing categorie e dalle pagine Archivio.',
+      'Aggiunta la chiusura col tasto Indietro a tutti i selettori centrali, calendari/date picker, finestre di conferma, liste espanse in Home e Giorno, popup Settimana/Mese, Review mensili/annuali, Countdown e Catalogo Rapido Spesa.',
+    ],
+  },
+  {
     id: 'v15.8.0',
     version: '15.8.0',
     date: 'Novembre 2026',
     title: 'Finestra Rapida Episodi Mobile, Diario Pulito & Prossime Uscite',
-    isLatest: true,
-    published: false,
+    isLatest: false,
+    published: true,
     highlights: [
       'Nuova finestra rapida su Mobile (Diario e Prossime Uscite): spuntando un episodio puoi subito inserire voto, commento, data, piattaforma e privacy in un\'unica voce.',
       'Diario Serie TV Mobile più pulito: le sezioni vuote scompaiono automaticamente e lo storico ordina per numero di episodio a parità di giorno.',

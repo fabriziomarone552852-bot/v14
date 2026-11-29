@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, Loader2, MapPin } from 'lucide-react';
 import { weatherApi } from '@/api/weatherApi';
+import { useBackHandler } from '@/utils/backButtonManager';
 import type { LocationSearchResult } from '@/types/weather';
 
 export interface MobileWeatherCityModalProps {
@@ -68,6 +69,8 @@ export const MobileWeatherCityModal: React.FC<MobileWeatherCityModalProps> = ({
     setIsSearching(false);
     onClose();
   };
+
+  useBackHandler(isOpen, handleClose, 10);
 
   if (!isOpen || typeof document === 'undefined') return null;
 

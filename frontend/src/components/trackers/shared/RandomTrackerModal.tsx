@@ -1,11 +1,8 @@
-import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import BaseModal from '@/components/shared/dialog/BaseModal';
-import { useConfirm } from '@/context/ConfirmContext';
-import { resolveImageUrl } from '@/utils/imageUtils';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { CloseIcon } from '@/components/shared/utils/Icons';
-import { useBackHandler } from '@/utils/backButtonManager';
+import { useRandomTrackerModalLogic } from './useRandomTrackerModalLogic';
 
 export interface RandomMediaItem {
   id: string | number;
@@ -38,95 +35,22 @@ const RandomMediaModal = <T extends RandomMediaItem>({
   fullScreen = false,
   isUnstartedItem,
 }: RandomMediaModalProps<T>) => {
-  const [phase, setPhase] = useState<'SELECTION' | 'ROTATING' | 'QUESTION' | 'RESULT'>('SELECTION');
-  const [targetItem, setTargetItem] = useState<T | null>(null);
-  const [currentDisplay, setCurrentDisplay] = useState<T | null>(null);
-  const { confirm } = useConfirm();
-
-  // Gestione back hardware su Android per il modale a tutto schermo
-  useBackHandler(isOpen && fullScreen && phase !== 'ROTATING' && phase !== 'QUESTION', onClose, 15);
-
-  useEffect(() => {
-    if (isOpen) {
-      if (items.length === 0) {
-        setPhase('RESULT');
-        return () => {};
-      }
-      setPhase('SELECTION');
-      
-      const rotationInterval = setInterval(() => {
-        const randomItem = items[Math.floor(Math.random() * items.length)];
-        setCurrentDisplay(randomItem);
-      }, 150);
-
-      return () => {
-        clearInterval(rotationInterval);
-      };
-    } else {
-      setPhase('SELECTION');
-      setTargetItem(null);
-      setCurrentDisplay(null);
-      return undefined;
-    }
-  }, [isOpen, items]);
-
-  const handleStartExtraction = (mode: 'ALL' | 'UNWATCHED') => {
-    let pool = items;
-    if (mode === 'UNWATCHED') {
-      pool = items.filter((s) => {
-        if (isUnstartedItem) return isUnstartedItem(s);
-        const st = s.status?.toLowerCase();
-        return (
-          st === 'to_watch' ||
-          st === 'plan_to_watch' ||
-          st === 'planned' ||
-          st === 'unstarted' ||
-          st === 'to_read' ||
-          st === 'to_play'
-        );
-      });
-    }
-    
-    if (pool.length === 0) {
-      confirm({
-        title: "Nessun Elemento",
-        message: mode === 'UNWATCHED' ? noUnstartedMessage : emptyMessage,
-        isDestructive: false,
-        hideCancel: true,
-        hideConfirm: true,
-        autoCloseMs: 3000,
-        onConfirm: () => {}
-      });
-      return;
-    }
-    
-    const finalTarget = pool[Math.floor(Math.random() * pool.length)];
-    setTargetItem(finalTarget);
-    setPhase('ROTATING');
-    
-    // Continua a ruotare tra la lista filtrata
-    const rotationInterval = setInterval(() => {
-      const randomItem = pool[Math.floor(Math.random() * pool.length)];
-      setCurrentDisplay(randomItem);
-    }, 100);
-    
-    setTimeout(() => {
-      clearInterval(rotationInterval);
-      setPhase('QUESTION');
-    }, 1500);
-
-    setTimeout(() => {
-      setPhase('RESULT');
-    }, 2500);
-  };
-
-  const getPoster = (item: T | null) => {
-    if (!item) return null;
-    return item.custom_poster_path ? resolveImageUrl(item.custom_poster_path) : item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : null;
-  };
-
-  const activeItem = phase === 'RESULT' ? targetItem : currentDisplay;
-  const activePoster = getPoster(activeItem);
+  const {
+    phase,
+    targetItem,
+    currentDisplay,
+    activeItem,
+    activePoster,
+    getPoster,
+    handleStartExtraction,
+  } = useRandomTrackerModalLogic({
+    isOpen,
+    onClose,
+    items,
+    emptyMessage,
+    noUnstartedMessage,
+    isUnstartedItem,
+  });
 
   if (!isOpen) return null;
 

@@ -30,7 +30,7 @@ export const MobileRewatchConfirmModal: React.FC<MobileRewatchConfirmModalProps>
   useBackHandler(isOpen, () => {
     onClose();
     return true;
-  }, 30);
+  }, 10);
 
   if (!isOpen) return null;
 

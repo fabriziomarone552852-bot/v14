@@ -1,13 +1,11 @@
-// src/mobile/components/trackers/detail/MobileMovieReviewTab.tsx
+// src/mobile/components/trackers/movies/detail/MobileMovieReviewTab.tsx
 import React from 'react';
-import { createPortal } from 'react-dom';
 import { Trash2 } from 'lucide-react';
 import type { Movie, MovieDetailTarget, UserMovieLog } from '@/types/movies';
 import { useMovieReviewTabLogic } from '@/components/trackers/movies/detail/useMovieReviewTabLogic';
 import { aggregateFriendsReviews } from '@/utils/ratingUtils';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { AddButton } from '@/components/shared/utils/AddButton';
-import { CloseIcon } from '@/components/shared/utils/Icons';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { FriendsReviewsListView } from '@/components/trackers/shared/detail/FriendsReviewsListView';
 import { FriendDetailReviewsView } from '@/components/trackers/shared/detail/FriendDetailReviewsView';
@@ -15,6 +13,7 @@ import { MobileReviewDetailView } from '../../shared/detail/MobileReviewDetailVi
 import { MobileTrackerRatingsBar } from '../../shared/detail/MobileTrackerRatingsBar';
 import { MobileMovieReviewForm } from './MobileMovieReviewForm';
 import { MobileMovieMyReviewsList } from './MobileMovieMyReviewsList';
+import { MobileMovieQuoteModal } from './MobileMovieQuoteModal';
 
 export interface MobileMovieReviewTabProps {
   movieTmdbId: number;
@@ -80,10 +79,28 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
     onAddTracking,
   });
 
-  // Gestione tasto indietro hardware Android per chiudere la finestra citazione se aperta
-  useBackHandler(isAddingQuote, handleCancelQuote, 35);
+  // Navigazione a ritroso nelle sotto-schermate recensioni film
+  useBackHandler(
+    view !== 'main' && (view !== 'review_detail' || Boolean(selectedReview)),
+    () => {
+      if (view === 'form') {
+        setView(logs.length > 0 ? 'my_reviews' : 'main');
+        return true;
+      }
+      if (view === 'review_detail') {
+        setView(selectedReview?.is_mine ? 'my_reviews' : 'friend_detail');
+        return true;
+      }
+      if (view === 'friend_detail') {
+        setView('friends_reviews');
+        return true;
+      }
+      setView('main');
+      return true;
+    },
+    10
+  );
 
-  // 1. Form View (Nuova o Modifica Recensione Film)
   if (view === 'form') {
     return (
       <div className="absolute inset-0 z-20 bg-gray-50 flex flex-col justify-between overflow-hidden p-4 pb-0 select-none animate-fadeIn">
@@ -107,7 +124,6 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
     );
   }
 
-  // 2. My Reviews View (Diario Personale con Selezione Multipla)
   if (view === 'my_reviews') {
     return (
       <MobileMovieMyReviewsList
@@ -137,7 +153,6 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
     );
   }
 
-  // 3. Friends Reviews Overview
   if (view === 'friends_reviews') {
     const friendsList = aggregateFriendsReviews(friendsLogsData);
     return (
@@ -157,7 +172,6 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
     );
   }
 
-  // 4. Friend Detail View
   if (view === 'friend_detail' && selectedFriendId) {
     const friendLogs = friendsLogsData
       .filter((l) => String(l.friend_id) === String(selectedFriendId))
@@ -204,7 +218,6 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
     );
   }
 
-  // 5. Review Detail & Comments View
   if (view === 'review_detail') {
     if (!selectedReview) {
       return (
@@ -252,10 +265,8 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
     );
   }
 
-  // 6. Main Dashboard View (Barra voti unificata su riga singola)
   return (
     <div className="flex flex-col gap-5 animate-fadeIn pb-6">
-      {/* SEZIONE VOTI SU RIGA SINGOLA (TMDB | IL TUO VOTO | AMICI) */}
       <MobileTrackerRatingsBar
         tmdbValue={tmdbValue}
         myAverage={myAverage}
@@ -266,7 +277,6 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
         onOpenFriendsReviews={() => setView('friends_reviews')}
       />
 
-      {/* CITAZIONI DEL FILM */}
       <div className="w-full bg-white border border-gray-200/80 rounded-2xl p-4 shadow-2xs flex flex-col gap-3">
         <div className="flex items-center justify-between pb-2 border-b border-gray-100 gap-2">
           <h3 className="text-xs font-black uppercase tracking-wider text-gray-700 flex items-center gap-2 shrink-0">
@@ -279,11 +289,7 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
           </h3>
 
           <div className="w-32 shrink-0">
-            <AddButton
-              compact
-              label="Aggiungi"
-              onClick={handleOpenAddQuote}
-            />
+            <AddButton compact label="Aggiungi" onClick={handleOpenAddQuote} />
           </div>
         </div>
 
@@ -298,10 +304,7 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
                 key={q.id}
                 className="p-3 bg-gray-50/70 hover:bg-blue-50/50 rounded-xl border border-gray-200/70 transition-all flex items-start justify-between gap-2"
               >
-                <div
-                  className="flex-1 cursor-pointer"
-                  onClick={() => handleEditQuote(q)}
-                >
+                <div className="flex-1 cursor-pointer" onClick={() => handleEditQuote(q)}>
                   <p className="text-xs text-gray-800 italic leading-relaxed">
                     &ldquo;{q.quote_text}&rdquo;
                   </p>
@@ -320,75 +323,14 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
         )}
       </div>
 
-      {/* MODALE FINESTRA AL CENTRO DELLO SCHERMO: NUOVA / MODIFICA CITAZIONE (Stile Webpage) */}
-      {isAddingQuote &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[10060] bg-gray-900/60 backdrop-blur-xs flex items-center justify-center p-4 pointer-events-auto animate-fadeIn select-none"
-            onClick={handleCancelQuote}
-          >
-            <div
-              className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5 flex flex-col gap-3.5 border border-gray-100 animate-fadeIn"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Header Finestra con Titolo e tasto X */}
-              <div className="flex items-center justify-between pb-1.5 border-b border-gray-100">
-                <h3 className="text-sm font-extrabold text-gray-900 flex items-center gap-1.5">
-                  <span>{editingQuoteId ? 'Modifica Citazione' : 'Nuova Citazione'}</span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={handleCancelQuote}
-                  className="w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center transition-colors cursor-pointer"
-                  title="Chiudi"
-                >
-                  <CloseIcon className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {/* Area di Testo per la Citazione */}
-              <div className="flex flex-col gap-1.5">
-                <textarea
-                  value={newQuoteText}
-                  onChange={(e) => setNewQuoteText(e.target.value)}
-                  rows={3}
-                  placeholder='Scrivi una citazione memorabile del film... (es. "Che la Forza sia con te")'
-                  className="w-full px-3.5 py-2.5 text-xs text-gray-800 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 resize-none font-medium leading-relaxed"
-                  autoFocus
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                      e.preventDefault();
-                      handleSaveQuote();
-                    } else if (e.key === 'Escape') {
-                      e.preventDefault();
-                      handleCancelQuote();
-                    }
-                  }}
-                />
-              </div>
-
-              {/* Tasti di Azione in Basso: Annulla (sfondo rosso, scritta bianca) + Salva (blu) */}
-              <div className="flex items-center justify-end gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={handleCancelQuote}
-                  className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 active:bg-red-800 rounded-xl cursor-pointer shadow-xs transition-all active:scale-95"
-                >
-                  Annulla
-                </button>
-                <button
-                  type="button"
-                  disabled={!newQuoteText.trim()}
-                  onClick={handleSaveQuote}
-                  className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:bg-gray-300 disabled:opacity-60 rounded-xl cursor-pointer shadow-xs transition-all active:scale-95"
-                >
-                  Salva
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      <MobileMovieQuoteModal
+        isOpen={isAddingQuote}
+        editingQuoteId={editingQuoteId}
+        quoteText={newQuoteText}
+        onChangeQuoteText={setNewQuoteText}
+        onSave={handleSaveQuote}
+        onCancel={handleCancelQuote}
+      />
     </div>
   );
 };

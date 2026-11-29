@@ -1,5 +1,5 @@
 // src/context/TaskModalContext.tsx
-import React, { createContext, useContext, type ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
 import { useModal } from '@/hooks/useModals';
 import TaskDetailModal from '@/components/shared/tasks/TaskDetailModal';
 import TaskNewModal from '@/components/shared/tasks/TaskNewModal';
@@ -10,6 +10,7 @@ import type { SubtaskTemplateNode } from '@/utils/taskDuplicateUtils';
 import { useTaskMutations } from '@/hooks/mutations/useTaskMutations';
 import { useIsMobile } from '@/mobile/hooks/useIsMobile';
 import { useAuth } from '@/context/AuthContext';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 interface TaskFormModalState {
   taskToEdit?: TaskSummary | null;
@@ -35,19 +36,51 @@ const TaskModalContext = createContext<TaskModalContextProps | undefined>(undefi
 export const TaskModalProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const detailModal = useModal<TaskSummary>();
   const formModal = useModal<TaskFormModalState>();
+  const [taskHistory, setTaskHistory] = useState<TaskSummary[]>([]);
   const isMobile = useIsMobile();
   const { isAuthenticated } = useAuth();
   
   const { toggleTask } = useTaskMutations(['tasks']);
 
+  const handleCloseDetailAll = useCallback(() => {
+    setTaskHistory([]);
+    detailModal.close();
+  }, [detailModal]);
+
+  const handleNavigateSubtask = useCallback(
+    (nextTask: TaskSummary) => {
+      if (detailModal.data && detailModal.data.id !== nextTask.id) {
+        setTaskHistory((prev) => [...prev, detailModal.data!]);
+      }
+      detailModal.open(nextTask);
+    },
+    [detailModal]
+  );
+
+  // Ritorna alla task precedente nell'albero sottotask quando si preme Back hardware su mobile
+  useBackHandler(
+    isMobile && detailModal.isOpen && taskHistory.length > 0,
+    () => {
+      const previous = taskHistory[taskHistory.length - 1];
+      setTaskHistory((prev) => prev.slice(0, -1));
+      if (previous) {
+        detailModal.open(previous);
+      }
+      return true;
+    },
+    10
+  );
+
   // Transizione per aggiungere sottotask
   const handleAddSubtaskTransition = (parentId: number) => {
+    setTaskHistory([]);
     detailModal.close();
     formModal.open({ taskToEdit: null, taskToDuplicate: null, subtasksToClone: [], initialParentId: parentId });
   };
 
   // Transizione per duplicare task (con o senza albero sottotask figlie)
   const handleDuplicateTask = (task: TaskSummary, subtasksToClone: SubtaskTemplateNode[]) => {
+    setTaskHistory([]);
     detailModal.close();
     formModal.open({
       taskToEdit: null,
@@ -70,8 +103,11 @@ export const TaskModalProvider: React.FC<{ children: ReactNode }> = ({ children 
 
   return (
     <TaskModalContext.Provider value={{
-      openTaskDetail: (task) => detailModal.open(task),
-      closeTaskDetail: detailModal.close,
+      openTaskDetail: (task) => {
+        setTaskHistory([]);
+        detailModal.open(task);
+      },
+      closeTaskDetail: handleCloseDetailAll,
       openTaskForm: (taskToEdit = null, initialParentIdOrDate = null, initialDate = null) => {
         let parentId: number | null = null;
         let dateVal: string | null = null;
@@ -99,14 +135,14 @@ export const TaskModalProvider: React.FC<{ children: ReactNode }> = ({ children 
           <>
             <MobileTaskDetailModal
               isOpen={detailModal.isOpen}
-              onClose={detailModal.close}
+              onClose={handleCloseDetailAll}
               selectedTask={detailModal.data}
               onToggleTask={handleToggleTask}
-              onSelectTask={(task) => detailModal.open(task)}
+              onSelectTask={handleNavigateSubtask}
               tasks={[]}
               onEditClick={() => {
                 formModal.open({ taskToEdit: detailModal.data, taskToDuplicate: null, subtasksToClone: [], initialParentId: null });
-                detailModal.close();
+                handleCloseDetailAll();
               }}
               onDuplicateClick={handleDuplicateTask}
               onAddSubtask={handleAddSubtaskTransition}

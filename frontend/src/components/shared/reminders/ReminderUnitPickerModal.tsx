@@ -27,7 +27,7 @@ export const ReminderUnitPickerModal: React.FC<ReminderUnitPickerModalProps> = (
   onSelectUnit,
   displayCount,
 }) => {
-  useBackHandler(isOpen, onClose, 20);
+  useBackHandler(isOpen, onClose, 10);
 
   if (!isOpen) return null;
 

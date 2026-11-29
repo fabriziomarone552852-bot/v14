@@ -19,7 +19,7 @@ export const TimeCapsuleReadModal: React.FC<TimeCapsuleReadModalProps> = ({
   onDelete,
   zIndexClass = 'z-[9999]',
 }) => {
-  useBackHandler(Boolean(capsule), onClose, 30);
+  useBackHandler(Boolean(capsule), onClose, 10);
 
   useEffect(() => {
     if (!capsule) return;

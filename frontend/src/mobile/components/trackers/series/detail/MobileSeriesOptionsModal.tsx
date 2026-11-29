@@ -39,7 +39,7 @@ export const MobileSeriesOptionsModal: React.FC<MobileSeriesOptionsModalProps> =
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useBackHandler(isOpen, onClose, 25);
+  useBackHandler(isOpen, onClose, 10);
 
   if (!isOpen) return null;
 

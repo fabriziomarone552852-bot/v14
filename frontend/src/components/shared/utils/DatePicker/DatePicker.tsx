@@ -5,6 +5,7 @@ import { nomiMesiLungo, getDaysInMonth, getFirstDayIndex, formatToItalianShortDa
 import { useOutsideClick } from '@/hooks/useOutsideClick';
 import { useDropdownPosition } from '@/hooks/useDropdownPosition';
 import { CalendarIcon, BackIcon, ForwardIcon } from '../Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 import { DatePickerMonthGrid } from './DatePickerMonthGrid';
 import { DatePickerDayGrid } from './DatePickerDayGrid';
 import { DatePickerYearGrid } from './DatePickerYearGrid';
@@ -42,6 +43,8 @@ const DatePicker: React.FC<DatePickerProps> = ({
 }) => {
   const [pickerMonthDate, setPickerMonthDate] = useState<Date>(new Date());
   const [yearRangeStart, setYearRangeStart] = useState<number>(() => get9YearRangeStart(new Date().getFullYear()));
+
+  useBackHandler(isOpen && (overlay || usePortal), onClose, 10);
 
   const popupRef = useRef<HTMLDivElement>(null);
 

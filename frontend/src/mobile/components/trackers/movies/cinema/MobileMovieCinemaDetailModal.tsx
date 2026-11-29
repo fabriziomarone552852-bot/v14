@@ -110,18 +110,14 @@ export const MobileMovieCinemaDetailModal: React.FC<MobileMovieCinemaDetailModal
     }
   }, [activeTab, hasCollection]);
 
-  // Gestione tasto indietro hardware Android
+  // Gestione tasto indietro hardware Android (LIFO)
   useBackHandler(
     isOpen,
     () => {
-      if (isProvinceModalOpen) {
-        setIsProvinceModalOpen(false);
-        return true;
-      }
       onClose();
       return true;
     },
-    29
+    10
   );
 
   // Immagine backdrop per il banner superiore

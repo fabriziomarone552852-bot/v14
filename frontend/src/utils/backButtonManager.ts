@@ -1,5 +1,5 @@
 // src/utils/backButtonManager.ts
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 
@@ -9,7 +9,6 @@ interface RegisteredHandler {
   id: number;
   callback: BackHandlerCallback;
   priority: number;
-  createdAt: number;
 }
 
 let nextId = 1;
@@ -17,7 +16,8 @@ const handlers: RegisteredHandler[] = [];
 
 /**
  * Registra un gestore del tasto Indietro.
- * I gestori vengono eseguiti dal più recente / con priorità più alta (LIFO / priority).
+ * I gestori vengono eseguiti in rigoroso ordine LIFO ("ultimo aperto → primo chiuso"),
+ * con supporto opzionale a livelli di priorità espliciti.
  * Ritorna una funzione di cleanup per de-registrare il gestore.
  */
 export function registerBackHandler(callback: BackHandlerCallback, priority = 10): () => void {
@@ -26,15 +26,14 @@ export function registerBackHandler(callback: BackHandlerCallback, priority = 10
     id,
     callback,
     priority,
-    createdAt: Date.now(),
   };
 
   handlers.push(entry);
 
-  // Ordina: priorità decrescente, poi data creazione decrescente
+  // Ordina: priorità decrescente, poi ordine di apertura decrescente (LIFO deterministico tramite id monotono)
   handlers.sort((a, b) => {
     if (b.priority !== a.priority) return b.priority - a.priority;
-    return b.createdAt - a.createdAt;
+    return b.id - a.id;
   });
 
   return () => {
@@ -52,7 +51,7 @@ export function registerBackHandler(callback: BackHandlerCallback, priority = 10
 export function executeBackHandler(): boolean {
   if (handlers.length === 0) return false;
 
-  // Prendi il primo gestore (più recente / priorità più alta)
+  // Prendi il primo gestore (ultimo aperto / priorità più alta)
   const top = handlers[0];
   try {
     const result = top.callback();
@@ -69,19 +68,24 @@ export function executeBackHandler(): boolean {
 
 /**
  * Hook React per registrare un gestore di chiusura quando `isOpen` è true.
+ * Mantiene `onBack` in un ref così che i re-render dei componenti sullo sfondo
+ * non resettino mai l'ordine reale di apertura nello stack LIFO.
  */
 export function useBackHandler(
   isOpen: boolean,
   onBack: BackHandlerCallback,
   priority = 10
 ): void {
+  const callbackRef = useRef<BackHandlerCallback>(onBack);
+  callbackRef.current = onBack;
+
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerBackHandler(onBack, priority);
+    const unregister = registerBackHandler(() => callbackRef.current(), priority);
     return () => {
       unregister();
     };
-  }, [isOpen, onBack, priority]);
+  }, [isOpen, priority]);
 }
 
 /**
@@ -95,6 +99,7 @@ export function initCapacitorBackButton(
     return () => {};
   }
 
+  let disposed = false;
   let cleanupListener: (() => void) | null = null;
 
   CapApp.addListener('backButton', () => {
@@ -102,15 +107,22 @@ export function initCapacitorBackButton(
     if (!handled) {
       onFallbackNavigation();
     }
-  }).then((handle) => {
-    cleanupListener = () => {
-      handle.remove();
-    };
-  }).catch((err) => {
-    console.error('Impossibile registrare backButton listener di Capacitor:', err);
-  });
+  })
+    .then((handle) => {
+      if (disposed) {
+        void handle.remove();
+        return;
+      }
+      cleanupListener = () => {
+        void handle.remove();
+      };
+    })
+    .catch((err) => {
+      console.error('Impossibile registrare backButton listener di Capacitor:', err);
+    });
 
   return () => {
+    disposed = true;
     if (cleanupListener) {
       cleanupListener();
     }

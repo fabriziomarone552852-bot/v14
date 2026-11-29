@@ -7,6 +7,7 @@ import { mapDbTaskToUITask } from '@/utils/taskUtils';
 import { TaskItem } from '@/components/shared/tasks/TaskItem';
 import { TaskListIcon, CloseIcon } from '@/components/shared/utils/Icons';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface MobileExpandedDayTasksModalProps {
   expandedTasksDay: {
@@ -31,6 +32,8 @@ export const MobileExpandedDayTasksModal: React.FC<MobileExpandedDayTasksModalPr
     const formatted = format(dateObj, 'EEEE d MMMM yyyy', { locale: it });
     return formatted.charAt(0).toUpperCase() + formatted.slice(1);
   }, [expandedTasksDay?.dateStr]);
+
+  useBackHandler(Boolean(expandedTasksDay), onClose, 10);
 
   if (!expandedTasksDay) return null;
 

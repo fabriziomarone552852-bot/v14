@@ -4,7 +4,6 @@ import { Calendar } from 'lucide-react';
 import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
 import { CheckCircleIcon } from '@/components/shared/utils/Icons';
 import { DatePicker } from '@/components/shared/utils/DatePicker/DatePicker';
-import { useBackHandler } from '@/utils/backButtonManager';
 import {
   TIME_CAPSULE_PRESETS,
   type TimeCapsulePresetId,
@@ -39,9 +38,6 @@ export const MobileTimeCapsuleExpiryModal: React.FC<MobileTimeCapsuleExpiryModal
   onSelectCustomDate,
   customDateShortLabel,
 }) => {
-  useBackHandler(isOpen, onClose, 20);
-  useBackHandler(isDatePickerOpen, onCloseDatePicker, 25);
-
   const handlePresetClick = (preset: Exclude<TimeCapsulePresetId, 'custom'>) => {
     onSelectPreset(preset);
     onClose();

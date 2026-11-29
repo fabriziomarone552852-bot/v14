@@ -1,5 +1,5 @@
 {
-    "version": "15.8.0",
+    "version": "15.8.1",
     "driveUrl": "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
-    "notes": "Nuova finestra rapida per votare e commentare gli episodi al volo su Mobile, Diario Serie TV più pulito con storico ordinato per episodio e Prossime Uscite migliorate senza uscite future."
+    "notes": "Sistemazione completa del tasto Indietro su Mobile in tutta l'app (Serie TV, Film, Agenda, Spesa, Impostazioni, Archivio, selettori e popup) con chiusura sempre fedele all'ultimo livello aperto."
 }

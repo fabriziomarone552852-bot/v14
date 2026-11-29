@@ -44,7 +44,7 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
   onGenreClick,
   onPlatformClick,
   zIndexClass = 'z-[10030]',
-  backHandlerPriority = 28,
+  backHandlerPriority = 10,
 }) => {
   const [showOptionsModal, setShowOptionsModal] = useState(false);
   const [isProvinceModalOpen, setIsProvinceModalOpen] = useState(false);
@@ -187,30 +187,10 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
     return list;
   }, [activeTab, showCinemaTab, hasCollection, logs.length]);
 
-  // Gestione Tasto Indietro Hardware Android
+  // Gestione Tasto Indietro Hardware Android (i drawer/modali figli registrano il proprio handler LIFO)
   useBackHandler(
     isOpen,
     () => {
-      if (isProvinceModalOpen) {
-        setIsProvinceModalOpen(false);
-        return true;
-      }
-      if (isListManagerOpen) {
-        setIsListManagerOpen(false);
-        return true;
-      }
-      if (showFriendsPanel) {
-        setShowFriendsPanel(false);
-        return true;
-      }
-      if (showListsPanel) {
-        setShowListsPanel(false);
-        return true;
-      }
-      if (showOptionsModal) {
-        setShowOptionsModal(false);
-        return true;
-      }
       if (isHistoricMode) {
         setIsHistoricMode(false);
         return true;

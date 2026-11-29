@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { App as CapApp } from '@capacitor/app';
 import MobileHeader from '../components/MobileHeader';
 import MobileDrawer from '../components/MobileDrawer';
 import { initCapacitorBackButton } from '@/utils/backButtonManager';
+import { isArchivePath } from '@/data/archiveModules';
 
 import { MobileSelectionProvider } from '../context/MobileSelectionContext';
 import { TrackerHeaderProvider } from '@/context/TrackerHeaderContext';
@@ -11,20 +12,6 @@ import { TrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { MobileNotificationsSheet } from '../components/notifications/MobileNotificationsSheet';
 import { useNotificationsInbox } from '@/hooks/useNotificationsInbox';
 import { useAndroidPushNotifications } from '@/hooks/useAndroidPushNotifications';
-
-const ARCHIVE_PATHS = [
-  '/tasks',
-  '/events',
-  '/categories',
-  '/countdowns',
-  '/habits',
-  '/notes',
-  '/quotes',
-  '/reviews',
-  '/tags',
-  '/fornitori',
-  '/shopping-archive',
-];
 
 export const MobileAppShell: React.FC = () => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -44,24 +31,31 @@ export const MobileAppShell: React.FC = () => {
     onOpenNotificationsSheet: handleOpenNotificationsSheet,
   });
 
-  // Inizializza gestione globale tasto Indietro per la piattaforma nativa (Android)
+  const fallbackNavRef = useRef<() => void>(() => {});
+  fallbackNavRef.current = () => {
+    const path = location.pathname;
+    const isSettingsSubpage =
+      path.startsWith('/settings/') || path === '/archivio' || path === '/admin';
+
+    if (path.startsWith('/categories/') && path !== '/categories') {
+      navigate('/categories');
+    } else if (isArchivePath(path) && path !== '/archivio') {
+      navigate('/settings/archive');
+    } else if (isSettingsSubpage) {
+      navigate('/settings');
+    } else if (path !== '/') {
+      navigate('/');
+    } else {
+      void CapApp.exitApp();
+    }
+  };
+
+  // Inizializza una sola volta la gestione globale tasto Indietro per la piattaforma nativa (Android)
   useEffect(() => {
     return initCapacitorBackButton(() => {
-      const path = location.pathname;
-      const isSettingsSubpage = path.startsWith('/settings/') || path === '/archivio' || path === '/admin';
-      const isArchivePage = ARCHIVE_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
-
-      if (isArchivePage) {
-        navigate('/settings/archive');
-      } else if (isSettingsSubpage) {
-        navigate('/settings');
-      } else if (path !== '/') {
-        navigate('/');
-      } else {
-        CapApp.exitApp();
-      }
+      fallbackNavRef.current();
     });
-  }, [location.pathname, navigate]);
+  }, []);
 
   const isSettings = location.pathname.startsWith('/settings') || location.pathname === '/archivio';
 

@@ -37,7 +37,7 @@ export const MobileWatchActionDrawer: React.FC<MobileWatchActionDrawerProps> = (
       onClose();
       return true;
     },
-    25
+    10
   );
 
   if (!isOpen || !target) return null;

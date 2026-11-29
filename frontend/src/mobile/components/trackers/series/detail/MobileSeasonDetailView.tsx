@@ -17,6 +17,7 @@ import {
   useSeasonDetailLogic,
   type SeasonViewState,
 } from '@/components/trackers/series/detail/useSeasonDetailLogic';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface MobileSeasonDetailViewProps {
   seasonNumber: number;
@@ -97,6 +98,28 @@ export const MobileSeasonDetailView: React.FC<MobileSeasonDetailViewProps> = ({
     initialView,
     initialReviewLogId,
   });
+
+  // Navigazione a ritroso nelle sotto-schermate stagione (recensioni e commenti)
+  useBackHandler(
+    view !== 'main' && (view !== 'review_detail' || Boolean(selectedReview)),
+    () => {
+      if (view === 'form') {
+        setView(logs.length > 0 ? 'reviews' : 'main');
+        return true;
+      }
+      if (view === 'review_detail') {
+        setView(selectedReview?.is_mine ? 'reviews' : 'friend_detail');
+        return true;
+      }
+      if (view === 'friend_detail') {
+        setView('friends_reviews');
+        return true;
+      }
+      setView('main');
+      return true;
+    },
+    10
+  );
 
   // 1. Form View
   if (view === 'form') {

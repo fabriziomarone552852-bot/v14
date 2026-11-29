@@ -17,8 +17,8 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
   onClose,
   initialTab = 'notifiche',
 }) => {
-  // Integrazione tasto Indietro Android (priorità 9 per chiudere il cassetto notifiche)
-  useBackHandler(isOpen, onClose, 9);
+  // Integrazione tasto Indietro Android (LIFO)
+  useBackHandler(isOpen, onClose, 10);
 
   // Chiudi con tasto Escape
   useEffect(() => {

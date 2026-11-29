@@ -37,14 +37,14 @@ export const useMobileHeaderLogic = () => {
     toggleSelectAll,
   } = useMobileSelection();
 
-  // Chiudi selezione con tasto Back hardware prioritario
+  // Chiudi selezione con tasto Back hardware (LIFO)
   useBackHandler(
     isSelectionActive,
     () => {
       clearSelection();
       return true;
     },
-    25
+    10
   );
 
   // Modali Agenda
@@ -64,14 +64,14 @@ export const useMobileHeaderLogic = () => {
 
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
 
-  // Chiudi speed dial con tasto Back hardware
+  // Chiudi speed dial con tasto Back hardware (LIFO)
   useBackHandler(
     isAddMenuOpen,
     () => {
       setIsAddMenuOpen(false);
       return true;
     },
-    20
+    10
   );
 
   const isDay = path === '/giorno';
@@ -85,6 +85,16 @@ export const useMobileHeaderLogic = () => {
     path.startsWith('/settings/') || path === '/archivio' || path === '/admin';
   const isArchivePage = Object.keys(DEFAULT_ARCHIVE_TITLES).some(
     (prefix) => path === prefix || path.startsWith(`${prefix}/`)
+  );
+
+  // Sotto-navigazione interna alle pagine Archivio (es. dettaglio autore in /quotes)
+  useBackHandler(
+    isArchivePage && archiveConfig.hasBack,
+    () => {
+      triggerBack();
+      return true;
+    },
+    10
   );
 
   // Chiudi menu con tasto Escape

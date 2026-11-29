@@ -37,7 +37,7 @@ export const MobileMovieCatalogSearchModal: React.FC<MobileMovieCatalogSearchMod
       onClose();
       return true;
     },
-    30
+    10
   );
 
   useEffect(() => {

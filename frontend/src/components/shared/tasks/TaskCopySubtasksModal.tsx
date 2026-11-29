@@ -22,7 +22,7 @@ export const TaskCopySubtasksModal: React.FC<TaskCopySubtasksModalProps> = ({
   onCopySingleOnly,
   onClose,
 }) => {
-  useBackHandler(isOpen, onClose, 15);
+  useBackHandler(isOpen, onClose, 10);
 
   useEffect(() => {
     if (!isOpen) return;

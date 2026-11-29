@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { CloseIcon, CheckCircleIcon } from '@/components/shared/utils/Icons';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface ColorPickerModalProps {
   isOpen: boolean;
@@ -40,6 +41,8 @@ export const ColorPickerModal: React.FC<ColorPickerModalProps> = ({
       setSelectedColor(color || '#3B82F6');
     }
   }, [isOpen, color]);
+
+  useBackHandler(isOpen, onClose, 10);
 
   if (!isOpen) return null;
 

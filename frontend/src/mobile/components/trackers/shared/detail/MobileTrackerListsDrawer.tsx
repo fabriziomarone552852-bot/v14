@@ -26,7 +26,7 @@ export const MobileTrackerListsDrawer: React.FC<MobileTrackerListsDrawerProps> =
   onOpenManager,
   emptyMessage = 'Questo titolo non è ancora presente in nessuna lista.',
 }) => {
-  useBackHandler(isOpen, onClose, 20);
+  useBackHandler(isOpen, onClose, 10);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

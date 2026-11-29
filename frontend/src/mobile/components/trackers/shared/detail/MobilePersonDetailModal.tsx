@@ -120,7 +120,7 @@ const MobilePersonDetailModalContent: React.FC<MobilePersonDetailModalContentPro
       onClose();
       return true;
     },
-    35
+    10
   );
 
   useEffect(() => {

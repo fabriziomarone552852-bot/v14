@@ -7,6 +7,7 @@ import { PlusIcon, DropdownIcon, CloseIcon, CheckCircleIcon } from './Icons';
 import { useCategories } from '@/hooks/useCategories';
 import { formatName } from '@/utils/uiUtils';
 import { CategoryModal } from '@/components/archive/categories/CategoryModal';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 interface CategorySelectProps {
   value: string;
@@ -35,6 +36,15 @@ const CategorySelect: React.FC<CategorySelectProps> = ({
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
+
+  useBackHandler(
+    isDropdownOpen && overlay,
+    () => {
+      setIsDropdownOpen(false);
+      return true;
+    },
+    10
+  );
 
   const activeColor =
     categories.find((c: Category) => c.category_name === value)?.colore || '#9CA3AF';

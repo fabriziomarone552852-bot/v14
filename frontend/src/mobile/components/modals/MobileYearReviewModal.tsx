@@ -18,6 +18,7 @@ import {
   YearReviewActionButtonsBar,
 } from './review/sections';
 import { useMobileYearReviewRecapData } from './review/hooks';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export type MobileYearReviewRecapType = 'tasks' | 'habits' | 'pixels' | 'charts';
 
@@ -71,6 +72,20 @@ export const MobileYearReviewModal: React.FC<MobileYearReviewModalProps> = ({
     setSelectedPixelInfo,
     handlePixelClick,
   } = useMobileYearReviewRecapData(year, moodsUI, spheresUI, habits, dailyEntries, allCategories);
+
+  useBackHandler(
+    isOpen,
+    () => {
+      if (activeRecap !== null) {
+        setActiveRecap(null);
+        setSelectedPixelInfo(null);
+        return true;
+      }
+      onClose();
+      return true;
+    },
+    10
+  );
 
   if (!isOpen) return null;
 

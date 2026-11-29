@@ -48,7 +48,7 @@ export const WeatherDetailModal: React.FC<WeatherDetailModalProps> = ({
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
   const [showBottomFade, setShowBottomFade] = useState(true);
 
-  useBackHandler(isOpen, onClose, 20);
+  useBackHandler(isOpen, onClose, 10);
 
   const updateBodyFade = useCallback(() => {
     const el = bodyScrollRef.current;

@@ -58,11 +58,11 @@ export const MobileCountdownHubModal: React.FC<MobileCountdownHubModalProps> = (
     setSelectedIds([]);
   }, [selectedIds, onDeleteCountdown]);
 
-  // Chiudi selezione con tasto Back hardware
+  // Chiudi selezione con tasto Back hardware (LIFO)
   useBackHandler(selectedIds.length > 0, () => {
     setSelectedIds([]);
     return true;
-  }, 35);
+  }, 10);
 
   if (!isOpen) return null;
 

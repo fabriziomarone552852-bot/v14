@@ -5,6 +5,7 @@ import { CloseIcon } from '@/components/shared/utils/Icons';
 import type { TrackerMediaType } from '@/types/trackers';
 import type { CatalogStatusTab } from '../catalog/MobileTrackerCatalogHeader';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface MobileTrackerSortFilterModalProps {
   isOpen: boolean;
@@ -28,6 +29,8 @@ export const MobileTrackerSortFilterModal: React.FC<MobileTrackerSortFilterModal
   onSelectSortOption,
 }) => {
   const { handleScroll, scrollbarClass } = useFadeScrollbar();
+
+  useBackHandler(isOpen, onClose, 10);
 
   if (!isOpen) return null;
 

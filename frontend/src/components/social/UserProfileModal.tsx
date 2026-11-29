@@ -6,6 +6,7 @@ import { CloseIcon, LoadingIcon } from '@/components/shared/utils/Icons';
 import type { FriendStatusResponse } from '@/types/social';
 import { resolveImageUrl } from '@/utils/imageUtils';
 import { extractErrorMessage } from '@/utils/errorUtils';
+import { useBackHandler } from '@/utils/backButtonManager';
 
 interface UserProfileModalProps {
   userStatus: FriendStatusResponse;
@@ -18,6 +19,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ userStatus, 
   const [error, setError] = useState<string | null>(null);
 
   const { user } = userStatus;
+
+  useBackHandler(true, onClose, 10);
   
   // Prevent body scroll when modal is open
   useEffect(() => {

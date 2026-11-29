@@ -109,7 +109,7 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
       onClose();
       return true;
     },
-    25 // Priorità superiore rispetto al modale statistiche (20)
+    10
   );
 
   if (!isOpen) return null;

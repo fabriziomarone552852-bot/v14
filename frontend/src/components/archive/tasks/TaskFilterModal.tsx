@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { DropdownIcon, CalendarXIcon, CloseIcon, CheckCircleIcon } from '@/components/shared/utils/Icons';
 import DatePicker from '@/components/shared/utils/DatePicker/DatePicker';
+import { useBackHandler } from '@/utils/backButtonManager';
 import { CategoryGenre, type Category } from '@/types';
 import {
   ArchiveFilterModal,
@@ -48,6 +49,15 @@ export const TaskFilterModal: React.FC<TaskFilterModalProps> = ({
 }) => {
   const [isPriorityOpen, setIsPriorityOpen] = useState(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+
+  useBackHandler(
+    isPriorityOpen,
+    () => {
+      setIsPriorityOpen(false);
+      return true;
+    },
+    10
+  );
 
   // Mostra SOLO categorie con genre 1 (TASKS) e genre 3 (COMMON)
   const taskCategories = useMemo(

@@ -8,6 +8,7 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **MOBILE-001** | Navigazione Tasto Indietro Mobile Unificata (LIFO) su Tutta l'App (Agenda, Calendari, Spesa, Trackers, Archivio, Selettori & Modali) + Modularizzazione Componenti Trackers | `mobile` / UI & arch | 🟢 Supportato | 🟢 Completato | Novembre 2026 |
 | **TRACKERS-049** | Finestra Rapida Visione Episodio Mobile, Diario Pulito (Sezioni Vuote & Ordine Episodi), Cristallizzazione Date Recensioni & Prossime Uscite Senza Uscite Future (Opzione 1B) | `trackers` / mobile & fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **TRACKERS-048** | Sincronizzazione Bidirezionale Film con Bingers & Nuova Integrazione Letterboxd (Import/Export ZIP & CSV, Matching Parallelo TMDB) + Fix Touch/Slittamento `StarRating` Mobile | `trackers` / sync & mobile | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **TRACKERS-047** | Ottimizzazione 0ms Inserimento Storico Episodi/Stagioni Serie TV Mobile, Salvataggio Batch & Modularizzazione Hook Trackers (<270 righe) | `trackers` / mobile & arch | 🟢 Supportato | 🟢 Completato | Novembre 2026 |
@@ -124,6 +125,22 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [MOBILE-001] Navigazione Tasto Indietro Mobile Unificata (LIFO) su Tutta l'App & Modularizzazione Trackers (🟢 Completato)
+
+#### 📋 Descrizione & Funzionalità Implementate
+Riprogettato e unificato il comportamento del tasto Indietro Android/Mobile su tutta l'applicazione affinché chiuda sempre esattamente l'ultimo livello aperto (ordine LIFO deterministico), risolvendo i conflitti tra modali annidati (es. Ricerca Serie TV/Film vs Dettaglio) ed estendendo la copertura a tutti gli overlay e modali condivisi:
+- **Motore Back & Shell Mobile (`backButtonManager.ts`, `MobileAppShell.tsx`, `useMobileHeaderLogic.ts`)**:
+  - Stabilizzata la callback di `useBackHandler` tramite `useRef` (i re-render in background non spostano più un modale sottostante in cima alla pila), sostituito il tie-breaker `createdAt` con `id` monotono deterministico e gestita la race condition asincrona del listener Capacitor `backButton` con flag `disposed`.
+  - Unificate le priorità a `10` su tutta l'app per affidarsi al vero ordine di apertura LIFO; montato il listener nativo una sola volta in `MobileAppShell` tramite `ref`, esteso il rientro Archivio (`/notifications` e sotto-pagine tramite `isArchivePath` / `archiveConfig.hasBack`) e aggiunto il fallback `/categories/:id/edit` → `/categories`.
+- **Modali Condivisi, Selettori & Dialoghi**:
+  - Agganciato `useBackHandler` (priorità `10`) a `SelectModalDialog`, `ConfirmDialog`, `DatePicker`, `ColorPickerModal`, `CategorySelect`, `PrioritySelect`, `ArchiveFilterCategorySelect`, `TaskFilterModal` (selettore priorità), `ShoppingListSelect`, `ShoppingRoleSelect`, `LookbackUnitSelect`, `UserProfileModal`, `BaseReviewModal`; normalizzati a `10` anche `ReminderUnitPickerModal`, `TaskCopySubtasksModal`, `TimeCapsuleReadModal`, `WeatherDetailModal` e `RandomTrackerModal` (con blocco durante l'animazione e rientro `RESULT` → `SELECTION`).
+- **Agenda, Calendari, Spesa, Impostazioni & Capsule Temporali**:
+  - Estesa la gestione Back a viste espanse Home/Giorno (`useMobileHomeLogic`, `MobileDayExpandedViews`), popup `MobileWeekEventPopup` e `MobileMonthDayPopup`, `MobileMonthMoodPickerModal`, `MobileExpandedDayTasksModal`, `useMobileMoodEventColumnLogic`, `MobileBingoModal` (collasso card espansa prima di chiudere), `MobileMonthReviewModal`, `MonthReviewEventsExpandedModal`, `MobileYearReviewModal`, `MobileCountdownDetailModal`, `MobileEventDetailModal` (opzioni eliminazione ricorrenti), `MobileEventFrequencyPickerModal`, `MobileTaskParentSelectorOverlay`, navigazione sottotask Mobile (`TaskModalContext`), `MobileSyncFeedbackModal`, Catalogo Rapido Spesa (`MobileShoppingView`), `MobileShoppingListPickerModal` e `MobileWeatherCityModal`.
+  - Normalizzati a priorità `10` i restanti drawer/modali di Spesa, Impostazioni, Notifiche e Capsule Temporali e rimossi handler duplicati in `MobileTimeCapsuleExpiryModal`.
+- **Trackers (Serie TV, Film, Liste, Statistiche, Stack) & Modularizzazione (`<300-400` righe)**:
+  - Allineate a `10` tutte le priorità dei modali Ricerca, Dettaglio, Catalogo, Azioni Episodio, Rewatch, Persone, Liste, Amici, Statistiche e `TrackerModalStackHost`; aggiunto `useBackHandler` a `MobileTrackerSortFilterModal` e alle sotto-viste interne recensioni/commenti/citazioni/selezione multipla (Episodi, Stagioni, Serie TV e Film).
+  - Spezzati 7 componenti Tracker Mobile oltre soglia estraendo `useRandomTrackerModalLogic.ts`, `useMobileTVSeriesSearchModalLogic.ts`, `useMobileMovieSearchModalLogic.ts`, `useMobileTVSeriesDetailViewState.ts`, `MobileMovieQuoteModal.tsx`, `MobileTrackerPersonalListsHeaderActions.tsx` e `useMobileTrackerListManagerLogic.ts`, convertendo inoltre il selettore privacy liste in `SelectModalDialog` touch-friendly.
 
 ### [TRACKERS-049] Finestra Rapida Visione Episodio Mobile, Diario Pulito, Cristallizzazione Date Recensioni & Prossime Uscite Senza Uscite Future (🟢 Completato)
 

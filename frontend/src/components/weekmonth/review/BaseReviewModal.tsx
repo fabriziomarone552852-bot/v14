@@ -2,6 +2,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { ReadOnlyTrackerChart } from './ReadOnlyTrackerChart';
+import { useBackHandler } from '@/utils/backButtonManager';
 import type { TrackerItem } from '@/types/monthlyentries';
 
 export interface ReviewTabButton<T extends string = string> {
@@ -39,6 +40,19 @@ export function BaseReviewModal<T extends string = string>({
   children,
   tagBar,
 }: BaseReviewModalProps<T>) {
+  useBackHandler(
+    isOpen,
+    () => {
+      if (activeTab !== null) {
+        onSetTab(null);
+        return true;
+      }
+      onClose();
+      return true;
+    },
+    10
+  );
+
   if (!isOpen) return null;
 
   const handleTabClick = (tab: T) => {
