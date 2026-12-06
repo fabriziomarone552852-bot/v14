@@ -10,6 +10,7 @@ import { TrackerPlatformSelectModal } from '@/components/trackers/shared/Tracker
 import { useTVPlatforms } from '@/hooks/queries/useTrackersQueries';
 import { buildUnifiedPlatforms } from '@/components/trackers/shared/platformUtils';
 import type { EpisodeLogMutationPayload } from '@/hooks/mutations/useEpisodeLogMutations';
+import type { TMDBEpisode } from '@/types/trackers';
 import { getTodayIsoDate } from '@/components/trackers/series/detail/seasonDetailUtils';
 import { resolveEpisodeWatchedAtOnSave } from '@/utils/reviewDateUtils';
 import { resolveImageUrl } from '@/utils/imageUtils';
@@ -23,6 +24,32 @@ export interface QuickWatchEpisodeTarget {
   episodeTitle?: string | null;
   backdropPath?: string | null;
 }
+
+export interface SeriesQuickWatchTarget extends QuickWatchEpisodeTarget {
+  seriesTmdbId: number;
+  enableRewatchSeriesOnSave?: boolean;
+}
+
+/**
+ * Costruisce il payload target per aprire la finestra rapida di visione episodio
+ * da Diario o vista Stagioni ed Episodi.
+ */
+export const buildSeriesQuickWatchTarget = (
+  seriesTitle: string,
+  seriesTmdbId: number,
+  seriesBackdropPath: string | null | undefined,
+  episode: TMDBEpisode,
+  enableRewatchSeriesOnSave = false
+): SeriesQuickWatchTarget => ({
+  episodeId: episode.id,
+  seriesTmdbId,
+  seriesTitle,
+  seasonNumber: episode.season_number,
+  episodeNumber: episode.episode_number,
+  episodeTitle: episode.title,
+  backdropPath: episode.still_path || seriesBackdropPath,
+  enableRewatchSeriesOnSave,
+});
 
 export interface MobileQuickWatchEpisodeModalProps {
   target: QuickWatchEpisodeTarget | null;
@@ -45,8 +72,8 @@ const resolveBackdropUrl = (rawPath?: string | null): string | null => {
 
 /**
  * Finestra modale centrale compatta (non a tutto schermo) per segnare un episodio come visto
- * su Mobile (Diario e Prossime Uscite) abbinando subito voto, commento, data, piattaforma e privacy
- * in un'unica entry/recensione.
+ * su Mobile (Diario, Prossime Uscite e Stagioni ed Episodi) abbinando subito voto, commento,
+ * data, piattaforma e privacy in un'unica entry/recensione.
  */
 interface MobileQuickWatchEpisodeModalInnerProps {
   target: QuickWatchEpisodeTarget;

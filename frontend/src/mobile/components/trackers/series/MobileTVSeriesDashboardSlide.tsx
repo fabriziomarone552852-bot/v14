@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import type { TVSeries, SeriesQuote, MediaList } from '@/types/trackers';
 import { TvIcon } from '@/components/shared/utils/Icons';
 import { resolveImageUrl } from '@/utils/imageUtils';
+import { getSeriesAddedTimestamp } from '@/utils/seriesStatusUtils';
 import {
   MobileTrackerGoalBar,
   MobileTrackerDailyQuote,
@@ -65,9 +66,8 @@ export const MobileTVSeriesDashboardSlide: React.FC<MobileTVSeriesDashboardSlide
   const catalogItems = useMemo(() => {
     if (!series || series.length === 0) return [];
     const sorted = [...series].sort((a, b) => {
-      const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
-      const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
-      if (timeB !== timeA) return timeB - timeA;
+      const timeDiff = getSeriesAddedTimestamp(b) - getSeriesAddedTimestamp(a);
+      if (timeDiff !== 0) return timeDiff;
       return (b.id || 0) - (a.id || 0);
     });
     return sorted.map((s) => ({

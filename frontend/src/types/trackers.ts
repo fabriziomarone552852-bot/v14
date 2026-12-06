@@ -134,7 +134,8 @@ export interface UserSeriesTracking {
   status: string;
   is_rewatching?: boolean;
   rating?: number | null;
-  created_at: string;
+  added_at: string;
+  created_at?: string;
   updated_at?: string | null;
   tmdb_series?: TMDBSeries;
   logs?: UserSeriesLog[];

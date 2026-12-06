@@ -1,7 +1,14 @@
 // src/utils/seriesStatusUtils.ts
-import type { TMDBEpisode } from '@/types/trackers';
+import type { TMDBEpisode, TVSeries } from '@/types/trackers';
+import { normalizeMediaStatus } from './mediaStatusTheme';
 
 export type ComputedSeriesWatchStatus = 'to_watch' | 'watching' | 'watched';
+
+export interface TopSeriesHighlights {
+  lastAdded: TVSeries | null;
+  lastWatched: TVSeries | null;
+  lastCompleted: TVSeries | null;
+}
 
 /**
  * Restituisce solo gli episodi delle stagioni regolari (esclude gli Episodi Speciali, Stagione 0).
@@ -25,4 +32,101 @@ export const computeSeriesStatusFromEpisodes = (
   if (watchedCount === 0) return 'to_watch';
   if (watchedCount >= regularEpisodes.length) return 'watched';
   return 'watching';
+};
+
+const toTimestamp = (raw?: string | null): number => {
+  if (!raw) return 0;
+  const parsed = new Date(raw).getTime();
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
+/**
+ * Restituisce il timestamp di aggiunta in libreria della serie (`added_at` con fallback legacy `created_at`).
+ */
+export const getSeriesAddedTimestamp = (s: Partial<TVSeries>): number =>
+  toTimestamp(s.added_at || s.created_at || s.updated_at);
+
+/**
+ * Restituisce il massimo timestamp `watched_at` reale tra i log episodi della serie (0 se assente,
+ * ad esempio per serie segnate solo in Modalità Storico o senza data).
+ */
+export const getSeriesLatestWatchTimestamp = (s: TVSeries): number => {
+  let latestEpisodeWatchMs = 0;
+  for (const ep of s.episodes || []) {
+    for (const log of ep.logs || []) {
+      const logMs = toTimestamp(log.watched_at);
+      if (logMs > latestEpisodeWatchMs) {
+        latestEpisodeWatchMs = logMs;
+      }
+    }
+  }
+  return latestEpisodeWatchMs;
+};
+
+/**
+ * Calcola il timestamp dell'ultima attività di visione su una serie (massimo `watched_at` tra i log episodi,
+ * con fallback su `updated_at` e poi `added_at` per log storici senza data).
+ */
+export const getSeriesLastActivityTimestamp = (s: TVSeries): number => {
+  const latestEpisodeWatchMs = getSeriesLatestWatchTimestamp(s);
+  if (latestEpisodeWatchMs > 0) return latestEpisodeWatchMs;
+  return toTimestamp(s.updated_at || s.added_at || s.created_at);
+};
+
+/**
+ * Calcola le 3 serie in evidenza ("Ultima aggiunta", "Continua a guardare", "Completata!"),
+ * includendo in "Completata!" sia le serie concluse sia quelle giunte "In attesa" di nuove stagioni.
+ */
+export const getTopSeriesHighlights = (series?: TVSeries[]): TopSeriesHighlights => {
+  if (!series || series.length === 0) {
+    return { lastAdded: null, lastWatched: null, lastCompleted: null };
+  }
+
+  const byAddedDesc = [...series].sort((a, b) => {
+    const diff = getSeriesAddedTimestamp(b) - getSeriesAddedTimestamp(a);
+    return diff !== 0 ? diff : (b.id || 0) - (a.id || 0);
+  });
+
+  const sortByRecentActivity = (list: TVSeries[]) =>
+    [...list].sort((a, b) => {
+      const aWatchMs = getSeriesLatestWatchTimestamp(a);
+      const bWatchMs = getSeriesLatestWatchTimestamp(b);
+      const aHasRealWatch = aWatchMs > 0 ? 1 : 0;
+      const bHasRealWatch = bWatchMs > 0 ? 1 : 0;
+
+      // Priorità assoluta alle serie con almeno una visione datata reale:
+      // le serie segnate solo in Modalità Storico (o senza data) fungono da fallback solo se non ci sono date reali.
+      if (bHasRealWatch !== aHasRealWatch) {
+        return bHasRealWatch - aHasRealWatch;
+      }
+      if (aHasRealWatch && bHasRealWatch) {
+        const watchDiff = bWatchMs - aWatchMs;
+        if (watchDiff !== 0) return watchDiff;
+      }
+
+      const fallbackDiff =
+        toTimestamp(b.updated_at || b.added_at || b.created_at) -
+        toTimestamp(a.updated_at || a.added_at || a.created_at);
+      if (fallbackDiff !== 0) return fallbackDiff;
+
+      const addedDiff = getSeriesAddedTimestamp(b) - getSeriesAddedTimestamp(a);
+      return addedDiff !== 0 ? addedDiff : (b.id || 0) - (a.id || 0);
+    });
+
+  const watchingSeries = sortByRecentActivity(
+    series.filter((s) => normalizeMediaStatus(s.status, s.tmdb_status) === 'watching')
+  );
+
+  const completedOrWaitingSeries = sortByRecentActivity(
+    series.filter((s) => {
+      const normalized = normalizeMediaStatus(s.status, s.tmdb_status);
+      return normalized === 'completed' || normalized === 'waiting';
+    })
+  );
+
+  return {
+    lastAdded: byAddedDesc[0] || null,
+    lastWatched: watchingSeries[0] || null,
+    lastCompleted: completedOrWaitingSeries[0] || null,
+  };
 };

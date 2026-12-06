@@ -11,7 +11,8 @@ export const useSeriesUrlParams = (
     tab?: TabType,
     episode?: TMDBEpisode,
     reviewLogId?: number,
-    seasonNumber?: number
+    seasonNumber?: number,
+    options?: { isStandaloneEpisode?: boolean }
   ) => void
 ) => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -38,7 +39,9 @@ export const useSeriesUrlParams = (
           targetSeries,
           'seasons',
           foundEp,
-          openReviewLogId ? Number(openReviewLogId) : undefined
+          openReviewLogId ? Number(openReviewLogId) : undefined,
+          undefined,
+          { isStandaloneEpisode: true }
         );
       } else if (openSeason !== null) {
         openSeriesDetail(

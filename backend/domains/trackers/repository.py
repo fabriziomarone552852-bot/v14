@@ -190,6 +190,7 @@ def get_upcoming_episodes(
         UserSeriesTracking.user_id == user_id,
         UserSeriesTracking.status.in_(["watching", "to_watch", "waiting", "completed", "watched"]),
         TMDBEpisode.air_date.isnot(None),
+        TMDBEpisode.season_number > 0,
     ]
 
     watched_subq = (
@@ -320,7 +321,7 @@ def get_dashboard_stats(db: Session, user_id: int) -> dict:
         select(TMDBSeries.title)
         .join(UserSeriesTracking, UserSeriesTracking.series_tmdb_id == TMDBSeries.tmdb_id)
         .where(UserSeriesTracking.user_id == user_id)
-        .order_by(UserSeriesTracking.added_at.desc())
+        .order_by(UserSeriesTracking.added_at.desc(), UserSeriesTracking.id.desc())
         .limit(1)
     ).scalar_one_or_none()
     
@@ -330,18 +331,18 @@ def get_dashboard_stats(db: Session, user_id: int) -> dict:
         .join(TMDBEpisode, TMDBEpisode.series_tmdb_id == TMDBSeries.tmdb_id)
         .join(UserEpisodeLog, UserEpisodeLog.episode_id == TMDBEpisode.id)
         .where(UserEpisodeLog.user_id == user_id)
-        .order_by(UserEpisodeLog.watched_at.desc())
+        .order_by(UserEpisodeLog.watched_at.desc().nullslast(), UserEpisodeLog.id.desc())
         .limit(1)
     ).first()
     
     last_ep_str = f"{last_ep[0]} S{last_ep[1]:02}E{last_ep[2]:02}" if last_ep else None
     
-    # Ultima Completata
+    # Ultima Completata (include sia serie concluse sia "In attesa", entrambe salvate con status 'watched')
     last_completed = db.execute(
         select(TMDBSeries.title)
         .join(UserSeriesTracking, UserSeriesTracking.series_tmdb_id == TMDBSeries.tmdb_id)
         .where(UserSeriesTracking.user_id == user_id, UserSeriesTracking.status == "watched")
-        .order_by(UserSeriesTracking.updated_at.desc())
+        .order_by(UserSeriesTracking.updated_at.desc().nullslast(), UserSeriesTracking.added_at.desc(), UserSeriesTracking.id.desc())
         .limit(1)
     ).scalar_one_or_none()
     

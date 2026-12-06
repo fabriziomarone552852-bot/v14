@@ -32,12 +32,10 @@ const TVSeriesPage: React.FC = () => {
     setRandomModalOpen,
     isRandomModalOpen,
     openSeriesDetail,
+    closeSeriesDetail,
     detailModalOpen,
-    setDetailModalOpen,
     detailModalSeries,
-    setDetailModalSeries,
     detailModalTab,
-    setDetailModalTab,
     detailModalEpisode,
     detailModalSeasonNumber,
     detailModalReviewLogId,
@@ -117,9 +115,6 @@ const TVSeriesPage: React.FC = () => {
           searchResults={searchResults}
           discoverData={discoverData}
           series={series}
-          setDetailModalSeries={setDetailModalSeries}
-          setDetailModalTab={setDetailModalTab}
-          setDetailModalOpen={setDetailModalOpen}
           handleAdd={handleAdd}
           displaySeries={displaySeries}
           openSeriesDetail={openSeriesDetail}
@@ -174,10 +169,10 @@ const TVSeriesPage: React.FC = () => {
         noUnstartedMessage="Non hai nessuna serie da iniziare nella lista!"
       />
 
-      {detailModalSeries && (
+      {detailModalOpen && detailModalSeries && (
         <SeriesDetailModal
           isOpen={detailModalOpen}
-          onClose={() => setDetailModalOpen(false)}
+          onClose={closeSeriesDetail}
           series={
             (series?.find((s) => s.tmdb_id === extractSeriesTmdbId(detailModalSeries)) as SeriesDetailTarget) ||
             detailModalSeries

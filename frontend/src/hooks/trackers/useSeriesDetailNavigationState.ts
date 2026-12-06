@@ -47,6 +47,9 @@ export const useSeriesDetailNavigationState = (series: TVSeries[] | undefined) =
   const [detailModalReviewLogId, setDetailModalReviewLogId] = useState<number | undefined>(() => {
     return openReviewLogIdParam ? Number(openReviewLogIdParam) : undefined;
   });
+  const [isStandaloneEpisode, setIsStandaloneEpisode] = useState<boolean>(() => {
+    return Boolean(openEpisodeParam);
+  });
 
   const openSeriesDetail = useCallback(
     (
@@ -54,17 +57,31 @@ export const useSeriesDetailNavigationState = (series: TVSeries[] | undefined) =
       tab: TabType = 'overview',
       episode?: TMDBEpisode,
       reviewLogId?: number,
-      seasonNumber?: number
+      seasonNumber?: number,
+      options?: { isStandaloneEpisode?: boolean }
     ) => {
       setDetailModalSeries(seriesItem);
       setDetailModalTab(tab);
       setDetailModalEpisode(episode);
       setDetailModalSeasonNumber(seasonNumber);
       setDetailModalReviewLogId(reviewLogId);
+      setIsStandaloneEpisode(
+        options?.isStandaloneEpisode !== undefined
+          ? options.isStandaloneEpisode
+          : Boolean(episode && reviewLogId)
+      );
       setDetailModalOpen(true);
     },
     []
   );
+
+  const closeSeriesDetail = useCallback(() => {
+    setDetailModalOpen(false);
+    setDetailModalEpisode(undefined);
+    setDetailModalSeasonNumber(undefined);
+    setDetailModalReviewLogId(undefined);
+    setIsStandaloneEpisode(false);
+  }, []);
 
   useSeriesUrlParams(series, detailModalOpen, openSeriesDetail);
 
@@ -80,6 +97,7 @@ export const useSeriesDetailNavigationState = (series: TVSeries[] | undefined) =
 
   return {
     openSeriesDetail,
+    closeSeriesDetail,
     detailModalOpen,
     setDetailModalOpen,
     detailModalSeries,
@@ -89,5 +107,6 @@ export const useSeriesDetailNavigationState = (series: TVSeries[] | undefined) =
     detailModalEpisode,
     detailModalSeasonNumber,
     detailModalReviewLogId,
+    isStandaloneEpisode,
   };
 };

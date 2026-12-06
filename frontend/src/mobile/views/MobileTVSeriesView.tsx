@@ -1,5 +1,5 @@
 // src/mobile/views/MobileTVSeriesView.tsx
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import PageLoadingState from '@/components/shared/feedback/PageLoadingState';
 import PageErrorState from '@/components/shared/feedback/PageErrorState';
 import { useTVSeriesPageLogic } from '@/hooks/trackers/useTVSeriesPageLogic';
@@ -25,6 +25,7 @@ import {
 } from '../components/trackers/shared';
 import { useTrackerHeader } from '@/context/TrackerHeaderContext';
 import { useMobileHorizontalSlidePages } from '../hooks/useMobileHorizontalSlidePages';
+import { getTopSeriesHighlights } from '@/utils/seriesStatusUtils';
 
 export const MobileTVSeriesView: React.FC = () => {
   const {
@@ -40,15 +41,14 @@ export const MobileTVSeriesView: React.FC = () => {
     setRandomModalOpen,
     isRandomModalOpen,
     openSeriesDetail,
+    closeSeriesDetail,
     detailModalOpen,
-    setDetailModalOpen,
     detailModalSeries,
-    setDetailModalSeries,
     detailModalTab,
-    setDetailModalTab,
     detailModalEpisode,
     detailModalSeasonNumber,
     detailModalReviewLogId,
+    isStandaloneEpisode,
     myQuotes,
     filters,
     searchQuery,
@@ -73,15 +73,6 @@ export const MobileTVSeriesView: React.FC = () => {
 
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
   const [isPersonalListsModalOpen, setIsPersonalListsModalOpen] = useState(false);
-  const [isStandaloneEpisode, setIsStandaloneEpisode] = useState(() => {
-    return Boolean(new URLSearchParams(window.location.search).get('open_episode'));
-  });
-
-  useEffect(() => {
-    if (detailModalEpisode && detailModalReviewLogId) {
-      setIsStandaloneEpisode(true);
-    }
-  }, [detailModalEpisode, detailModalReviewLogId]);
 
   const handleMobileGenreClick = useCallback(
     (genreName: string) => {
@@ -91,10 +82,10 @@ export const MobileTVSeriesView: React.FC = () => {
         globalSearch: true,
       });
       setDebouncedQuery('');
-      setDetailModalOpen(false);
+      closeSeriesDetail();
       setIsFilterModalOpen(true);
     },
-    [handleFilterChange, setDebouncedQuery, setDetailModalOpen, setIsFilterModalOpen]
+    [handleFilterChange, setDebouncedQuery, closeSeriesDetail, setIsFilterModalOpen]
   );
 
   const handleMobilePlatformClick = useCallback(
@@ -105,10 +96,10 @@ export const MobileTVSeriesView: React.FC = () => {
         globalSearch: true,
       });
       setDebouncedQuery('');
-      setDetailModalOpen(false);
+      closeSeriesDetail();
       setIsFilterModalOpen(true);
     },
-    [handleFilterChange, setDebouncedQuery, setDetailModalOpen, setIsFilterModalOpen]
+    [handleFilterChange, setDebouncedQuery, closeSeriesDetail, setIsFilterModalOpen]
   );
 
   const handleOpenSearch = useCallback(() => {
@@ -138,8 +129,12 @@ export const MobileTVSeriesView: React.FC = () => {
     circular: true,
   });
 
+  const { lastAdded, lastWatched, lastCompleted } = useMemo(
+    () => getTopSeriesHighlights(series),
+    [series]
+  );
+
   const handleTimelineEpisodeClick = (ep: UpcomingEpisode) => {
-    setIsStandaloneEpisode(true);
     const match = series?.find((s) => s.tmdb_id === ep.series_tmdb_id);
     const seriesTarget: SeriesDetailTarget = match || {
       tmdb_id: ep.series_tmdb_id,
@@ -160,7 +155,9 @@ export const MobileTVSeriesView: React.FC = () => {
       is_watched: ep.is_watched,
     };
 
-    openSeriesDetail(seriesTarget, 'seasons', targetEpisode);
+    openSeriesDetail(seriesTarget, 'seasons', targetEpisode, undefined, undefined, {
+      isStandaloneEpisode: true,
+    });
   };
 
   if (isLoading) {
@@ -186,18 +183,6 @@ export const MobileTVSeriesView: React.FC = () => {
       />
     );
   }
-
-  const watchingSeries = series?.filter((s) => s.status === 'watching') || [];
-  const watchedSeries =
-    series?.filter((s) => s.status === 'watched' || s.status === 'completed') || [];
-  const lastAdded =
-    series && series.length > 0
-      ? [...series].sort(
-          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-        )[0]
-      : null;
-  const lastWatched = watchingSeries.length > 0 ? watchingSeries[0] : null;
-  const lastCompleted = watchedSeries.length > 0 ? watchedSeries[0] : null;
 
   return (
     <div
@@ -237,13 +222,11 @@ export const MobileTVSeriesView: React.FC = () => {
             series={series}
             activePageIndex={activePageIndex}
             onOpenEpisode={(s, ep) => {
-              setIsStandaloneEpisode(true);
-              openSeriesDetail(s, 'seasons', ep);
+              openSeriesDetail(s, 'seasons', ep, undefined, undefined, {
+                isStandaloneEpisode: true,
+              });
             }}
-            onOpenSeriesDetail={(s) => {
-              setIsStandaloneEpisode(false);
-              openSeriesDetail(s);
-            }}
+            onOpenSeriesDetail={(s) => openSeriesDetail(s)}
           />
         </div>
 
@@ -260,10 +243,7 @@ export const MobileTVSeriesView: React.FC = () => {
           myQuotes={myQuotes}
           series={series}
           myLists={myLists}
-          onOpenSeriesDetail={(s) => {
-            setIsStandaloneEpisode(false);
-            openSeriesDetail(s);
-          }}
+          onOpenSeriesDetail={(s) => openSeriesDetail(s)}
           onOpenStats={() => setStatsModalOpen(true)}
           onOpenCatalog={() => setIsCatalogModalOpen(true)}
           onOpenPersonalLists={() => setIsPersonalListsModalOpen(true)}
@@ -281,7 +261,6 @@ export const MobileTVSeriesView: React.FC = () => {
         items={series || []}
         onItemClick={(seriesItem) => {
           setRandomModalOpen(false);
-          setIsStandaloneEpisode(false);
           openSeriesDetail(seriesItem as TVSeries);
         }}
         modalTitle="Cosa guardare oggi?"
@@ -290,13 +269,10 @@ export const MobileTVSeriesView: React.FC = () => {
         fullScreen={true}
       />
 
-      {detailModalSeries && (
+      {detailModalOpen && detailModalSeries && (
         <MobileTVSeriesDetailModal
           isOpen={detailModalOpen}
-          onClose={() => {
-            setDetailModalOpen(false);
-            setIsStandaloneEpisode(false);
-          }}
+          onClose={closeSeriesDetail}
           series={
             (series?.find(
               (s) => s.tmdb_id === extractSeriesTmdbId(detailModalSeries)
@@ -307,10 +283,7 @@ export const MobileTVSeriesView: React.FC = () => {
           initialSeasonNumber={detailModalSeasonNumber}
           initialReviewLogId={detailModalReviewLogId}
           isStandaloneEpisode={isStandaloneEpisode}
-          onSelectRecommendation={(rec) => {
-            setIsStandaloneEpisode(false);
-            openSeriesDetail(rec);
-          }}
+          onSelectRecommendation={(rec) => openSeriesDetail(rec)}
           onToggleTrack={handleToggleTrack}
           onGenreClick={handleMobileGenreClick}
           onPlatformClick={handleMobilePlatformClick}
@@ -338,11 +311,7 @@ export const MobileTVSeriesView: React.FC = () => {
         discoverData={discoverData}
         isSearchLoading={isSearchLoading}
         isDiscoverLoading={isDiscoverLoading}
-        onCardClick={(mockSeries) => {
-          setDetailModalSeries(mockSeries);
-          setDetailModalTab('overview');
-          setDetailModalOpen(true);
-        }}
+        onCardClick={(mockSeries) => openSeriesDetail(mockSeries)}
         onAddClick={handleAdd}
         onToggleTrack={(tmdbId, isTracked) => handleToggleTrack(tmdbId, isTracked)}
         hasMoreResults={hasMoreResults}
@@ -355,7 +324,7 @@ export const MobileTVSeriesView: React.FC = () => {
         onClose={() => setIsCatalogModalOpen(false)}
         series={series || []}
         myLists={myLists}
-        onOpenSeriesDetail={openSeriesDetail}
+        onOpenSeriesDetail={(s) => openSeriesDetail(s)}
       />
 
       <MobileTrackerPersonalListsModal
@@ -364,10 +333,7 @@ export const MobileTVSeriesView: React.FC = () => {
         mediaType="tv"
         myLists={myLists || []}
         series={series || []}
-        onOpenSeriesDetail={(s) => {
-          setIsStandaloneEpisode(false);
-          openSeriesDetail(s);
-        }}
+        onOpenSeriesDetail={(s) => openSeriesDetail(s)}
       />
     </div>
   );

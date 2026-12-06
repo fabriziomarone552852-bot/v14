@@ -3,9 +3,13 @@ import { EyeIcon, EyePlayIcon, EyeHalfOpenIcon, EyeClosedIcon, TvIcon } from '@/
 import { TMDBMediaCard } from '../shared/TMDBMediaCard';
 import { TrackerLibraryShell, type TrackerLibraryTab } from '../shared/TrackerLibraryShell';
 import { TVSeriesCatalogSections } from './TVSeriesCatalogSections';
-import type { TVSeries, TMDBSeriesSearchResult, TMDBPaginatedSearch } from '@/types/trackers';
+import type {
+  TVSeries,
+  TMDBSeriesSearchResult,
+  TMDBPaginatedSearch,
+  SeriesDetailTarget,
+} from '@/types/trackers';
 import type { MediaFilterState as SeriesFilterState } from './SeriesFilterModal';
-import type { TabType } from './detail/SeriesDetailModal';
 import { formatPeopleFilterSummary } from '@/utils/trackerPeopleUtils';
 
 export interface TVSeriesLibraryProps {
@@ -23,12 +27,9 @@ export interface TVSeriesLibraryProps {
   searchResults: TMDBPaginatedSearch | null | undefined;
   discoverData: TMDBPaginatedSearch | null | undefined;
   series: TVSeries[] | undefined;
-  setDetailModalSeries: (s: TVSeries | Partial<TVSeries> | TMDBSeriesSearchResult) => void;
-  setDetailModalTab: (t: TabType) => void;
-  setDetailModalOpen: (b: boolean) => void;
   handleAdd: (id: number, e: React.MouseEvent) => void;
   displaySeries: TVSeries[];
-  openSeriesDetail: (s: TVSeries) => void;
+  openSeriesDetail: (s: SeriesDetailTarget) => void;
   hasMoreResults?: boolean;
   isFetchingMore?: boolean;
   fetchMoreResults?: () => void;
@@ -49,9 +50,6 @@ export const TVSeriesLibrary: React.FC<TVSeriesLibraryProps> = ({
   searchResults,
   discoverData,
   series,
-  setDetailModalSeries,
-  setDetailModalTab,
-  setDetailModalOpen,
   handleAdd,
   displaySeries,
   openSeriesDetail,
@@ -130,9 +128,7 @@ export const TVSeriesLibrary: React.FC<TVSeriesLibraryProps> = ({
                       first_air_date: res.first_air_date,
                     },
                   };
-                  setDetailModalSeries((existingSeries || mockSeries) as Partial<TVSeries>);
-                  setDetailModalTab('overview');
-                  setDetailModalOpen(true);
+                  openSeriesDetail((existingSeries || mockSeries) as Partial<TVSeries>);
                 }}
                 onAddClick={(e) => handleAdd(res.id, e)}
               />

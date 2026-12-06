@@ -10,6 +10,8 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Priorità |
 | **FEAT-004 (Libri)** | Sezione Media: Estensione a Libri (Google Books, Pagine lette, Stati lettura) | `media` / books | 🔴 Da Strutturare | 🔴 Da Implementare | 🔴 **Massima (Passo Fondamentale)** |
+| **TRACKERS-051** | Possesso & Collocazione Media (Film & Libri: Piattaforma/PC/Supporto, Organizer Librerie & Scaffali, Prestiti) | `trackers` / media | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
+| **TRACKERS-053** | Pagina Profilo Media per Utente (Film, Serie TV, Tracker Futuri, Liste, Preferiti & Copertine Personalizzate) | `trackers` / social | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
 | **FEAT-001** | Liste Spesa: Preferite & Pinnate (`pin_status` desktop & mobile) | `shopping` / lists | 🟢 Completato | 🔴 Da Implementare | 🟡 **Media-Alta** |
 | **SHOPPING-004** | Ricerca & Consultazione Prezzi nel Modale Dettaglio Prodotto (per Brand) | `shopping` / UI | 🔴 Da Iniziare | 🔴 Da Iniziare | 🟡 **Media-Alta** |
 | **FEAT-006** | Hub Spesa, Ricettario, Meal Prep & Wishlist Desideri | `shopping` / food | 🔴 Da Strutturare | 🔴 Da Implementare | 🔴 **Massima (Passo Fondamentale)** |
@@ -38,6 +40,24 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 - **Dati Tracciati**: Titolo, autore, ISBN/codice, genere, numero totale di pagine, pagine lette, data inizio/fine, copertina.
 - **Stato Lettura**: `Da leggere`, `In lettura`, `Completato`, `Abbandonato`, `In pausa`.
 - **Integrazioni Esterne**: Google Books API e Goodreads Feed RSS.
+
+### [TRACKERS-051] Possesso, Provenienza & Collocazione Media (Film & Libri) + Organizer Librerie/Scaffali & Prestiti
+- **Descrizione**: Tracciare **dove è stato ottenuto** e **dove si trova fisicamente o digitalmente** ogni Film o Libro posseduto, con organizzazione dedicata per librerie fisiche e tracciamento dei prestiti:
+  1. **Provenienza & Supporto (Film e Libri)**:
+     - **Film** *(collegato anche allo stato "Ottenuto" già esistente)*: registrare se il film è stato acquistato digitalmente e su quale piattaforma (es. Prime Video, Apple TV, Google Play), se è stato scaricato e salvato in locale (es. PC, NAS, Hard Disk esterno) o se è in formato fisico (DVD / Blu-ray).
+     - **Libri**: registrare se il libro è digitale (es. Kindle, Kobo, PC/tablet, audiolibro) oppure cartaceo in casa.
+  2. **Organizer Librerie & Scaffali (Libri)**:
+     - Definizione di **librerie / ambienti** (es. *Libreria Salotto*, *Studio*) e **scaffali / ripiani** interni per assegnare a ogni libro la sua posizione esatta e ritrovarlo rapidamente tramite filtri o vista per scaffale.
+  3. **Gestione Prestiti**:
+     - Segnalazione di un libro (o supporto fisico) come **prestato**, con indicazione della persona a cui è stato prestato, data del prestito, eventuali note e stato di restituzione (con vista/filtro rapido *"In prestito"*).
+- **Stato**: 🔴 Da Strutturare / Da Implementare *(Desktop & Mobile — Priorità: Media-Alta)*.
+
+### [TRACKERS-053] Pagina Profilo Media per Utente (Film, Serie TV, Tracker Futuri, Liste, Preferiti & Copertine Personalizzate)
+- **Descrizione**: Pagina dedicata per ogni utente (propria e degli amici/altri utenti) che funge da vetrina e raccolta unificata dei contenuti tracciati:
+  - **Contenuti Multi-Tracker**: visualizzazione di **Film**, **Serie TV** e di tutti gli altri **tracker futuri** (es. Libri, Videogiochi, ecc.) presenti nella libreria del proprietario.
+  - **Liste & Preferiti**: esposizione delle **liste create dall'utente** e della selezione dei **preferiti** (nel rispetto dei permessi di visibilità).
+  - **Locandine & Copertine Personalizzate**: griglie/caroselli visivi con locandine e copertine, mostrando anche eventuali **locandine o copertine personalizzate** impostate dall'utente proprietario di quella pagina.
+- **Stato**: 🔴 Da Strutturare / Da Implementare *(Desktop & Mobile — Priorità: Media-Alta)*.
 
 #### 3. Funzionalità Evolutive Media (Roadmap Futura)
 - **Incrocio Liste Amici**: Comparare e incrociare serie TV e film salvati tra due o più amici per decidere cosa guardare insieme.

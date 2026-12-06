@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { TVSeries, MediaList } from '@/types/trackers';
 import type { MediaFilterState } from '@/hooks/trackers/useMediaFilterOptions';
 import { calculateSeriesRating } from '@/utils/ratingUtils';
+import { getSeriesAddedTimestamp } from '@/utils/seriesStatusUtils';
 import { normalizeMediaStatus } from '@/utils/mediaStatusTheme';
 import { matchesSeriesPlatformFilter } from '@/utils/platformFilterUtils';
 import {
@@ -113,7 +114,7 @@ export const useFilteredTVSeries = (
 
     displaySeries.sort((a, b) => {
       if (filters.sortBy === 'date_added_desc') {
-        return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+        return getSeriesAddedTimestamp(b) - getSeriesAddedTimestamp(a);
       }
       if (filters.sortBy === 'name_asc') {
         return a.title.localeCompare(b.title);

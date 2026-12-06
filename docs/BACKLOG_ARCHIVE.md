@@ -8,6 +8,8 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-054** | Finestra Rapida Episodi nelle Stagioni Mobile, Priorità Date Reali Card Serie TV & Serie Storiche in "Da riprendere" nel Diario Mobile | `trackers` / mobile & UI | 🟢 Supportato | 🟢 Completato | Dicembre 2026 |
+| **TRACKERS-052** | Fix Prossime Uscite Senza Speciali (`Stagione 0`), Reset Stato Modale Episodio Residuo & Ordinamento Card Serie TV (`added_at` / Ultima Visione) | `trackers` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **TRACKERS-050** | Esclusione Episodi Speciali (Stagione 0) da Completamento Serie TV, Rewatch, Prossimo Episodio, "Segna Tutto Visto", Ottimistico 0ms & Riallineamento DB (`t9u0v1w2x3y4`) | `trackers` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **MOBILE-001** | Navigazione Tasto Indietro Mobile Unificata (LIFO) su Tutta l'App (Agenda, Calendari, Spesa, Trackers, Archivio, Selettori & Modali) + Modularizzazione Componenti Trackers | `mobile` / UI & arch | 🟢 Supportato | 🟢 Completato | Novembre 2026 |
 | **TRACKERS-049** | Finestra Rapida Visione Episodio Mobile, Diario Pulito (Sezioni Vuote & Ordine Episodi), Cristallizzazione Date Recensioni & Prossime Uscite Senza Uscite Future (Opzione 1B) | `trackers` / mobile & fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
@@ -126,6 +128,25 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-054] Finestra Rapida Episodi nelle Stagioni Mobile, Priorità Date Reali Card Serie TV & Serie Storiche in "Da riprendere" (🟢 Completato)
+
+#### 📋 Descrizione & Funzionalità Implementate
+Rifiniti tre comportamenti legati a visione episodi e Modalità Storico nelle Serie TV (Mobile & Desktop):
+- **Finestra Rapida Episodio nelle Stagioni Mobile (`MobileQuickWatchEpisodeModal.tsx`, `useMobileTVDiaryLogic.ts`, `useMobileSeriesSeasonsLogic.ts`, `MobileSeriesSeasonsTab.tsx`)**:
+  - Estratti `SeriesQuickWatchTarget` e `buildSeriesQuickWatchTarget` condivisi tra Diario e Stagioni; al tap sul pallino di spunta nella vista *Stagioni ed Episodi* (e sulle nuove visioni/rewatch dal `MobileWatchActionDrawer`) si apre ora la finestra rapida con voto, commento, data, piattaforma e privacy (`0ms` via `addEpisodeLog`), lasciando immediata la sola *Modalità Storico* e invariata l'apertura dettaglio episodio al tap sulla riga.
+- **Priorità Date Reali nelle Card in Evidenza (`seriesStatusUtils.ts`)**:
+  - Introdotto `getSeriesLatestWatchTimestamp` in `getTopSeriesHighlights`: *"Continua a guardare"* e *"Completata!"* (Desktop e Mobile) danno ora priorità assoluta alle serie con almeno un `watched_at` reale, usando le serie storiche/senza data solo come fallback quando non esistono serie datate.
+- **Serie Storiche Incomplete nel Diario Mobile (`useMobileTVDiaryLogic.ts`)**:
+  - Nel ciclo di prima visione, le serie con episodi visti esclusivamente in *Modalità Storico* (`watched_at = null`) ed episodi ancora da vedere vengono ora inserite in coda alla sezione **"Da riprendere"** (`lastActivityDate = new Date(0)` con spareggio deterministico su `updated_at || added_at || created_at` e `tmdb_id`), senza entrare in *"Nuove serie"* né in *"I prossimi da guardare"*.
+
+### [TRACKERS-052] Fix Prossime Uscite Senza Speciali, Reset Modale Episodio Residuo & Card Serie TV (🟢 Completato)
+
+#### 📋 Descrizione & Funzionalità Implementate
+Risolte tre anomalie tra Prossime Uscite, navigazione dettaglio episodio/serie e ordinamento delle card in evidenza:
+- **Esclusione Episodi Speciali dalle Prossime Uscite**: filtrato `TMDBEpisode.season_number > 0` in `get_upcoming_episodes` ([repository.py](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/backend/domains/trackers/repository.py)) con salvaguardia lato frontend su Timeline Mobile e widget Desktop (`UpcomingEpisodesWidget`, `UpcomingSeriesCalendarWidget`), verificato da `test_upcoming_episodes_excludes_season_zero_specials`.
+- **Reset Stato Modale Dettaglio Serie TV**: aggiunto `closeSeriesDetail()` e gestione centralizzata di `isStandaloneEpisode` in `useSeriesDetailNavigationState.ts`, smontando il modale alla chiusura (`detailModalOpen && detailModalSeries`) e rimuovendo i bypass diretti dalla Ricerca in `MobileTVSeriesView.tsx`, `TVSeriesPage.tsx` e `TVSeriesLibrary.tsx`.
+- **Fix `added_at` & Card Serie TV**: allineato `UserSeriesTracking` a `added_at` (con aggiunta ottimistica a `0ms`), introdotto `getTopSeriesHighlights` in `seriesStatusUtils.ts` per ordinare *Ultima aggiunta* (`added_at`), *Continua a guardare* e *Completata!* (inclusa *In attesa*, ordinate per ultimo `watched_at` / `updated_at` / `added_at`), ed esteso `added_at` a Ricerca, Dashboard e Diario Mobile.
 
 ### [TRACKERS-050] Esclusione Episodi Speciali (Stagione 0) da Completamento Serie TV, Rewatch & Riallineamento DB (🟢 Completato)
 

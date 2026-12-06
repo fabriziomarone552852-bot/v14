@@ -28,6 +28,7 @@ export const UpcomingSeriesCalendarWidget = ({ openSeriesDetail }: UpcomingProps
   const upcomingMap: Record<number, UpcomingEpisode[]> = {};
   if (upcomingData) {
       upcomingData.forEach((ep: UpcomingEpisode) => {
+          if ((ep.season_number || 0) <= 0) return;
           const epDate = new Date(ep.air_date);
           if (epDate.getFullYear() === year && epDate.getMonth() === month) {
               const d = epDate.getDate();

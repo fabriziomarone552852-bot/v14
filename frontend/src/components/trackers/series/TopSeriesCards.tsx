@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { TrackerTopCards, type TrackerTopCardItem } from '../shared/TrackerTopCards';
 import type { TVSeries } from '@/types/trackers';
+import { getTopSeriesHighlights } from '@/utils/seriesStatusUtils';
 
 interface TopSeriesCardsProps {
   series: TVSeries[] | undefined;
@@ -8,16 +9,10 @@ interface TopSeriesCardsProps {
 }
 
 export const TopSeriesCards: React.FC<TopSeriesCardsProps> = ({ series, openSeriesDetail }) => {
-  const watchingSeries = series?.filter((s) => s.status === 'watching') || [];
-  const watchedSeries = series?.filter((s) => s.status === 'watched' || s.status === 'completed') || [];
-
-  const lastAdded =
-    series && series.length > 0
-      ? [...series].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0]
-      : null;
-
-  const lastWatched = watchingSeries.length > 0 ? watchingSeries[0] : null;
-  const lastCompleted = watchedSeries.length > 0 ? watchedSeries[0] : null;
+  const { lastAdded, lastWatched, lastCompleted } = useMemo(
+    () => getTopSeriesHighlights(series),
+    [series]
+  );
 
   const getContinueSubtitle = (s: TVSeries | null) => {
     if (!s) return '';

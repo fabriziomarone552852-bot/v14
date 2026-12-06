@@ -3,12 +3,52 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.8.4',
+    version: '15.8.4',
+    date: 'Dicembre 2026',
+    title: 'Finestra Rapida Episodi Mobile & Fix Card Serie Storiche',
+    isLatest: true,
+    published: true,
+    highlights: [
+      'Spunta episodio uniformata su Mobile: anche nella scheda Stagioni ed Episodi il pallino apre ora la finestra rapida per inserire subito voto, commento, data, piattaforma e privacy come nel Diario.',
+      'Gestione coerente della Modalità Storico nelle Serie TV: le serie storiche non scavalcano più l\'ultima serie vista davvero nelle card in evidenza e compaiono in coda a "Da riprendere" nel Diario Mobile se incomplete.',
+    ],
+    features: [],
+    improvements: [
+      'Collegata la finestra rapida anche alle nuove visioni e ai rewatch avviati dal menu azioni episodio nelle Stagioni (mantenendo immediata la spunta in Modalità Storico).',
+    ],
+    fixes: [
+      'Corretto l\'ordinamento di "Continua a guardare" e "Completata!" (Desktop e Mobile) dando priorità assoluta alle serie con visioni datate reali rispetto a quelle senza data.',
+      'Mostrate in coda alla sezione "Da riprendere" del Diario Mobile le serie incomplete segnate solo in Modalità Storico, che prima non comparivano in nessuna sezione del Diario.',
+    ],
+  },
+  {
+    id: 'v15.8.3',
+    version: '15.8.3',
+    date: 'Novembre 2026',
+    title: 'Fix Prossime Uscite, Modale Episodi & Card Serie TV',
+    isLatest: false,
+    published: true,
+    highlights: [
+      'Episodi Speciali (Stagione 0) rimossi anche dalle Prossime Uscite (Timeline Mobile, Calendario e carosello Desktop).',
+      'Corrette le 3 card Serie TV in evidenza (Ultima aggiunta, Continua a guardare e Completata!, incluse le serie giunte In attesa), ora ordinate sempre per data reale di aggiunta o ultima visione.',
+    ],
+    features: [],
+    improvements: [
+      'Allineato anche su Ricerca, Diario Mobile e Dashboard l\'ordinamento cronologico per data reale di aggiunta.',
+    ],
+    fixes: [
+      'Risolto su Mobile e Desktop il bug per cui aprire un episodio dal Diario o dalle Prossime Uscite lasciava in memoria l\'episodio alla chiusura, facendolo riapparire sopra le altre serie aperte dalla Ricerca.',
+      'Risolto il blocco di "Ultima aggiunta" (che ordinava su un campo mancante) e l\'assenza di ordinamento temporale per "Continua a guardare" e "Completata!".',
+    ],
+  },
+  {
     id: 'v15.8.2',
     version: '15.8.2',
     date: 'Novembre 2026',
     title: 'Completamento Serie TV Senza Episodi Speciali',
-    isLatest: true,
-    published: false,
+    isLatest: false,
+    published: true,
     highlights: [
       'Gli Episodi Speciali (Stagione 0) non bloccano più il completamento delle Serie TV: completate tutte le stagioni regolari, la serie passa automaticamente a Completata/In attesa (e chiude regolarmente i Rewatch).',
       'Anche "Segna tutta la serie come vista", il prossimo episodio da guardare e la ripresa di una serie abbandonata ora considerano solo le stagioni regolari, lasciando gli speciali opzionali e spuntabili singolarmente.',

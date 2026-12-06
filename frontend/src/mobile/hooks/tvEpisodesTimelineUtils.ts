@@ -63,7 +63,9 @@ export const deduplicateUpcomingEpisodes = (
 export const sortUpcomingEpisodesAsc = (
   list: UpcomingEpisode[]
 ): UpcomingEpisode[] => {
-  return deduplicateUpcomingEpisodes(list).sort((a, b) => {
+  return deduplicateUpcomingEpisodes(list)
+    .filter((ep) => (ep.season_number || 0) > 0)
+    .sort((a, b) => {
     const dateA = getCleanAirDate(a.air_date);
     const dateB = getCleanAirDate(b.air_date);
     const dateCmp = dateA.localeCompare(dateB);

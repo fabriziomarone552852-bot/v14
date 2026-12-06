@@ -2,8 +2,13 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import type { TMDBSeries, UserSeriesTracking, TMDBEpisode } from '@/types/trackers';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
+import type { EpisodeLogMutationPayload } from '@/hooks/mutations/useEpisodeLogMutations';
 import { useSeriesExtras } from '@/hooks/queries/useTrackersQueries';
 import type { MobileWatchActionTarget } from '../MobileWatchActionDrawer';
+import {
+  buildSeriesQuickWatchTarget,
+  type SeriesQuickWatchTarget,
+} from '../../MobileQuickWatchEpisodeModal';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 
 import {
@@ -33,8 +38,10 @@ export const useMobileSeriesSeasonsLogic = ({
   );
   const [drawerTarget, setDrawerTarget] = useState<MobileWatchActionTarget | null>(null);
   const [rewatchTarget, setRewatchTarget] = useState<{ episode: TMDBEpisode } | null>(null);
+  const [quickWatchTarget, setQuickWatchTarget] = useState<SeriesQuickWatchTarget | null>(null);
 
-  const { toggleEpisodeWatched, batchToggleEpisodesWatched, updateSeries } = useTrackersMutations();
+  const { toggleEpisodeWatched, batchToggleEpisodesWatched, addEpisodeLog, updateSeries } =
+    useTrackersMutations();
   const { data: extras } = useSeriesExtras(tmdbSeries.tmdb_id);
 
   useEffect(() => {
@@ -108,6 +115,22 @@ export const useMobileSeriesSeasonsLogic = ({
     return ratedEpisodesCount > 0 ? roundToHalfStar(sumEpAverages / ratedEpisodesCount) : null;
   }, []);
 
+  const openEpisodeQuickWatch = useCallback(
+    (ep: TMDBEpisode, enableRewatchSeriesOnSave = false) => {
+      const seriesTmdbId = userTracking?.series_tmdb_id || tmdbSeries.tmdb_id;
+      setQuickWatchTarget(
+        buildSeriesQuickWatchTarget(
+          tmdbSeries.title,
+          seriesTmdbId,
+          tmdbSeries.backdrop_path,
+          ep,
+          enableRewatchSeriesOnSave
+        )
+      );
+    },
+    [tmdbSeries.title, tmdbSeries.tmdb_id, tmdbSeries.backdrop_path, userTracking?.series_tmdb_id]
+  );
+
   // Gestione tocco pallino episodio
   const handleEpisodeCircleClick = useCallback(
     (e: React.MouseEvent, ep: TMDBEpisode) => {
@@ -116,7 +139,11 @@ export const useMobileSeriesSeasonsLogic = ({
 
       const count = ep.watch_count || 0;
       if (count === 0) {
-        toggleEpisodeWatched({ episode_id: ep.id, watched: true, is_historic: isHistoricMode });
+        if (isHistoricMode) {
+          toggleEpisodeWatched({ episode_id: ep.id, watched: true, is_historic: true });
+        } else {
+          openEpisodeQuickWatch(ep, false);
+        }
       } else {
         setDrawerTarget({
           type: 'episode',
@@ -128,7 +155,7 @@ export const useMobileSeriesSeasonsLogic = ({
         });
       }
     },
-    [requireTracking, toggleEpisodeWatched, isHistoricMode]
+    [requireTracking, toggleEpisodeWatched, isHistoricMode, openEpisodeQuickWatch]
   );
 
   // Gestione tocco pallino intera stagione
@@ -171,7 +198,11 @@ export const useMobileSeriesSeasonsLogic = ({
         setRewatchTarget({ episode: ep });
         return;
       }
-      toggleEpisodeWatched({ episode_id: drawerTarget.id, watched: true, is_historic: isHistoricMode });
+      if (isHistoricMode) {
+        toggleEpisodeWatched({ episode_id: drawerTarget.id, watched: true, is_historic: true });
+      } else if (ep) {
+        openEpisodeQuickWatch(ep, false);
+      }
     } else {
       const seasonEpisodes = seasonsMap[drawerTarget.id] || [];
       if (seasonEpisodes.length > 0) {
@@ -184,23 +215,75 @@ export const useMobileSeriesSeasonsLogic = ({
         });
       }
     }
-  }, [drawerTarget, episodes, userTracking, seasonsMap, toggleEpisodeWatched, batchToggleEpisodesWatched, isHistoricMode]);
+  }, [
+    drawerTarget,
+    episodes,
+    userTracking,
+    seasonsMap,
+    toggleEpisodeWatched,
+    batchToggleEpisodesWatched,
+    isHistoricMode,
+    openEpisodeQuickWatch,
+  ]);
 
   const handleConfirmSingleWatch = useCallback(() => {
     if (!rewatchTarget) return;
-    toggleEpisodeWatched({ episode_id: rewatchTarget.episode.id, watched: true, is_historic: isHistoricMode });
+    if (isHistoricMode) {
+      toggleEpisodeWatched({
+        episode_id: rewatchTarget.episode.id,
+        watched: true,
+        is_historic: true,
+      });
+    } else {
+      openEpisodeQuickWatch(rewatchTarget.episode, false);
+    }
     setRewatchTarget(null);
-  }, [rewatchTarget, toggleEpisodeWatched, isHistoricMode]);
+  }, [rewatchTarget, toggleEpisodeWatched, isHistoricMode, openEpisodeQuickWatch]);
 
   const handleConfirmRewatchSeries = useCallback(() => {
     if (!rewatchTarget || !userTracking) return;
-    toggleEpisodeWatched({ episode_id: rewatchTarget.episode.id, watched: true, is_historic: isHistoricMode });
-    updateSeries({
-      id: userTracking.series_tmdb_id || tmdbSeries.tmdb_id,
-      updates: { is_rewatching: true },
-    });
+    if (isHistoricMode) {
+      toggleEpisodeWatched({
+        episode_id: rewatchTarget.episode.id,
+        watched: true,
+        is_historic: true,
+      });
+      updateSeries({
+        id: userTracking.series_tmdb_id || tmdbSeries.tmdb_id,
+        updates: { is_rewatching: true },
+      });
+    } else {
+      openEpisodeQuickWatch(rewatchTarget.episode, true);
+    }
     setRewatchTarget(null);
-  }, [rewatchTarget, userTracking, tmdbSeries.tmdb_id, toggleEpisodeWatched, updateSeries, isHistoricMode]);
+  }, [
+    rewatchTarget,
+    userTracking,
+    tmdbSeries.tmdb_id,
+    toggleEpisodeWatched,
+    updateSeries,
+    isHistoricMode,
+    openEpisodeQuickWatch,
+  ]);
+
+  const handleCloseQuickWatch = useCallback(() => {
+    setQuickWatchTarget(null);
+  }, []);
+
+  const handleConfirmQuickWatch = useCallback(
+    (payload: EpisodeLogMutationPayload) => {
+      if (!quickWatchTarget) return;
+      addEpisodeLog({ episode_id: quickWatchTarget.episodeId, payload });
+      if (quickWatchTarget.enableRewatchSeriesOnSave) {
+        updateSeries({
+          id: quickWatchTarget.seriesTmdbId,
+          updates: { is_rewatching: true },
+        });
+      }
+      setQuickWatchTarget(null);
+    },
+    [quickWatchTarget, addEpisodeLog, updateSeries]
+  );
 
   const handleDrawerResetWatch = useCallback(() => {
     if (!drawerTarget) return;
@@ -258,5 +341,8 @@ export const useMobileSeriesSeasonsLogic = ({
     handleDrawerAddWatch,
     handleDrawerResetWatch,
     handleDrawerSubWatch,
+    quickWatchTarget,
+    handleCloseQuickWatch,
+    handleConfirmQuickWatch,
   };
 };

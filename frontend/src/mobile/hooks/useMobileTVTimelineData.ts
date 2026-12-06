@@ -68,7 +68,7 @@ export function useMobileTVTimelineData(series?: TVSeries[]) {
       setIsInitializing(true);
       try {
         const hasFutureInInitial = initialUpcomingData.some(
-          (ep) => getCleanAirDate(ep.air_date) >= todayStr
+          (ep) => (ep.season_number || 0) > 0 && getCleanAirDate(ep.air_date) >= todayStr
         );
 
         if (hasFutureInInitial) {

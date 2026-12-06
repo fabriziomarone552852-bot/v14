@@ -3,7 +3,10 @@ import { useMemo, useState, useCallback } from 'react';
 import type { TVSeries, TMDBEpisode } from '@/types/trackers';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
 import type { EpisodeLogMutationPayload } from '@/hooks/mutations/useEpisodeLogMutations';
-import type { QuickWatchEpisodeTarget } from '../../MobileQuickWatchEpisodeModal';
+import {
+  buildSeriesQuickWatchTarget,
+  type SeriesQuickWatchTarget,
+} from '../../MobileQuickWatchEpisodeModal';
 import {
   sortDiaryWatchedHistory,
   type DiaryEpisodeItem,
@@ -11,26 +14,20 @@ import {
 } from '../diarySortUtils';
 
 export type { DiaryEpisodeItem, WatchedHistoryItem } from '../diarySortUtils';
-
-export interface DiaryQuickWatchTarget extends QuickWatchEpisodeTarget {
-  seriesTmdbId: number;
-  enableRewatchSeriesOnSave?: boolean;
-}
+export type DiaryQuickWatchTarget = SeriesQuickWatchTarget;
 
 const buildDiaryQuickWatchTarget = (
   targetSeries: TVSeries,
   targetEpisode: TMDBEpisode,
   enableRewatchSeriesOnSave = false
-): DiaryQuickWatchTarget => ({
-  episodeId: targetEpisode.id,
-  seriesTmdbId: targetSeries.tmdb_id,
-  seriesTitle: targetSeries.title,
-  seasonNumber: targetEpisode.season_number,
-  episodeNumber: targetEpisode.episode_number,
-  episodeTitle: targetEpisode.title,
-  backdropPath: targetEpisode.still_path || targetSeries.backdrop_path,
-  enableRewatchSeriesOnSave,
-});
+): DiaryQuickWatchTarget =>
+  buildSeriesQuickWatchTarget(
+    targetSeries.title,
+    targetSeries.tmdb_id,
+    targetSeries.backdrop_path,
+    targetEpisode,
+    enableRewatchSeriesOnSave
+  );
 
 export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
   const { addEpisodeLog, updateSeries } = useTrackersMutations();
@@ -132,7 +129,7 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
           series: s,
           episode: firstEp,
           remainingAfter: eps.length - 1,
-          lastActivityDate: new Date(s.created_at || now),
+          lastActivityDate: new Date(s.added_at || s.created_at || now),
         });
         return;
       }
@@ -160,7 +157,8 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
         const nextRewatchEp = eps.find((e) => (e.watch_count || 0) < targetCycle);
         if (nextRewatchEp) {
           const remainingInCycle = eps.filter((e) => (e.watch_count || 0) < targetCycle).length;
-          const activityDate: Date = latestWatchedDate || new Date(s.updated_at || s.created_at || now);
+          const activityDate: Date =
+            latestWatchedDate || new Date(s.updated_at || s.added_at || s.created_at || now);
           const isRecent = activityDate.getTime() >= thirtyDaysAgo.getTime();
 
           const item: DiaryEpisodeItem = {
@@ -221,14 +219,30 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
             } else {
               onHoldList.push(item);
             }
+          } else {
+            // Serie iniziata esclusivamente in Modalità Storico (watched_at assente su tutti i log):
+            // non entra in "Nuove serie" né in "I prossimi da guardare", ma resta in coda a "Da riprendere".
+            onHoldList.push({
+              series: s,
+              episode: nextUnwatchedEp,
+              remainingAfter: remainingUnwatched - 1,
+              lastActivityDate: new Date(0),
+            });
           }
         }
       }
     });
 
-    // Ordinamento cronologico decrescente (dal più recente al meno recente)
+    // Ordinamento cronologico decrescente (dal più recente al meno recente; serie solo storiche in coda)
     nextToWatchList.sort((a, b) => b.lastActivityDate.getTime() - a.lastActivityDate.getTime());
-    onHoldList.sort((a, b) => b.lastActivityDate.getTime() - a.lastActivityDate.getTime());
+    onHoldList.sort((a, b) => {
+      const diff = b.lastActivityDate.getTime() - a.lastActivityDate.getTime();
+      if (diff !== 0) return diff;
+      const bFallback = new Date(b.series.updated_at || b.series.added_at || b.series.created_at || 0).getTime();
+      const aFallback = new Date(a.series.updated_at || a.series.added_at || a.series.created_at || 0).getTime();
+      if (bFallback !== aFallback) return bFallback - aFallback;
+      return (b.series.tmdb_id || 0) - (a.series.tmdb_id || 0);
+    });
     unstartedList.sort((a, b) => b.lastActivityDate.getTime() - a.lastActivityDate.getTime());
 
     return {

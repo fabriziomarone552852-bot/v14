@@ -104,7 +104,7 @@ export const useTVSeriesPageLogic = () => {
             poster_path: seriesDetails.poster_path || '',
             backdrop_path: seriesDetails.backdrop_path || '',
             status: payload.status,
-            created_at: new Date().toISOString(),
+            added_at: new Date().toISOString(),
             episodes: [],
           };
           return [newSeries as TVSeries, ...(old || [])];
@@ -167,7 +167,7 @@ export const useTVSeriesPageLogic = () => {
         isDestructive: true,
         onConfirm: () => {
           removeSeriesMutation.mutate(tmdbId);
-          detailNav.setDetailModalOpen(false);
+          detailNav.closeSeriesDetail();
         },
       });
     }
@@ -178,7 +178,7 @@ export const useTVSeriesPageLogic = () => {
       ...prev,
       genres: { include: [genre], exclude: [], mode: 'OR' },
     }));
-    detailNav.setDetailModalOpen(false);
+    detailNav.closeSeriesDetail();
   };
 
   const handlePlatformClick = (platform: string) => {
@@ -186,7 +186,7 @@ export const useTVSeriesPageLogic = () => {
       ...prev,
       networks: [platform],
     }));
-    detailNav.setDetailModalOpen(false);
+    detailNav.closeSeriesDetail();
   };
 
   const handleRetry = () => {

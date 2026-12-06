@@ -13,7 +13,10 @@ export const UpcomingEpisodesWidget = ({ openSeriesDetail }: UpcomingProps) => {
   const { data: upcomingData } = useUpcomingEpisodes(startDateStr, endDateStr);
   
   const todayStr = today.toISOString().split('T')[0];
-  const upcoming = upcomingData ? upcomingData.filter((ep: UpcomingEpisode) => ep.air_date >= todayStr).sort((a: UpcomingEpisode, b: UpcomingEpisode) => {
+  const upcoming = upcomingData
+    ? upcomingData
+        .filter((ep: UpcomingEpisode) => (ep.season_number || 0) > 0 && ep.air_date >= todayStr)
+        .sort((a: UpcomingEpisode, b: UpcomingEpisode) => {
     const dateCmp = a.air_date.localeCompare(b.air_date);
     if (dateCmp !== 0) return dateCmp;
     const titleCmp = (a.series_title || '').localeCompare(b.series_title || '');

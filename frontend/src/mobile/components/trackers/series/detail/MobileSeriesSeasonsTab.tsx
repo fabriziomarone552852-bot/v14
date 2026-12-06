@@ -5,6 +5,7 @@ import type { TMDBSeries, UserSeriesTracking, TMDBEpisode } from '@/types/tracke
 import { EpisodeDetailView } from '@/components/trackers/series/detail/EpisodeDetailView';
 import { MobileWatchActionDrawer } from './MobileWatchActionDrawer';
 import MobileRewatchConfirmModal from '../diary/MobileRewatchConfirmModal';
+import MobileQuickWatchEpisodeModal from '../MobileQuickWatchEpisodeModal';
 import {
   useMobileSeriesSeasonsLogic,
   getEpisodeAverageRating,
@@ -56,6 +57,9 @@ export const MobileSeriesSeasonsTab: React.FC<MobileSeriesSeasonsTabProps> = ({
     handleDrawerAddWatch,
     handleDrawerResetWatch,
     handleDrawerSubWatch,
+    quickWatchTarget,
+    handleCloseQuickWatch,
+    handleConfirmQuickWatch,
   } = useMobileSeriesSeasonsLogic({
     tmdbSeries,
     userTracking,
@@ -296,6 +300,13 @@ export const MobileSeriesSeasonsTab: React.FC<MobileSeriesSeasonsTabProps> = ({
           onConfirmRewatchSeries={handleConfirmRewatchSeries}
         />
       )}
+
+      {/* Finestra centrale rapida per segnare visto + voto/commento/data/piattaforma/privacy */}
+      <MobileQuickWatchEpisodeModal
+        target={quickWatchTarget}
+        onClose={handleCloseQuickWatch}
+        onSave={handleConfirmQuickWatch}
+      />
     </div>
   );
 };

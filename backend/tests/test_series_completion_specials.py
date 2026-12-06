@@ -1,6 +1,7 @@
 """Unit test per escludere gli Episodi Speciali (Stagione 0) dal completamento e dai flussi TV Series."""
 from __future__ import annotations
 
+from datetime import date, timedelta
 import unittest
 
 from sqlalchemy import create_engine, select
@@ -14,6 +15,7 @@ from backend.domains.trackers.models import (
     UserEpisodeLog,
     UserSeriesTracking,
 )
+from backend.domains.trackers.repository import get_upcoming_episodes
 from backend.domains.trackers.service import (
     _sync_series_status,
     mark_all_episodes_watched,
@@ -136,6 +138,32 @@ class SeriesCompletionSpecialsTests(unittest.TestCase):
         _sync_series_status(self.db, self.user.id, self.series.tmdb_id)
         self.db.refresh(self.tracking)
         self.assertEqual(self.tracking.status, "dropped")
+
+    def test_upcoming_episodes_excludes_season_zero_specials(self) -> None:
+        today = date.today()
+        tomorrow = today + timedelta(days=1)
+        yesterday = today - timedelta(days=1)
+
+        self.special_ep.air_date = tomorrow
+        self.ep1.air_date = yesterday
+        self.ep2.air_date = tomorrow
+        self.db.commit()
+
+        range_rows = get_upcoming_episodes(
+            self.db,
+            self.user.id,
+            start_date=today - timedelta(days=7),
+            end_date=today + timedelta(days=7),
+        )
+        range_ep_ids = [ep.id for ep, _, _, _ in range_rows]
+        self.assertEqual(range_ep_ids, [self.ep1.id, self.ep2.id])
+        self.assertNotIn(self.special_ep.id, range_ep_ids)
+
+        future_rows = get_upcoming_episodes(self.db, self.user.id, after_date=today, limit=10)
+        self.assertEqual([ep.id for ep, _, _, _ in future_rows], [self.ep2.id])
+
+        past_rows = get_upcoming_episodes(self.db, self.user.id, before_date=today, limit=10)
+        self.assertEqual([ep.id for ep, _, _, _ in past_rows], [self.ep1.id])
 
 
 if __name__ == "__main__":
