@@ -39,6 +39,7 @@ const NotesPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/No
 const QuotesPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/QuotesPage')) : () => null;
 const ReviewsPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/ReviewsPage')) : () => null;
 const TagsPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/TagsPage')) : () => null;
+const MediaTagsPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/MediaTagsPage')) : () => null;
 const SuppliersPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/SuppliersPage')) : () => null;
 const ShoppingArchivePage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/ShoppingArchivePage')) : () => null;
 const NotificationsPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/Archive/NotificationsPage')) : () => null;
@@ -123,6 +124,7 @@ const AppRouter: React.FC = () => {
           <Route path="/quotes" element={<QuotesPage />} />
           <Route path="/reviews" element={<ReviewsPage />} />
           <Route path="/tags" element={<TagsPage />} />
+          <Route path="/media-tags" element={<MediaTagsPage />} />
           <Route path="/fornitori" element={<SuppliersPage />} />
           <Route path="/shopping-archive" element={<ShoppingArchivePage />} />
           <Route path="/notifications" element={<NotificationsPage />} />

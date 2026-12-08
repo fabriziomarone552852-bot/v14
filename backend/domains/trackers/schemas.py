@@ -13,6 +13,13 @@ from backend.domains.trackers.people_schemas import (
 )
 
 
+class TrackerReviewTagItem(ORMBaseModel):
+    """Tag media associato a una recensione di Serie TV o Film."""
+    id: int
+    category_name: str
+    colore: Optional[str] = None
+
+
 class TVSeriesCreate(StrictBaseModel):
     """Payload to add a new TV Series to the user's tracker."""
     tmdb_id: int
@@ -117,12 +124,14 @@ class UserSeriesLogCreate(BaseModel):
     notes: Optional[str] = None
     review_visibility: Optional[str] = "friends_only"
     watched_at: Optional[datetime] = None
+    tag_ids: Optional[List[int]] = None
 
 class UserSeriesLogUpdate(BaseModel):
     rating: Optional[float] = None
     notes: Optional[str] = None
     review_visibility: Optional[str] = None
     watched_at: Optional[datetime] = None
+    tag_ids: Optional[List[int]] = None
 
 class UserSeriesLogResponse(ORMBaseModel):
     id: int
@@ -134,6 +143,7 @@ class UserSeriesLogResponse(ORMBaseModel):
     watched_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     comments: List[dict] = Field(default_factory=list)
+    tags: List[TrackerReviewTagItem] = Field(default_factory=list)
 
 class UserSeasonLogCreate(BaseModel):
     rating: Optional[float] = Field(None, ge=1, le=10)
@@ -362,6 +372,7 @@ class FriendSeriesLogResponse(ORMBaseModel):
     review_visibility: str
     updated_at: datetime
     comments: Optional[List[dict]] = Field(default_factory=list)
+    tags: List[TrackerReviewTagItem] = Field(default_factory=list)
 
 class FriendEpisodeLogResponse(ORMBaseModel):
     id: int
@@ -419,8 +430,9 @@ class PlatformStat(BaseModel):
     percentage: float
 
 class ViewingHabits(BaseModel):
-    by_day: Dict[str, int]
+    by_day: Dict[str, float]
     by_time: Dict[str, int]
+    by_day_episodes: Optional[Dict[str, float]] = None
 
 class GraveyardStat(BaseModel):
     title: str
@@ -478,6 +490,7 @@ class GeneralStats(BaseModel):
 
 class TVFullStats(BaseModel):
     genres_distribution: List[GenreStat]
+    genres_completed_distribution: List[GenreStat] = Field(default_factory=list)
     time_trend: Dict[str, List[TimeTrendStat]]
     total_watch_time: TotalWatchTime
     completion_rate: CompletionRate
@@ -496,6 +509,7 @@ class TVFullStats(BaseModel):
     most_rewatched_episodes: List[RewatchStat] = Field(default_factory=list)
     rewatch_comparison: RewatchComparison
     guilty_pleasures: List[GuiltyPleasureStat] = Field(default_factory=list)
+    is_period_filtered: bool = False
 
 # --- Series Match Session ---
 

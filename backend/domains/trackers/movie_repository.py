@@ -202,6 +202,12 @@ def get_friends_movie_logs(
     )
     results = db.execute(stmt).all()
 
+    from backend.domains.trackers.review_tag_service import get_tags_map_for_movie_logs
+    visible_log_ids = [
+        log.id for _, _, log in results if log is not None and log.review_visibility != "private"
+    ]
+    tags_map = get_tags_map_for_movie_logs(db, visible_log_ids)
+
     logs_data = []
     for tracking, user, log in results:
         comments_list = []
@@ -245,6 +251,7 @@ def get_friends_movie_logs(
                 "watched_at": log.watched_at if log else None,
                 "viewing_platform_name": platform_name,
                 "comments": comments_list if log and log.review_visibility != "private" else [],
+                "tags": tags_map.get(log.id, []) if log and log.review_visibility != "private" else [],
             }
         )
 

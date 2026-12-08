@@ -1,4 +1,5 @@
 import React from 'react';
+import { TrackerRatingBadge } from '@/components/trackers/shared/detail/TrackerRatingBadge';
 
 export interface CalendarDayWatchItem {
   id: string | number;
@@ -96,11 +97,9 @@ export const CalendarDayDetailModal: React.FC<CalendarDayDetailModalProps> = ({
                       {item.subtitle}
                     </p>
                   )}
-                  <div className="flex items-center gap-2 mt-1">
-                    {item.rating !== undefined && item.rating !== null && (
-                      <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 inline-block">
-                        ★ {item.rating}/10
-                      </span>
+                  <div className="flex items-center gap-2 mt-1 flex-wrap">
+                    {item.rating !== undefined && item.rating !== null && item.rating > 0 && (
+                      <TrackerRatingBadge rating={item.rating} />
                     )}
                     {item.platformName && (
                       <span className="text-[9px] font-bold uppercase text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 inline-block">

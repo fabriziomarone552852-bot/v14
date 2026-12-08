@@ -43,6 +43,7 @@ from backend.domains.trackers.movie_schemas import (
     MovieCollectionPart,
 )
 from backend.domains.trackers import movie_repository as repo
+from backend.domains.trackers import review_tag_service
 from backend.domains.users.models import User
 
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
@@ -741,6 +742,7 @@ def _build_movie_response(
     logs: List[UserMovieLog],
     quotes: List[MovieQuote],
     comments_map: Optional[Dict[int, List[dict]]] = None,
+    tags_map: Optional[Dict[int, List[dict]]] = None,
 ) -> MovieResponse:
     log_responses: List[UserMovieLogResponse] = []
     my_rating: Optional[float] = None
@@ -767,6 +769,7 @@ def _build_movie_response(
                 created_at=l.created_at,
                 updated_at=l.updated_at,
                 comments=comments_map.get(l.id, []) if comments_map else [],
+                tags=tags_map.get(l.id, []) if tags_map else [],
             )
         )
 
@@ -820,11 +823,26 @@ def _build_movie_response(
     )
 
 
+def _build_movie_response_with_extras(
+    db: Session,
+    tracking: Optional[UserMovieTracking],
+    tmdb_movie: TMDBMovie,
+    logs: List[UserMovieLog],
+    quotes: List[MovieQuote],
+) -> MovieResponse:
+    log_ids = [l.id for l in logs]
+    comments_map = _get_comments_for_log_ids(db, log_ids)
+    tags_map = review_tag_service.get_tags_map_for_movie_logs(db, log_ids)
+    return _build_movie_response(tracking, tmdb_movie, logs, quotes, comments_map, tags_map)
+
+
 def list_user_movies(db: Session, current_user: User) -> List[MovieResponse]:
     trackings = repo.list_user_movie_trackings(db, current_user.id)
     all_logs = repo.get_user_movie_logs(db, current_user.id)
     all_quotes = repo.get_movie_quotes(db, current_user.id)
-    comments_map = _get_comments_for_log_ids(db, [l.id for l in all_logs])
+    all_log_ids = [l.id for l in all_logs]
+    comments_map = _get_comments_for_log_ids(db, all_log_ids)
+    tags_map = review_tag_service.get_tags_map_for_movie_logs(db, all_log_ids)
 
     logs_map: Dict[int, List[UserMovieLog]] = {}
     for l in all_logs:
@@ -844,6 +862,7 @@ def list_user_movies(db: Session, current_user: User) -> List[MovieResponse]:
                     logs=logs_map.get(t.movie_tmdb_id, []),
                     quotes=quotes_map.get(t.movie_tmdb_id, []),
                     comments_map=comments_map,
+                    tags_map=tags_map,
                 )
             )
 
@@ -860,9 +879,7 @@ async def get_movie_detail(
     tracking = repo.get_user_movie_tracking(db, current_user.id, tmdb_id)
     logs = repo.get_user_movie_logs(db, current_user.id, tmdb_id)
     quotes = repo.get_movie_quotes(db, current_user.id, tmdb_id)
-    comments_map = _get_comments_for_log_ids(db, [l.id for l in logs])
-
-    return _build_movie_response(tracking, movie, logs, quotes, comments_map)
+    return _build_movie_response_with_extras(db, tracking, movie, logs, quotes)
 
 
 async def add_movie(
@@ -913,8 +930,7 @@ async def add_movie(
 
     movie = repo.get_tmdb_movie(db, payload.tmdb_id)
     quotes = repo.get_movie_quotes(db, current_user.id, payload.tmdb_id)
-    comments_map = _get_comments_for_log_ids(db, [l.id for l in logs])
-    return _build_movie_response(tracking, movie, logs, quotes, comments_map)
+    return _build_movie_response_with_extras(db, tracking, movie, logs, quotes)
 
 
 def update_movie(
@@ -946,8 +962,7 @@ def update_movie(
     movie = repo.get_tmdb_movie(db, tmdb_id)
     logs = repo.get_user_movie_logs(db, current_user.id, tmdb_id)
     quotes = repo.get_movie_quotes(db, current_user.id, tmdb_id)
-    comments_map = _get_comments_for_log_ids(db, [l.id for l in logs])
-    return _build_movie_response(tracking, movie, logs, quotes, comments_map)
+    return _build_movie_response_with_extras(db, tracking, movie, logs, quotes)
 
 
 def delete_movie(db: Session, current_user: User, tmdb_id: int) -> None:
@@ -963,6 +978,9 @@ def delete_movie(db: Session, current_user: User, tmdb_id: int) -> None:
 def add_movie_log(
     db: Session, current_user: User, tmdb_id: int, payload: UserMovieLogCreate
 ) -> MovieResponse:
+    if payload.tag_ids is not None:
+        review_tag_service.validate_media_tag_ids(db, current_user.id, payload.tag_ids)
+
     # 1. Recupera o crea il tracking utente se non esiste
     tracking = repo.get_user_movie_tracking(db, current_user.id, tmdb_id)
     if not tracking:
@@ -1001,11 +1019,15 @@ def add_movie_log(
     )
     repo.save_movie_log(db, log)
 
+    if payload.tag_ids is not None:
+        review_tag_service.sync_review_tags(
+            db, current_user.id, payload.tag_ids, movie_log_id=log.id
+        )
+
     movie = repo.get_tmdb_movie(db, tmdb_id)
     logs = repo.get_user_movie_logs(db, current_user.id, tmdb_id)
     quotes = repo.get_movie_quotes(db, current_user.id, tmdb_id)
-    comments_map = _get_comments_for_log_ids(db, [l.id for l in logs])
-    return _build_movie_response(tracking, movie, logs, quotes, comments_map)
+    return _build_movie_response_with_extras(db, tracking, movie, logs, quotes)
 
 
 def update_movie_log(
@@ -1017,6 +1039,9 @@ def update_movie_log(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Sessione di visione / recensione non trovata.",
         )
+
+    if payload.tag_ids is not None:
+        review_tag_service.validate_media_tag_ids(db, current_user.id, payload.tag_ids)
 
     if payload.rating is not None:
         log.rating = payload.rating
@@ -1038,12 +1063,16 @@ def update_movie_log(
     log.updated_at = datetime.now(timezone.utc)
     repo.save_movie_log(db, log)
 
+    if payload.tag_ids is not None:
+        review_tag_service.sync_review_tags(
+            db, current_user.id, payload.tag_ids, movie_log_id=log.id
+        )
+
     tracking = repo.get_user_movie_tracking(db, current_user.id, log.movie_tmdb_id)
     movie = repo.get_tmdb_movie(db, log.movie_tmdb_id)
     logs = repo.get_user_movie_logs(db, current_user.id, log.movie_tmdb_id)
     quotes = repo.get_movie_quotes(db, current_user.id, log.movie_tmdb_id)
-    comments_map = _get_comments_for_log_ids(db, [l.id for l in logs])
-    return _build_movie_response(tracking, movie, logs, quotes, comments_map)
+    return _build_movie_response_with_extras(db, tracking, movie, logs, quotes)
 
 
 def delete_movie_log(db: Session, current_user: User, log_id: int) -> MovieResponse:
@@ -1061,8 +1090,7 @@ def delete_movie_log(db: Session, current_user: User, log_id: int) -> MovieRespo
     movie = repo.get_tmdb_movie(db, tmdb_id)
     logs = repo.get_user_movie_logs(db, current_user.id, tmdb_id)
     quotes = repo.get_movie_quotes(db, current_user.id, tmdb_id)
-    comments_map = _get_comments_for_log_ids(db, [l.id for l in logs])
-    return _build_movie_response(tracking, movie, logs, quotes, comments_map)
+    return _build_movie_response_with_extras(db, tracking, movie, logs, quotes)
 
 
 # ==========================================

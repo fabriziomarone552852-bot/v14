@@ -1,19 +1,60 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
-import { updateAllSyncCaches, invalidateAllViewsAndEvents, rollbackOnError } from '@/utils/queryCacheUtils';
+import { updateAllSyncCaches, invalidateAllViews, invalidateAllViewsAndEvents, rollbackOnError } from '@/utils/queryCacheUtils';
 import { setRruleUntil } from '@/utils/rruleUtils';
-import type { DbEvent } from '@/types';
+import type { DbEvent, DbTask } from '@/types';
 import type { EventDeletePayload } from '@/components/shared/events/EventDetailModal';
 import { logger } from '@/utils/logger';
 
 export interface CacheWithEvents {
   events?: DbEvent[];
+  tasks?: DbTask[];
 }
 
 type CachedEvent = DbEvent & { originalId?: number | string; dateStr?: string };
 
 // Definiamo il contratto unificato
 type EventCacheData = CachedEvent[] | CacheWithEvents;
+type TaskOrSyncCacheData = DbTask[] | { tasks?: DbTask[] };
+
+const removeLinkedTasksByEventId = (tasks: DbTask[], eventIdNum: number): DbTask[] => {
+  const root = tasks.find((t) => t.event_id === eventIdNum);
+  if (!root) return tasks;
+
+  const idsToRemove = new Set<number>([root.id]);
+  let added = true;
+  while (added) {
+    added = false;
+    for (const t of tasks) {
+      if (t.parent_id != null && idsToRemove.has(t.parent_id) && !idsToRemove.has(t.id)) {
+        idsToRemove.add(t.id);
+        added = true;
+      }
+    }
+  }
+  return tasks.filter((t) => !idsToRemove.has(t.id));
+};
+
+const removeEventLinkedTasksFromCaches = (
+  queryClient: ReturnType<typeof useQueryClient>,
+  rawEventId: number | string
+): void => {
+  const numericEventId = Number(rawEventId);
+  if (Number.isNaN(numericEventId)) return;
+
+  updateAllSyncCaches<TaskOrSyncCacheData>(
+    queryClient,
+    (old) => {
+      if (!old) return old;
+      if (Array.isArray(old)) return removeLinkedTasksByEventId(old, numericEventId);
+      if ('tasks' in old && Array.isArray(old.tasks)) {
+        return { ...old, tasks: removeLinkedTasksByEventId(old.tasks, numericEventId) };
+      }
+      return old;
+    },
+    ['tasks']
+  );
+};
 
 export function useEventMutations<T extends CacheWithEvents>(queryKey: QueryKey) {
   const queryClient = useQueryClient();
@@ -102,6 +143,7 @@ export function useEventMutations<T extends CacheWithEvents>(queryKey: QueryKey)
 
     onSettled: () => {
       invalidateAllViewsAndEvents(queryClient);
+      invalidateAllViews(queryClient);
     }
   });
 
@@ -126,13 +168,17 @@ export function useEventMutations<T extends CacheWithEvents>(queryKey: QueryKey)
         };
       });
 
+      removeEventLinkedTasksFromCaches(queryClient, baseIdToDelete);
+
       return { previousData };
     },
     onError: (err, _deletedId, context) => {
       rollbackOnError(err, context, queryClient, queryKey, 'Errore eliminazione evento:');
+      invalidateAllViews(queryClient);
     },
     onSettled: () => {
       invalidateAllViewsAndEvents(queryClient);
+      invalidateAllViews(queryClient);
     }
   });
 
@@ -196,10 +242,15 @@ export function useEventMutations<T extends CacheWithEvents>(queryKey: QueryKey)
       queryClient.setQueriesData<EventCacheData>({ 
         predicate: (query) => ['events', 'daySync', 'weekSync', 'monthSync', 'yearSync'].includes(query.queryKey[0] as string) 
       }, updateCache);
+
+      if (payload.mode === 'all') {
+        removeEventLinkedTasksFromCaches(queryClient, payload.id);
+      }
     },
 
     onSettled: () => {
       invalidateAllViewsAndEvents(queryClient);
+      invalidateAllViews(queryClient);
     },
     
     onError: (error) => {

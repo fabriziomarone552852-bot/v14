@@ -9,6 +9,7 @@ interface MobileSeriesStatsOverviewSectionProps {
 }
 
 export const MobileSeriesStatsOverviewSection: React.FC<MobileSeriesStatsOverviewSectionProps> = ({ stats }) => {
+  const isPeriodFiltered = Boolean(stats.is_period_filtered);
   const graveyardList = stats.graveyard || [];
   const hasGraveyard = graveyardList.length > 0;
 
@@ -31,21 +32,27 @@ export const MobileSeriesStatsOverviewSection: React.FC<MobileSeriesStatsOvervie
           </span>
         </div>
 
-        {/* Card 2: Tasso di Completamento */}
-        <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex flex-col items-center justify-center text-center">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-            Completamento
-          </span>
-          <div className="text-xl sm:text-2xl font-black text-green-500 mb-0.5 leading-tight">
-            {stats.completion_rate?.percentage || 0}%
+        {/* Card 2: Tasso di Completamento (solo in modalità Generale) */}
+        {!isPeriodFiltered && (
+          <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex flex-col items-center justify-center text-center">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+              Completamento
+            </span>
+            <div className="text-xl sm:text-2xl font-black text-green-500 mb-0.5 leading-tight">
+              {stats.completion_rate?.percentage || 0}%
+            </div>
+            <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider truncate max-w-full px-1">
+              {stats.completion_rate?.completed || 0} finite, {stats.completion_rate?.dropped || 0} abb.
+            </span>
           </div>
-          <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider truncate max-w-full px-1">
-            {stats.completion_rate?.completed || 0} finite, {stats.completion_rate?.dropped || 0} abb.
-          </span>
-        </div>
+        )}
 
         {/* Card 3: Proiezioni Future */}
-        <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex flex-col items-center justify-center text-center">
+        <div
+          className={`bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex flex-col items-center justify-center text-center ${
+            isPeriodFiltered ? 'col-span-2 order-last' : ''
+          }`}
+        >
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
             Proiezioni Future
           </span>
@@ -55,7 +62,7 @@ export const MobileSeriesStatsOverviewSection: React.FC<MobileSeriesStatsOvervie
               : 'N/A'}
           </div>
           <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">
-            Fine lista al ritmo attuale
+            {isPeriodFiltered ? 'Fine lista al ritmo del periodo' : 'Fine lista al ritmo attuale'}
           </span>
         </div>
 
@@ -75,7 +82,8 @@ export const MobileSeriesStatsOverviewSection: React.FC<MobileSeriesStatsOvervie
         </div>
       </div>
 
-      {/* 2. Statistiche Temporali (30gg vs 365gg) */}
+      {/* 2. Statistiche Temporali (30gg vs 365gg, solo in modalità Generale) */}
+      {!isPeriodFiltered && (
       <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-100">
@@ -145,6 +153,7 @@ export const MobileSeriesStatsOverviewSection: React.FC<MobileSeriesStatsOvervie
           </div>
         </div>
       </div>
+      )}
 
       {/* 3. Il Cimitero delle Serie */}
       <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
@@ -180,7 +189,11 @@ export const MobileSeriesStatsOverviewSection: React.FC<MobileSeriesStatsOvervie
           </div>
         ) : (
           <EmptyState
-            message="Non ci sono serie abbandonate"
+            message={
+              isPeriodFiltered
+                ? 'Nessuna serie abbandonata nel periodo selezionato.'
+                : 'Non ci sono serie abbandonate'
+            }
             icon={<span className="text-3xl not-italic">🏆</span>}
           />
         )}

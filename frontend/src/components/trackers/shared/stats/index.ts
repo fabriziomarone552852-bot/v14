@@ -17,3 +17,4 @@ export * from './ExplorationVsNostalgiaCard';
 export * from './DayCellPostersGrid';
 export * from './CalendarDayDetailModal';
 export * from './MediaStatsCalendarGrid';
+export * from './TrackerStatsPeriodModal';

@@ -2,7 +2,11 @@
 import React from 'react';
 import { TagIcon } from '@/components/shared/utils/Icons';
 import { ArchiveTableContainer } from '@/components/shared/layout/ArchiveTableContainer';
-import { TagTableHeader } from './TagTableHeader';
+import {
+  TagTableHeader,
+  DEFAULT_TAG_COLUMN_LABELS,
+  type TagTableColumnLabels,
+} from './TagTableHeader';
 import { TagTableRow } from './TagTableRow';
 import { ERROR_MESSAGES } from '@/data/loadingMessages';
 import type { EnrichedTagItem, TagSortField, TagSortDirection } from '@/hooks/useTagArchiveData';
@@ -25,6 +29,7 @@ interface TagsTableContainerProps {
   onSaveTagName: (tagId: number, newName: string) => Promise<void>;
   onDoubleClick: (tag: EnrichedTagItem) => void;
   panelClass: string;
+  columnLabels?: TagTableColumnLabels;
 }
 
 export const TagsTableContainer: React.FC<TagsTableContainerProps> = ({
@@ -45,6 +50,7 @@ export const TagsTableContainer: React.FC<TagsTableContainerProps> = ({
   onSaveTagName,
   onDoubleClick,
   panelClass,
+  columnLabels = DEFAULT_TAG_COLUMN_LABELS,
 }) => {
   return (
     <ArchiveTableContainer
@@ -53,6 +59,7 @@ export const TagsTableContainer: React.FC<TagsTableContainerProps> = ({
           sortField={sortField}
           sortDirection={sortDirection}
           onSort={onSort}
+          columnLabels={columnLabels}
         />
       }
       loading={isLoading}
@@ -82,6 +89,7 @@ export const TagsTableContainer: React.FC<TagsTableContainerProps> = ({
           tag={tag}
           onSaveTagName={onSaveTagName}
           onDoubleClick={onDoubleClick}
+          columnLabels={columnLabels}
         />
       ))}
     </ArchiveTableContainer>

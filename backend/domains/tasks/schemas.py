@@ -121,6 +121,7 @@ class TaskResponse(ORMBaseModel):
     data_fatto: Optional[datetime] = None
     user_id: int
     parent_id: Optional[int]
+    event_id: Optional[int] = None
     reminders: Optional[List[ReminderRule]] = None
     subtasks: List["TaskResponse"] = Field(default_factory=list)
 

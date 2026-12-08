@@ -75,6 +75,7 @@ export function useMobileTVSeriesSearchModalLogic({
         Boolean(debouncedQuery) ||
         Boolean(filters.people?.trim()) ||
         isGenreFilterActive(filters.genres) ||
+        isGenreFilterActive(filters.tags) ||
         (filters.networks?.length ?? 0) > 0 ||
         (filters.tmdbStatuses?.length ?? 0) > 0 ||
         (filters.years?.length ?? 0) > 0 ||
@@ -167,7 +168,9 @@ export function useMobileTVSeriesSearchModalLogic({
 
   const hasListFilter = (filters.listIds?.length ?? 0) > 0;
   const hasRatingFilter = (filters.ratings?.length ?? 0) > 0;
-  const isLocalResultsMode = hasListFilter || hasRatingFilter;
+  const hasTagFilter = isGenreFilterActive(filters.tags);
+  const hasPersonalLibraryFilter = hasRatingFilter || hasTagFilter;
+  const isLocalResultsMode = hasListFilter || hasPersonalLibraryFilter;
 
   const listSeriesResults = useMemo(
     () =>
@@ -218,7 +221,7 @@ export function useMobileTVSeriesSearchModalLogic({
 
   const results = hasListFilter
     ? listSeriesResults ?? []
-    : hasRatingFilter
+    : hasPersonalLibraryFilter
     ? localSeriesAsSearchResults
     : debouncedQuery.trim()
     ? searchResults?.results
@@ -260,21 +263,31 @@ export function useMobileTVSeriesSearchModalLogic({
       );
       return `Piattaforme: ${label}`;
     }
+    if (isGenreFilterActive(currentFilterSource.tags)) {
+      const label = formatGenreFilterSummary(
+        currentFilterSource.tags,
+        filterOptions.availableTags,
+        'Tutti i tag'
+      );
+      return `Tag: ${label}`;
+    }
     return null;
   }, [
     currentFilterSource.people,
     currentFilterSource.peopleMode,
     currentFilterSource.genres,
+    currentFilterSource.tags,
     currentFilterSource.networks,
     filterOptions.availableGenres,
+    filterOptions.availableTags,
     filterOptions.availableNetworks,
     userProviders,
   ]);
 
   const emptyMessage = hasListFilter
     ? 'Nessuna serie trovata nelle liste selezionate con questi criteri.'
-    : hasRatingFilter
-    ? 'Nessuna serie trovata nella libreria con questo voto e criteri.'
+    : hasPersonalLibraryFilter
+    ? 'Nessuna serie trovata nella libreria con questi criteri.'
     : 'Nessuna serie trovata su TMDB con questi criteri.';
 
   return {

@@ -69,6 +69,20 @@ def update_event(
     return service.update_event(db, current_user, event_id, event_in)
 
 
+@router.post(
+    "/{event_id}/tasks",
+    response_model=schemas.EventTaskCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_event_task(
+    event_id: int,
+    task_in: schemas.EventTaskQuickCreate,
+    current_user: User = Depends(deps.get_current_app_user),
+    db: Session = Depends(deps.get_db),
+):
+    return service.create_event_task(db, current_user, event_id, task_in)
+
+
 @router.delete(
     "/{event_id}",
     status_code=status.HTTP_204_NO_CONTENT,

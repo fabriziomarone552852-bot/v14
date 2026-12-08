@@ -10,6 +10,7 @@ export { default as NotesPage } from './NotesPage';
 export { default as QuotesPage } from './QuotesPage';
 export { default as ReviewsPage } from './ReviewsPage';
 export { default as TagsPage } from './TagsPage';
+export { default as MediaTagsPage } from './MediaTagsPage';
 export { default as SuppliersPage } from './SuppliersPage';
 export { default as ShoppingArchivePage } from './ShoppingArchivePage';
 export { default as NotificationsPage } from './NotificationsPage';

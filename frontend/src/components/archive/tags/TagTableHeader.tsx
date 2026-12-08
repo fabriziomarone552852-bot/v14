@@ -2,10 +2,33 @@
 import React from 'react';
 import type { TagSortField, TagSortDirection } from '@/hooks/useTagArchiveData';
 
+export interface TagTableColumnLabels {
+  primaryDesktop: string;
+  primaryMobile: string;
+  secondaryDesktop: string;
+  secondaryMobile: string;
+  primaryUnitSingular: string;
+  primaryUnitPlural: string;
+  secondaryUnitSingular: string;
+  secondaryUnitPlural: string;
+}
+
+export const DEFAULT_TAG_COLUMN_LABELS: TagTableColumnLabels = {
+  primaryDesktop: 'Review Mensili',
+  primaryMobile: 'Mens.',
+  secondaryDesktop: 'Review Annuali',
+  secondaryMobile: 'Ann.',
+  primaryUnitSingular: 'mese',
+  primaryUnitPlural: 'mesi',
+  secondaryUnitSingular: 'anno',
+  secondaryUnitPlural: 'anni',
+};
+
 interface TagTableHeaderProps {
   sortField?: TagSortField;
   sortDirection?: TagSortDirection;
   onSort?: (field: TagSortField) => void;
+  columnLabels?: TagTableColumnLabels;
 }
 
 interface ColumnDef {
@@ -15,7 +38,7 @@ interface ColumnDef {
   className: string;
 }
 
-const columns: ColumnDef[] = [
+const buildColumns = (labels: TagTableColumnLabels): ColumnDef[] => [
   {
     field: 'name',
     labelDesktop: 'Tag / Etichetta',
@@ -30,14 +53,14 @@ const columns: ColumnDef[] = [
   },
   {
     field: 'monthlyCount',
-    labelDesktop: 'Review Mensili',
-    labelMobile: 'Mens.',
+    labelDesktop: labels.primaryDesktop,
+    labelMobile: labels.primaryMobile,
     className: 'w-14 sm:w-[130px] flex items-center justify-center gap-1 cursor-pointer hover:text-slate-900 transition-colors text-center',
   },
   {
     field: 'yearlyCount',
-    labelDesktop: 'Review Annuali',
-    labelMobile: 'Ann.',
+    labelDesktop: labels.secondaryDesktop,
+    labelMobile: labels.secondaryMobile,
     className: 'w-14 sm:w-[130px] flex items-center justify-center gap-1 cursor-pointer hover:text-slate-900 transition-colors text-center',
   },
 ];
@@ -46,7 +69,9 @@ export const TagTableHeader: React.FC<TagTableHeaderProps> = ({
   sortField = 'name',
   sortDirection = 'asc',
   onSort,
+  columnLabels = DEFAULT_TAG_COLUMN_LABELS,
 }) => {
+  const columns = buildColumns(columnLabels);
   return (
     <div className="grid grid-cols-[1fr_48px_56px_56px] sm:grid-cols-[1fr_110px_130px_130px] items-center gap-2 sm:gap-3 px-2 sm:px-4 py-2 sm:py-2.5 border-b border-slate-200/80 bg-slate-50/75 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 select-none shrink-0">
       {columns.map((col) => {

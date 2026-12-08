@@ -38,9 +38,13 @@ export const useCategoryArchiveData = ({
   pageSize = 8,
 }: UseCategoryArchiveDataOptions): CategoryArchiveDataResult => {
   return useMemo(() => {
-    // Escludiamo il genere 5 (TAG) dalla gestione categorie (gestito in TagsPage)
+    // Escludiamo i generi 5 (TAG) e 6 (MEDIA_TAG) dalla gestione categorie classica
     const categoriesOnly = rawCategories.filter(
-      (c) => c.genre !== CategoryGenre.TAG && c.genre !== 5
+      (c) =>
+        c.genre !== CategoryGenre.TAG &&
+        c.genre !== CategoryGenre.MEDIA_TAG &&
+        c.genre !== 5 &&
+        c.genre !== 6
     );
 
     // 1. Calcolo Statistiche Complessive in RAM

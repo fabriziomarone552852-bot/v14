@@ -1,5 +1,6 @@
 // frontend/src/components/weekmonth/review/ReviewTagBar.tsx
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { HorizontalTagStrip } from '@/components/shared/form/HorizontalTagStrip';
 import type { Category } from '@/types/categories';
 
 interface ReviewTagBarProps {
@@ -84,53 +85,34 @@ export const ReviewTagBar: React.FC<ReviewTagBarProps> = ({
   }, [search, allTags]);
 
   return (
-    <div className="flex items-center gap-2 flex-wrap px-1 py-2 min-h-[40px]">
-      {assignedTags.map(tag => {
-        const entryId = tagEntryMap[tag.id];
-        return (
-          <span
-            key={tag.id}
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 border border-indigo-200 transition-all hover:bg-indigo-200"
-          >
-            #{tag.category_name}
-            {entryId && (
-              <button
-                onClick={() => onRemoveTag(entryId)}
-                className="ml-0.5 text-indigo-400 hover:text-red-500 transition-colors focus:outline-none"
-                title="Rimuovi tag"
-              >
-                ×
-              </button>
-            )}
-          </span>
-        );
-      })}
-
+    <div className="w-full min-w-0 flex items-center gap-2 px-1 py-2 min-h-[40px] shrink-0 relative z-30 overflow-visible">
       {isAdding ? (
-        <div ref={dropdownRef} className="relative">
+        <div ref={dropdownRef} className="relative shrink-0">
           <input
             ref={inputRef}
             value={search}
             onChange={e => setSearch(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Cerca o crea tag..."
-            className="text-xs px-3 py-1.5 rounded-full border border-indigo-300 bg-white focus:ring-2 focus:ring-indigo-300 focus:border-indigo-400 outline-none w-40"
+            className="text-xs px-3 py-1 rounded-full border border-indigo-300 bg-white focus:ring-2 focus:ring-indigo-300 focus:border-indigo-400 outline-none w-40"
           />
           {(suggestions.length > 0 || search.trim()) && (
             <div className="absolute bottom-full left-0 mb-1 w-48 bg-white rounded-lg shadow-xl border border-gray-200 max-h-40 overflow-y-auto z-50">
               {suggestions.map(tag => (
                 <button
                   key={tag.id}
+                  type="button"
                   onClick={() => handleSelect(tag.id)}
-                  className="w-full text-left px-3 py-2 text-xs hover:bg-indigo-50 transition-colors text-gray-700 font-medium"
+                  className="w-full text-left px-3 py-2 text-xs hover:bg-indigo-50 transition-colors text-gray-700 font-medium cursor-pointer"
                 >
                   #{tag.category_name}
                 </button>
               ))}
               {search.trim() && !nameAlreadyExists && (
                 <button
+                  type="button"
                   onClick={handleCreateNew}
-                  className="w-full text-left px-3 py-2 text-xs hover:bg-green-50 transition-colors text-green-700 font-bold border-t border-gray-100"
+                  className="w-full text-left px-3 py-2 text-xs hover:bg-green-50 transition-colors text-green-700 font-bold border-t border-gray-100 cursor-pointer"
                 >
                   + Crea &quot;#{search.trim()}&quot;
                 </button>
@@ -140,11 +122,38 @@ export const ReviewTagBar: React.FC<ReviewTagBarProps> = ({
         </div>
       ) : (
         <button
+          type="button"
           onClick={() => setIsAdding(true)}
-          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-500 border border-dashed border-gray-300 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-300 transition-all"
+          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-500 border border-dashed border-gray-300 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-300 transition-all cursor-pointer shrink-0 whitespace-nowrap"
         >
           + Tag
         </button>
+      )}
+
+      {assignedTags.length > 0 && (
+        <HorizontalTagStrip itemsKey={assignedTags.map((t) => t.id).join(',')}>
+          {assignedTags.map(tag => {
+            const entryId = tagEntryMap[tag.id];
+            return (
+              <span
+                key={tag.id}
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 border border-indigo-200 transition-all hover:bg-indigo-200 shrink-0 whitespace-nowrap"
+              >
+                <span>#{tag.category_name}</span>
+                {entryId && (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveTag(entryId)}
+                    className="ml-0.5 text-indigo-400 hover:text-red-500 transition-colors focus:outline-none cursor-pointer shrink-0"
+                    title="Rimuovi tag"
+                  >
+                    ×
+                  </button>
+                )}
+              </span>
+            );
+          })}
+        </HorizontalTagStrip>
       )}
     </div>
   );

@@ -28,6 +28,7 @@ const NotesPage = React.lazy(() => import('@/views/Archive/NotesPage'));
 const QuotesPage = React.lazy(() => import('@/views/Archive/QuotesPage'));
 const ReviewsPage = React.lazy(() => import('@/views/Archive/ReviewsPage'));
 const TagsPage = React.lazy(() => import('@/views/Archive/TagsPage'));
+const MediaTagsPage = React.lazy(() => import('@/views/Archive/MediaTagsPage'));
 const SuppliersPage = React.lazy(() => import('@/views/Archive/SuppliersPage'));
 const ShoppingArchivePage = React.lazy(() => import('@/views/Archive/ShoppingArchivePage'));
 const NotificationsPage = React.lazy(() => import('@/views/Archive/NotificationsPage'));
@@ -85,6 +86,7 @@ export const MobileRoutes: React.FC = () => {
         <Route path="/quotes" element={<QuotesPage />} />
         <Route path="/reviews" element={<ReviewsPage />} />
         <Route path="/tags" element={<TagsPage />} />
+        <Route path="/media-tags" element={<MediaTagsPage />} />
         <Route path="/fornitori" element={<SuppliersPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/time-capsule" element={<MobileTimeCapsuleView />} />

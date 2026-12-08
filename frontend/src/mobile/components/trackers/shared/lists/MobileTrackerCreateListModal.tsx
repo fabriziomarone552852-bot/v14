@@ -83,6 +83,7 @@ export const MobileTrackerCreateListModal: React.FC<MobileTrackerCreateListModal
     selectedTmdbIds,
     isSaving,
     isSearchLoading,
+    isSearchPending,
     displayItems,
     handleToggleSelectItem,
     handleSaveList,
@@ -173,19 +174,26 @@ export const MobileTrackerCreateListModal: React.FC<MobileTrackerCreateListModal
         onScroll={handleScroll}
         className={`flex-1 min-h-0 overflow-y-auto p-3 ${scrollbarClass}`}
       >
-        {isSearchLoading && (
-          <div className="flex items-center justify-center py-6 text-gray-400 gap-2">
-            <LoadingIcon className="w-4 h-4 animate-spin" />
-            <span className="text-xs font-bold">Ricerca in corso...</span>
-          </div>
-        )}
-
         {displayItems.length === 0 ? (
-          <div className="h-64 flex flex-col items-center justify-center text-center text-xs text-gray-400 italic">
-            {emptyText}
-          </div>
+          isSearchPending ? (
+            <div className="h-full min-h-48 flex flex-col items-center justify-center text-gray-400 gap-2">
+              <LoadingIcon className="w-5 h-5 animate-spin text-blue-500" />
+              <span className="text-xs font-bold">Ricerca in corso...</span>
+            </div>
+          ) : (
+            <div className="h-full min-h-48 flex flex-col items-center justify-center text-center text-xs text-gray-400 italic">
+              {emptyText}
+            </div>
+          )
         ) : (
-          <div className="grid grid-cols-3 gap-2.5 content-start pb-6">
+          <>
+            {isSearchLoading && (
+              <div className="flex items-center justify-center pb-2.5 text-gray-400 gap-2">
+                <LoadingIcon className="w-4 h-4 animate-spin text-blue-500" />
+                <span className="text-xs font-bold">Ricerca in corso...</span>
+              </div>
+            )}
+            <div className="grid grid-cols-3 gap-2.5 content-start pb-6">
             {displayItems.map((item) => {
               const isSelected = selectedTmdbIds.includes(item.tmdb_id);
               const poster = resolveTrackerPosterUrl(
@@ -240,7 +248,8 @@ export const MobileTrackerCreateListModal: React.FC<MobileTrackerCreateListModal
                 </div>
               );
             })}
-          </div>
+            </div>
+          </>
         )}
       </div>
 

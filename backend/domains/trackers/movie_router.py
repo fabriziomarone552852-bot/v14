@@ -188,11 +188,18 @@ def get_stats(
 
 @router.get("/full-stats", response_model=MovieFullStats)
 def get_full_stats(
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Restituisce le statistiche complete per il modale statistiche."""
-    return service.get_movie_full_stats(db, current_user)
+    """Restituisce le statistiche complete per il modale statistiche, opzionalmente filtrate per periodo."""
+    return service.get_movie_full_stats(
+        db,
+        current_user,
+        start_date=start_date,
+        end_date=end_date,
+    )
 
 
 # --- Cinema & Orari Film in Sala (ComingSoon) ---

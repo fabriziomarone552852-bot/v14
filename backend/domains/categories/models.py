@@ -28,6 +28,7 @@ class CategoryGenre(IntEnum):
     COMMON = 3
     MOOD = 4
     TAG = 5
+    MEDIA_TAG = 6
 
 
 class UserCategory(Base):

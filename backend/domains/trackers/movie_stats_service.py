@@ -4,7 +4,7 @@ Estratto da movie_service.py per mantenere i moduli snelli e con responsabilità
 """
 
 from datetime import date, datetime, timezone, timedelta
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Set, Tuple
 from sqlalchemy.orm import Session
 
 from backend.domains.trackers.movie_schemas import (
@@ -13,6 +13,19 @@ from backend.domains.trackers.movie_schemas import (
     MovieFullStats,
 )
 from backend.domains.trackers import movie_repository as repo
+from backend.domains.trackers.rating_utils import (
+    build_half_star_distribution,
+    db_rating_to_stars,
+)
+from backend.domains.trackers.stats_period_utils import (
+    compute_effective_period_days,
+    compute_forecast_from_pace,
+    compute_weekday_averages_ita,
+    ensure_utc,
+    is_datetime_in_period,
+    is_period_filtered,
+    normalize_period_bounds,
+)
 from backend.domains.users.models import User
 
 
@@ -130,19 +143,65 @@ def get_movie_dashboard_stats(db: Session, current_user: User) -> MovieDashboard
     )
 
 
-def get_movie_full_stats(db: Session, current_user: User) -> MovieFullStats:
+def get_movie_full_stats(
+    db: Session,
+    current_user: User,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+) -> MovieFullStats:
     trackings = repo.list_user_movie_trackings(db, current_user.id)
-    logs = repo.get_user_movie_logs(db, current_user.id)
+    all_logs = repo.get_user_movie_logs(db, current_user.id)
+
+    period_active = is_period_filtered(start_date, end_date)
+    start_dt, end_dt = normalize_period_bounds(start_date, end_date)
+
+    # Identifica cronologicamente la prima visione storica di ciascun film per distinguere Esplorazione vs Nostalgia
+    sorted_all_logs = sorted(
+        all_logs,
+        key=lambda l: (
+            ensure_utc(l.watched_at) or datetime.min.replace(tzinfo=timezone.utc),
+            l.id or 0,
+        ),
+    )
+    seen_movies_global: Set[int] = set()
+    first_watch_log_ids: Set[int] = set()
+    total_watch_counts_by_movie: Dict[int, int] = {}
+    overall_movie_ratings: Dict[str, List[float]] = {}
+
+    for l in sorted_all_logs:
+        total_watch_counts_by_movie[l.movie_tmdb_id] = (
+            total_watch_counts_by_movie.get(l.movie_tmdb_id, 0) + 1
+        )
+        if l.movie_tmdb_id not in seen_movies_global:
+            seen_movies_global.add(l.movie_tmdb_id)
+            if l.id is not None:
+                first_watch_log_ids.add(l.id)
+        if l.tmdb_movie:
+            s_rating = db_rating_to_stars(l.rating)
+            if s_rating is not None:
+                overall_movie_ratings.setdefault(l.tmdb_movie.title, []).append(s_rating)
+
+    logs = (
+        [l for l in all_logs if is_datetime_in_period(l.watched_at, start_dt, end_dt)]
+        if period_active
+        else all_logs
+    )
+    watched_movie_ids_in_period = (
+        sorted({l.movie_tmdb_id for l in logs}) if period_active else None
+    )
 
     today = date.today()
-    one_month_ago = datetime.now(timezone.utc) - timedelta(days=30)
-    one_year_ago = datetime.now(timezone.utc) - timedelta(days=365)
+    now_utc = datetime.now(timezone.utc)
+    one_month_ago = now_utc - timedelta(days=30)
+    one_year_ago = now_utc - timedelta(days=365)
 
     # 1. Calcolo Tempo Totale basato sul runtime reale dei film visti
     total_minutes = 0
-    days_counter: Dict[str, int] = {}
+    days_counter: Dict[str, float] = {}
     hours_counter: Dict[str, int] = {}
     day_movie_count: Dict[str, int] = {}
+    weekday_entries: List[Tuple[datetime, int]] = []
+    log_dates: List[date] = []
 
     movies_last_month = 0
     movies_last_year = 0
@@ -150,36 +209,56 @@ def get_movie_full_stats(db: Session, current_user: User) -> MovieFullStats:
     minutes_last_year = 0
 
     # Mappa film -> runtime
-    movie_runtime_map = {
+    movie_runtime_map: Dict[int, int] = {
         t.movie_tmdb_id: (t.tmdb_movie.runtime or 100)
         for t in trackings
         if t.tmdb_movie
     }
+    for l in all_logs:
+        if l.movie_tmdb_id not in movie_runtime_map and l.tmdb_movie:
+            movie_runtime_map[l.movie_tmdb_id] = l.tmdb_movie.runtime or 100
 
     for l in logs:
         m_runtime = movie_runtime_map.get(l.movie_tmdb_id, 100)
         total_minutes += m_runtime
 
         if l.watched_at:
-            w_at = l.watched_at
-            if w_at.tzinfo is None:
-                w_at = w_at.replace(tzinfo=timezone.utc)
+            w_at = ensure_utc(l.watched_at)
+            if w_at is not None:
+                if w_at >= one_month_ago:
+                    movies_last_month += 1
+                    minutes_last_month += m_runtime
+                if w_at >= one_year_ago:
+                    movies_last_year += 1
+                    minutes_last_year += m_runtime
 
-            if w_at >= one_month_ago:
-                movies_last_month += 1
-                minutes_last_month += m_runtime
-            if w_at >= one_year_ago:
-                movies_last_year += 1
-                minutes_last_year += m_runtime
+                day_str = w_at.strftime("%Y-%m-%d")
+                day_movie_count[day_str] = day_movie_count.get(day_str, 0) + 1
 
-            day_str = w_at.strftime("%Y-%m-%d")
-            day_movie_count[day_str] = day_movie_count.get(day_str, 0) + 1
+                weekday_name = w_at.strftime("%A")
+                days_counter[weekday_name] = days_counter.get(weekday_name, 0) + 1
 
-            weekday_name = w_at.strftime("%A")
-            days_counter[weekday_name] = days_counter.get(weekday_name, 0) + 1
+                hour_str = str(w_at.hour)
+                hours_counter[hour_str] = hours_counter.get(hour_str, 0) + 1
 
-            hour_str = str(w_at.hour)
-            hours_counter[hour_str] = hours_counter.get(hour_str, 0) + 1
+                weekday_entries.append((w_at, m_runtime))
+                log_dates.append(w_at.date())
+
+    range_days = 365
+    if period_active:
+        _, _, range_days, weekday_occurrences = compute_effective_period_days(
+            start_date=start_date,
+            end_date=end_date,
+            log_dates=log_dates,
+            today=today,
+        )
+        _, avg_counts_by_day = compute_weekday_averages_ita(
+            entries=weekday_entries,
+            weekday_occurrences=weekday_occurrences,
+        )
+        by_day_result: Dict[str, float] = avg_counts_by_day
+    else:
+        by_day_result = days_counter
 
     days_watch = total_minutes // (60 * 24)
     hours_watch = (total_minutes % (60 * 24)) // 60
@@ -201,39 +280,45 @@ def get_movie_full_stats(db: Session, current_user: User) -> MovieFullStats:
 
     # 4. Data Stimata completamento watchlist
     estimated_date = None
-    if to_watch_count > 0 and movies_last_year > 0:
+    if period_active:
+        remaining_movie_minutes = sum(
+            movie_runtime_map.get(t.movie_tmdb_id, 100)
+            for t in trackings
+            if t.status == "to_watch"
+        )
+        estimated_date, _ = compute_forecast_from_pace(
+            remaining_minutes=remaining_movie_minutes,
+            minutes_in_window=total_minutes,
+            window_days=range_days,
+            now=now_utc,
+        )
+    elif to_watch_count > 0 and movies_last_year > 0:
         daily_rate = movies_last_year / 365.0
         if daily_rate > 0:
             days_needed = int(to_watch_count / daily_rate)
             estimated_date = (today + timedelta(days=days_needed)).strftime("%Y-%m-%d")
 
-    # 5. Distribuzione Voti
-    rating_counts: Dict[int, int] = {i: 0 for i in range(1, 11)}
-    for l in logs:
-        if l.rating:
-            rounded_rating = int(round(l.rating))
-            if 1 <= rounded_rating <= 10:
-                rating_counts[rounded_rating] += 1
+    # 5. Distribuzione Voti (scala 0.5 - 5.0 a passi di mezzo voto)
+    ratings_dist = build_half_star_distribution(l.rating for l in logs)
 
-    ratings_dist = [{"rating": r, "count": count} for r, count in rating_counts.items()]
-
-    # 6. Top 10 Film & Generi
+    # 6. Top 10 Film & Generi (in scala 0.5 - 5.0 stelle)
     film_rating_map: Dict[str, List[float]] = {}
     genre_ratings: Dict[str, List[float]] = {}
     genre_counts: Dict[str, int] = {}
     platform_counts: Dict[str, int] = {}
 
     for l in logs:
+        star_rating = db_rating_to_stars(l.rating)
         if l.tmdb_movie:
-            if l.rating:
-                film_rating_map.setdefault(l.tmdb_movie.title, []).append(l.rating)
+            if star_rating is not None:
+                film_rating_map.setdefault(l.tmdb_movie.title, []).append(star_rating)
             if l.tmdb_movie.genres:
                 for g in l.tmdb_movie.genres.split(","):
                     g_clean = g.strip()
                     if g_clean:
                         genre_counts[g_clean] = genre_counts.get(g_clean, 0) + 1
-                        if l.rating:
-                            genre_ratings.setdefault(g_clean, []).append(l.rating)
+                        if star_rating is not None:
+                            genre_ratings.setdefault(g_clean, []).append(star_rating)
         if l.viewing_platform:
             platform_counts[l.viewing_platform.name] = (
                 platform_counts.get(l.viewing_platform.name, 0) + 1
@@ -253,37 +338,39 @@ def get_movie_full_stats(db: Session, current_user: User) -> MovieFullStats:
     ratings_by_genre.sort(key=lambda x: x["average_rating"], reverse=True)
 
     # 7. Rewatch & Confronto Esplorazione vs Nostalgia & Guilty Pleasures
-    movie_log_counts: Dict[str, int] = {}
+    rewatch_titles_in_period: Dict[str, int] = {}
     movie_first_watch_minutes = 0
     movie_rewatch_minutes = 0
 
     for l in logs:
-        if l.tmdb_movie:
-            title = l.tmdb_movie.title
-            movie_log_counts[title] = movie_log_counts.get(title, 0) + 1
-
-    for title, count in movie_log_counts.items():
-        matching_log = next((l for l in logs if l.tmdb_movie and l.tmdb_movie.title == title), None)
-        runtime = movie_runtime_map.get(matching_log.movie_tmdb_id, 100) if matching_log else 100
-        movie_first_watch_minutes += runtime
-        if count > 1:
-            movie_rewatch_minutes += (count - 1) * runtime
+        runtime = movie_runtime_map.get(l.movie_tmdb_id, 100)
+        is_first_ever = l.id in first_watch_log_ids if l.id is not None else False
+        if is_first_ever:
+            movie_first_watch_minutes += runtime
+        else:
+            movie_rewatch_minutes += runtime
+            if l.tmdb_movie:
+                title = l.tmdb_movie.title
+                total_cnt = total_watch_counts_by_movie.get(l.movie_tmdb_id, 2)
+                rewatch_titles_in_period[title] = max(
+                    rewatch_titles_in_period.get(title, 0),
+                    total_cnt,
+                )
 
     most_rewatched: List[Dict[str, Any]] = []
     guilty_pleasures: List[Dict[str, Any]] = []
 
-    for title, count in movie_log_counts.items():
-        if count > 1:
-            r_list = film_rating_map.get(title, [])
-            avg_r = round(sum(r_list) / len(r_list), 1) if r_list else None
-            item = {
-                "title": title,
-                "rewatch_count": count,
-                "rating": avg_r,
-            }
-            most_rewatched.append(item)
-            if avg_r is not None:
-                guilty_pleasures.append(item)
+    for title, total_cnt in rewatch_titles_in_period.items():
+        r_list = film_rating_map.get(title) or overall_movie_ratings.get(title, [])
+        avg_r = round(sum(r_list) / len(r_list), 1) if r_list else None
+        item = {
+            "title": title,
+            "rewatch_count": total_cnt,
+            "rating": avg_r,
+        }
+        most_rewatched.append(item)
+        if avg_r is not None:
+            guilty_pleasures.append(item)
 
     most_rewatched.sort(key=lambda x: x["rewatch_count"], reverse=True)
     most_rewatched = most_rewatched[:10]
@@ -304,12 +391,27 @@ def get_movie_full_stats(db: Session, current_user: User) -> MovieFullStats:
         for name, count in sorted(platform_counts.items(), key=lambda x: x[1], reverse=True)
     ]
 
-    # 9. Distribuzione Generi (Top generi guardati)
+    # 9. Distribuzione Generi (Guardati dai log & In lista da tutta la libreria)
     total_genre_logs = sum(genre_counts.values()) or 1
     genres_distribution = [
         {"genre": g, "percentage": round((count / total_genre_logs) * 100, 1), "count": count}
         for g, count in sorted(genre_counts.items(), key=lambda x: x[1], reverse=True)
     ]
+
+    genres_in_list_distribution: List[Dict[str, Any]] = []
+    if not period_active:
+        list_genre_counts: Dict[str, int] = {}
+        for t in trackings:
+            if t.tmdb_movie and t.tmdb_movie.genres:
+                for g in t.tmdb_movie.genres.split(","):
+                    g_clean = g.strip()
+                    if g_clean:
+                        list_genre_counts[g_clean] = list_genre_counts.get(g_clean, 0) + 1
+        total_list_genres = sum(list_genre_counts.values()) or 1
+        genres_in_list_distribution = [
+            {"genre": g, "percentage": round((count / total_list_genres) * 100, 1), "count": count}
+            for g, count in sorted(list_genre_counts.items(), key=lambda x: x[1], reverse=True)
+        ]
 
     # 10. Andamento Mensile per Anno (Time Trend)
     time_trend_map: Dict[str, Dict[int, Dict[str, Any]]] = {}
@@ -377,9 +479,12 @@ def get_movie_full_stats(db: Session, current_user: User) -> MovieFullStats:
         guilty_pleasures=guilty_pleasures,
         platform_distribution=platform_dist,
         viewing_habits={
-            "by_day": days_counter,
+            "by_day": by_day_result,
             "by_hour": hours_counter,
         },
         genres_distribution=genres_distribution,
+        genres_in_list_distribution=genres_in_list_distribution,
         time_trend=time_trend,
+        is_period_filtered=period_active,
+        watched_movie_ids_in_period=watched_movie_ids_in_period,
     )

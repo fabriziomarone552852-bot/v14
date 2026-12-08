@@ -4,9 +4,15 @@ import type { MediaList } from '@/types/trackers';
 import { matchesMoviePlatformFilter } from '@/utils/platformFilterUtils';
 import {
   matchesGenreFilterRule,
+  matchesTagFilterRule,
   matchesYearMultiFilter,
 } from '@/utils/trackerFilterUtils';
 import { matchesPeopleCreditsFilter } from '@/utils/trackerPeopleUtils';
+import {
+  calculateMovieRating,
+  matchesStarRatingBuckets,
+} from '@/utils/ratingUtils';
+import { collectLogTagIds } from './useMediaTagGroupedReviews';
 
 export const useFilteredMovies = (
   movies: Movie[] | undefined,
@@ -40,6 +46,11 @@ export const useFilteredMovies = (
         return false;
       }
 
+      // 3b. Tag Recensioni (Includi con E / O + Escludi NO)
+      if (!matchesTagFilterRule(collectLogTagIds(m.logs), filters.tags)) {
+        return false;
+      }
+
       // 4. Piattaforme (Multi-selezione O)
       if (!matchesMoviePlatformFilter(m, filters.platforms)) {
         return false;
@@ -65,19 +76,12 @@ export const useFilteredMovies = (
         if (!yearMatch) return false;
       }
 
-      // 7. Voto Personale (Multi-selezione O)
+      // 7. Voto Personale (Multi-selezione O su scala 0.5..5.0 stelle)
       const activeRatings = filters.ratings || [];
       if (activeRatings.length > 0) {
-        const r = m.my_rating != null ? Number(m.my_rating.toFixed(1)) : 0;
-        let matched = false;
-        if (activeRatings.includes('unrated') && (!m.my_rating || r === 0)) matched = true;
-        if (activeRatings.includes('5') && r >= 4.9) matched = true;
-        if (activeRatings.includes('4') && r >= 4.0 && r < 4.9) matched = true;
-        if (activeRatings.includes('3') && r >= 3.0 && r < 4.0) matched = true;
-        if (activeRatings.includes('2') && r >= 2.0 && r < 3.0) matched = true;
-        if (activeRatings.includes('1') && r > 0 && r < 2.0) matched = true;
-
-        if (!matched) return false;
+        if (!matchesStarRatingBuckets(calculateMovieRating(m), activeRatings)) {
+          return false;
+        }
       }
 
       // 8. Ottenuto / Disponibilità
@@ -119,7 +123,7 @@ export const useFilteredMovies = (
         return b.title.localeCompare(a.title);
       }
       if (filters.sortBy === 'rating_desc') {
-        return (b.my_rating || 0) - (a.my_rating || 0);
+        return calculateMovieRating(b) - calculateMovieRating(a);
       }
       if (filters.sortBy === 'release_date_desc') {
         const dateA = new Date(a.release_date || a.italy_release_date || 0).getTime();

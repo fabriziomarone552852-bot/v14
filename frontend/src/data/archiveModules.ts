@@ -16,7 +16,7 @@ import {
 } from '@/components/shared/utils/Icons';
 import type { UserModulePreferences } from '@/types/settings';
 
-export type ArchiveModuleGroupId = 'agenda' | 'organization' | 'shopping' | 'system';
+export type ArchiveModuleGroupId = 'agenda' | 'organization' | 'media' | 'shopping' | 'system';
 
 export type ArchiveModuleId =
   | 'tasks'
@@ -27,12 +27,13 @@ export type ArchiveModuleId =
   | 'habits'
   | 'categories'
   | 'tags'
+  | 'media-tags'
   | 'reviews'
   | 'shopping-archive'
   | 'fornitori'
   | 'notifications';
 
-export type ArchivePreferenceKey = 'agenda' | 'shopping';
+export type ArchivePreferenceKey = 'agenda' | 'shopping' | 'trackers';
 
 export interface ArchiveModuleDefinition {
   id: ArchiveModuleId;
@@ -173,6 +174,25 @@ export const ARCHIVE_SECTIONS: ArchiveSectionDefinition[] = [
         icon: QuoteIcon,
         accentBg: 'bg-indigo-50 group-hover:bg-indigo-100/80',
         accentText: 'text-indigo-600',
+      },
+    ],
+  },
+  {
+    id: 'media',
+    label: 'Media & Trackers',
+    preferenceKey: 'trackers',
+    modules: [
+      {
+        id: 'media-tags',
+        group: 'media',
+        title: 'Tag Film & Serie',
+        description: 'Organizza i tag delle recensioni per riunire film e serie TV con temi o atmosfere affini.',
+        shortDescription: 'Tag e frequenze recensioni Film & Serie',
+        to: '/media-tags',
+        icon: TagIcon,
+        accentBg: 'bg-blue-50 group-hover:bg-blue-100/80',
+        accentText: 'text-blue-600',
+        preferenceKey: 'trackers',
       },
     ],
   },

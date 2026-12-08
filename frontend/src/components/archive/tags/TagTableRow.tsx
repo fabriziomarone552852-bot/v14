@@ -1,17 +1,23 @@
 // src/components/archive/tags/TagTableRow.tsx
 import React, { useState, useRef, useEffect } from 'react';
 import type { EnrichedTagItem } from '@/hooks/useTagArchiveData';
+import {
+  DEFAULT_TAG_COLUMN_LABELS,
+  type TagTableColumnLabels,
+} from './TagTableHeader';
 
 interface TagTableRowProps {
   tag: EnrichedTagItem;
   onSaveTagName: (tagId: number, newName: string) => void;
   onDoubleClick: (tag: EnrichedTagItem) => void;
+  columnLabels?: TagTableColumnLabels;
 }
 
 export const TagTableRow: React.FC<TagTableRowProps> = ({
   tag,
   onSaveTagName,
   onDoubleClick,
+  columnLabels = DEFAULT_TAG_COLUMN_LABELS,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editText, setEditText] = useState('');
@@ -105,20 +111,26 @@ export const TagTableRow: React.FC<TagTableRowProps> = ({
         </span>
       </div>
 
-      {/* 3. Review Mensili */}
+      {/* 3. Conteggio Primario */}
       <div className="w-14 sm:w-[130px] flex justify-center items-center min-w-0">
         <span className="hidden sm:inline-block px-3 py-1 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200/60 min-w-[36px] text-center">
-          {tag.monthlyCount} {tag.monthlyCount === 1 ? 'mese' : 'mesi'}
+          {tag.monthlyCount}{' '}
+          {tag.monthlyCount === 1
+            ? columnLabels.primaryUnitSingular
+            : columnLabels.primaryUnitPlural}
         </span>
         <span className="sm:hidden px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/60 min-w-[28px] text-center">
           {tag.monthlyCount}
         </span>
       </div>
 
-      {/* 4. Review Annuali */}
+      {/* 4. Conteggio Secondario */}
       <div className="w-14 sm:w-[130px] flex justify-center items-center min-w-0">
         <span className="hidden sm:inline-block px-3 py-1 text-xs font-semibold rounded-lg bg-purple-50 text-purple-700 border border-purple-200/60 min-w-[36px] text-center">
-          {tag.yearlyCount} {tag.yearlyCount === 1 ? 'anno' : 'anni'}
+          {tag.yearlyCount}{' '}
+          {tag.yearlyCount === 1
+            ? columnLabels.secondaryUnitSingular
+            : columnLabels.secondaryUnitPlural}
         </span>
         <span className="sm:hidden px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-purple-50 text-purple-700 border border-purple-200/60 min-w-[28px] text-center">
           {tag.yearlyCount}

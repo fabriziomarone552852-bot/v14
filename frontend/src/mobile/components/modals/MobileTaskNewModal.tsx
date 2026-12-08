@@ -1,6 +1,6 @@
 // src/mobile/components/modals/MobileTaskNewModal.tsx
 import React, { useState } from 'react';
-import { type DbTask, type TaskSummary, CategoryGenre } from '@/types';
+import { type DbTask, type InitialEventTaskContext, type TaskSummary, CategoryGenre } from '@/types';
 import type { SubtaskTemplateNode } from '@/utils/taskDuplicateUtils';
 import DatePicker from '@/components/shared/utils/DatePicker/DatePicker';
 import CategorySelect from '@/components/shared/utils/CategorySelect';
@@ -23,6 +23,7 @@ interface MobileTaskNewModalProps {
   onTaskSaved?: (savedTask?: DbTask) => void;
   initialParentId?: number | null;
   initialDate?: string | null;
+  initialEventContext?: InitialEventTaskContext | null;
 }
 
 export const MobileTaskNewModal: React.FC<MobileTaskNewModalProps> = ({
@@ -34,6 +35,7 @@ export const MobileTaskNewModal: React.FC<MobileTaskNewModalProps> = ({
   onTaskSaved,
   initialParentId,
   initialDate,
+  initialEventContext,
 }) => {
   const {
     newTaskForm,
@@ -48,6 +50,7 @@ export const MobileTaskNewModal: React.FC<MobileTaskNewModalProps> = ({
     setIsDatePickerOpen,
     isSubtaskPanelOpen,
     setIsSubtaskPanelOpen,
+    isEventLinkedCreation,
     isSaving,
     handleSalvaNuovaTask,
     isConfirmDisabled,
@@ -60,6 +63,7 @@ export const MobileTaskNewModal: React.FC<MobileTaskNewModalProps> = ({
     subtasksToClone,
     initialParentId,
     initialDate,
+    initialEventContext,
     onTaskSaved,
   });
 
@@ -122,13 +126,20 @@ export const MobileTaskNewModal: React.FC<MobileTaskNewModalProps> = ({
             onClear={clearPendingSubtasks}
           />
 
-          {/* Rigo 3: Sottotask con selezione in Overlay */}
-          <MobileTaskSubtaskSection
-            isSubtaskPanelOpen={isSubtaskPanelOpen}
-            onToggleSubtask={handleToggleSubtaskCheckbox}
-            parentTaskTitle={parentTaskTitle}
-            onOpenParentOverlay={() => setIsSubtaskOverlayOpen(true)}
-          />
+          {/* Rigo 3: Sottotask con selezione in Overlay oppure collegamento evento */}
+          {isEventLinkedCreation && initialEventContext ? (
+            <div className="bg-blue-50 p-3 rounded-xl border border-blue-100 text-xs font-bold text-blue-700 flex items-center gap-2">
+              <span>📅</span>
+              <span className="truncate">Collegata all&apos;evento: {initialEventContext.eventTitle}</span>
+            </div>
+          ) : (
+            <MobileTaskSubtaskSection
+              isSubtaskPanelOpen={isSubtaskPanelOpen}
+              onToggleSubtask={handleToggleSubtaskCheckbox}
+              parentTaskTitle={parentTaskTitle}
+              onOpenParentOverlay={() => setIsSubtaskOverlayOpen(true)}
+            />
+          )}
 
           {/* Rigo 4: Scadenza con DatePicker in Overlay */}
           <div className="w-full">

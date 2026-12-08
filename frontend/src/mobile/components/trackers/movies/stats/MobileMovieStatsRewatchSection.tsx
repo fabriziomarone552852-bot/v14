@@ -1,7 +1,8 @@
-// src/mobile/components/trackers/stats/MobileMovieStatsRewatchSection.tsx
-import React, { useMemo } from 'react';
+// src/mobile/components/trackers/movies/stats/MobileMovieStatsRewatchSection.tsx
+import React from 'react';
 import type { MovieFullStats } from '@/types/movies';
 import { useMyMovies } from '@/hooks/queries/useMovieQueries';
+import { useMovieRewatchFallback } from '@/hooks/trackers/useMovieRewatchFallback';
 import { StarRating } from '@/components/trackers/shared/detail/StarRating';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { MobileStatsSectionHeader } from '../../shared/stats/MobileStatsSectionHeader';
@@ -14,66 +15,9 @@ export const MobileMovieStatsRewatchSection: React.FC<MobileMovieStatsRewatchSec
   stats,
 }) => {
   const { data: myMovies = [] } = useMyMovies();
-
-  // Calcolo locale di fallback in RAM per rewatch e guilty pleasures
-  const fallbackData = useMemo(() => {
-    let firstMins = 0;
-    let rewatchMins = 0;
-    const rewatchedList: { title: string; rewatch_count: number; rating?: number | null }[] = [];
-    const guiltyList: { title: string; rewatch_count: number; rating: number }[] = [];
-
-    myMovies.forEach((m) => {
-      const watchCount = m.watch_count || (m.status === 'watched' ? 1 : 0);
-      const runtime = m.runtime || 100;
-
-      if (watchCount > 0) {
-        firstMins += runtime;
-      }
-
-      if (watchCount > 1) {
-        rewatchMins += (watchCount - 1) * runtime;
-        const rating = m.my_rating ?? null;
-        rewatchedList.push({
-          title: m.title,
-          rewatch_count: watchCount,
-          rating,
-        });
-
-        if (rating !== null && rating !== undefined) {
-          guiltyList.push({
-            title: m.title,
-            rewatch_count: watchCount,
-            rating,
-          });
-        }
-      }
-    });
-
-    rewatchedList.sort((a, b) => b.rewatch_count - a.rewatch_count);
-    guiltyList.sort((a, b) => (a.rating ?? 0) - (b.rating ?? 0));
-
-    return {
-      rewatched: rewatchedList.slice(0, 10),
-      guilty: guiltyList.slice(0, 5),
-      firstWatchHours: Math.round((firstMins / 60) * 10) / 10,
-      rewatchHours: Math.round((rewatchMins / 60) * 10) / 10,
-    };
-  }, [myMovies]);
-
-  const rewatchList =
-    stats.most_rewatched && stats.most_rewatched.length > 0
-      ? stats.most_rewatched
-      : fallbackData.rewatched;
-
-  const guiltyPleasures =
-    stats.guilty_pleasures && stats.guilty_pleasures.length > 0
-      ? stats.guilty_pleasures
-      : fallbackData.guilty;
-
-  const explorationHours =
-    stats.rewatch_comparison?.first_watch_hours ?? fallbackData.firstWatchHours;
-  const nostalgiaHours =
-    stats.rewatch_comparison?.rewatch_hours ?? fallbackData.rewatchHours;
+  const isPeriodFiltered = Boolean(stats.is_period_filtered);
+  const { rewatchList, guiltyPleasures, explorationHours, nostalgiaHours } =
+    useMovieRewatchFallback(myMovies, stats, isPeriodFiltered);
 
   const totalCompareHours = explorationHours + nostalgiaHours;
   const explorationPct =

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { MovieFullStats } from '@/types/movies';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { userGoalsApi } from '@/api/userGoalsApi';
@@ -17,7 +17,9 @@ interface MovieHabitsStatsViewProps {
 const MONTH_NAMES_ITA = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
 
 export const MovieHabitsStatsView: React.FC<MovieHabitsStatsViewProps> = ({ stats }) => {
+  const isPeriodFiltered = Boolean(stats.is_period_filtered);
   const currentYear = new Date().getFullYear();
+  const [genreViewMode, setGenreViewMode] = useState<'in_list' | 'watched'>('in_list');
   const { data: myMovies = [] } = useMyMovies();
   const { data: dashboardStats } = useMovieDashboardStats();
 
@@ -87,8 +89,41 @@ export const MovieHabitsStatsView: React.FC<MovieHabitsStatsViewProps> = ({ stat
     return result;
   }, [stats.time_trend, myMovies, currentYear]);
 
-  // Fallback calcolo generi preferiti se non ancora nel payload backend
+  const effectiveGenreMode = isPeriodFiltered ? 'watched' : genreViewMode;
+
+  // Generi preferiti (in modalità periodo mostra solo i generi dei film guardati nel periodo)
   const genresDistribution = useMemo(() => {
+    if (isPeriodFiltered) {
+      return stats.genres_distribution || [];
+    }
+
+    if (effectiveGenreMode === 'in_list') {
+      if (stats.genres_in_list_distribution && stats.genres_in_list_distribution.length > 0) {
+        return stats.genres_in_list_distribution;
+      }
+      const listCounts = new Map<string, number>();
+      let totalList = 0;
+      myMovies.forEach((m) => {
+        if (m.genres) {
+          m.genres.split(',').forEach((g) => {
+            const clean = g.trim();
+            if (clean) {
+              listCounts.set(clean, (listCounts.get(clean) || 0) + 1);
+              totalList += 1;
+            }
+          });
+        }
+      });
+      if (totalList === 0) return [];
+      return Array.from(listCounts.entries())
+        .map(([genre, count]) => ({
+          genre,
+          count,
+          percentage: Math.round((count / totalList) * 1000) / 10,
+        }))
+        .sort((a, b) => b.count - a.count);
+    }
+
     if (stats.genres_distribution && stats.genres_distribution.length > 0) {
       return stats.genres_distribution;
     }
@@ -117,35 +152,45 @@ export const MovieHabitsStatsView: React.FC<MovieHabitsStatsViewProps> = ({ stat
         percentage: Math.round((count / totalCount) * 1000) / 10,
       }))
       .sort((a, b) => b.count - a.count);
-  }, [stats.genres_distribution, myMovies]);
+  }, [stats.genres_distribution, stats.genres_in_list_distribution, myMovies, isPeriodFiltered, effectiveGenreMode]);
 
   const byDay = stats.viewing_habits?.by_day || {};
 
   return (
     <div className="gap-6 animate-in slide-in-from-bottom-4 duration-500 flex flex-col h-full text-left">
-      {/* Top Row: Giorni della Settimana & Andamento Mensile con Obiettivo */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 shrink-0 h-56">
-        <div className="lg:col-span-1 h-full">
+      {/* Top Row: Giorni della Settimana & Andamento Mensile con Obiettivo (solo in Generale) */}
+      <div
+        className={`grid grid-cols-1 ${
+          isPeriodFiltered ? '' : 'lg:grid-cols-3'
+        } gap-6 shrink-0 h-56`}
+      >
+        <div className={isPeriodFiltered ? 'h-full' : 'lg:col-span-1 h-full'}>
           <DayOfWeekHabitsChart
             byDay={byDay}
-            title="Giorni Preferiti"
-            subtitle="Film per giorno della settimana"
+            title={isPeriodFiltered ? 'Media per Giorno della Settimana' : 'Giorni Preferiti'}
+            subtitle={
+              isPeriodFiltered
+                ? 'Media film visti per giorno nel periodo'
+                : 'Film per giorno della settimana'
+            }
             barColorClass="bg-blue-500"
             barHoverColorClass="group-hover:bg-blue-600"
           />
         </div>
 
-        <div className="lg:col-span-2 h-full">
-          <MonthlyTrendChart
-            timeTrend={timeTrend}
-            currentYear={currentYear.toString()}
-            goal={goal}
-            currentCount={currentMovies}
-            onSaveGoal={(newGoal) => setGoalMutation.mutate(newGoal)}
-            mediaUnitLabel="film"
-            title="Andamento Mensile"
-          />
-        </div>
+        {!isPeriodFiltered && (
+          <div className="lg:col-span-2 h-full">
+            <MonthlyTrendChart
+              timeTrend={timeTrend}
+              currentYear={currentYear.toString()}
+              goal={goal}
+              currentCount={currentMovies}
+              onSaveGoal={(newGoal) => setGoalMutation.mutate(newGoal)}
+              mediaUnitLabel="film"
+              title="Andamento Mensile"
+            />
+          </div>
+        )}
       </div>
 
       {/* Bottom Row: Top Generi (Top 5) & Piattaforme di Visione */}
@@ -154,8 +199,37 @@ export const MovieHabitsStatsView: React.FC<MovieHabitsStatsViewProps> = ({ stat
           distribution={genresDistribution}
           title="I Tuoi Generi Preferiti (Top 5)"
           limit={5}
-          barColorClass="bg-blue-500"
-          emptyMessage="Nessun dato sufficiente sui generi dei film guardati."
+          barColorClass={effectiveGenreMode === 'watched' ? 'bg-emerald-500' : 'bg-blue-500'}
+          valueColorClass={effectiveGenreMode === 'watched' ? 'text-emerald-600' : 'text-blue-600'}
+          emptyMessage="Nessun dato sufficiente sui generi dei film."
+          headerRight={
+            !isPeriodFiltered ? (
+              <div className="bg-slate-100 rounded-full p-1 flex shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setGenreViewMode('in_list')}
+                  className={`px-3 py-1 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                    effectiveGenreMode === 'in_list'
+                      ? 'bg-white text-slate-800 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  In lista
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGenreViewMode('watched')}
+                  className={`px-3 py-1 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                    effectiveGenreMode === 'watched'
+                      ? 'bg-white text-slate-800 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  Guardati
+                </button>
+              </div>
+            ) : undefined
+          }
         />
 
         <PlatformDistributionList

@@ -7,7 +7,9 @@ import { Badge } from '@/components/shared/utils/Badges';
 import { CopyIcon, EditIcon, TrashIcon, ArrowRightLongIcon } from '@/components/shared/utils/Icons';
 import { LocationPreview } from '@/components/shared/form';
 import { ReminderSummaryBadges } from '@/components/shared/reminders/ReminderSummaryBadges';
+import { EventTasksPanelContent } from '@/components/shared/events/EventTasksPanelContent';
 import { useEventDetailLogic } from '@/hooks/forms/useEventDetailLogic';
+import { useEventTasksLogic } from '@/hooks/forms/useEventTasksLogic';
 import type { EventDeletePayload } from '@/components/shared/events/EventDetailModal';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { MobileEventRecurringDeleteView } from './event';
@@ -46,6 +48,22 @@ export const MobileEventDetailModal: React.FC<MobileEventDetailModalProps> = ({
     },
     10
   );
+
+  const {
+    quickTitle,
+    setQuickTitle,
+    isAdding,
+    rootUITask,
+    maxSubtaskDepth,
+    canAddTasks,
+    handleQuickAdd,
+    handleToggleTask,
+    handleSelectTask,
+    handleAddNestedSubtask,
+  } = useEventTasksLogic({
+    isOpen,
+    selectedEvent,
+  });
 
   if (!isOpen || !selectedEvent) return null;
 
@@ -93,6 +111,7 @@ export const MobileEventDetailModal: React.FC<MobileEventDetailModalProps> = ({
       onClose={onClose}
       title={HeaderTags || 'Dettaglio Evento'} 
       headerActions={HeaderActions}
+      zIndexClass="z-[9998]"
     >
       {showRecurringDeleteOptions ? (
         <MobileEventRecurringDeleteView
@@ -149,6 +168,29 @@ export const MobileEventDetailModal: React.FC<MobileEventDetailModalProps> = ({
               <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
                 {selectedEvent.description}
               </p>
+            </div>
+          )}
+
+          {/* Albero Task / Sottotask (stessa struttura di MobileTaskDetailModal) */}
+          {selectedEvent.originalId !== undefined && (
+            <div className="w-full pt-2 border-t border-gray-200">
+              <h4 className="text-xs font-extrabold text-gray-700 uppercase tracking-wider mb-2">
+                Albero Sottotask
+              </h4>
+              <div className="bg-gray-50 rounded-xl p-3 border border-gray-200">
+                <EventTasksPanelContent
+                  quickTitle={quickTitle}
+                  onQuickTitleChange={setQuickTitle}
+                  onQuickAdd={handleQuickAdd}
+                  isAdding={isAdding}
+                  canAddTasks={canAddTasks}
+                  rootUITask={rootUITask}
+                  maxSubtaskDepth={maxSubtaskDepth}
+                  onToggleTask={handleToggleTask}
+                  onSelectTask={handleSelectTask}
+                  onAddNestedSubtask={handleAddNestedSubtask}
+                />
+              </div>
             </div>
           )}
         </div>

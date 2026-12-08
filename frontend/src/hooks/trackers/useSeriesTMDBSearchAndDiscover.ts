@@ -10,7 +10,7 @@ import {
 import type { TMDBPaginatedSearch } from '@/types/trackers';
 import type { UserStreamingProvider } from '@/types/auth';
 import type { MediaFilterState as SeriesFilterState } from './useMediaFilterOptions';
-import { buildTMDBGenreParams, mapSortByToTMDB } from '@/utils/trackerFilterUtils';
+import { buildTMDBGenreParams, isGenreFilterActive, mapSortByToTMDB } from '@/utils/trackerFilterUtils';
 import { buildTMDBWatchProvidersParam } from '@/utils/platformFilterUtils';
 import { useDebounce } from '@/hooks/useDebounce';
 import { parsePeopleTokens } from '@/utils/trackerPeopleUtils';
@@ -81,7 +81,7 @@ export const useSeriesTMDBSearchAndDiscover = (
       with_status: statusParam,
       first_air_date_year: yearParam,
       with_people: normalizedPeopleDebounced || undefined,
-      people_mode: normalizedPeopleDebounced ? filters.peopleMode || 'AND' : undefined,
+      people_mode: normalizedPeopleDebounced ? filters.peopleMode || 'OR' : undefined,
       sort_by: mapSortByToTMDB(filters.sortBy, 'tv'),
     };
   }, [
@@ -99,7 +99,9 @@ export const useSeriesTMDBSearchAndDiscover = (
 
   const hasListFilter = (filters.listIds?.length ?? 0) > 0;
   const hasPersonalOnlyFilter =
-    hasListFilter || (!filters.globalSearch && (filters.ratings?.length ?? 0) > 0);
+    hasListFilter ||
+    isGenreFilterActive(filters.tags) ||
+    (!filters.globalSearch && (filters.ratings?.length ?? 0) > 0);
 
   const shouldSearchTMDB =
     Boolean(debouncedQuery.trim()) && !hasPersonalOnlyFilter && !isPeoplePending;

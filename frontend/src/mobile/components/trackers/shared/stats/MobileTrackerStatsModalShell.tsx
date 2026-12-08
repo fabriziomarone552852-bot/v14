@@ -1,9 +1,16 @@
 // src/mobile/components/trackers/stats/MobileTrackerStatsModalShell.tsx
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { LoadingIcon, BackIcon } from '@/components/shared/utils/Icons';
 import { CalendarIcon } from '@/components/shared/utils/CalendarTimeIcons';
+import type { StatsPeriodRange } from '@/types/statsPeriod';
+import {
+  DEFAULT_STATS_PERIOD,
+  formatStatsPeriodLabel,
+} from '@/hooks/trackers/useStatsPeriodState';
+import { MobileStatsActionSpeedDial } from './MobileStatsActionSpeedDial';
+import { MobileTrackerStatsPeriodModal } from './MobileTrackerStatsPeriodModal';
 
 export interface MobileTrackerStatsModalShellProps {
   isOpen: boolean;
@@ -15,6 +22,8 @@ export interface MobileTrackerStatsModalShellProps {
   isError?: boolean;
   onRetry?: () => void;
   onOpenCalendar?: () => void;
+  periodRange?: StatsPeriodRange;
+  onPeriodChange?: (next: StatsPeriodRange) => void;
   children?: React.ReactNode;
 }
 
@@ -28,11 +37,23 @@ export const MobileTrackerStatsModalShell: React.FC<MobileTrackerStatsModalShell
   isError = false,
   onRetry,
   onOpenCalendar,
+  periodRange,
+  onPeriodChange,
   children,
 }) => {
+  const [isSpeedDialOpen, setIsSpeedDialOpen] = useState(false);
+  const [isPeriodModalOpen, setIsPeriodModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setIsSpeedDialOpen(false);
+      setIsPeriodModalOpen(false);
+    }
+  }, [isOpen]);
+
   // Supporto al tasto indietro nativo Android (Hardware / Gesture Back)
   useBackHandler(
-    isOpen,
+    isOpen && !isSpeedDialOpen && !isPeriodModalOpen,
     () => {
       onClose();
       return true;
@@ -41,6 +62,19 @@ export const MobileTrackerStatsModalShell: React.FC<MobileTrackerStatsModalShell
   );
 
   if (!isOpen) return null;
+
+  const activePeriod = periodRange ?? DEFAULT_STATS_PERIOD;
+  const isPeriodFiltered = Boolean(activePeriod.startDate || activePeriod.endDate);
+  const activePeriodLabel = formatStatsPeriodLabel(activePeriod);
+  const hasHeaderActions = Boolean(onOpenCalendar || onPeriodChange);
+
+  const handleHeaderActionClick = () => {
+    if (onPeriodChange) {
+      setIsSpeedDialOpen((prev) => !prev);
+    } else if (onOpenCalendar) {
+      onOpenCalendar();
+    }
+  };
 
   const content = (
     <div
@@ -68,16 +102,25 @@ export const MobileTrackerStatsModalShell: React.FC<MobileTrackerStatsModalShell
           </div>
         </div>
 
-        {/* Tasto Calendario opzionale sul limite destro */}
-        {onOpenCalendar && (
+        {/* Tasto Azioni / Calendario sul limite destro */}
+        {hasHeaderActions && (
           <button
             type="button"
-            onClick={onOpenCalendar}
-            aria-label="Apri calendario visioni"
-            className="w-9 h-9 rounded-xl text-blue-600 bg-blue-50 border border-blue-200 hover:bg-blue-100 active:scale-95 transition-all cursor-pointer shrink-0 flex items-center justify-center shadow-xs"
-            title="Calendario visioni"
+            onClick={handleHeaderActionClick}
+            aria-label={onPeriodChange ? 'Menu calendario e periodo' : 'Apri calendario visioni'}
+            className={`relative w-9 h-9 rounded-xl border active:scale-95 transition-all cursor-pointer shrink-0 flex items-center justify-center shadow-xs ${
+              isPeriodFiltered
+                ? 'text-purple-600 bg-purple-50 border-purple-200 hover:bg-purple-100'
+                : 'text-blue-600 bg-blue-50 border-blue-200 hover:bg-blue-100'
+            }`}
+            title={onPeriodChange ? 'Calendario e periodo' : 'Calendario visioni'}
           >
-            <CalendarIcon className="w-5 h-5 text-blue-600" />
+            <CalendarIcon
+              className={`w-5 h-5 ${isPeriodFiltered ? 'text-purple-600' : 'text-blue-600'}`}
+            />
+            {isPeriodFiltered && (
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-purple-600 ring-2 ring-white" />
+            )}
           </button>
         )}
       </div>
@@ -120,6 +163,25 @@ export const MobileTrackerStatsModalShell: React.FC<MobileTrackerStatsModalShell
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 space-y-8 scrollbar-none pb-16">
           {children}
         </div>
+      )}
+
+      {onPeriodChange && (
+        <>
+          <MobileStatsActionSpeedDial
+            isOpen={isSpeedDialOpen}
+            onClose={() => setIsSpeedDialOpen(false)}
+            onOpenCalendar={onOpenCalendar}
+            onOpenPeriodSelector={() => setIsPeriodModalOpen(true)}
+            activePeriodLabel={activePeriodLabel}
+            isPeriodFiltered={isPeriodFiltered}
+          />
+          <MobileTrackerStatsPeriodModal
+            isOpen={isPeriodModalOpen}
+            onClose={() => setIsPeriodModalOpen(false)}
+            currentPeriod={activePeriod}
+            onApply={onPeriodChange}
+          />
+        </>
       )}
     </div>
   );

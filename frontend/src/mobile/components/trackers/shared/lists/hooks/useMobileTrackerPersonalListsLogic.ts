@@ -8,7 +8,7 @@ import {
   getMediaListItemTargetId,
   matchesListStatusTab,
 } from '@/utils/trackerListUtils';
-import { calculateSeriesRating } from '@/utils/ratingUtils';
+import { calculateMovieRating, calculateSeriesRating } from '@/utils/ratingUtils';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
 import { logger } from '@/utils/logger';
 
@@ -415,7 +415,8 @@ export function useMobileTrackerPersonalListsLogic({
         break;
       case 'rating_desc':
         listMovies.sort(
-          (a, b) => (b.movieItem.my_rating || 0) - (a.movieItem.my_rating || 0)
+          (a, b) =>
+            calculateMovieRating(b.movieItem) - calculateMovieRating(a.movieItem)
         );
         break;
       case 'added_desc':

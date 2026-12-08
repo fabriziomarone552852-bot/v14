@@ -1,13 +1,15 @@
 // src/components/dashboard/EventDetailModal.tsx
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { CalendarEvent } from '@/types';
 import { translateRRule } from '@/utils/rruleUtils';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import { Badge } from '@/components/shared/utils/Badges';
-import { CopyIcon, EditIcon, TrashIcon, ArrowRightLongIcon } from '@/components/shared/utils/Icons';
+import { CopyIcon, EditIcon, TrashIcon, ArrowRightLongIcon, TaskListIcon } from '@/components/shared/utils/Icons';
 import { LocationPreview } from '@/components/shared/form';
 import { ReminderSummaryBadges } from '@/components/shared/reminders/ReminderSummaryBadges';
+import { EventTasksPanelContent } from '@/components/shared/events/EventTasksPanelContent';
 import { useEventDetailLogic } from '@/hooks/forms/useEventDetailLogic';
+import { useEventTasksLogic } from '@/hooks/forms/useEventTasksLogic';
 
 export interface EventDeletePayload {
   id: number;
@@ -43,10 +45,66 @@ const EventDetailModal: React.FC<EventDetailModalProps> = ({
     onDeleteClick,
   });
 
+  const [isTasksPanelOpen, setIsTasksPanelOpen] = useState(false);
+  const autoOpenedKeyRef = useRef<string | null>(null);
+
+  const {
+    quickTitle,
+    setQuickTitle,
+    isAdding,
+    rootUITask,
+    stats,
+    maxSubtaskDepth,
+    canAddTasks,
+    handleQuickAdd,
+    handleToggleTask,
+    handleSelectTask,
+    handleAddNestedSubtask,
+  } = useEventTasksLogic({
+    isOpen,
+    selectedEvent,
+  });
+
+  useEffect(() => {
+    setIsTasksPanelOpen(false);
+    autoOpenedKeyRef.current = null;
+  }, [isOpen, selectedEvent?.id]);
+
+  useEffect(() => {
+    if (!isOpen || !selectedEvent || !rootUITask) return;
+    const eventKey = String(selectedEvent.id);
+    if (autoOpenedKeyRef.current !== eventKey) {
+      setIsTasksPanelOpen(true);
+      autoOpenedKeyRef.current = eventKey;
+    }
+  }, [isOpen, selectedEvent, rootUITask]);
+
   if (!isOpen || !selectedEvent) return null;
+
+  const hasEventId = selectedEvent.originalId !== undefined;
 
   const HeaderActions = showRecurringDeleteOptions ? null : (
     <>
+      {hasEventId && (
+        <button
+          type="button"
+          title="Task collegate"
+          aria-label="Apri task collegate all'evento"
+          onClick={() => setIsTasksPanelOpen((prev) => !prev)}
+          className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
+            isTasksPanelOpen
+              ? 'text-emerald-600 bg-emerald-50'
+              : 'text-gray-400 hover:text-emerald-600 hover:bg-emerald-50'
+          }`}
+        >
+          <TaskListIcon className="h-5 w-5" />
+          {stats.total > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-emerald-500 text-[10px] font-bold text-white leading-none shadow-xs border border-white">
+              {stats.total}
+            </span>
+          )}
+        </button>
+      )}
       {onDuplicateClick && (
         <button
           type="button"
@@ -73,13 +131,40 @@ const EventDetailModal: React.FC<EventDetailModalProps> = ({
     </Badge>
   );
 
+  const TasksSidePanel =
+    isTasksPanelOpen && !showRecurringDeleteOptions && hasEventId ? (
+      <div className="bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col h-full">
+        <div className="px-4 py-3 border-b border-gray-100 flex justify-between items-center bg-gray-50 shrink-0">
+          <h4 className="text-sm font-extrabold text-gray-800 uppercase tracking-wider">
+            Albero Task
+          </h4>
+        </div>
+        <div className="max-h-[60vh] overflow-y-auto overflow-x-hidden py-2 custom-scrollbar">
+          <EventTasksPanelContent
+            quickTitle={quickTitle}
+            onQuickTitleChange={setQuickTitle}
+            onQuickAdd={handleQuickAdd}
+            isAdding={isAdding}
+            canAddTasks={canAddTasks}
+            rootUITask={rootUITask}
+            maxSubtaskDepth={maxSubtaskDepth}
+            onToggleTask={handleToggleTask}
+            onSelectTask={handleSelectTask}
+            onAddNestedSubtask={handleAddNestedSubtask}
+          />
+        </div>
+      </div>
+    ) : undefined;
+
   return (
     <BaseModal
       isOpen={isOpen}
       onClose={onClose}
       title={HeaderTags || <span />} 
       headerActions={HeaderActions}
+      sidePanel={TasksSidePanel}
       maxWidthClass="max-w-md"
+      zIndexClass="z-[9998]"
     >
       {showRecurringDeleteOptions ? (
         <div className="flex flex-col items-center justify-center py-2 text-center animate-in fade-in zoom-in-95 duration-200">

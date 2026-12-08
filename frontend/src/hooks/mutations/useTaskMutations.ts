@@ -10,6 +10,27 @@ export interface CacheWithTasks {
   tasks?: DbTask[];
 }
 
+export interface CreateEventTaskPayload {
+  eventId: number;
+  eventTitle: string;
+  eventDate: string;
+  task: {
+    titolo: string;
+    descrizione?: string | null;
+    data_start?: string | null;
+    data_scadenza?: string | null;
+    priorita?: DbTask['priorita'];
+    user_category_id?: number;
+    luogo?: string | null;
+    reminders?: DbTask['reminders'];
+  };
+}
+
+interface EventTaskCreateServerResponse {
+  root_task: DbTask;
+  created_task: DbTask;
+}
+
 // Uniamo i due casi possibili per la cache
 type TaskCacheData = DbTask[] | CacheWithTasks;
 
@@ -229,10 +250,101 @@ export function useTaskMutations(_queryKey?: unknown) {
     return createdAll;
   };
 
+  // --- 5. CREA TASK COLLEGATA AD UN EVENTO (ROOT SPECCHIO + SOTTOTASK ATOMICA) ---
+  const createEventTaskMutation = useMutation({
+    mutationFn: async ({ eventId, task }: CreateEventTaskPayload) => {
+      const payload = { ...task };
+      if (payload.data_scadenza !== undefined) {
+        if (!payload.data_scadenza || payload.data_scadenza.trim() === '') {
+          payload.data_scadenza = null;
+        } else {
+          payload.data_scadenza = payload.data_scadenza.substring(0, 10);
+        }
+      }
+      const result = await api.post<EventTaskCreateServerResponse>(`/events/${eventId}/tasks`, payload);
+      if (!result) throw new Error("Errore: impossibile creare la task dell'evento");
+      return result;
+    },
+
+    onMutate: async ({ eventId, eventTitle, eventDate, task }) => {
+      const now = Date.now();
+      const tempRootId = -now;
+      const tempChildId = -(now + 1);
+
+      const optimisticUpdater = (currentTasks: DbTask[]) => {
+        const existingRoot = currentTasks.find((t) => t.event_id === eventId);
+        const parentId = existingRoot ? existingRoot.id : tempRootId;
+        const nextTasks = [...currentTasks];
+
+        if (!existingRoot) {
+          nextTasks.push({
+            id: tempRootId,
+            titolo: eventTitle,
+            data_start: new Date().toISOString(),
+            data_scadenza: eventDate || null,
+            priorita: 'Media',
+            fatto: false,
+            user_id: 0,
+            parent_id: null,
+            event_id: eventId,
+            subtasks: [],
+          });
+        }
+
+        nextTasks.push({
+          id: tempChildId,
+          titolo: task.titolo,
+          descrizione: task.descrizione ?? null,
+          data_start: task.data_start || new Date().toISOString(),
+          data_scadenza: task.data_scadenza ?? null,
+          priorita: task.priorita || 'Media',
+          user_category_id: task.user_category_id ?? null,
+          luogo: task.luogo ?? null,
+          fatto: false,
+          user_id: 0,
+          parent_id: parentId,
+          event_id: null,
+          reminders: task.reminders ?? null,
+          subtasks: [],
+        });
+
+        return nextTasks;
+      };
+
+      updateAllSyncCaches<TaskCacheData>(queryClient, (old) => updateCacheSafely(old, optimisticUpdater), ['tasks']);
+      return { tempRootId, tempChildId, eventId };
+    },
+
+    onSuccess: (serverData, _vars, context) => {
+      if (!serverData) return;
+      const reconcileUpdater = (currentTasks: DbTask[]) => {
+        const filtered = currentTasks.filter(
+          (t) =>
+            t.id !== context?.tempRootId &&
+            t.id !== context?.tempChildId &&
+            t.id !== serverData.root_task.id &&
+            t.id !== serverData.created_task.id
+        );
+        return [...filtered, serverData.root_task, serverData.created_task];
+      };
+      updateAllSyncCaches<TaskCacheData>(queryClient, (old) => updateCacheSafely(old, reconcileUpdater), ['tasks']);
+    },
+
+    onError: (err) => {
+      logger.error("Errore creazione task evento:", err);
+      invalidateAllViews(queryClient);
+    },
+
+    onSettled: () => {
+      invalidateAllViews(queryClient);
+    },
+  });
+
   return {
     toggleTask: toggleTaskMutation.mutate,
     saveTask: saveTaskMutation.mutateAsync,
     deleteTask: deleteTaskMutation.mutate,
     cloneSubtasksTree,
+    createEventTask: createEventTaskMutation.mutateAsync,
   };
 }

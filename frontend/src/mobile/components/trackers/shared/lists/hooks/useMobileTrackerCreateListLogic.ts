@@ -93,6 +93,8 @@ export function useMobileTrackerCreateListLogic({
     useSearchTMDBMovies(debouncedQuery, 1, isSearchActive && isMovie);
 
   const isSearchLoading = isMovie ? isMoviesSearchLoading : isSeriesSearchLoading;
+  const isDebouncing = searchQuery.trim().length > 0 && searchQuery.trim() !== debouncedQuery;
+  const isSearchPending = isSearchLoading || isDebouncing;
 
   // Normalizzazione del catalogo personale del tracker attivo
   const catalogItems = useMemo<SelectableTrackerMediaItem[]>(() => {
@@ -330,6 +332,7 @@ export function useMobileTrackerCreateListLogic({
     selectedTmdbIds,
     isSaving,
     isSearchLoading,
+    isSearchPending,
     displayItems,
     handleToggleSelectItem,
     handleSaveList,

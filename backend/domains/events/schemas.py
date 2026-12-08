@@ -4,7 +4,7 @@ Pydantic models for event API validation and serialization.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Generic, List, Optional, TypeVar
 
 from pydantic import Field, field_validator, model_validator
@@ -12,6 +12,8 @@ from pydantic import Field, field_validator, model_validator
 from backend.core.schemas import ORMBaseModel, StrictBaseModel
 from backend.domains.categories.schemas import CategoryResponse
 from backend.domains.notifications.reminder_types import ReminderRule
+from backend.domains.tasks.models import PrioritaEnum
+from backend.domains.tasks.schemas import TaskResponse
 
 T = TypeVar("T")
 
@@ -108,4 +110,42 @@ class PaginatedEvents(PaginatedBase[EventResponse]):
     """Paginated event response."""
 
 
+class EventTaskQuickCreate(StrictBaseModel):
+    """Request model for creating a task linked to an event."""
+
+    titolo: str = Field(..., min_length=1, max_length=255)
+    descrizione: Optional[str] = None
+    data_start: Optional[datetime] = None
+    data_scadenza: Optional[datetime] = None
+    priorita: PrioritaEnum = PrioritaEnum.MEDIA
+    user_category_id: Optional[int] = None
+    luogo: Optional[str] = Field(None, max_length=255)
+    reminders: Optional[List[ReminderRule]] = None
+
+    @field_validator("data_start", "data_scadenza", mode="after")
+    @classmethod
+    def ensure_tz_aware(cls, value: Optional[datetime]) -> Optional[datetime]:
+        if value is None:
+            return value
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+    @field_validator("titolo")
+    @classmethod
+    def normalize_title(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Il titolo del task non può essere vuoto.")
+        return value
+
+
+class EventTaskCreateResponse(ORMBaseModel):
+    """Response containing the event root task and the created child task."""
+
+    root_task: TaskResponse
+    created_task: TaskResponse
+
+
 PaginatedEvents.model_rebuild()
+EventTaskCreateResponse.model_rebuild()

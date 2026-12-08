@@ -40,16 +40,17 @@ def create_category(
     current_user: User,
     data: schemas.CategoryCreate,
 ) -> schemas.CategoryResponse:
-    # TAG (5) e MOOD (4) sono indipendenti: controllano duplicati solo dentro il loro genre.
+    # TAG (5), MOOD (4) e MEDIA_TAG (6) sono indipendenti: controllano duplicati solo dentro il loro genre.
     # TASKS (1), EVENTS (2), COMMON (3) condividono lo stesso namespace.
-    if data.genre in (CategoryGenre.TAG, CategoryGenre.MOOD):
+    isolated_genres = (CategoryGenre.TAG, CategoryGenre.MOOD, CategoryGenre.MEDIA_TAG)
+    if data.genre in isolated_genres:
         # Cerca duplicati solo nello stesso genre
         existing = repo.get_user_category_by_name(db, data.category_name, current_user.id, genre=data.genre)
     else:
         # Per genre 1/2/3: cerca se il nome esiste già tra 1, 2 o 3
         existing = repo.get_user_category_by_name(db, data.category_name, current_user.id)
-        # Ignora match con genre 4 o 5 (sono indipendenti)
-        if existing and existing.genre in (CategoryGenre.MOOD, CategoryGenre.TAG):
+        # Ignora match con genre isolati (4, 5, 6)
+        if existing and existing.genre in isolated_genres:
             existing = None
     if existing:
         # Se la categoria esiste già come TASKS e viene richiesta per EVENTS o COMMON,
@@ -59,7 +60,8 @@ def create_category(
         is_event_to_task = existing.genre == CategoryGenre.EVENTS and data.genre in (CategoryGenre.TASKS, CategoryGenre.COMMON)
         if is_task_to_event or is_event_to_task:
             existing.genre = CategoryGenre.COMMON
-            if data.colore:
+            # Preserva il colore originale impostato alla prima creazione; imposta il nuovo solo se assente
+            if not existing.colore and data.colore:
                 existing.colore = data.colore
             saved = repo.save_user_category(db, existing)
             return _to_response(saved)
@@ -110,7 +112,16 @@ def update_category(
     update_data = data.model_dump(exclude_unset=True)
 
     if "category_name" in update_data and update_data["category_name"] != user_category.category_name:
-        existing = repo.get_user_category_by_name(db, update_data["category_name"], current_user.id)
+        isolated_genres = (CategoryGenre.TAG, CategoryGenre.MOOD, CategoryGenre.MEDIA_TAG)
+        target_genre = update_data.get("genre", user_category.genre)
+        if target_genre in isolated_genres:
+            existing = repo.get_user_category_by_name(
+                db, update_data["category_name"], current_user.id, genre=target_genre
+            )
+        else:
+            existing = repo.get_user_category_by_name(db, update_data["category_name"], current_user.id)
+            if existing and existing.genre in isolated_genres:
+                existing = None
         if existing and existing.id != user_category.id:
             raise HTTPException(
                 status_code=400,

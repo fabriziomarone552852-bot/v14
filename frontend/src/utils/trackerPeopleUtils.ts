@@ -94,7 +94,7 @@ export function matchesPeopleCreditsFilter(
   creditsSummary: MediaCreditMember[] | null | undefined,
   creatorsCsv: string | null | undefined,
   rawPeople?: string | null,
-  mode: PeopleFilterMode = 'AND'
+  mode: PeopleFilterMode = 'OR'
 ): boolean {
   const tokens = parsePeopleTokens(rawPeople);
   if (tokens.length === 0) return true;
@@ -140,7 +140,7 @@ export function matchesPeopleCreditsFilter(
 /**
  * Formatta un'etichetta sintetica per badge/header quando è attivo un filtro persone.
  */
-export function formatPeopleFilterSummary(rawPeople?: string | null, mode: PeopleFilterMode = 'AND'): string {
+export function formatPeopleFilterSummary(rawPeople?: string | null, mode: PeopleFilterMode = 'OR'): string {
   const tokens = parsePeopleTokens(rawPeople);
   if (tokens.length === 0) return '';
   if (tokens.length === 1) return tokens[0];

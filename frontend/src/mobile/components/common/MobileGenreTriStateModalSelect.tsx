@@ -21,11 +21,12 @@ export interface MobileGenreTriStateModalSelectProps {
   options: readonly FilterSelectOption[];
   onChange: (nextRule: GenreFilterRule) => void;
   allLabel?: string;
+  emptyMessage?: string;
 }
 
 /**
- * Standard Mobile UI per filtro Generi a 3 stati (+ Includi / - Escludi / Neutro)
- * con pulsante "Includi tutti" (O -> E) sulla riga di "Genere" e modale centrato senza scrollbar visibile.
+ * Standard Mobile UI per filtro a 3 stati (+ Includi / - Escludi / Neutro)
+ * con pulsante "Includi tutti" (O -> E) sulla riga dell'etichetta e modale centrato.
  */
 export const MobileGenreTriStateModalSelect: React.FC<
   MobileGenreTriStateModalSelectProps
@@ -36,6 +37,7 @@ export const MobileGenreTriStateModalSelect: React.FC<
   options,
   onChange,
   allLabel = 'Tutti i generi',
+  emptyMessage,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -116,6 +118,12 @@ export const MobileGenreTriStateModalSelect: React.FC<
               <CheckCircleIcon className="w-4 h-4 text-white shrink-0" />
             )}
           </button>
+
+          {options.length === 0 && emptyMessage && (
+            <p className="py-4 px-3 text-center text-xs text-gray-400 italic">
+              {emptyMessage}
+            </p>
+          )}
 
           {options.map((opt) => {
             const state = getGenreTriState(rule, opt.value);

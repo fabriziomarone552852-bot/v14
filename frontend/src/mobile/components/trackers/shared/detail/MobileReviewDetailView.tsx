@@ -1,7 +1,7 @@
 // src/mobile/components/trackers/detail/MobileReviewDetailView.tsx
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ArrowLeft, Send, MessageCircle } from 'lucide-react';
-import type { UnifiedReviewData } from '@/types/trackers';
+import type { TrackerReviewTagItem, UnifiedReviewData } from '@/types/trackers';
 import { StarRating } from '@/components/trackers/shared/detail/StarRating';
 import { ReviewVisibilityIcon, getVisibilityLabel } from '@/components/trackers/shared/detail/ReviewVisibilityBadge';
 import { ReviewCommentItem } from '@/components/trackers/shared/detail/ReviewCommentItem';
@@ -23,6 +23,7 @@ export interface MobileReviewDetailViewProps {
   onSelectMention: (username: string) => void;
   onSubmitComment: () => Promise<void> | void;
   isSubmittingComment?: boolean;
+  onSelectTag?: (tag: TrackerReviewTagItem) => void;
 }
 
 export const MobileReviewDetailView: React.FC<MobileReviewDetailViewProps> = ({
@@ -39,7 +40,20 @@ export const MobileReviewDetailView: React.FC<MobileReviewDetailViewProps> = ({
   onSelectMention,
   onSubmitComment,
   isSubmittingComment = false,
+  onSelectTag,
 }) => {
+  const hasVisibleTags = Boolean(
+    (review.is_mine || review.review_visibility !== 'private') &&
+      review.tags &&
+      review.tags.length > 0
+  );
+
+  useEffect(() => {
+    if (hasVisibleTags) {
+      void import('@/mobile/components/trackers/shared/detail/MobileMediaTagModal');
+    }
+  }, [hasVisibleTags]);
+
   return (
     <div className="flex flex-col flex-1 min-h-[calc(100dvh-18.5rem)] justify-between select-none animate-fadeIn">
       {/* 1. SEZIONE SUPERIORE: INTESTAZIONE CON TASTI MODIFICA/ELIMINA IN ALTO A DESTRA */}
@@ -145,6 +159,24 @@ export const MobileReviewDetailView: React.FC<MobileReviewDetailViewProps> = ({
               review.notes || <span className="italic text-gray-400">Nessun commento testuale.</span>
             )}
           </div>
+
+          {/* Tag associati alla recensione (mostrati solo nel dettaglio sotto il commento) */}
+          {(review.is_mine || review.review_visibility !== 'private') &&
+            review.tags &&
+            review.tags.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-gray-100">
+                {review.tags.map((tag) => (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() => onSelectTag?.(tag)}
+                    className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/90 hover:bg-indigo-100 active:scale-95 transition-all cursor-pointer shadow-2xs"
+                  >
+                    #{tag.category_name}
+                  </button>
+                ))}
+              </div>
+            )}
         </div>
 
         {/* Sezione Commenti */}

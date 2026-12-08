@@ -12,6 +12,7 @@ from backend.domains.trackers.people_schemas import (
     MediaCreditPerson,
     ResolvedPersonRef,
 )
+from backend.domains.trackers.schemas import TrackerReviewTagItem
 
 
 class MovieCreate(StrictBaseModel):
@@ -60,13 +61,14 @@ class MovieUpdate(StrictBaseModel):
 
 
 class UserMovieLogCreate(BaseModel):
-    """Creazione di una sessione di visione / recensione per un film."""
+    """Creazione di una sessione di visione / recensione per un film (rating DB in scala 1..10)."""
     rating: Optional[float] = Field(None, ge=1, le=10)
     notes: Optional[str] = None
     review_visibility: Optional[str] = "friends_only"
     viewing_platform_id: Optional[int] = None
     viewing_platform_name: Optional[str] = None
     watched_at: Optional[datetime] = None
+    tag_ids: Optional[List[int]] = None
 
 
 class UserMovieLogUpdate(BaseModel):
@@ -77,6 +79,7 @@ class UserMovieLogUpdate(BaseModel):
     viewing_platform_id: Optional[int] = None
     viewing_platform_name: Optional[str] = None
     watched_at: Optional[datetime] = None
+    tag_ids: Optional[List[int]] = None
 
 
 class UserMovieLogResponse(ORMBaseModel):
@@ -93,6 +96,7 @@ class UserMovieLogResponse(ORMBaseModel):
     created_at: datetime
     updated_at: datetime
     comments: List[dict] = Field(default_factory=list)
+    tags: List[TrackerReviewTagItem] = Field(default_factory=list)
 
 
 class FriendMovieLogResponse(ORMBaseModel):
@@ -108,6 +112,7 @@ class FriendMovieLogResponse(ORMBaseModel):
     watched_at: Optional[datetime] = None
     viewing_platform_name: Optional[str] = None
     comments: List[dict] = Field(default_factory=list)
+    tags: List[TrackerReviewTagItem] = Field(default_factory=list)
 
 
 class MovieQuoteCreate(BaseModel):
@@ -312,6 +317,9 @@ class MovieFullStats(BaseModel):
     rewatch_comparison: Optional[Dict[str, float]] = None
     guilty_pleasures: Optional[List[MovieRewatchItem]] = Field(default_factory=list)
     platform_distribution: List[MoviePlatformDistributionItem]
-    viewing_habits: Dict[str, Dict[str, int]]
+    viewing_habits: Dict[str, Dict[str, float]]
     genres_distribution: Optional[List[MovieGenreDistributionItem]] = Field(default_factory=list)
+    genres_in_list_distribution: Optional[List[MovieGenreDistributionItem]] = Field(default_factory=list)
     time_trend: Optional[Dict[str, List[MovieTimeTrendItem]]] = Field(default_factory=dict)
+    is_period_filtered: bool = False
+    watched_movie_ids_in_period: Optional[List[int]] = None

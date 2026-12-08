@@ -32,6 +32,7 @@ export const MobileBottomNav: React.FC = () => {
     path === '/notes' ||
     path === '/reviews' ||
     path === '/tags' ||
+    path === '/media-tags' ||
     path === '/fornitori';
 
   return (

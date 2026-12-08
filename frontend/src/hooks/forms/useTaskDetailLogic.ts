@@ -1,12 +1,14 @@
 // src/hooks/forms/useTaskDetailLogic.ts
 import { useMemo } from 'react';
-import type { DbTask, TaskSummary, UITask } from '@/types';
+import type { CalendarEvent, DbEvent, DbTask, TaskSummary, UITask } from '@/types';
 import { useConfirm } from '@/context/ConfirmContext';
 import { useTaskMutations } from '@/hooks/mutations/useTaskMutations';
-import { useQuery } from '@tanstack/react-query';
+import { useEventModals } from '@/context/EventModalContext';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
 import { useAuth } from '@/context/AuthContext';
 import { buildTaskTree } from '@/utils/taskUtils';
+import { mapDbEventsToCalendarEvents } from '@/utils/eventUtils';
 import {
   extractDescendantSubtree,
   countSubtreeNodes,
@@ -28,6 +30,8 @@ export const useTaskDetailLogic = ({
   onTaskDeleted,
 }: UseTaskDetailLogicProps) => {
   const { toggleTask, deleteTask } = useTaskMutations(['tasks']);
+  const { openEventDetail, isDetailOpen: isEventDetailOpen, selectedEvent: openEvent } = useEventModals();
+  const queryClient = useQueryClient();
   const { confirm } = useConfirm();
   const { user, isAuthenticated } = useAuth();
 
@@ -90,6 +94,52 @@ export const useTaskDetailLogic = ({
   const taskPriority =
     liveTask?.priorita || selectedTask?.priority || 'Bassa';
 
+  const linkedEventId =
+    rootUITask?.event_id ?? liveTask?.event_id ?? selectedTask?.event_id ?? null;
+
+  const linkedCalendarEvent = useMemo<CalendarEvent | null>(() => {
+    if (!isOpen || !linkedEventId) return null;
+
+    type CachedEventCandidate = DbEvent | CalendarEvent;
+    type EventQueryShape =
+      | CachedEventCandidate[]
+      | { events?: CachedEventCandidate[]; items?: CachedEventCandidate[] };
+
+    const isCalendarEvent = (ev: CachedEventCandidate): ev is CalendarEvent =>
+      'title' in ev && typeof ev.title === 'string';
+
+    const cachedQueries = queryClient.getQueriesData<EventQueryShape>({
+      predicate: (query) =>
+        ['events', 'daySync', 'weekSync', 'monthSync', 'yearSync'].includes(
+          String(query.queryKey[0])
+        ),
+    });
+
+    for (const [, data] of cachedQueries) {
+      if (!data) continue;
+      const list: CachedEventCandidate[] = Array.isArray(data)
+        ? data
+        : data.events || data.items || [];
+      const found = list.find((ev) =>
+        isCalendarEvent(ev) ? ev.originalId === linkedEventId : ev.id === linkedEventId
+      );
+      if (found) {
+        if (isCalendarEvent(found)) return found;
+        const mapped = mapDbEventsToCalendarEvents([found]);
+        if (mapped[0]) return mapped[0];
+      }
+    }
+    return null;
+  }, [isOpen, linkedEventId, queryClient]);
+
+  const handleOpenLinkedEvent = () => {
+    if (!linkedCalendarEvent) return;
+    onClose();
+    if (!isEventDetailOpen || openEvent?.originalId !== linkedEventId) {
+      openEventDetail(linkedCalendarEvent);
+    }
+  };
+
   const handleTaskToggle = async (
     taskId: number,
     _isCurrentlyDone: boolean
@@ -130,6 +180,9 @@ export const useTaskDetailLogic = ({
     taskCategoryName,
     taskCategoryColor,
     taskPriority,
+    linkedEventId,
+    linkedCalendarEvent,
+    handleOpenLinkedEvent,
     maxSubtaskDepth,
     handleTaskToggle,
     handleDelete,

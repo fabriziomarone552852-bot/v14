@@ -32,11 +32,23 @@ interface EventFormModalState {
   initialDate?: string | null;
 }
 
+interface EventModalHostContextType {
+  isDetailOpen: boolean;
+  detailData: CalendarEvent | null | undefined;
+  closeDetail: () => void;
+  isFormOpen: boolean;
+  formData: EventFormModalState | null | undefined;
+  closeForm: () => void;
+  handleEditEvent: () => void;
+  handleDuplicateEvent: () => void;
+  handleDeleteEvent: (payload: EventDeletePayload) => void;
+}
+
+const EventModalHostContext = createContext<EventModalHostContextType | undefined>(undefined);
+
 export const EventModalProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const detailModal = useModal<CalendarEvent>();
   const formModal = useModal<EventFormModalState>();
-  const isMobile = useIsMobile();
-  const { isAuthenticated } = useAuth();
 
   const { deleteRecurringEvent } = useEventMutations(['events']);
 
@@ -75,52 +87,72 @@ export const EventModalProvider: React.FC<{ children: ReactNode }> = ({ children
         closeEventForm: formModal.close,
       }}
     >
-      {children}
-
-      {isAuthenticated && (
-        isMobile ? (
-          <>
-            <MobileEventDetailModal
-              isOpen={detailModal.isOpen}
-              onClose={detailModal.close}
-              selectedEvent={detailModal.data}
-              onDeleteClick={handleDeleteEvent}
-              onEditClick={handleEditEvent}
-              onDuplicateClick={handleDuplicateEvent}
-            />
-
-            <MobileEventNewModal
-              isOpen={formModal.isOpen}
-              onClose={formModal.close}
-              eventToEdit={formModal.data?.eventToEdit || null}
-              eventToDuplicate={formModal.data?.eventToDuplicate || null}
-              initialDate={formModal.data?.initialDate || null}
-              onEventSaved={() => {}}
-            />
-          </>
-        ) : (
-          <>
-            <EventDetailModal 
-              isOpen={detailModal.isOpen} 
-              onClose={detailModal.close} 
-              selectedEvent={detailModal.data} 
-              onDeleteClick={handleDeleteEvent} 
-              onEditClick={handleEditEvent}
-              onDuplicateClick={handleDuplicateEvent}
-            />
-
-            <NewEventModal 
-              isOpen={formModal.isOpen} 
-              onClose={formModal.close} 
-              eventToEdit={formModal.data?.eventToEdit || null} 
-              eventToDuplicate={formModal.data?.eventToDuplicate || null}
-              initialDate={formModal.data?.initialDate || null}
-              onEventSaved={() => {}}  
-            />
-          </>
-        )
-      )}
+      <EventModalHostContext.Provider
+        value={{
+          isDetailOpen: detailModal.isOpen,
+          detailData: detailModal.data,
+          closeDetail: detailModal.close,
+          isFormOpen: formModal.isOpen,
+          formData: formModal.data,
+          closeForm: formModal.close,
+          handleEditEvent,
+          handleDuplicateEvent,
+          handleDeleteEvent,
+        }}
+      >
+        {children}
+      </EventModalHostContext.Provider>
     </EventModalContext.Provider>
+  );
+};
+
+export const EventModalsHost: React.FC = () => {
+  const host = useContext(EventModalHostContext);
+  const isMobile = useIsMobile();
+  const { isAuthenticated } = useAuth();
+
+  if (!host || !isAuthenticated) return null;
+
+  return isMobile ? (
+    <>
+      <MobileEventDetailModal
+        isOpen={host.isDetailOpen}
+        onClose={host.closeDetail}
+        selectedEvent={host.detailData ?? null}
+        onDeleteClick={host.handleDeleteEvent}
+        onEditClick={host.handleEditEvent}
+        onDuplicateClick={host.handleDuplicateEvent}
+      />
+
+      <MobileEventNewModal
+        isOpen={host.isFormOpen}
+        onClose={host.closeForm}
+        eventToEdit={host.formData?.eventToEdit || null}
+        eventToDuplicate={host.formData?.eventToDuplicate || null}
+        initialDate={host.formData?.initialDate || null}
+        onEventSaved={() => {}}
+      />
+    </>
+  ) : (
+    <>
+      <EventDetailModal
+        isOpen={host.isDetailOpen}
+        onClose={host.closeDetail}
+        selectedEvent={host.detailData ?? null}
+        onDeleteClick={host.handleDeleteEvent}
+        onEditClick={host.handleEditEvent}
+        onDuplicateClick={host.handleDuplicateEvent}
+      />
+
+      <NewEventModal
+        isOpen={host.isFormOpen}
+        onClose={host.closeForm}
+        eventToEdit={host.formData?.eventToEdit || null}
+        eventToDuplicate={host.formData?.eventToDuplicate || null}
+        initialDate={host.formData?.initialDate || null}
+        onEventSaved={() => {}}
+      />
+    </>
   );
 };
 

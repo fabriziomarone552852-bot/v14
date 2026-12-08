@@ -11,6 +11,7 @@ import type {
 } from '@/types/trackers';
 import type { MediaFilterState as SeriesFilterState } from './SeriesFilterModal';
 import { formatPeopleFilterSummary } from '@/utils/trackerPeopleUtils';
+import { isGenreFilterActive } from '@/utils/trackerFilterUtils';
 
 export interface TVSeriesLibraryProps {
   setIsFilterModalOpen: (b: boolean) => void;
@@ -68,7 +69,10 @@ export const TVSeriesLibrary: React.FC<TVSeriesLibraryProps> = ({
   );
 
   const hasListFilter = (filters.listIds?.length ?? 0) > 0;
-  const hasPersonalOnlyFilter = hasListFilter || (filters.ratings?.length ?? 0) > 0;
+  const hasPersonalOnlyFilter =
+    hasListFilter ||
+    isGenreFilterActive(filters.tags) ||
+    (filters.ratings?.length ?? 0) > 0;
 
   const isSearchingByQuery = Boolean(debouncedQuery.trim()) && !hasPersonalOnlyFilter;
   const isDiscoveringGlobal =

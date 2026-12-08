@@ -186,6 +186,7 @@ export const useMovieMutations = () => {
         viewing_platform_id?: number | null;
         viewing_platform_name?: string | null;
         watched_at?: string | null;
+        tag_ids?: number[];
       };
     }) => {
       return await api.post<Movie>(`/trackers/movies/${tmdb_id}/logs`, payload);
@@ -193,6 +194,13 @@ export const useMovieMutations = () => {
     onMutate: async ({ tmdb_id, payload }) => {
       await queryClient.cancelQueries({ queryKey: ['trackers', 'movies'] });
       const previousMovies = queryClient.getQueryData<Movie[]>(['trackers', 'movies']);
+      const cachedCategories =
+        queryClient.getQueryData<Array<{ id: number; category_name: string; colore: string | null }>>([
+          'categories',
+        ]) || [];
+      const optimisticTags = (payload.tag_ids || [])
+        .map((id) => cachedCategories.find((c) => c.id === id))
+        .filter((c): c is { id: number; category_name: string; colore: string | null } => Boolean(c));
 
       if (previousMovies) {
         queryClient.setQueryData<Movie[]>(['trackers', 'movies'], (old) => {
@@ -213,6 +221,7 @@ export const useMovieMutations = () => {
               created_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
               comments: [],
+              tags: optimisticTags,
             };
 
             return {
@@ -271,6 +280,7 @@ export const useMovieMutations = () => {
         viewing_platform_id?: number | null;
         viewing_platform_name?: string | null;
         watched_at?: string | null;
+        tag_ids?: number[];
       };
     }) => {
       return await api.patch<Movie>(`/trackers/movies/logs/${log_id}`, payload);

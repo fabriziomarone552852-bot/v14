@@ -1,5 +1,5 @@
 // src/types/movies.ts
-import type { ReviewComment } from './trackers';
+import type { ReviewComment, TrackerReviewTagItem } from './trackers';
 import type { GenreFilterRule } from '@/utils/trackerFilterUtils';
 import type {
   MediaCreditMember,
@@ -40,6 +40,7 @@ export interface UserMovieLog {
   id: number;
   user_id: number;
   movie_tmdb_id: number;
+  /** Scala DB 1..10 (0.5..5.0 stelle * 2). Usare dbRatingToStars / calculateMovieRating per la UI. */
   rating?: number | null;
   notes?: string | null;
   review_visibility: string;
@@ -49,6 +50,7 @@ export interface UserMovieLog {
   created_at: string;
   updated_at: string;
   comments: ReviewComment[];
+  tags?: TrackerReviewTagItem[];
 }
 
 export interface MovieQuote {
@@ -73,6 +75,7 @@ export interface UserMovieTracking {
   added_at?: string | null;
   updated_at?: string | null;
   watch_count: number;
+  /** Scala DB 1..10 del log più recente. Usare calculateMovieRating / dbRatingToStars per la scala UI 0.5..5.0. */
   my_rating?: number | null;
   my_last_watched_at?: string | null;
   logs: UserMovieLog[];
@@ -140,6 +143,7 @@ export interface FriendMovieLog {
   watched_at?: string | null;
   viewing_platform_name?: string | null;
   comments: ReviewComment[];
+  tags?: TrackerReviewTagItem[];
 }
 
 export interface TMDBMovieSearchResult {
@@ -226,10 +230,13 @@ export interface MovieFullStats {
     by_hour: Record<string, number>;
   };
   genres_distribution?: { genre: string; percentage: number; count?: number }[];
+  genres_in_list_distribution?: { genre: string; percentage: number; count?: number }[];
   time_trend?: Record<
     string,
     { period: string; hours: number; movies?: number; episodes?: number }[]
   >;
+  is_period_filtered?: boolean;
+  watched_movie_ids_in_period?: number[] | null;
 }
 
 export type MovieDetailTarget =
@@ -259,6 +266,7 @@ export interface MovieFilters {
   people?: string;
   peopleMode?: PeopleFilterMode;
   genres: GenreFilterRule;
+  tags?: GenreFilterRule;
   platforms: string[];
   years: string[];
   sagas: string[];

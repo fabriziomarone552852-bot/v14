@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useFullSeriesStats } from '@/hooks/queries/useTrackersQueries';
+import { useStatsPeriodState } from '@/hooks/trackers/useStatsPeriodState';
 import { MediaStatsModalShell } from '@/components/trackers/shared/stats';
 import { SeriesGeneralStatsView } from './SeriesGeneralStatsView';
 import { SeriesRatingsStatsView } from './SeriesRatingsStatsView';
@@ -22,7 +23,10 @@ const TABS = [
 type SeriesStatsTab = (typeof TABS)[number]['id'];
 
 export const SeriesStatsModal: React.FC<SeriesStatsModalProps> = ({ onClose }) => {
-  const { data: stats, isLoading, isError } = useFullSeriesStats();
+  const { periodRange, setPeriodRange, isPeriodFiltered } = useStatsPeriodState(true);
+  const { data: stats, isLoading, isError } = useFullSeriesStats(
+    isPeriodFiltered ? periodRange : undefined
+  );
   const [activeTab, setActiveTab] = useState<SeriesStatsTab>('generale');
 
   return (
@@ -36,6 +40,8 @@ export const SeriesStatsModal: React.FC<SeriesStatsModalProps> = ({ onClose }) =
       tabs={TABS}
       activeTab={activeTab}
       onTabChange={(tabId) => setActiveTab(tabId as SeriesStatsTab)}
+      periodRange={periodRange}
+      onPeriodChange={setPeriodRange}
     >
       {stats && (
         <>

@@ -1,15 +1,20 @@
 import { useMemo } from 'react';
 import type { TVSeries, MediaList } from '@/types/trackers';
 import type { MediaFilterState } from '@/hooks/trackers/useMediaFilterOptions';
-import { calculateSeriesRating } from '@/utils/ratingUtils';
+import {
+  calculateSeriesRating,
+  matchesStarRatingBuckets,
+} from '@/utils/ratingUtils';
 import { getSeriesAddedTimestamp } from '@/utils/seriesStatusUtils';
 import { normalizeMediaStatus } from '@/utils/mediaStatusTheme';
 import { matchesSeriesPlatformFilter } from '@/utils/platformFilterUtils';
 import {
   matchesGenreFilterRule,
+  matchesTagFilterRule,
   matchesYearMultiFilter,
 } from '@/utils/trackerFilterUtils';
 import { matchesPeopleCreditsFilter } from '@/utils/trackerPeopleUtils';
+import { collectLogTagIds } from './useMediaTagGroupedReviews';
 
 export type FilteredTVSeriesTab =
   | 'all'
@@ -65,6 +70,11 @@ export const useFilteredTVSeries = (
         return false;
       }
 
+      // 3b. Tag Recensioni (Includi con E / O + Escludi NO)
+      if (!matchesTagFilterRule(collectLogTagIds(s.logs), filters.tags)) {
+        return false;
+      }
+
       // 4. Piattaforme / Network (Multi-selezione O)
       if (!matchesSeriesPlatformFilter(s, filters.networks)) {
         return false;
@@ -82,21 +92,12 @@ export const useFilteredTVSeries = (
         return false;
       }
 
-      // 7. Voto Personale (Multi-selezione O)
+      // 7. Voto Personale (Multi-selezione O su scala 0.5..5.0 stelle)
       const activeRatings = filters.ratings || [];
       if (activeRatings.length > 0) {
-        const rawR = calculateSeriesRating(s);
-        const r = Number(rawR.toFixed(1));
-
-        let matched = false;
-        if (activeRatings.includes('unrated') && r === 0) matched = true;
-        if (activeRatings.includes('5') && r >= 4.9) matched = true;
-        if (activeRatings.includes('4') && r >= 4.0 && r < 4.9) matched = true;
-        if (activeRatings.includes('3') && r >= 3.0 && r < 4.0) matched = true;
-        if (activeRatings.includes('2') && r >= 2.0 && r < 3.0) matched = true;
-        if (activeRatings.includes('1') && r > 0 && r < 2.0) matched = true;
-
-        if (!matched) return false;
+        if (!matchesStarRatingBuckets(calculateSeriesRating(s), activeRatings)) {
+          return false;
+        }
       }
 
       // 8. Liste Personali (Multi-selezione O)

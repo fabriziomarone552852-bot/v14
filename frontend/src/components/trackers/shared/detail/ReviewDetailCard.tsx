@@ -1,5 +1,5 @@
 import React from 'react';
-import type { UnifiedReviewData } from '@/types/trackers';
+import type { TrackerReviewTagItem, UnifiedReviewData } from '@/types/trackers';
 import { StarRating } from './StarRating';
 import { ReviewVisibilityIcon, getVisibilityLabel } from './ReviewVisibilityBadge';
 import { ReviewCommentItem } from './ReviewCommentItem';
@@ -11,6 +11,7 @@ interface ReviewDetailCardProps {
   onEdit?: () => void;
   onDelete?: () => void;
   onReply: (authorName: string) => void;
+  onSelectTag?: (tag: TrackerReviewTagItem) => void;
   commentInputSlot?: React.ReactNode;
 }
 
@@ -20,8 +21,14 @@ export const ReviewDetailCard: React.FC<ReviewDetailCardProps> = ({
   onEdit,
   onDelete,
   onReply,
+  onSelectTag,
   commentInputSlot,
 }) => {
+  const hasVisibleTags = Boolean(
+    (review.is_mine || review.review_visibility !== 'private') &&
+      review.tags &&
+      review.tags.length > 0
+  );
   return (
     <div className="flex flex-col h-full animate-fadeIn">
       {/* Header bar */}
@@ -124,10 +131,27 @@ export const ReviewDetailCard: React.FC<ReviewDetailCardProps> = ({
                 <ReviewVisibilityIcon visibility="private" className="w-4 h-4" />
                 Recensione privata (solo il voto è visibile)
               </span>
-            ) : (
+            ) : review.notes?.trim() ? (
               review.notes
+            ) : (
+              <span className="italic text-gray-400">Nessun commento testuale.</span>
             )}
           </div>
+
+          {hasVisibleTags && review.tags && (
+            <div className="flex items-center gap-1.5 flex-wrap pt-3 mt-3 border-t border-gray-100">
+              {review.tags.map((tag) => (
+                <button
+                  key={tag.id}
+                  type="button"
+                  onClick={() => onSelectTag?.(tag)}
+                  className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/90 hover:bg-indigo-100 active:scale-95 transition-all cursor-pointer shadow-2xs"
+                >
+                  #{tag.category_name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Comments Section */}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useMovieFullStats } from '@/hooks/queries/useMovieQueries';
+import { useStatsPeriodState } from '@/hooks/trackers/useStatsPeriodState';
 import { MediaStatsModalShell } from '@/components/trackers/shared/stats';
 import { MovieGeneralStatsView } from './MovieGeneralStatsView';
 import { MovieRatingsStatsView } from './MovieRatingsStatsView';
@@ -22,7 +23,10 @@ const TABS = [
 type MovieStatsTab = (typeof TABS)[number]['id'];
 
 export const MovieStatsModal: React.FC<MovieStatsModalProps> = ({ onClose }) => {
-  const { data: stats, isLoading, isError } = useMovieFullStats();
+  const { periodRange, setPeriodRange, isPeriodFiltered } = useStatsPeriodState(true);
+  const { data: stats, isLoading, isError } = useMovieFullStats(
+    isPeriodFiltered ? periodRange : undefined
+  );
   const [activeTab, setActiveTab] = useState<MovieStatsTab>('generale');
 
   return (
@@ -36,6 +40,8 @@ export const MovieStatsModal: React.FC<MovieStatsModalProps> = ({ onClose }) => 
       tabs={TABS}
       activeTab={activeTab}
       onTabChange={(tabId) => setActiveTab(tabId as MovieStatsTab)}
+      periodRange={periodRange}
+      onPeriodChange={setPeriodRange}
     >
       {stats && (
         <>

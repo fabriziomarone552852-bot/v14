@@ -193,11 +193,16 @@ export const useSeriesStats = () => {
   });
 };
 
-export const useFullSeriesStats = () => {
+export const useFullSeriesStats = (period?: { startDate?: string | null; endDate?: string | null }) => {
+  const startDate = period?.startDate ?? null;
+  const endDate = period?.endDate ?? null;
   return useQuery<TVFullStats>({
-    queryKey: ['trackers', 'series', 'full-stats'],
+    queryKey: ['trackers', 'series', 'full-stats', startDate, endDate],
     queryFn: async () => {
-      const data = await api.get<TVFullStats>('/trackers/series/full-stats');
+      const params: Record<string, string> = {};
+      if (startDate) params.start_date = startDate;
+      if (endDate) params.end_date = endDate;
+      const data = await api.get<TVFullStats>('/trackers/series/full-stats', { params });
       return data as TVFullStats;
     },
   });

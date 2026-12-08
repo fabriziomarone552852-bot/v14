@@ -7,12 +7,15 @@ import {
   EMPTY_GENRE_FILTER,
   isGenreFilterActive,
 } from '@/utils/trackerFilterUtils';
+import { TRACKER_STAR_FILTER_OPTIONS } from '@/utils/ratingUtils';
+import { extractUsedMediaTagOptions } from './useMediaTagGroupedReviews';
 
 export const DEFAULT_MOVIE_FILTERS: MovieFilters = {
   keyword: '',
   people: '',
-  peopleMode: 'AND',
+  peopleMode: 'OR',
   genres: EMPTY_GENRE_FILTER,
+  tags: EMPTY_GENRE_FILTER,
   platforms: [],
   years: [],
   sagas: [],
@@ -31,6 +34,7 @@ export const hasActiveMovieFilters = (
     Boolean(filters.keyword?.trim()) ||
     Boolean(filters.people?.trim()) ||
     isGenreFilterActive(filters.genres) ||
+    isGenreFilterActive(filters.tags) ||
     (filters.platforms?.length ?? 0) > 0 ||
     (filters.years?.length ?? 0) > 0 ||
     (filters.sagas?.length ?? 0) > 0 ||
@@ -51,14 +55,7 @@ export const hasMovieTMDBFilterCriteria = (filters: MovieFilters): boolean => {
   );
 };
 
-export const MOVIE_RATING_OPTIONS = [
-  { value: '5', label: '5⭐' },
-  { value: '4', label: '4⭐' },
-  { value: '3', label: '3⭐' },
-  { value: '2', label: '2⭐' },
-  { value: '1', label: '1⭐' },
-  { value: 'unrated', label: '🚫' },
-];
+export const MOVIE_RATING_OPTIONS = TRACKER_STAR_FILTER_OPTIONS;
 
 export const MOVIE_SORT_OPTIONS = [
   { value: 'date_added_desc', label: 'Aggiunti di recente' },
@@ -160,6 +157,11 @@ export const useMovieFilterOptions = ({
       .sort((a, b) => a.label.localeCompare(b.label, 'it'));
   }, [movies]);
 
+  const availableTags = useMemo(
+    () => extractUsedMediaTagOptions(movies.map((m) => m.logs)),
+    [movies]
+  );
+
   const handleFieldChange = <K extends keyof MovieFilters>(
     field: K,
     value: MovieFilters[K]
@@ -189,6 +191,7 @@ export const useMovieFilterOptions = ({
     availableGenres,
     availablePlatforms,
     availableSagas,
+    availableTags,
     ratingOptions: MOVIE_RATING_OPTIONS,
     sortOptions: MOVIE_SORT_OPTIONS,
     obtainedOptions: MOVIE_OBTAINED_OPTIONS,

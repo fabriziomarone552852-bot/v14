@@ -21,6 +21,8 @@ export interface DesktopGenreTriStateSelectProps {
   options: readonly FilterSelectOption[];
   onChange: (nextRule: GenreFilterRule) => void;
   allLabel?: string;
+  clearTitle?: string;
+  emptyMessage?: string;
 }
 
 export const DesktopGenreTriStateSelect: React.FC<DesktopGenreTriStateSelectProps> = ({
@@ -29,6 +31,8 @@ export const DesktopGenreTriStateSelect: React.FC<DesktopGenreTriStateSelectProp
   options,
   onChange,
   allLabel = 'Tutti i generi',
+  clearTitle = 'Azzera generi',
+  emptyMessage,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [openUpwards, setOpenUpwards] = useState(false);
@@ -107,6 +111,12 @@ export const DesktopGenreTriStateSelect: React.FC<DesktopGenreTriStateSelectProp
                   )}
                 </button>
 
+                {options.length === 0 && emptyMessage && (
+                  <p className="px-3 py-3 text-center text-xs text-gray-400 italic">
+                    {emptyMessage}
+                  </p>
+                )}
+
                 {options.map((opt) => {
                   const state = getGenreTriState(rule, opt.value);
                   return (
@@ -151,7 +161,7 @@ export const DesktopGenreTriStateSelect: React.FC<DesktopGenreTriStateSelectProp
               setIsOpen(false);
             }}
             className="text-red-400 hover:text-red-600 cursor-pointer shrink-0 transition-colors"
-            title="Azzera generi"
+            title={clearTitle}
           >
             <CancelIcon className="h-5 w-5" />
           </button>

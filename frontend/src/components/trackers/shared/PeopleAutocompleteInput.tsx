@@ -13,6 +13,7 @@ import {
   parsePeopleTokens,
   removePersonToken,
 } from '@/utils/trackerPeopleUtils';
+import { IncludeAllToggleButton } from './GenreIncludeAllButton';
 
 export interface PeopleAutocompleteInputProps {
   label?: string;
@@ -29,7 +30,7 @@ export interface PeopleAutocompleteInputProps {
 export const PeopleAutocompleteInput: React.FC<PeopleAutocompleteInputProps> = ({
   label = 'Attori / Registi',
   value,
-  mode = 'AND',
+  mode = 'OR',
   onChange,
   onModeChange,
   onSubmitSearch,
@@ -91,8 +92,15 @@ export const PeopleAutocompleteInput: React.FC<PeopleAutocompleteInputProps> = (
     onEnterWithoutHighlight: onSubmitSearch,
   });
 
+  const syncModeForValue = (nextRaw: string) => {
+    if (mode === 'AND' && parsePeopleTokens(nextRaw).length < 2) {
+      onModeChange('OR');
+    }
+  };
+
   const handleInputChange = (nextRaw: string) => {
     onChange(nextRaw);
+    syncModeForValue(nextRaw);
     resetHighlight();
     const nextToken = getActivePersonToken(nextRaw);
     setIsOpen(nextToken.length >= 2);
@@ -100,13 +108,16 @@ export const PeopleAutocompleteInput: React.FC<PeopleAutocompleteInputProps> = (
 
   const handleClearAll = () => {
     onChange('');
+    syncModeForValue('');
     setIsOpen(false);
     resetHighlight();
     inputRef.current?.focus();
   };
 
   const handleRemoveToken = (tokenToRemove: string) => {
-    onChange(removePersonToken(value, tokenToRemove));
+    const nextRaw = removePersonToken(value, tokenToRemove);
+    onChange(nextRaw);
+    syncModeForValue(nextRaw);
     inputRef.current?.focus();
   };
 
@@ -193,42 +204,20 @@ export const PeopleAutocompleteInput: React.FC<PeopleAutocompleteInputProps> = (
 
   return (
     <div ref={containerRef} className="space-y-1.5">
-      {/* Intestazione con etichetta e selettore Tutti (AND) / Almeno uno (OR) */}
+      {/* Intestazione con etichetta e pulsante compatto Includi tutti (OR default -> AND blu) */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <label className="text-xs font-bold text-gray-600 uppercase tracking-wider">
           {label}
         </label>
 
-        <div
-          className="inline-flex items-center rounded-lg bg-gray-100 p-0.5 border border-gray-200"
-          role="group"
-          aria-label="Modalità filtro persone"
-        >
-          <button
-            type="button"
-            onClick={() => onModeChange('AND')}
-            className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold transition-all cursor-pointer ${
-              mode === 'AND'
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'text-gray-600 hover:text-gray-900'
-            }`}
-            title="Trova titoli in cui sono presenti tutte le persone indicate"
-          >
-            Tutti (AND)
-          </button>
-          <button
-            type="button"
-            onClick={() => onModeChange('OR')}
-            className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold transition-all cursor-pointer ${
-              mode === 'OR'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-gray-600 hover:text-gray-900'
-            }`}
-            title="Trova titoli con almeno una delle persone indicate"
-          >
-            Almeno uno (OR)
-          </button>
-        </div>
+        <IncludeAllToggleButton
+          canToggle={tokens.length >= 2}
+          isAllRequired={tokens.length >= 2 && mode === 'AND'}
+          onToggle={() => onModeChange(mode === 'AND' ? 'OR' : 'AND')}
+          disabledTitle="Seleziona almeno 2 persone per richiedere che siano tutte presenti"
+          activeTitle="Attivo (AND): deve includere tutte le persone indicate"
+          inactiveTitle="Disattivo (OR): basta almeno una delle persone indicate"
+        />
       </div>
 
       {/* Campo di testo con suggerimenti live */}

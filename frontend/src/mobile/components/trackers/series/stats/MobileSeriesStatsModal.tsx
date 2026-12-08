@@ -1,6 +1,7 @@
 // src/mobile/components/trackers/stats/MobileSeriesStatsModal.tsx
 import React, { useState } from 'react';
 import { useFullSeriesStats } from '@/hooks/queries/useTrackersQueries';
+import { useStatsPeriodState } from '@/hooks/trackers/useStatsPeriodState';
 import { MobileTrackerStatsModalShell } from '../../shared/stats/MobileTrackerStatsModalShell';
 import { MobileSeriesStatsOverviewSection } from './MobileSeriesStatsOverviewSection';
 import { MobileSeriesStatsRatingsSection } from './MobileSeriesStatsRatingsSection';
@@ -19,7 +20,10 @@ export const MobileSeriesStatsModal: React.FC<MobileSeriesStatsModalProps> = ({
   onClose,
   zIndexClass = 'z-[10020]',
 }) => {
-  const { data: stats, isLoading, isError, refetch } = useFullSeriesStats();
+  const { periodRange, setPeriodRange, isPeriodFiltered } = useStatsPeriodState(isOpen);
+  const { data: stats, isLoading, isError, refetch } = useFullSeriesStats(
+    isPeriodFiltered ? periodRange : undefined
+  );
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
   return (
@@ -34,6 +38,8 @@ export const MobileSeriesStatsModal: React.FC<MobileSeriesStatsModalProps> = ({
         isError={isError || !stats}
         onRetry={() => refetch()}
         onOpenCalendar={() => setIsCalendarOpen(true)}
+        periodRange={periodRange}
+        onPeriodChange={setPeriodRange}
       >
         {stats && (
           <>

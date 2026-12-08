@@ -1,5 +1,11 @@
-import React from 'react';
-import { LoadingIcon } from '@/components/shared/utils/Icons';
+import React, { useRef, useState } from 'react';
+import { CalendarIcon, LoadingIcon } from '@/components/shared/utils/Icons';
+import type { StatsPeriodRange } from '@/types/statsPeriod';
+import {
+  DEFAULT_STATS_PERIOD,
+  formatStatsPeriodLabel,
+} from '@/hooks/trackers/useStatsPeriodState';
+import { TrackerStatsPeriodModal } from './TrackerStatsPeriodModal';
 
 export interface MediaStatsTab {
   id: string;
@@ -16,6 +22,8 @@ export interface MediaStatsModalShellProps {
   tabs: readonly MediaStatsTab[] | MediaStatsTab[];
   activeTab: string;
   onTabChange: (tabId: string) => void;
+  periodRange?: StatsPeriodRange;
+  onPeriodChange?: (next: StatsPeriodRange) => void;
   children: React.ReactNode;
 }
 
@@ -29,9 +37,22 @@ export const MediaStatsModalShell: React.FC<MediaStatsModalShellProps> = ({
   tabs,
   activeTab,
   onTabChange,
+  periodRange,
+  onPeriodChange,
   children,
 }) => {
-  if (isLoading) {
+  const [isPeriodModalOpen, setIsPeriodModalOpen] = useState(false);
+  const hasLoadedOnceRef = useRef(false);
+
+  if (!isLoading && !isError) {
+    hasLoadedOnceRef.current = true;
+  }
+
+  const activePeriod = periodRange ?? DEFAULT_STATS_PERIOD;
+  const isPeriodFiltered = Boolean(activePeriod.startDate || activePeriod.endDate);
+  const activePeriodLabel = formatStatsPeriodLabel(activePeriod);
+
+  if (isLoading && !hasLoadedOnceRef.current) {
     return (
       <div className="fixed inset-0 z-[9999] flex items-center justify-center pointer-events-auto">
         <div
@@ -46,7 +67,7 @@ export const MediaStatsModalShell: React.FC<MediaStatsModalShellProps> = ({
     );
   }
 
-  if (isError) {
+  if (isError && !hasLoadedOnceRef.current) {
     return (
       <div className="fixed inset-0 z-[9999] flex items-center justify-center pointer-events-auto">
         <div
@@ -79,18 +100,35 @@ export const MediaStatsModalShell: React.FC<MediaStatsModalShellProps> = ({
       {/* Modal Container */}
       <div className="relative bg-white rounded-2xl shadow-2xl w-[95vw] max-w-[1200px] h-[90vh] max-h-[900px] flex flex-col overflow-hidden animate-fadeIn z-10 pointer-events-auto text-left">
         {/* Header */}
-        <div className="flex items-center justify-between px-8 py-4 border-b border-gray-200 bg-gray-100 shrink-0">
+        <div className="flex items-center justify-between px-8 py-4 border-b border-gray-200 bg-gray-100 shrink-0 gap-4">
           <h2 className="text-sm font-black text-gray-600 uppercase tracking-widest">
             {title}
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Chiudi finestra statistiche"
-            className="w-8 h-8 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-200 transition-all cursor-pointer"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-3">
+            {onPeriodChange && (
+              <button
+                type="button"
+                onClick={() => setIsPeriodModalOpen(true)}
+                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-extrabold border transition-all cursor-pointer shrink-0 shadow-xs ${
+                  isPeriodFiltered
+                    ? 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+                title="Cambia periodo di riferimento delle statistiche"
+              >
+                <CalendarIcon className="w-3.5 h-3.5" />
+                <span>{isPeriodFiltered ? activePeriodLabel : 'Periodo: Generale'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Chiudi finestra statistiche"
+              className="w-8 h-8 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-200 transition-all cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
         {/* Tab Navigation Bar */}
@@ -116,9 +154,31 @@ export const MediaStatsModalShell: React.FC<MediaStatsModalShellProps> = ({
 
         {/* Scrollable Content Container */}
         <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 custom-scrollbar bg-slate-50 flex flex-col">
-          {children}
+          {isLoading ? (
+            <div className="flex-1 flex flex-col items-center justify-center gap-3 p-10">
+              <LoadingIcon className="w-9 h-9 animate-spin text-blue-500" />
+              <p className="font-bold text-sm text-gray-600">{loadingMessage}</p>
+            </div>
+          ) : isError ? (
+            <div className="flex-1 flex flex-col items-center justify-center gap-3 p-10 text-center">
+              <span className="text-3xl">⚠️</span>
+              <p className="font-bold text-red-500">{errorMessage}</p>
+            </div>
+          ) : (
+            children
+          )}
         </div>
       </div>
+
+      {onPeriodChange && (
+        <TrackerStatsPeriodModal
+          isOpen={isPeriodModalOpen}
+          onClose={() => setIsPeriodModalOpen(false)}
+          currentPeriod={activePeriod}
+          onApply={onPeriodChange}
+          inlineCustomRange
+        />
+      )}
     </div>
   );
 };

@@ -2,31 +2,35 @@
 import React from 'react';
 import type { GenreFilterRule } from '@/utils/trackerFilterUtils';
 
-export interface GenreIncludeAllButtonProps {
-  rule: GenreFilterRule;
-  onChange: (nextRule: GenreFilterRule) => void;
+export interface IncludeAllToggleButtonProps {
+  canToggle: boolean;
+  isAllRequired: boolean;
+  onToggle: () => void;
+  disabledTitle: string;
+  activeTitle: string;
+  inactiveTitle: string;
+  label?: string;
 }
 
 /**
- * Pulsante compatto "Includi tutti" posizionato sulla riga di "Genere":
- * - < 2 generi inclusi (+): grigio chiaro disabilitato (logica automatica 'O')
- * - >= 2 generi inclusi e modalità 'OR': grigio più scuro cliccabile (significa 'O')
- * - >= 2 generi inclusi e modalità 'AND': blu attivo cliccabile (significa 'E')
+ * Pulsante compatto "Includi tutti" condiviso (Genere, Tag, Persone):
+ * - < 2 elementi: grigio chiaro disabilitato (logica automatica 'OR')
+ * - >= 2 elementi e 'OR': grigio più scuro cliccabile
+ * - >= 2 elementi e 'AND': blu attivo cliccabile
  */
-export const GenreIncludeAllButton: React.FC<GenreIncludeAllButtonProps> = ({
-  rule,
-  onChange,
+export const IncludeAllToggleButton: React.FC<IncludeAllToggleButtonProps> = ({
+  canToggle,
+  isAllRequired,
+  onToggle,
+  disabledTitle,
+  activeTitle,
+  inactiveTitle,
+  label = 'Includi tutti',
 }) => {
-  const canToggle = rule.include.length >= 2;
-  const isAllRequired = canToggle && rule.mode === 'AND';
-
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (!canToggle) return;
-    onChange({
-      ...rule,
-      mode: isAllRequired ? 'OR' : 'AND',
-    });
+    onToggle();
   };
 
   return (
@@ -41,16 +45,48 @@ export const GenreIncludeAllButton: React.FC<GenreIncludeAllButtonProps> = ({
           ? 'bg-blue-600 text-white border-blue-600 shadow-2xs hover:bg-blue-700 active:scale-95 cursor-pointer'
           : 'bg-gray-200/80 text-gray-700 border-gray-300 hover:bg-gray-300/80 active:scale-95 cursor-pointer'
       }`}
-      title={
-        !canToggle
-          ? 'Seleziona almeno 2 generi (+) per richiedere che siano tutti presenti'
-          : isAllRequired
-          ? 'Attivo (E): deve avere tutti i generi selezionati'
-          : 'Disattivo (O): basta almeno uno dei generi selezionati'
-      }
+      title={!canToggle ? disabledTitle : isAllRequired ? activeTitle : inactiveTitle}
     >
-      Includi tutti
+      {label}
     </button>
+  );
+};
+
+export interface GenreIncludeAllButtonProps {
+  rule: GenreFilterRule;
+  onChange: (nextRule: GenreFilterRule) => void;
+  disabledTitle?: string;
+  activeTitle?: string;
+  inactiveTitle?: string;
+}
+
+/**
+ * Pulsante compatto "Includi tutti" posizionato sulla riga di "Genere" o "Tag".
+ */
+export const GenreIncludeAllButton: React.FC<GenreIncludeAllButtonProps> = ({
+  rule,
+  onChange,
+  disabledTitle = 'Seleziona almeno 2 elementi (+) per richiedere che siano tutti presenti',
+  activeTitle = 'Attivo (E): deve avere tutti gli elementi selezionati',
+  inactiveTitle = 'Disattivo (O): basta almeno uno degli elementi selezionati',
+}) => {
+  const canToggle = rule.include.length >= 2;
+  const isAllRequired = canToggle && rule.mode === 'AND';
+
+  return (
+    <IncludeAllToggleButton
+      canToggle={canToggle}
+      isAllRequired={isAllRequired}
+      onToggle={() =>
+        onChange({
+          ...rule,
+          mode: isAllRequired ? 'OR' : 'AND',
+        })
+      }
+      disabledTitle={disabledTitle}
+      activeTitle={activeTitle}
+      inactiveTitle={inactiveTitle}
+    />
   );
 };
 

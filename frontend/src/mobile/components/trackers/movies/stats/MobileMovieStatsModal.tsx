@@ -1,6 +1,7 @@
 // src/mobile/components/trackers/stats/MobileMovieStatsModal.tsx
 import React, { useState } from 'react';
 import { useMovieFullStats } from '@/hooks/queries/useMovieQueries';
+import { useStatsPeriodState } from '@/hooks/trackers/useStatsPeriodState';
 import { MobileTrackerStatsModalShell } from '../../shared/stats/MobileTrackerStatsModalShell';
 import { MobileMovieStatsOverviewSection } from './MobileMovieStatsOverviewSection';
 import { MobileMovieStatsRatingsSection } from './MobileMovieStatsRatingsSection';
@@ -19,7 +20,10 @@ export const MobileMovieStatsModal: React.FC<MobileMovieStatsModalProps> = ({
   onClose,
   zIndexClass = 'z-[10020]',
 }) => {
-  const { data: stats, isLoading, isError, refetch } = useMovieFullStats();
+  const { periodRange, setPeriodRange, isPeriodFiltered } = useStatsPeriodState(isOpen);
+  const { data: stats, isLoading, isError, refetch } = useMovieFullStats(
+    isPeriodFiltered ? periodRange : undefined
+  );
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
   return (
@@ -34,6 +38,8 @@ export const MobileMovieStatsModal: React.FC<MobileMovieStatsModalProps> = ({
         isError={isError || !stats}
         onRetry={() => refetch()}
         onOpenCalendar={() => setIsCalendarOpen(true)}
+        periodRange={periodRange}
+        onPeriodChange={setPeriodRange}
       >
         {stats && (
           <>

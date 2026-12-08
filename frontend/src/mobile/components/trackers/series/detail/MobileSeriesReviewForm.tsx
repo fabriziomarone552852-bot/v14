@@ -5,6 +5,7 @@ import { StarRating } from '@/components/trackers/shared/detail/StarRating';
 import { DatePicker } from '@/components/shared/utils/DatePicker/DatePicker';
 import { ReviewVisibilityIcon } from '@/components/trackers/shared/detail/ReviewVisibilityBadge';
 import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
+import { MobileTrackerReviewTagBar } from '../../shared/detail/MobileTrackerReviewTagBar';
 
 export interface MobileSeriesReviewFormProps {
   editingLogId: number | null;
@@ -17,6 +18,8 @@ export interface MobileSeriesReviewFormProps {
   setReview: (r: string) => void;
   rating: number;
   setRating: (n: number) => void;
+  selectedTagIds?: number[];
+  onChangeTagIds?: (ids: number[]) => void;
   onSave: () => void;
   title?: string;
   placeholder?: string;
@@ -33,6 +36,8 @@ export const MobileSeriesReviewForm: React.FC<MobileSeriesReviewFormProps> = ({
   setReview,
   rating,
   setRating,
+  selectedTagIds,
+  onChangeTagIds,
   onSave,
   title,
   placeholder = 'Cosa ne pensi di questa serie?',
@@ -67,14 +72,20 @@ export const MobileSeriesReviewForm: React.FC<MobileSeriesReviewFormProps> = ({
         </div>
       </div>
 
-      {/* 2. AREA CENTRALE: TEXTAREA */}
-      <div className="flex-1 min-h-0 flex flex-col my-1.5 overflow-hidden">
+      {/* 2. AREA CENTRALE: TEXTAREA + RIGO TAG */}
+      <div className="flex-1 min-h-0 flex flex-col my-1.5 overflow-visible">
         <textarea
           value={review}
           onChange={(e) => setReview(e.target.value)}
           placeholder={placeholder}
           className="w-full flex-1 min-h-[40px] p-3 bg-white border border-gray-200/90 rounded-2xl outline-none resize-none text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all leading-relaxed shadow-2xs overflow-y-auto custom-scrollbar"
         />
+        {selectedTagIds !== undefined && onChangeTagIds !== undefined && (
+          <MobileTrackerReviewTagBar
+            selectedTagIds={selectedTagIds}
+            onChangeTagIds={onChangeTagIds}
+          />
+        )}
       </div>
 
       {/* 3. SEZIONE INFERIORE: 4 colonne (Calendario, Privacy, Salva x2) */}

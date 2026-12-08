@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StarRating } from '@/components/trackers/shared/detail/StarRating';
 import { DatePicker } from '@/components/shared/utils/DatePicker/DatePicker';
 import { ReviewVisibilityIcon } from '@/components/trackers/shared/detail/ReviewVisibilityBadge';
+import { DesktopTrackerReviewTagBar } from '@/components/trackers/shared/detail/DesktopTrackerReviewTagBar';
 
 interface SeriesReviewFormProps {
   editingLogId: number | null;
@@ -14,6 +15,8 @@ interface SeriesReviewFormProps {
   setReview: (r: string) => void;
   rating: number;
   setRating: (n: number) => void;
+  selectedTagIds?: number[];
+  onChangeTagIds?: (ids: number[]) => void;
   onSave: () => void;
   title?: string;
   placeholder?: string;
@@ -30,6 +33,8 @@ export const SeriesReviewForm: React.FC<SeriesReviewFormProps> = ({
   setReview,
   rating,
   setRating,
+  selectedTagIds,
+  onChangeTagIds,
   onSave,
   title,
   placeholder = 'Cosa ne pensi di questa serie?',
@@ -38,7 +43,7 @@ export const SeriesReviewForm: React.FC<SeriesReviewFormProps> = ({
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
   return (
-    <div className="flex flex-col h-full animate-fadeIn">
+    <div className="flex flex-col h-full w-full min-w-0 animate-fadeIn">
       {/* Header bar */}
       <div className="flex items-center justify-between pb-4 mb-4">
         <div className="flex items-center gap-3">
@@ -170,7 +175,7 @@ export const SeriesReviewForm: React.FC<SeriesReviewFormProps> = ({
       </div>
 
       {/* Review text input */}
-      <div className="flex flex-col flex-1 min-h-0 mb-4">
+      <div className="flex flex-col flex-1 min-h-[180px] mb-2">
         <textarea
           value={review}
           onChange={(e) => setReview(e.target.value)}
@@ -179,12 +184,23 @@ export const SeriesReviewForm: React.FC<SeriesReviewFormProps> = ({
         />
       </div>
 
+      {/* Barra Tag (stile Review Mesi/Anni) sopra al rating e al tasto Salva */}
+      {selectedTagIds !== undefined && onChangeTagIds !== undefined && (
+        <div className="w-full min-w-0 border-t border-gray-100 pt-1.5 pb-1 shrink-0">
+          <DesktopTrackerReviewTagBar
+            selectedTagIds={selectedTagIds}
+            onChangeTagIds={onChangeTagIds}
+          />
+        </div>
+      )}
+
       {/* Footer bar */}
-      <div className="flex items-center justify-between pt-4 border-t border-gray-100 shrink-0">
+      <div className="flex items-center justify-between pt-3 border-t border-gray-100 shrink-0">
         <StarRating value={rating} onChange={setRating} hideNumber size="xl" />
         <button
+          type="button"
           onClick={onSave}
-          className="px-8 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md transition-colors"
+          className="px-8 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md transition-colors cursor-pointer"
         >
           Salva
         </button>

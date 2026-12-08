@@ -102,6 +102,12 @@ export interface TMDBSeries {
   season_logs?: UserSeasonLog[];
 }
 
+export interface TrackerReviewTagItem {
+  id: number;
+  category_name: string;
+  colore: string | null;
+}
+
 export interface UserSeriesLog {
   id: number;
   user_id: number;
@@ -112,6 +118,7 @@ export interface UserSeriesLog {
   watched_at?: string | null;
   updated_at?: string | null;
   comments: ReviewComment[];
+  tags?: TrackerReviewTagItem[];
 }
 
 export interface UserSeasonLog {
@@ -209,6 +216,7 @@ export interface FriendSeriesLog {
   updated_at: string;
   watched_at?: string | null;
   comments: ReviewComment[];
+  tags?: TrackerReviewTagItem[];
 }
 
 export interface FriendEpisodeLog {
@@ -318,6 +326,7 @@ export interface MediaList {
 
 export interface GenreDistribution {
   genre: string;
+  count?: number;
   percentage: number;
 }
 
@@ -360,12 +369,16 @@ export interface RewatchedItem {
 
 export interface TVFullStats {
   genres_distribution: GenreDistribution[];
+  genres_completed_distribution?: GenreDistribution[];
   time_trend: Record<string, TimeTrendPeriod[]>;
-  total_watch_time: { days: number; hours: number };
+  total_watch_time: { days: number; hours: number; minutes?: number };
   completion_rate: { percentage: number; completed: number; dropped: number };
-  watchlist_forecast: { estimated_date: string | null };
+  watchlist_forecast: { estimated_date: string | null; remaining_minutes?: number; daily_pace?: number };
   platform_distribution: PlatformDistribution[];
-  viewing_habits: { by_day: Record<string, number> };
+  viewing_habits: {
+    by_day: Record<string, number>;
+    by_day_episodes?: Record<string, number>;
+  };
   graveyard: GraveyardSeries[];
   satisfaction_index: { period: string; index: number }[];
   personal_records: { max_episodes_in_day: number; max_episodes_day: string | null };
@@ -389,6 +402,7 @@ export interface TVFullStats {
   most_rewatched_episodes: RewatchedItem[];
   rewatch_comparison: { first_watch_hours: number; rewatch_hours: number };
   guilty_pleasures: RewatchedItem[];
+  is_period_filtered?: boolean;
 }
 
 export interface GenericSuccessResponse {
@@ -411,6 +425,7 @@ export interface SeriesLogMutationPayload {
   notes?: string | null;
   review_visibility?: string;
   watched_at?: string | null;
+  tag_ids?: number[];
 }
 
 export interface SeasonLogMutationPayload {
@@ -441,6 +456,7 @@ export interface UnifiedReviewData<TLog extends AnyReviewLog = AnyReviewLog> {
   review_visibility?: 'private' | 'friends_only' | 'public' | string;
   viewing_platform_name?: string | null;
   comments: ReviewComment[];
+  tags?: TrackerReviewTagItem[];
   is_mine: boolean;
   original_log?: TLog | null;
 }

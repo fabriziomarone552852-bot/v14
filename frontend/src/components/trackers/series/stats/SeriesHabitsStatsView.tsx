@@ -5,14 +5,20 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { userGoalsApi } from '@/api/userGoalsApi';
 import { useSeriesStats } from '@/hooks/queries/useTrackersQueries';
 import { EditIcon } from '@/components/shared/utils/Icons';
+import {
+  GenreDistributionList,
+  PlatformDistributionList,
+} from '@/components/trackers/shared/stats';
 
 interface Props {
   stats: TVFullStats;
 }
 
 export const SeriesHabitsStatsView: React.FC<Props> = ({ stats }) => {
+  const isPeriodFiltered = Boolean(stats.is_period_filtered);
   const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString());
   const [habitViewMode, setHabitViewMode] = useState<'hours' | 'episodes'>('hours');
+  const [genreViewMode, setGenreViewMode] = useState<'in_list' | 'completed'>('in_list');
 
   const { data: statsData } = useSeriesStats();
   const { data: goalData, refetch: refetchGoal } = useQuery({
@@ -46,65 +52,112 @@ export const SeriesHabitsStatsView: React.FC<Props> = ({ stats }) => {
     setIsEditingGoal(false);
   };
 
+  const hasRealEpCounts = Boolean(stats.viewing_habits?.by_day_episodes);
+  const activeDayMap =
+    habitViewMode === 'episodes' && stats.viewing_habits?.by_day_episodes
+      ? stats.viewing_habits.by_day_episodes
+      : ((stats.viewing_habits?.by_day as Record<string, number>) || {});
+  const dayEntries = Object.entries(activeDayMap);
+  const maxDayCount = Math.max(1, ...dayEntries.map(([, val]) => Number(val) || 0));
+
+  const effectiveGenreMode = isPeriodFiltered ? 'in_list' : genreViewMode;
+  const activeGenres =
+    effectiveGenreMode === 'completed'
+      ? stats.genres_completed_distribution || []
+      : stats.genres_distribution || [];
+
   return (
     <div className="gap-6 animate-in slide-in-from-bottom-4 duration-500 flex flex-col h-full text-left">
-      {/* Top Row: Last 7 Days & Monthly Trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 shrink-0 h-52">
+      {/* Top Row: Last 7 Days / Media Giorni & Monthly Trend (solo Generale) */}
+      <div
+        className={`grid grid-cols-1 ${
+          isPeriodFiltered ? '' : 'lg:grid-cols-3'
+        } gap-6 shrink-0 h-56`}
+      >
         <div
-          className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 lg:col-span-1 flex flex-col h-full overflow-hidden cursor-pointer hover:border-blue-300 transition-colors"
-          onClick={() => setHabitViewMode((m) => (m === 'hours' ? 'episodes' : 'hours'))}
-          title="Clicca per alternare Ore/Episodi"
+          className={`bg-white rounded-2xl p-4 shadow-sm border border-slate-200 ${
+            isPeriodFiltered ? '' : 'lg:col-span-1'
+          } flex flex-col h-full overflow-hidden`}
         >
-          <h3 className="text-sm font-extrabold text-slate-800 mb-2 border-b border-slate-100 pb-1 shrink-0 select-none">
-            Ultimi 7 Giorni
-          </h3>
+          <div className="flex justify-between items-center mb-2 border-b border-slate-100 pb-1.5 shrink-0 gap-2">
+            <h3 className="text-sm font-extrabold text-slate-800 select-none truncate">
+              {isPeriodFiltered ? 'Media per Giorno' : 'Ultimi 7 Giorni'}
+            </h3>
+            <div className="bg-slate-100 rounded-full p-0.5 flex shrink-0">
+              <button
+                type="button"
+                onClick={() => setHabitViewMode('hours')}
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                  habitViewMode === 'hours'
+                    ? 'bg-white text-slate-800 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Ore
+              </button>
+              <button
+                type="button"
+                onClick={() => setHabitViewMode('episodes')}
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                  habitViewMode === 'episodes'
+                    ? 'bg-white text-slate-800 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Episodi
+              </button>
+            </div>
+          </div>
+
           <div className="flex-1 overflow-hidden flex flex-col justify-around">
-            {stats.viewing_habits?.by_day &&
-              Object.entries(stats.viewing_habits.by_day as Record<string, number>).map(
-                ([day, count]) => {
-                  const maxCount = Math.max(
-                    ...(Object.values(stats.viewing_habits.by_day) as number[]),
-                    1
-                  );
-                  const pct = maxCount > 0 ? (count / maxCount) * 100 : 0;
+            {dayEntries.map(([day, rawVal]) => {
+              const val = Number(rawVal) || 0;
+              const pct = maxDayCount > 0 ? (val / maxDayCount) * 100 : 0;
 
-                  let displayStr = '';
-                  if (habitViewMode === 'hours') {
-                    const h = Math.floor(count / 60);
-                    const m = count % 60;
-                    displayStr =
-                      count === 0 ? '0m' : h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
-                  } else {
-                    displayStr = `${Math.round(count / 45)} ep`;
-                  }
+              let displayStr = '';
+              if (habitViewMode === 'hours') {
+                const mins = Math.round(val);
+                const h = Math.floor(mins / 60);
+                const m = mins % 60;
+                displayStr =
+                  mins === 0 ? '0m' : h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+              } else if (hasRealEpCounts) {
+                const epFormatted = isPeriodFiltered
+                  ? val === 0
+                    ? '0'
+                    : Number.isInteger(val)
+                    ? String(val)
+                    : val.toFixed(1)
+                  : String(Math.round(val));
+                displayStr = `${epFormatted} ep`;
+              } else {
+                displayStr = `${Math.round(val / 45)} ep`;
+              }
 
-                  return (
-                    <div key={day} className="flex items-center gap-2">
-                      <span
-                        className="w-24 text-xs font-bold text-slate-600 truncate"
-                        title={day}
-                      >
-                        {day}
-                      </span>
-                      <div className="flex-1 h-2.5 bg-slate-100 rounded-sm overflow-hidden">
-                        <div
-                          className="h-full bg-indigo-500 rounded-sm"
-                          style={{
-                            width: `${pct}%`,
-                            opacity: Math.max(0.2, pct / 100),
-                          }}
-                        />
-                      </div>
-                      <span className="w-12 text-right text-[10px] font-bold text-slate-400">
-                        {displayStr}
-                      </span>
-                    </div>
-                  );
-                }
-              )}
+              return (
+                <div key={day} className="flex items-center gap-2">
+                  <span className="w-24 text-xs font-bold text-slate-600 truncate" title={day}>
+                    {day}
+                  </span>
+                  <div className="flex-1 h-2.5 bg-slate-100 rounded-sm overflow-hidden">
+                    <div
+                      className="h-full bg-indigo-500 rounded-sm transition-all duration-300"
+                      style={{
+                        width: `${pct}%`,
+                        opacity: Math.max(0.2, pct / 100),
+                      }}
+                    />
+                  </div>
+                  <span className="w-14 text-right text-[10px] font-bold text-slate-400 tabular-nums">
+                    {displayStr}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
 
+        {!isPeriodFiltered && (
         <div
           className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 lg:col-span-2 flex flex-col h-full overflow-hidden cursor-pointer hover:border-blue-300 transition-colors"
           onClick={() => setHabitViewMode((m) => (m === 'hours' ? 'episodes' : 'hours'))}
@@ -224,60 +277,59 @@ export const SeriesHabitsStatsView: React.FC<Props> = ({ stats }) => {
             )}
           </div>
         </div>
+        )}
       </div>
 
       {/* Bottom Row: Genres & Platforms */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 min-h-0">
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col overflow-hidden">
-          <h3 className="text-lg font-extrabold text-slate-800 mb-4 border-b border-slate-100 pb-2 shrink-0">
-            I Tuoi Generi Preferiti (Top 5)
-          </h3>
-          <div className="flex-1 flex flex-col justify-around">
-            {stats.genres_distribution?.slice(0, 5).map((g, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <span className="w-28 text-sm font-bold text-slate-600 truncate">{g.genre}</span>
-                <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-blue-500 rounded-full"
-                    style={{ width: `${g.percentage}%` }}
-                  />
-                </div>
-                <span className="w-12 text-right text-sm font-black text-blue-600">
-                  {g.percentage}%
-                </span>
+        <GenreDistributionList
+          distribution={activeGenres}
+          title="I Tuoi Generi Preferiti (Top 5)"
+          limit={5}
+          barColorClass={effectiveGenreMode === 'completed' ? 'bg-emerald-500' : 'bg-blue-500'}
+          valueColorClass={effectiveGenreMode === 'completed' ? 'text-emerald-600' : 'text-blue-600'}
+          emptyMessage={
+            effectiveGenreMode === 'completed'
+              ? 'Nessuna serie completata al momento.'
+              : 'Nessun dato sui generi nel periodo selezionato.'
+          }
+          headerRight={
+            !isPeriodFiltered ? (
+              <div className="bg-slate-100 rounded-full p-1 flex shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setGenreViewMode('in_list')}
+                  className={`px-3 py-1 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                    effectiveGenreMode === 'in_list'
+                      ? 'bg-white text-slate-800 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  In lista
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGenreViewMode('completed')}
+                  className={`px-3 py-1 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                    effectiveGenreMode === 'completed'
+                      ? 'bg-white text-slate-800 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  Completate
+                </button>
               </div>
-            ))}
-          </div>
-        </div>
+            ) : undefined
+          }
+        />
 
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col overflow-hidden">
-          <h3 className="text-lg font-extrabold text-slate-800 mb-4 border-b border-slate-100 pb-2 shrink-0">
-            Top Network
-          </h3>
-          <div className="flex-1 flex flex-col justify-around">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
-              {stats.platform_distribution?.slice(0, 8).map((p, i) => (
-                <div key={i} className="flex items-center gap-3">
-                  <span className="text-xl shrink-0 opacity-80">📺</span>
-                  <div className="flex-1 overflow-hidden">
-                    <span className="text-xs font-bold text-slate-600 truncate block">
-                      {p.platform}
-                    </span>
-                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
-                      <div
-                        className="h-full bg-purple-500 rounded-full"
-                        style={{ width: `${p.percentage}%` }}
-                      />
-                    </div>
-                  </div>
-                  <span className="text-xs font-black text-purple-600 shrink-0">
-                    {p.percentage}%
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        <PlatformDistributionList
+          distribution={stats.platform_distribution || []}
+          title="Top Network"
+          subtitle="Piattaforme di visione"
+          barColorClass="bg-purple-500"
+          emptyMessage="Nessuna piattaforma registrata."
+        />
       </div>
     </div>
   );

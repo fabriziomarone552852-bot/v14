@@ -45,6 +45,14 @@ export const MobileMovieStatsOverviewSection: React.FC<MobileMovieStatsOverviewS
   stats,
 }) => {
   const { data: movies = [] } = useMyMovies();
+  const isPeriodFiltered = Boolean(stats.is_period_filtered);
+  const activeMovieTmdbIds = React.useMemo(
+    () =>
+      isPeriodFiltered && stats.watched_movie_ids_in_period
+        ? new Set(stats.watched_movie_ids_in_period)
+        : undefined,
+    [isPeriodFiltered, stats.watched_movie_ids_in_period]
+  );
 
   const estimatedDateStr = stats.watchlist_forecast?.estimated_date
     ? new Date(stats.watchlist_forecast.estimated_date).toLocaleDateString('it-IT')
@@ -84,21 +92,27 @@ export const MobileMovieStatsOverviewSection: React.FC<MobileMovieStatsOverviewS
           </span>
         </div>
 
-        {/* Card 2: Tasso di Completamento */}
-        <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex flex-col items-center justify-center text-center">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-            Completamento
-          </span>
-          <div className="text-xl sm:text-2xl font-black text-green-500 mb-0.5 leading-tight">
-            {stats.completion_rate?.percentage || 0}%
+        {/* Card 2: Tasso di Completamento (solo in modalità Generale) */}
+        {!isPeriodFiltered && (
+          <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex flex-col items-center justify-center text-center">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+              Completamento
+            </span>
+            <div className="text-xl sm:text-2xl font-black text-green-500 mb-0.5 leading-tight">
+              {stats.completion_rate?.percentage || 0}%
+            </div>
+            <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider truncate max-w-full px-1">
+              {stats.completion_rate?.watched || 0} visti, {stats.completion_rate?.to_watch || 0} in lista
+            </span>
           </div>
-          <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider truncate max-w-full px-1">
-            {stats.completion_rate?.watched || 0} visti, {stats.completion_rate?.to_watch || 0} in lista
-          </span>
-        </div>
+        )}
 
-        {/* Card 3: Proiezioni Future */}
-        <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex flex-col items-center justify-center text-center">
+        {/* Card 3: Proiezioni Future (adattata al ritmo del periodo) */}
+        <div
+          className={`bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex flex-col items-center justify-center text-center ${
+            isPeriodFiltered ? 'col-span-2 order-last' : ''
+          }`}
+        >
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
             Proiezioni Future
           </span>
@@ -106,7 +120,7 @@ export const MobileMovieStatsOverviewSection: React.FC<MobileMovieStatsOverviewS
             {estimatedDateStr}
           </div>
           <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">
-            Fine lista al ritmo attuale
+            {isPeriodFiltered ? 'Fine lista al ritmo del periodo' : 'Fine lista al ritmo attuale'}
           </span>
         </div>
 
@@ -124,51 +138,59 @@ export const MobileMovieStatsOverviewSection: React.FC<MobileMovieStatsOverviewS
         </div>
       </div>
 
-      {/* 2. Statistiche Ultimi 30gg e Ultimi 365gg con stile unificato */}
-      <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {/* Card 30 giorni */}
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 flex flex-col gap-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-              Ultimi 30 giorni
-            </span>
-            <div className="flex items-center justify-between pt-0.5">
-              <div className="flex items-baseline gap-1">
-                <span className="text-xl font-black text-blue-600">
-                  {moviesLastMonth}
-                </span>
-                <span className="text-xs font-bold text-slate-500 uppercase">
-                  {moviesLastMonth === 1 ? 'film' : 'film'}
-                </span>
+      {/* 2. Statistiche Ultimi 30gg e Ultimi 365gg con stile unificato (solo in Generale) */}
+      {!isPeriodFiltered && (
+        <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {/* Card 30 giorni */}
+            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 flex flex-col gap-1">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                Ultimi 30 giorni
+              </span>
+              <div className="flex items-center justify-between pt-0.5">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-xl font-black text-blue-600">
+                    {moviesLastMonth}
+                  </span>
+                  <span className="text-xs font-bold text-slate-500 uppercase">
+                    {moviesLastMonth === 1 ? 'film' : 'film'}
+                  </span>
+                </div>
+                {renderDurationMetric(minsLastMonth)}
               </div>
-              {renderDurationMetric(minsLastMonth)}
             </div>
-          </div>
 
-          {/* Card 365 giorni */}
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 flex flex-col gap-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-              Ultimi 365 giorni
-            </span>
-            <div className="flex items-center justify-between pt-0.5">
-              <div className="flex items-baseline gap-1">
-                <span className="text-xl font-black text-blue-600">
-                  {moviesLastYear}
-                </span>
-                <span className="text-xs font-bold text-slate-500 uppercase">
-                  {moviesLastYear === 1 ? 'film' : 'film'}
-                </span>
+            {/* Card 365 giorni */}
+            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 flex flex-col gap-1">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                Ultimi 365 giorni
+              </span>
+              <div className="flex items-center justify-between pt-0.5">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-xl font-black text-blue-600">
+                    {moviesLastYear}
+                  </span>
+                  <span className="text-xs font-bold text-slate-500 uppercase">
+                    {moviesLastYear === 1 ? 'film' : 'film'}
+                  </span>
+                </div>
+                {renderDurationMetric(minsLastYear)}
               </div>
-              {renderDurationMetric(minsLastYear)}
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* 3. Saghe & Collezioni (Franchise Tracker) */}
       <FranchiseTrackerList
         movies={movies}
+        activeMovieTmdbIds={activeMovieTmdbIds}
         title="Saghe & Collezioni"
+        subtitle={
+          isPeriodFiltered
+            ? 'Saghe con almeno un film visto nel periodo'
+            : 'Saghe e collezioni che stai seguendo'
+        }
         className="max-h-80"
       />
     </div>

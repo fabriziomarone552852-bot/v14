@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback } from 'react';
+import React, { Suspense, useCallback, useEffect } from 'react';
 import {
   useTrackerModalStack,
   type TrackerModalStackEntry,
@@ -15,6 +15,11 @@ const IS_MOBILE_BUILD = import.meta.env.VITE_APP_TARGET === 'mobile';
 const LazyMobilePersonDetailModal = React.lazy(() =>
   import('@/mobile/components/trackers/shared/detail/MobilePersonDetailModal').then((m) => ({
     default: m.MobilePersonDetailModal,
+  }))
+);
+const LazyMobileMediaTagModal = React.lazy(() =>
+  import('@/mobile/components/trackers/shared/detail/MobileMediaTagModal').then((m) => ({
+    default: m.MobileMediaTagModal,
   }))
 );
 const LazyMobileMovieDetailModal = React.lazy(() =>
@@ -36,6 +41,14 @@ const LazyDesktopPersonDetailModal = !IS_MOBILE_BUILD
     )
   : null;
 
+const LazyDesktopMediaTagModal = !IS_MOBILE_BUILD
+  ? React.lazy(() =>
+      import('@/components/trackers/shared/detail/MediaTagModal').then((m) => ({
+        default: m.MediaTagModal,
+      }))
+    )
+  : null;
+
 const LazyDesktopMovieDetailModal = !IS_MOBILE_BUILD
   ? React.lazy(() =>
       import('@/components/trackers/movies/detail/MovieDetailModal').then((m) => ({
@@ -52,7 +65,7 @@ const LazyDesktopSeriesDetailModal = !IS_MOBILE_BUILD
     )
   : null;
 
-const STACK_Z_INDEX_CLASS = 'z-[10038]';
+const STACK_Z_INDEX_CLASS = 'z-[10042]';
 const STACK_BACK_HANDLER_PRIORITY = 10;
 
 interface ActiveTrackerStackRendererProps {
@@ -64,7 +77,13 @@ interface ActiveTrackerStackRendererProps {
  * query né mutazioni quando l'utente naviga in altre aree dell'app.
  */
 const ActiveTrackerStackRenderer: React.FC<ActiveTrackerStackRendererProps> = ({ entry }) => {
-  const { pop, pushMovie, pushSeries, updateTopPersonUiState } = useTrackerModalStack();
+  const {
+    pop,
+    pushMovie,
+    pushSeries,
+    updateTopPersonUiState,
+    updateTopMediaTagUiState,
+  } = useTrackerModalStack();
   const { confirm } = useConfirm();
   const { data: myMovies = [] } = useMyMovies();
   const { data: mySeries = [] } = useMySeries();
@@ -141,6 +160,50 @@ const ActiveTrackerStackRenderer: React.FC<ActiveTrackerStackRendererProps> = ({
     );
   }
 
+  if (entry.type === 'media_tag') {
+    const handleSelectMovieReview = (tmdbId: number, logId: number) =>
+      pushMovie(tmdbId, entry.surface, {
+        initialTab: 'review',
+        initialReviewLogId: logId,
+      });
+
+    const handleSelectSeriesReview = (tmdbId: number, logId: number) =>
+      pushSeries(tmdbId, entry.surface, {
+        initialTab: 'review',
+        initialReviewLogId: logId,
+      });
+
+    if (isMobileSurface || !LazyDesktopMediaTagModal) {
+      return (
+        <LazyMobileMediaTagModal
+          key={entry.uid}
+          isOpen={true}
+          tag={entry.tag}
+          onClose={pop}
+          onSelectMovieReview={handleSelectMovieReview}
+          onSelectSeriesReview={handleSelectSeriesReview}
+          zIndexClass={STACK_Z_INDEX_CLASS}
+          initialUiState={entry.uiState}
+          onUiStateChange={updateTopMediaTagUiState}
+        />
+      );
+    }
+
+    return (
+      <LazyDesktopMediaTagModal
+        key={entry.uid}
+        isOpen={true}
+        tag={entry.tag}
+        onClose={pop}
+        onSelectMovieReview={handleSelectMovieReview}
+        onSelectSeriesReview={handleSelectSeriesReview}
+        zIndexClass={STACK_Z_INDEX_CLASS}
+        initialUiState={entry.uiState}
+        onUiStateChange={updateTopMediaTagUiState}
+      />
+    );
+  }
+
   if (entry.type === 'movie') {
     const trackedMovie = myMovies.find((m) => m.tmdb_id === entry.tmdbId);
     const targetMovie = trackedMovie || { tmdb_id: entry.tmdbId };
@@ -152,6 +215,8 @@ const ActiveTrackerStackRenderer: React.FC<ActiveTrackerStackRendererProps> = ({
           isOpen={true}
           onClose={pop}
           movie={targetMovie}
+          initialTab={entry.initialTab}
+          initialReviewLogId={entry.initialReviewLogId}
           onToggleTrack={handleToggleMovieTrack}
           onSelectRecommendation={(rec) => {
             const targetId = extractMovieTmdbId(rec);
@@ -171,6 +236,8 @@ const ActiveTrackerStackRenderer: React.FC<ActiveTrackerStackRendererProps> = ({
         isOpen={true}
         onClose={pop}
         movie={targetMovie}
+        initialTab={entry.initialTab}
+        initialReviewLogId={entry.initialReviewLogId}
         onToggleTrack={handleToggleMovieTrack}
         onSelectRecommendation={(rec) => {
           const targetId = extractMovieTmdbId(rec);
@@ -194,6 +261,8 @@ const ActiveTrackerStackRenderer: React.FC<ActiveTrackerStackRendererProps> = ({
         isOpen={true}
         onClose={pop}
         series={targetSeries}
+        initialTab={entry.initialTab}
+        initialReviewLogId={entry.initialReviewLogId}
         onToggleTrack={handleToggleSeriesTrack}
         onSelectRecommendation={(rec) => {
           const targetId = rec.tmdb_id ?? rec.id;
@@ -213,6 +282,8 @@ const ActiveTrackerStackRenderer: React.FC<ActiveTrackerStackRendererProps> = ({
       isOpen={true}
       onClose={pop}
       series={targetSeries}
+      initialTab={entry.initialTab}
+      initialReviewLogId={entry.initialReviewLogId}
       onToggleTrack={handleToggleSeriesTrack}
       onSelectRecommendation={(rec) => {
         const targetId = rec.tmdb_id ?? rec.id;
@@ -233,12 +304,21 @@ const ActiveTrackerStackRenderer: React.FC<ActiveTrackerStackRendererProps> = ({
 export const TrackerModalStackHost: React.FC = () => {
   const { stack } = useTrackerModalStack();
 
+  // Precarica i modali mobile quando lo stack è attivo così il passaggio tra tag e recensione non mostra schermate sottostanti
+  useEffect(() => {
+    if (stack.length === 0) return;
+    void import('@/mobile/components/trackers/shared/detail/MobileMediaTagModal');
+    void import('@/mobile/components/trackers/shared/detail/MobilePersonDetailModal');
+    void import('@/mobile/components/trackers/movies/detail/MobileMovieDetailModal');
+    void import('@/mobile/components/trackers/series/detail/MobileTVSeriesDetailModal');
+  }, [stack.length]);
+
   if (stack.length === 0) return null;
 
   const activeEntry = stack[stack.length - 1];
 
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<div className={`fixed inset-0 ${STACK_Z_INDEX_CLASS} bg-white`} />}>
       <ActiveTrackerStackRenderer entry={activeEntry} />
     </Suspense>
   );

@@ -8,7 +8,7 @@ import enum
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, JSON, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.core.database import Base
@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
     from backend.domains.categories.models import UserCategory
+    from backend.domains.events.models import Event
     from backend.domains.users.models import User
 
 
@@ -29,9 +30,18 @@ class PrioritaEnum(str, enum.Enum):
 
 
 class Task(Base):
-    """User task with optional user-specific category and parent task."""
+    """User task with optional user-specific category, parent task, and linked event."""
 
     __tablename__ = "tasks"
+    __table_args__ = (
+        Index(
+            "uq_tasks_event_id",
+            "event_id",
+            unique=True,
+            postgresql_where=text("event_id IS NOT NULL"),
+            sqlite_where=text("event_id IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
@@ -83,6 +93,13 @@ class Task(Base):
         index=True,
     )
 
+    event_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("events.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+
     reminders: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
 
     category: Mapped[Optional["UserCategory"]] = relationship(
@@ -94,6 +111,11 @@ class Task(Base):
     user: Mapped["User"] = relationship(
         "User",
         back_populates="tasks",
+    )
+
+    event: Mapped[Optional["Event"]] = relationship(
+        "Event",
+        back_populates="linked_task",
     )
 
     parent: Mapped[Optional["Task"]] = relationship(

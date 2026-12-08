@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import type { Movie, MovieDetailTarget, UserMovieLog } from '@/types/movies';
 import { useMovieReviewTabLogic } from './useMovieReviewTabLogic';
 import { MovieMainOverview } from './MovieMainOverview';
@@ -9,6 +9,7 @@ import { ReviewCommentInput } from '@/components/trackers/shared/detail/ReviewCo
 import { FriendsReviewsListView } from '@/components/trackers/shared/detail/FriendsReviewsListView';
 import { FriendDetailReviewsView } from '@/components/trackers/shared/detail/FriendDetailReviewsView';
 import { aggregateFriendsReviews } from '@/utils/ratingUtils';
+import { useTrackerModalStack } from '@/context/TrackerModalStackContext';
 
 interface MovieReviewTabProps {
   movieTmdbId: number;
@@ -16,6 +17,7 @@ interface MovieReviewTabProps {
   userMovie?: Movie;
   initialReviewLogId?: number;
   onAddTracking?: () => void;
+  onWritingReviewChange?: (isWriting: boolean) => void;
 }
 
 export const MovieReviewTab: React.FC<MovieReviewTabProps> = ({
@@ -24,7 +26,9 @@ export const MovieReviewTab: React.FC<MovieReviewTabProps> = ({
   userMovie,
   initialReviewLogId,
   onAddTracking,
+  onWritingReviewChange,
 }) => {
+  const { pushMediaTag } = useTrackerModalStack();
   const {
     view,
     setView,
@@ -39,6 +43,8 @@ export const MovieReviewTab: React.FC<MovieReviewTabProps> = ({
     setReview,
     visibility,
     setVisibility,
+    selectedTagIds,
+    setSelectedTagIds,
     platform,
     setPlatform,
     allPlatforms,
@@ -78,6 +84,13 @@ export const MovieReviewTab: React.FC<MovieReviewTabProps> = ({
     onAddTracking,
   });
 
+  useEffect(() => {
+    onWritingReviewChange?.(view === 'form');
+    return () => {
+      onWritingReviewChange?.(false);
+    };
+  }, [view, onWritingReviewChange]);
+
   // 1. Form View (Nuova / Modifica Recensione Film)
   if (view === 'form') {
     return (
@@ -95,6 +108,8 @@ export const MovieReviewTab: React.FC<MovieReviewTabProps> = ({
         setReview={setReview}
         rating={rating}
         setRating={setRating}
+        selectedTagIds={selectedTagIds}
+        onChangeTagIds={setSelectedTagIds}
         onSave={handleSave}
       />
     );
@@ -118,6 +133,7 @@ export const MovieReviewTab: React.FC<MovieReviewTabProps> = ({
             notes: log.notes || '',
             updated_at: log.watched_at || log.updated_at || new Date().toISOString(),
             comments: log.comments || [],
+            tags: log.tags || [],
             is_mine: true,
             review_visibility: log.review_visibility,
             viewing_platform_name: log.viewing_platform_name,
@@ -183,6 +199,7 @@ export const MovieReviewTab: React.FC<MovieReviewTabProps> = ({
             notes: log.notes || '',
             updated_at: log.watched_at,
             comments: log.comments || [],
+            tags: log.tags || [],
             is_mine: false,
             review_visibility: log.review_visibility,
             viewing_platform_name: log.viewing_platform_name,
@@ -214,6 +231,7 @@ export const MovieReviewTab: React.FC<MovieReviewTabProps> = ({
             : undefined
         }
         onReply={(name) => commentMentions.handleReplyClick(name)}
+        onSelectTag={(tag) => pushMediaTag(tag, 'desktop')}
         commentInputSlot={
           <ReviewCommentInput
             commentText={commentMentions.commentText}

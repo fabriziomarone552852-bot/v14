@@ -61,13 +61,14 @@ export const DayOfWeekHabitsChart: React.FC<DayOfWeekHabitsChartProps> = ({
       <div className="flex-1 min-h-0 flex items-end justify-center gap-2 sm:gap-3 pt-4">
         {dayList.map(({ key, label, count }) => {
           const pct = maxDayCount > 0 ? (count / maxDayCount) * 100 : 0;
+          const displayCount = Number.isInteger(count) ? String(count) : count.toFixed(1);
           return (
             <div
               key={key}
               className="flex flex-col items-center gap-1.5 flex-1 group h-full justify-end max-w-[48px]"
             >
-              <span className="text-xs font-bold text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity">
-                {count}
+              <span className="text-xs font-bold text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
+                {displayCount}
               </span>
               <div
                 className={`w-full rounded-t-lg transition-all duration-500 ${barColorClass} ${barHoverColorClass}`}

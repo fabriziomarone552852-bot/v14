@@ -22,6 +22,7 @@ class CategoryGenre(IntEnum):
     COMMON = 3
     MOOD = 4
     TAG = 5
+    MEDIA_TAG = 6
 
 
 def _normalize_name(value: str) -> str:
@@ -57,7 +58,7 @@ class CategoryBase(StrictBaseModel):
     )
     genre: CategoryGenre = Field(
         CategoryGenre.COMMON,
-        description="1=solo tasks, 2=solo events, 3=comune, 4=mood, 5=tag",
+        description="1=solo tasks, 2=solo events, 3=comune, 4=mood, 5=tag, 6=tag media",
     )
 
     @field_validator("category_name")
@@ -84,7 +85,7 @@ class CategoryUpdate(StrictBaseModel):
     )
     genre: Optional[CategoryGenre] = Field(
         None,
-        description="1=solo tasks, 2=solo events, 3=comune, 4=mood, 5=tag",
+        description="1=solo tasks, 2=solo events, 3=comune, 4=mood, 5=tag, 6=tag media",
     )
 
     @field_validator("category_name")

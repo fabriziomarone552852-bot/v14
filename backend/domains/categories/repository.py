@@ -53,15 +53,25 @@ def list_for_user(
     query = db.query(UserCategory).filter(UserCategory.user_id == user_id)
 
     if genre is not None:
-        query = query.filter(
-            UserCategory.genre.in_([genre, CategoryGenre.COMMON])
+        isolated_genres = (
+            CategoryGenre.MOOD,
+            CategoryGenre.TAG,
+            CategoryGenre.MEDIA_TAG,
         )
+        if genre in isolated_genres:
+            query = query.filter(UserCategory.genre == genre)
+        else:
+            query = query.filter(
+                UserCategory.genre.in_([genre, CategoryGenre.COMMON])
+            )
 
     genre_sort = case(
         (UserCategory.genre == CategoryGenre.COMMON, 0),
         (UserCategory.genre == CategoryGenre.TASKS, 1),
         (UserCategory.genre == CategoryGenre.EVENTS, 2),
         (UserCategory.genre == CategoryGenre.MOOD, 3),
+        (UserCategory.genre == CategoryGenre.TAG, 4),
+        (UserCategory.genre == CategoryGenre.MEDIA_TAG, 5),
         else_=99,
     )
 

@@ -16,6 +16,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { buildUnifiedPlatforms } from '@/components/trackers/shared/platformUtils';
+import { syncSelectedReviewExtras } from '@/utils/ratingUtils';
 
 export type MovieReviewViewState =
   | 'main'
@@ -42,11 +43,6 @@ export const useMovieReviewTabLogic = ({
 }: UseMovieReviewTabLogicProps) => {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const [view, setView] = useState<MovieReviewViewState>(
-    initialReviewLogId ? 'review_detail' : 'main'
-  );
-  const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
-  const [selectedReview, setSelectedReview] = useState<UnifiedReviewData | null>(null);
 
   const {
     addMovieLogMutation,
@@ -67,6 +63,57 @@ export const useMovieReviewTabLogic = ({
     return userMovie?.logs || [];
   }, [userMovie?.logs]);
 
+  const resolveReviewByLogId = useCallback(
+    (logId: number | undefined): UnifiedReviewData | null => {
+      if (!logId) return null;
+      const myLog = logs.find((l) => l.id === logId);
+      if (myLog) {
+        return {
+          id: myLog.id,
+          author_id: String(user?.id || ''),
+          author_name: 'Tu',
+          rating: (myLog.rating || 0) / 2,
+          notes: myLog.notes || '',
+          updated_at: myLog.updated_at || myLog.watched_at || new Date().toISOString(),
+          comments: myLog.comments || [],
+          tags: myLog.tags || [],
+          is_mine: true,
+          review_visibility: myLog.review_visibility,
+          viewing_platform_name: myLog.viewing_platform_name,
+          original_log: myLog,
+        };
+      }
+      const friendLog = friendsLogsData.find((l) => l.id === logId);
+      if (friendLog) {
+        return {
+          id: friendLog.id,
+          author_id: String(friendLog.friend_id),
+          author_name: friendLog.friend_name,
+          author_avatar: friendLog.friend_avatar || '',
+          rating: (friendLog.rating || 0) / 2,
+          notes: friendLog.notes || '',
+          updated_at: friendLog.watched_at || new Date().toISOString(),
+          comments: friendLog.comments || [],
+          tags: friendLog.tags || [],
+          is_mine: false,
+          review_visibility: friendLog.review_visibility,
+          viewing_platform_name: friendLog.viewing_platform_name,
+          original_log: friendLog,
+        };
+      }
+      return null;
+    },
+    [logs, friendsLogsData, user?.id]
+  );
+
+  const [view, setView] = useState<MovieReviewViewState>(
+    initialReviewLogId ? 'review_detail' : 'main'
+  );
+  const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
+  const [selectedReview, setSelectedReview] = useState<UnifiedReviewData | null>(() =>
+    resolveReviewByLogId(initialReviewLogId)
+  );
+
   // Citazioni del film con gestione ottimistica locale
   const [localQuotes, setLocalQuotes] = useState<MovieQuote[]>(userMovie?.quotes || []);
   useEffect(() => {
@@ -77,67 +124,38 @@ export const useMovieReviewTabLogic = ({
 
   const [editingQuoteId, setEditingQuoteId] = useState<number | null>(null);
 
-  // Se aperto con initialReviewLogId, seleziona la recensione
+  // Se aperto con initialReviewLogId, seleziona la recensione (fallback asincrono)
   useEffect(() => {
     if (initialReviewLogId && view === 'review_detail' && !selectedReview) {
-      const myLog = logs.find((l) => l.id === initialReviewLogId);
-      if (myLog) {
-        setSelectedReview({
-          id: myLog.id,
-          author_id: String(user?.id || ''),
-          author_name: 'Tu',
-          rating: (myLog.rating || 0) / 2,
-          notes: myLog.notes || '',
-          updated_at: myLog.updated_at || myLog.watched_at || new Date().toISOString(),
-          comments: myLog.comments || [],
-          is_mine: true,
-          review_visibility: myLog.review_visibility,
-          viewing_platform_name: myLog.viewing_platform_name,
-          original_log: myLog,
-        });
-        return;
-      }
-
-      const friendLog = friendsLogsData.find((l) => l.id === initialReviewLogId);
-      if (friendLog) {
-        setSelectedReview({
-          id: friendLog.id,
-          author_id: String(friendLog.friend_id),
-          author_name: friendLog.friend_name,
-          author_avatar: friendLog.friend_avatar || '',
-          rating: (friendLog.rating || 0) / 2,
-          notes: friendLog.notes || '',
-          updated_at: friendLog.watched_at || new Date().toISOString(),
-          comments: friendLog.comments || [],
-          is_mine: false,
-          review_visibility: friendLog.review_visibility,
-          viewing_platform_name: friendLog.viewing_platform_name,
-          original_log: friendLog,
-        });
+      const resolved = resolveReviewByLogId(initialReviewLogId);
+      if (resolved) {
+        setSelectedReview(resolved);
       }
     }
-  }, [initialReviewLogId, logs, friendsLogsData, user, view, selectedReview]);
+  }, [initialReviewLogId, view, selectedReview, resolveReviewByLogId]);
 
-  // Sincronizza i commenti della recensione selezionata se cambiano nella cache
+  const selectedReviewId = selectedReview?.id;
+  const selectedReviewIsMine = selectedReview?.is_mine;
+
+  // Sincronizza commenti e tag della recensione selezionata solo quando cambiano davvero
   useEffect(() => {
-    if (selectedReview && view === 'review_detail') {
-      if (selectedReview.is_mine) {
-        const updatedLog = logs.find((l) => l.id === selectedReview.id);
-        if (updatedLog) {
-          setSelectedReview((prev) =>
-            prev ? { ...prev, comments: updatedLog.comments || [] } : null
-          );
-        }
-      } else {
-        const updatedLog = friendsLogsData.find((l) => l.id === selectedReview.id);
-        if (updatedLog) {
-          setSelectedReview((prev) =>
-            prev ? { ...prev, comments: updatedLog.comments || [] } : null
-          );
-        }
+    if (!selectedReviewId || view !== 'review_detail') return;
+    if (selectedReviewIsMine) {
+      const updatedLog = logs.find((l) => l.id === selectedReviewId);
+      if (updatedLog) {
+        setSelectedReview((prev) =>
+          syncSelectedReviewExtras(prev, updatedLog.comments, updatedLog.tags)
+        );
+      }
+    } else {
+      const updatedLog = friendsLogsData.find((l) => l.id === selectedReviewId);
+      if (updatedLog) {
+        setSelectedReview((prev) =>
+          syncSelectedReviewExtras(prev, updatedLog.comments, updatedLog.tags)
+        );
       }
     }
-  }, [friendsLogsData, logs, selectedReview, view]);
+  }, [friendsLogsData, logs, selectedReviewId, selectedReviewIsMine, view]);
 
   // Resetta il draft del commento quando si esce dalla recensione o si passa a un'altra recensione
   const prevReviewIdRef = useRef<string | number | null>(null);
@@ -158,6 +176,7 @@ export const useMovieReviewTabLogic = ({
   const [rating, setRating] = useState<number>(0);
   const [review, setReview] = useState<string>('');
   const [visibility, setVisibility] = useState<string>('friends_only');
+  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [platform, setPlatform] = useState<string>('');
   const [reviewDate, setReviewDate] = useState<string>(() => {
     const d = new Date();
@@ -207,6 +226,7 @@ export const useMovieReviewTabLogic = ({
     setRating(0);
     setReview('');
     setVisibility('friends_only');
+    setSelectedTagIds([]);
     setPlatform('');
     const d = new Date();
     const yyyy = d.getFullYear();
@@ -221,6 +241,7 @@ export const useMovieReviewTabLogic = ({
     setRating(log.rating ? log.rating / 2 : 0);
     setReview(log.notes || '');
     setVisibility(log.review_visibility || 'friends_only');
+    setSelectedTagIds((log.tags || []).map((t) => t.id));
     setPlatform(log.viewing_platform_name || '');
     setReviewDate(
       log.watched_at ? log.watched_at.split('T')[0] : new Date().toISOString().split('T')[0]
@@ -240,6 +261,7 @@ export const useMovieReviewTabLogic = ({
             review_visibility: visibility,
             viewing_platform_name: platform.trim() || null,
             watched_at: reviewDate || null,
+            tag_ids: selectedTagIds,
           },
         },
         {
@@ -259,6 +281,7 @@ export const useMovieReviewTabLogic = ({
             review_visibility: visibility,
             viewing_platform_name: platform.trim() || null,
             watched_at: reviewDate || null,
+            tag_ids: selectedTagIds,
           },
         },
         {
@@ -500,6 +523,8 @@ export const useMovieReviewTabLogic = ({
     setReview,
     visibility,
     setVisibility,
+    selectedTagIds,
+    setSelectedTagIds,
     platform,
     setPlatform,
     allPlatforms,

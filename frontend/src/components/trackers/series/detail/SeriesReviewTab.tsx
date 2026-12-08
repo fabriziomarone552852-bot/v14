@@ -1,5 +1,5 @@
 // src/components/trackers/SeriesDetailModal/SeriesReviewTab.tsx
-import React from 'react';
+import React, { useEffect } from 'react';
 import type { TMDBSeries, UserSeriesTracking, TMDBEpisode, UserSeriesLog } from '@/types/trackers';
 export type { UnifiedReviewData, UserSeriesLog } from '@/types/trackers';
 export { renderCommentText } from '@/components/trackers/shared/detail/ReviewCommentItem';
@@ -13,6 +13,7 @@ import { FriendsReviewsListView } from '@/components/trackers/shared/detail/Frie
 import { FriendDetailReviewsView } from '@/components/trackers/shared/detail/FriendDetailReviewsView';
 import { SeriesMyReviewsList } from './SeriesMyReviewsList';
 import { SeriesMainOverview } from './SeriesMainOverview';
+import { useTrackerModalStack } from '@/context/TrackerModalStackContext';
 
 interface SeriesReviewTabProps {
   tmdbSeries: TMDBSeries;
@@ -20,6 +21,7 @@ interface SeriesReviewTabProps {
   onOpenEpisode?: (episode: TMDBEpisode) => void;
   onOpenSeason?: (seasonNumber: number) => void;
   initialReviewLogId?: number;
+  onWritingReviewChange?: (isWriting: boolean) => void;
 }
 
 export const SeriesReviewTab: React.FC<SeriesReviewTabProps> = ({
@@ -28,7 +30,9 @@ export const SeriesReviewTab: React.FC<SeriesReviewTabProps> = ({
   onOpenEpisode,
   onOpenSeason,
   initialReviewLogId,
+  onWritingReviewChange,
 }) => {
+  const { pushMediaTag } = useTrackerModalStack();
   const {
     view,
     setView,
@@ -43,6 +47,8 @@ export const SeriesReviewTab: React.FC<SeriesReviewTabProps> = ({
     setReview,
     visibility,
     setVisibility,
+    selectedTagIds,
+    setSelectedTagIds,
     reviewDate,
     setReviewDate,
     isDeleteDialogOpen,
@@ -67,6 +73,13 @@ export const SeriesReviewTab: React.FC<SeriesReviewTabProps> = ({
     initialReviewLogId,
   });
 
+  useEffect(() => {
+    onWritingReviewChange?.(view === 'form');
+    return () => {
+      onWritingReviewChange?.(false);
+    };
+  }, [view, onWritingReviewChange]);
+
   // 1. Form View (Nuova o Modifica Recensione Serie)
   if (view === 'form') {
     return (
@@ -81,6 +94,8 @@ export const SeriesReviewTab: React.FC<SeriesReviewTabProps> = ({
         setReview={setReview}
         rating={rating}
         setRating={setRating}
+        selectedTagIds={selectedTagIds}
+        onChangeTagIds={setSelectedTagIds}
         onSave={handleSave}
       />
     );
@@ -104,6 +119,7 @@ export const SeriesReviewTab: React.FC<SeriesReviewTabProps> = ({
             notes: log.notes || '',
             updated_at: log.updated_at || new Date().toISOString(),
             comments: log.comments || [],
+            tags: log.tags || [],
             is_mine: true,
             review_visibility: log.review_visibility,
             original_log: log,
@@ -164,6 +180,7 @@ export const SeriesReviewTab: React.FC<SeriesReviewTabProps> = ({
             notes: log.notes || '',
             updated_at: log.updated_at,
             comments: log.comments || [],
+            tags: log.tags || [],
             is_mine: false,
             review_visibility: log.review_visibility,
             original_log: log,
@@ -194,6 +211,7 @@ export const SeriesReviewTab: React.FC<SeriesReviewTabProps> = ({
             : undefined
         }
         onReply={(name) => commentMentions.handleReplyClick(name)}
+        onSelectTag={(tag) => pushMediaTag(tag, 'desktop')}
         commentInputSlot={
           <ReviewCommentInput
             commentText={commentMentions.commentText}

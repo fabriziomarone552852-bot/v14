@@ -36,6 +36,9 @@ export const MobileTaskDetailModal: React.FC<MobileTaskDetailModalProps> = ({
     taskCategoryName,
     taskCategoryColor,
     taskPriority,
+    linkedEventId,
+    linkedCalendarEvent,
+    handleOpenLinkedEvent,
     maxSubtaskDepth,
     handleTaskToggle,
     handleDelete,
@@ -140,6 +143,25 @@ export const MobileTaskDetailModal: React.FC<MobileTaskDetailModalProps> = ({
               </span>
             </div>
             <ReminderSummaryBadges reminders={selectedTask.reminders} mode="task" />
+            {linkedEventId != null && (
+              <div className="mt-2">
+                {linkedCalendarEvent ? (
+                  <button
+                    type="button"
+                    onClick={handleOpenLinkedEvent}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-50 text-indigo-700 active:bg-indigo-100 border border-indigo-200 transition-colors cursor-pointer"
+                  >
+                    <span>📅</span>
+                    <span>Evento: {linkedCalendarEvent.title}</span>
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    <span>📅</span>
+                    <span>Collegata a un evento</span>
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Luogo (se presente) */}

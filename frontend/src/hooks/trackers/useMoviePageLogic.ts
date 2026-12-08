@@ -28,7 +28,7 @@ import {
 } from './useMovieFilterOptions';
 import { useFilteredMovies } from './useFilteredMovies';
 import { useMovieUrlParams, type MovieDetailTabType } from './useMovieUrlParams';
-import { buildTMDBGenreParams, mapSortByToTMDB } from '@/utils/trackerFilterUtils';
+import { buildTMDBGenreParams, isGenreFilterActive, mapSortByToTMDB } from '@/utils/trackerFilterUtils';
 import { buildTMDBWatchProvidersParam } from '@/utils/platformFilterUtils';
 import { useDebounce } from '@/hooks/useDebounce';
 import { parsePeopleTokens } from '@/utils/trackerPeopleUtils';
@@ -153,7 +153,7 @@ export const useMoviePageLogic = () => {
       with_watch_providers: providersParam,
       primary_release_year: yearParam,
       with_people: normalizedPeopleDebounced || undefined,
-      people_mode: normalizedPeopleDebounced ? (filters.peopleMode || 'AND') : undefined,
+      people_mode: normalizedPeopleDebounced ? (filters.peopleMode || 'OR') : undefined,
       sort_by: mapSortByToTMDB(filters.sortBy, 'movie'),
     };
   }, [
@@ -171,6 +171,7 @@ export const useMoviePageLogic = () => {
   const hasListFilter = (filters.listIds?.length ?? 0) > 0;
   const hasPersonalOnlyFilter =
     hasListFilter ||
+    isGenreFilterActive(filters.tags) ||
     (!filters.globalSearch &&
       ((filters.ratings?.length ?? 0) > 0 ||
         (filters.sagas?.length ?? 0) > 0 ||

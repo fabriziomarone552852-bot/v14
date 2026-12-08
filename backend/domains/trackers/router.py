@@ -136,11 +136,27 @@ def get_stats(
 
 @router.get("/series/full-stats")
 def get_full_stats(
+    background_tasks: BackgroundTasks,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    from backend.domains.trackers.schemas import TVFullStats
-    return service.get_full_stats(db, current_user)
+    stats = service.get_full_stats(
+        db,
+        current_user,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    missing_runtime_ids = service.find_series_ids_needing_runtime_backfill(
+        db, current_user.id, limit=15
+    )
+    if missing_runtime_ids:
+        background_tasks.add_task(
+            service.background_sync_missing_episode_runtimes,
+            missing_runtime_ids,
+        )
+    return stats
 
 
 @router.post("/series/sync-providers")

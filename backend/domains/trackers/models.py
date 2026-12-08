@@ -7,6 +7,7 @@ from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING, List, Optional
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -23,6 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.core.database import Base
 
 if TYPE_CHECKING:
+    from backend.domains.categories.models import UserCategory
     from backend.domains.users.models import User
 
 
@@ -104,6 +106,7 @@ class TMDBEpisode(Base):
     air_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     still_path: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     vote_average: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    runtime: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     
     series: Mapped["TMDBSeries"] = relationship("TMDBSeries", back_populates="episodes")
     user_trackings: Mapped[List["UserEpisodeLog"]] = relationship(
@@ -218,6 +221,11 @@ class UserSeriesLog(Base):
     
     user: Mapped["User"] = relationship("User")
     tmdb_series: Mapped["TMDBSeries"] = relationship("TMDBSeries")
+    tag_links: Mapped[List["TrackerReviewTag"]] = relationship(
+        "TrackerReviewTag",
+        back_populates="series_log",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<UserSeriesLog id={self.id} user={self.user_id} series={self.series_tmdb_id}>"
@@ -684,6 +692,11 @@ class UserMovieLog(Base):
     user: Mapped["User"] = relationship("User")
     tmdb_movie: Mapped["TMDBMovie"] = relationship("TMDBMovie", back_populates="logs")
     viewing_platform: Mapped[Optional["UserTVPlatform"]] = relationship("UserTVPlatform")
+    tag_links: Mapped[List["TrackerReviewTag"]] = relationship(
+        "TrackerReviewTag",
+        back_populates="movie_log",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<UserMovieLog id={self.id} user={self.user_id} movie={self.movie_tmdb_id}>"
@@ -726,3 +739,78 @@ class MovieQuote(Base):
 
     def __repr__(self) -> str:
         return f"<MovieQuote id={self.id} user_id={self.user_id} movie_id={self.movie_tmdb_id}>"
+
+
+class TrackerReviewTag(Base):
+    """
+    Associazione tra un tag media (user_categories con genre=MEDIA_TAG)
+    e una recensione di Serie TV (UserSeriesLog) o Film (UserMovieLog).
+    """
+
+    __tablename__ = "tracker_review_tags"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    category_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("user_categories.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    series_log_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("tv_user_series_logs.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    movie_log_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("movie_user_logs.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "(series_log_id IS NOT NULL AND movie_log_id IS NULL) OR "
+            "(series_log_id IS NULL AND movie_log_id IS NOT NULL)",
+            name="ck_tracker_review_tag_single_target",
+        ),
+        UniqueConstraint(
+            "series_log_id",
+            "category_id",
+            name="uq_tracker_review_tag_series",
+        ),
+        UniqueConstraint(
+            "movie_log_id",
+            "category_id",
+            name="uq_tracker_review_tag_movie",
+        ),
+    )
+
+    user: Mapped["User"] = relationship("User")
+    category: Mapped["UserCategory"] = relationship("UserCategory")
+    series_log: Mapped[Optional["UserSeriesLog"]] = relationship(
+        "UserSeriesLog",
+        back_populates="tag_links",
+    )
+    movie_log: Mapped[Optional["UserMovieLog"]] = relationship(
+        "UserMovieLog",
+        back_populates="tag_links",
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<TrackerReviewTag id={self.id} category_id={self.category_id} "
+            f"series_log_id={self.series_log_id} movie_log_id={self.movie_log_id}>"
+        )

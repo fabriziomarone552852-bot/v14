@@ -79,6 +79,7 @@ export const MobileMovieSearchModal: React.FC<MobileMovieSearchModalProps> = ({
     availableGenres,
     availablePlatforms,
     availableSagas,
+    availableTags,
     ratingOptions,
     obtainedOptions,
     sortOptions,
@@ -156,6 +157,7 @@ export const MobileMovieSearchModal: React.FC<MobileMovieSearchModalProps> = ({
             availableGenres={availableGenres}
             availablePlatforms={availablePlatforms}
             availableSagas={availableSagas}
+            availableTags={availableTags}
             ratingOptions={ratingOptions}
             obtainedOptions={obtainedOptions}
             sortOptions={sortOptions}

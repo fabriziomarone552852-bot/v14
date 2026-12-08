@@ -8,13 +8,16 @@ import {
   isGenreFilterActive,
   type GenreFilterRule,
 } from '@/utils/trackerFilterUtils';
+import { TRACKER_STAR_FILTER_OPTIONS } from '@/utils/ratingUtils';
 import type { PeopleFilterMode } from '@/types/people';
+import { extractUsedMediaTagOptions } from './useMediaTagGroupedReviews';
 
 export interface MediaFilterState {
   keyword: string;
   people?: string;
   peopleMode?: PeopleFilterMode;
   genres: GenreFilterRule;
+  tags?: GenreFilterRule;
   networks: string[];
   ratings: string[];
   tmdbStatuses: string[];
@@ -27,8 +30,9 @@ export interface MediaFilterState {
 export const DEFAULT_SERIES_FILTERS: MediaFilterState = {
   keyword: '',
   people: '',
-  peopleMode: 'AND',
+  peopleMode: 'OR',
   genres: EMPTY_GENRE_FILTER,
+  tags: EMPTY_GENRE_FILTER,
   networks: [],
   ratings: [],
   tmdbStatuses: [],
@@ -46,6 +50,7 @@ export const hasActiveSeriesFilters = (
     Boolean(filters.keyword?.trim()) ||
     Boolean(filters.people?.trim()) ||
     isGenreFilterActive(filters.genres) ||
+    isGenreFilterActive(filters.tags) ||
     (filters.networks?.length ?? 0) > 0 ||
     (filters.ratings?.length ?? 0) > 0 ||
     (filters.tmdbStatuses?.length ?? 0) > 0 ||
@@ -66,14 +71,7 @@ export const hasSeriesTMDBFilterCriteria = (filters: MediaFilterState): boolean 
   );
 };
 
-export const RATING_OPTIONS = [
-  { value: '5', label: '5⭐' },
-  { value: '4', label: '4⭐' },
-  { value: '3', label: '3⭐' },
-  { value: '2', label: '2⭐' },
-  { value: '1', label: '1⭐' },
-  { value: 'unrated', label: '🚫' },
-];
+export const RATING_OPTIONS = TRACKER_STAR_FILTER_OPTIONS;
 
 export const TMDB_STATUS_OPTIONS = [
   { value: 'Ended', label: 'Conclusa' },
@@ -168,6 +166,11 @@ export const useMediaFilterOptions = ({
     return deduplicatePlatformOptions(watchProviderNames, fallbackNames);
   }, [series, filters.globalSearch, filters.networks, tmdbProviders, userProviders]);
 
+  const availableTags = useMemo(
+    () => extractUsedMediaTagOptions(series.map((s) => s.logs)),
+    [series]
+  );
+
   const handleFieldChange = <K extends keyof MediaFilterState>(
     field: K,
     value: MediaFilterState[K]
@@ -196,6 +199,7 @@ export const useMediaFilterOptions = ({
   return {
     availableGenres,
     availableNetworks,
+    availableTags,
     ratingOptions: RATING_OPTIONS,
     tmdbStatusOptions: TMDB_STATUS_OPTIONS,
     sortOptions: SORT_OPTIONS,

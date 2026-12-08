@@ -12,7 +12,7 @@ import { TrackerMultiYearSelect } from '../shared/TrackerMultiYearSelect';
 import { MobileMyPlatformsQuickChip } from '@/mobile/components/trackers/shared/MobileMyPlatformsQuickChip';
 import { useAuth } from '@/context/AuthContext';
 import { getPlatformMultiDisplayLabel } from '@/utils/platformFilterUtils';
-import { toggleMultiOrValue } from '@/utils/trackerFilterUtils';
+import { EMPTY_GENRE_FILTER, toggleMultiOrValue } from '@/utils/trackerFilterUtils';
 import {
   useMediaFilterOptions,
   type MediaFilterState,
@@ -47,6 +47,7 @@ export const SeriesFilterModal: React.FC<SeriesFilterModalProps> = ({
   const {
     availableGenres,
     availableNetworks,
+    availableTags,
     ratingOptions,
     tmdbStatusOptions,
     sortOptions,
@@ -189,7 +190,7 @@ export const SeriesFilterModal: React.FC<SeriesFilterModalProps> = ({
         <PeopleAutocompleteInput
           label="Attori / Creatori / Registi"
           value={filters.people || ''}
-          mode={filters.peopleMode || 'AND'}
+          mode={filters.peopleMode || 'OR'}
           onChange={(val) => handleFieldChange('people', val)}
           onModeChange={(nextMode) => handleFieldChange('peopleMode', nextMode)}
           showLocalHint={!filters.globalSearch}
@@ -264,6 +265,16 @@ export const SeriesFilterModal: React.FC<SeriesFilterModalProps> = ({
             })}
           </div>
         </div>
+
+        <DesktopGenreTriStateSelect
+          label="Tag"
+          rule={filters.tags || EMPTY_GENRE_FILTER}
+          options={availableTags}
+          onChange={(nextRule) => handleFieldChange('tags', nextRule)}
+          allLabel="Tutti i tag"
+          clearTitle="Azzera tag"
+          emptyMessage="Nessun tag usato nelle recensioni delle serie."
+        />
 
         <div className="pt-2 border-t border-gray-100">
           <CustomSelect

@@ -15,6 +15,7 @@ import { useNotifications } from '@/hooks/useNotifications';
 import { useAuth } from '@/context/AuthContext';
 import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
+import { syncSelectedReviewExtras } from '@/utils/ratingUtils';
 
 export type SeriesReviewViewState =
   | 'main'
@@ -37,10 +38,6 @@ export const useSeriesReviewTabLogic = ({
 }: UseSeriesReviewTabLogicProps) => {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const [view, setView] = useState<SeriesReviewViewState>(initialReviewLogId ? 'review_detail' : 'main');
-  const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
-  const [selectedReview, setSelectedReview] = useState<UnifiedReviewData | null>(null);
-
   const { addSeriesLog, updateSeriesLog, deleteSeriesLog } = useTrackersMutations();
   const { data: friendsLogsData = [] } = useFriendsSeriesReviews(tmdbSeries.tmdb_id);
   const { createInteraction } = useNotifications();
@@ -76,21 +73,18 @@ export const useSeriesReviewTabLogic = ({
         watched_at: log.watched_at || new Date().toISOString(),
         updated_at: log.updated_at || new Date().toISOString(),
         comments: log.comments || [],
+        tags: log.tags || [],
       }));
     }
     return [];
   }, [userTracking]);
 
-  // Initial review navigation
-  useEffect(() => {
-    if (
-      initialReviewLogId &&
-      (logs.length > 0 || friendsLogsData.length > 0) &&
-      !selectedReview
-    ) {
-      const myLog = logs.find((l) => l.id === initialReviewLogId);
+  const resolveReviewByLogId = useCallback(
+    (logId: number | undefined): UnifiedReviewData | null => {
+      if (!logId) return null;
+      const myLog = logs.find((l) => l.id === logId);
       if (myLog) {
-        setSelectedReview({
+        return {
           id: myLog.id,
           author_id: String(user?.id || ''),
           author_name: 'Tu',
@@ -98,17 +92,15 @@ export const useSeriesReviewTabLogic = ({
           notes: myLog.notes || '',
           updated_at: myLog.updated_at || new Date().toISOString(),
           comments: myLog.comments || [],
+          tags: myLog.tags || [],
           is_mine: true,
           review_visibility: myLog.review_visibility,
           original_log: myLog,
-        });
-        setView('review_detail');
-        return;
+        };
       }
-
-      const friendLog = friendsLogsData.find((l) => l.id === initialReviewLogId);
+      const friendLog = friendsLogsData.find((l) => l.id === logId);
       if (friendLog) {
-        setSelectedReview({
+        return {
           id: friendLog.id,
           author_id: friendLog.friend_id,
           author_name: friendLog.friend_name,
@@ -117,35 +109,58 @@ export const useSeriesReviewTabLogic = ({
           notes: friendLog.notes || '',
           updated_at: friendLog.updated_at,
           comments: friendLog.comments || [],
+          tags: friendLog.tags || [],
           is_mine: false,
           review_visibility: friendLog.review_visibility,
           original_log: friendLog,
-        });
+        };
+      }
+      return null;
+    },
+    [logs, friendsLogsData, user?.id]
+  );
+
+  const [view, setView] = useState<SeriesReviewViewState>(
+    initialReviewLogId ? 'review_detail' : 'main'
+  );
+  const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
+  const [selectedReview, setSelectedReview] = useState<UnifiedReviewData | null>(() =>
+    resolveReviewByLogId(initialReviewLogId)
+  );
+
+  // Initial review navigation (fallback quando i dati arrivano in modo asincrono)
+  useEffect(() => {
+    if (initialReviewLogId && !selectedReview) {
+      const resolved = resolveReviewByLogId(initialReviewLogId);
+      if (resolved) {
+        setSelectedReview(resolved);
         setView('review_detail');
       }
     }
-  }, [initialReviewLogId, logs, friendsLogsData, user, view]);
+  }, [initialReviewLogId, selectedReview, resolveReviewByLogId]);
 
-  // Keep selected review updated with fresh comments
+  const selectedReviewId = selectedReview?.id;
+  const selectedReviewIsMine = selectedReview?.is_mine;
+
+  // Keep selected review updated with fresh comments & tags senza causare loop
   useEffect(() => {
-    if (selectedReview && view === 'review_detail') {
-      if (selectedReview.is_mine) {
-        const updatedLog = logs.find((l) => l.id === selectedReview.id);
-        if (updatedLog) {
-          setSelectedReview((prev) =>
-            prev ? { ...prev, comments: updatedLog.comments || [] } : null
-          );
-        }
-      } else {
-        const updatedLog = friendsLogsData.find((l) => l.id === selectedReview.id);
-        if (updatedLog) {
-          setSelectedReview((prev) =>
-            prev ? { ...prev, comments: updatedLog.comments || [] } : null
-          );
-        }
+    if (!selectedReviewId || view !== 'review_detail') return;
+    if (selectedReviewIsMine) {
+      const updatedLog = logs.find((l) => l.id === selectedReviewId);
+      if (updatedLog) {
+        setSelectedReview((prev) =>
+          syncSelectedReviewExtras(prev, updatedLog.comments, updatedLog.tags)
+        );
+      }
+    } else {
+      const updatedLog = friendsLogsData.find((l) => l.id === selectedReviewId);
+      if (updatedLog) {
+        setSelectedReview((prev) =>
+          syncSelectedReviewExtras(prev, updatedLog.comments, updatedLog.tags)
+        );
       }
     }
-  }, [friendsLogsData, logs, selectedReview, view]);
+  }, [friendsLogsData, logs, selectedReviewId, selectedReviewIsMine, view]);
 
   // Resetta il draft del commento quando si esce dalla recensione o si passa a un'altra recensione
   const prevReviewIdRef = useRef<string | number | null>(null);
@@ -168,6 +183,7 @@ export const useSeriesReviewTabLogic = ({
   const [visibility, setVisibility] = useState<string>(
     userTracking?.review_visibility || 'friends_only'
   );
+  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [isDropdownOpen, setIsDropdownOpen] = useState<boolean>(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState<boolean>(false);
   const [reviewDate, setReviewDate] = useState<string>(() => {
@@ -219,6 +235,7 @@ export const useSeriesReviewTabLogic = ({
     setRating(0);
     setReview('');
     setVisibility('friends_only');
+    setSelectedTagIds([]);
     const d = new Date();
     setReviewDate(
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
@@ -233,6 +250,7 @@ export const useSeriesReviewTabLogic = ({
     setRating(log.rating || 0);
     setReview(log.notes || '');
     setVisibility(log.review_visibility || 'friends_only');
+    setSelectedTagIds((log.tags || []).map((t) => t.id));
     setReviewDate(log.updated_at ? log.updated_at.split('T')[0] : '');
     setView('form');
   }, []);
@@ -265,6 +283,7 @@ export const useSeriesReviewTabLogic = ({
           notes: review,
           review_visibility: visibility,
           watched_at: reviewDate || null,
+          tag_ids: selectedTagIds,
         },
       });
     } else {
@@ -275,6 +294,7 @@ export const useSeriesReviewTabLogic = ({
           notes: review,
           review_visibility: visibility,
           watched_at: reviewDate || null,
+          tag_ids: selectedTagIds,
         },
       });
     }
@@ -286,6 +306,7 @@ export const useSeriesReviewTabLogic = ({
     review,
     visibility,
     reviewDate,
+    selectedTagIds,
     addSeriesLog,
     tmdbSeries.tmdb_id,
   ]);
@@ -363,6 +384,8 @@ export const useSeriesReviewTabLogic = ({
     setReview,
     visibility,
     setVisibility,
+    selectedTagIds,
+    setSelectedTagIds,
     reviewDate,
     setReviewDate,
     isDropdownOpen,

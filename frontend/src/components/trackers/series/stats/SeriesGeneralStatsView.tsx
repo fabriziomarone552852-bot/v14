@@ -8,6 +8,7 @@ interface Props {
 }
 
 export const SeriesGeneralStatsView: React.FC<Props> = ({ stats }) => {
+  const isPeriodFiltered = Boolean(stats.is_period_filtered);
   const estimatedDateStr = stats.watchlist_forecast?.estimated_date
     ? new Date(stats.watchlist_forecast.estimated_date).toLocaleDateString('it-IT')
     : 'N/A';
@@ -19,7 +20,11 @@ export const SeriesGeneralStatsView: React.FC<Props> = ({ stats }) => {
   return (
     <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500 flex flex-col h-full text-left">
       {/* Highlight Cards in cima */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 shrink-0">
+      <div
+        className={`grid grid-cols-1 sm:grid-cols-2 ${
+          isPeriodFiltered ? 'lg:grid-cols-3' : 'lg:grid-cols-4'
+        } gap-4 shrink-0`}
+      >
         <StatHighlightCard
           label="Tempo Totale"
           value={`${stats.total_watch_time?.days || 0}G ${stats.total_watch_time?.hours || 0}H`}
@@ -27,17 +32,23 @@ export const SeriesGeneralStatsView: React.FC<Props> = ({ stats }) => {
           valueColorClass="text-blue-600"
         />
 
-        <StatHighlightCard
-          label="Completamento"
-          value={`${stats.completion_rate?.percentage || 0}%`}
-          subtitle={`${stats.completion_rate?.completed || 0} FINITE, ${stats.completion_rate?.dropped || 0} ABBANDONATE`}
-          valueColorClass="text-green-500"
-        />
+        {!isPeriodFiltered && (
+          <StatHighlightCard
+            label="Completamento"
+            value={`${stats.completion_rate?.percentage || 0}%`}
+            subtitle={`${stats.completion_rate?.completed || 0} FINITE, ${stats.completion_rate?.dropped || 0} ABBANDONATE`}
+            valueColorClass="text-green-500"
+          />
+        )}
 
         <StatHighlightCard
           label="Proiezioni Future"
           value={estimatedDateStr}
-          subtitle="DATA DI COMPLETAMENTO LISTA AL TUO RITMO ATTUALE"
+          subtitle={
+            isPeriodFiltered
+              ? 'FINE LISTA AL RITMO DEL PERIODO'
+              : 'DATA DI COMPLETAMENTO LISTA AL TUO RITMO ATTUALE'
+          }
           valueColorClass="text-purple-600"
           valueSizeClass="text-xl"
         />
@@ -50,9 +61,14 @@ export const SeriesGeneralStatsView: React.FC<Props> = ({ stats }) => {
         />
       </div>
 
-      {/* Due colonne: Statistiche temporali & Cimitero delle Serie */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 min-h-0">
+      {/* Statistiche temporali (solo Generale) & Cimitero delle Serie */}
+      <div
+        className={`grid grid-cols-1 ${
+          isPeriodFiltered ? '' : 'lg:grid-cols-2'
+        } gap-6 flex-1 min-h-0`}
+      >
         {/* Colonna Sinistra */}
+        {!isPeriodFiltered && (
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col gap-5">
           <div className="flex flex-col gap-2">
             <div className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-100">
@@ -133,6 +149,7 @@ export const SeriesGeneralStatsView: React.FC<Props> = ({ stats }) => {
             </div>
           </div>
         </div>
+        )}
 
         {/* Colonna Destra: Il Cimitero delle Serie */}
         <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col h-full overflow-hidden">
@@ -165,7 +182,11 @@ export const SeriesGeneralStatsView: React.FC<Props> = ({ stats }) => {
             </div>
           ) : (
             <EmptyState
-              message="Nessuna serie abbandonata. Sei un vero completista!"
+              message={
+                isPeriodFiltered
+                  ? 'Nessuna serie abbandonata nel periodo selezionato.'
+                  : 'Nessuna serie abbandonata. Sei un vero completista!'
+              }
               icon={<span className="text-2xl not-italic">🏆</span>}
             />
           )}

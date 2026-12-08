@@ -3,11 +3,38 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.0',
+    version: '15.9.0',
+    date: 'Dicembre 2026',
+    title: 'Tag Recensioni, Task su Eventi e Statistiche per Periodo',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Nuovo sistema completo di Tag per le recensioni di Film e Serie TV (Web Desktop & Mobile), con filtro dedicato in ricerca e pagina Archivio /media-tags.',
+      'Task collegate agli Eventi del calendario (Desktop & Mobile): albero interattivo sincronizzato per titolo, scadenza ed eliminazione in cascata.',
+      'Statistiche Trackers potenziate su Web Desktop e Mobile: filtro per periodo personalizzabile, Proiezioni Future con durate reali degli episodi, voti a mezze stelle e slider Saghe/Generi.',
+    ],
+    features: [
+      'Barra tag su riga singola nelle recensioni (e nelle review Mesi/Anni), chip #tag cliccabili nel dettaglio e modale unificato del Tag con titoli raggruppati per locandina.',
+      'Filtro Tag (+ / - con logica AND / OR) nei cataloghi di Film e Serie TV e filtro Persone semplificato con tasto compatto "Includi tutti".',
+      'Selettore Periodo nelle Statistiche (preset rapidi o intervallo Dal / Al, con menu Speed-Dial su Mobile): adatta tempo totale, proiezioni future sul ritmo del periodo, media per giorno della settimana, saghe, cimitero serie, voti, generi, piattaforme e rewatch.',
+      'Nuovi slider nelle statistiche: "Completate / Da finire" sulle Saghe e "In lista / Completate" (Serie TV) o "In lista / Guardati" (Film) su Generi Preferiti in modalità Generale.',
+    ],
+    improvements: [
+      'Ridisegnati i riquadri inferiori della dashboard mobile ("Le tue serie", "I tuoi film" e "Le tue liste") con locandine a tutto sfondo e badge ovale blu.',
+      'Proiezioni Future e tempo totale delle Serie TV ora basati sulle durate effettive degli episodi, ritmo mobile su 365 giorni (con "N/A" a ritmo zero) ed esclusione di speciali e uscite future.',
+    ],
+    fixes: [
+      'Corretti i voti nelle statistiche Film (Desktop & Mobile), nel calendario visioni e nei filtri/ordinamenti personali: usano ora ovunque la scala 0.5–5 stelle con mezzi voti.',
+      'Risolto nella ricerca liste mobile il messaggio vuoto residuo sotto "Ricerca in corso..." e preservato il colore originale delle categorie estese automaticamente a "Comune".',
+    ],
+  },
+  {
     id: 'v15.8.4',
     version: '15.8.4',
     date: 'Dicembre 2026',
     title: 'Finestra Rapida Episodi Mobile & Fix Card Serie Storiche',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Spunta episodio uniformata su Mobile: anche nella scheda Stagioni ed Episodi il pallino apre ora la finestra rapida per inserire subito voto, commento, data, piattaforma e privacy come nel Diario.',

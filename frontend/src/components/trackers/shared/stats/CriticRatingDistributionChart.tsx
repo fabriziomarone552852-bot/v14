@@ -67,7 +67,7 @@ export const CriticRatingDistributionChart: React.FC<CriticRatingDistributionCha
                   className={`w-full rounded-t-sm sm:rounded-t-lg transition-all duration-500 ${barColorClass} ${barHoverColorClass}`}
                   style={{ height: `${Math.max(4, pct)}%` }}
                 />
-                <span className="text-[10px] sm:text-xs font-extrabold text-slate-600 flex items-center gap-0.5">
+                <span className="text-[10px] sm:text-xs font-extrabold text-slate-600 flex items-center gap-0.5 whitespace-nowrap">
                   {r.rating}
                   {showStarIcon && <span className="text-amber-500 text-[10px]">★</span>}
                 </span>

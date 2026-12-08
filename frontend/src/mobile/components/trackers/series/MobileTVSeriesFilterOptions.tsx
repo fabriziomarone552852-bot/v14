@@ -12,6 +12,11 @@ import { MobilePersonalListsSelectCard } from '../shared/MobilePersonalListsSele
 import { useAuth } from '@/context/AuthContext';
 import { getPlatformMultiDisplayLabel } from '@/utils/platformFilterUtils';
 import type { MediaFilterState } from '@/hooks/trackers/useMediaFilterOptions';
+import {
+  EMPTY_GENRE_FILTER,
+  isGenreFilterActive,
+  type FilterSelectOption,
+} from '@/utils/trackerFilterUtils';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 export interface MobileTVSeriesFilterOptionsProps {
@@ -20,6 +25,7 @@ export interface MobileTVSeriesFilterOptionsProps {
   myLists?: MediaList[];
   availableGenres: Array<{ value: string; label: string }>;
   availableNetworks: Array<{ value: string; label: string }>;
+  availableTags?: FilterSelectOption[];
   ratingOptions: Array<{ value: string; label: string }>;
   tmdbStatusOptions: Array<{ value: string; label: string }>;
   sortOptions: Array<{ value: string; label: string }>;
@@ -39,6 +45,7 @@ export const MobileTVSeriesFilterOptions: React.FC<MobileTVSeriesFilterOptionsPr
   myLists,
   availableGenres,
   availableNetworks,
+  availableTags = [],
   ratingOptions,
   tmdbStatusOptions,
   sortOptions,
@@ -87,7 +94,7 @@ export const MobileTVSeriesFilterOptions: React.FC<MobileTVSeriesFilterOptionsPr
           <PeopleAutocompleteInput
             label="Attori / Creatori / Registi"
             value={filters.people || ''}
-            mode={filters.peopleMode || 'AND'}
+            mode={filters.peopleMode || 'OR'}
             onChange={(val) => handleFieldChange('people', val)}
             onModeChange={(nextMode) => handleFieldChange('peopleMode', nextMode)}
             onSubmitSearch={onExecuteSearch}
@@ -169,6 +176,17 @@ export const MobileTVSeriesFilterOptions: React.FC<MobileTVSeriesFilterOptionsPr
             </div>
           </div>
 
+          {/* Tag Recensioni sotto Voto Personale */}
+          <MobileGenreTriStateModalSelect
+            label="Tag"
+            title="Tag Recensioni"
+            rule={filters.tags || EMPTY_GENRE_FILTER}
+            options={availableTags}
+            onChange={(nextRule) => handleFieldChange('tags', nextRule)}
+            allLabel="Tutti i tag"
+            emptyMessage="Nessun tag usato nelle recensioni delle serie."
+          />
+
           {/* Ordinamento con Modale Centrale */}
           <div className="pt-2 border-t border-gray-100">
             <MobileModalSelect
@@ -197,6 +215,8 @@ export const MobileTVSeriesFilterOptions: React.FC<MobileTVSeriesFilterOptionsPr
                 ? filters.keyword?.trim()
                   ? 'Cerca nelle Liste'
                   : 'Mostra Serie delle Liste'
+                : (filters.ratings?.length ?? 0) > 0 || isGenreFilterActive(filters.tags)
+                ? 'Cerca nella Libreria'
                 : 'Cerca su TMDB')}
           </span>
         </button>

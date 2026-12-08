@@ -1,5 +1,5 @@
 """Service del dominio Events — regole di business ed espansione ricorrenze."""
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Optional, Sequence, Union
 
 from fastapi import HTTPException
@@ -13,6 +13,9 @@ from backend.domains.events.models import Event
 from backend.domains.events.recurrence import expand_events_for_range
 from backend.domains.notifications import repository as notif_repo
 from backend.domains.notifications.reminder_types import normalize_reminders
+from backend.domains.tasks import repository as tasks_repo
+from backend.domains.tasks import service as tasks_service
+from backend.domains.tasks.models import PrioritaEnum, Task
 from backend.domains.google_calendar.service import (
     delete_event_from_google,
     sync_event_to_google,
@@ -20,6 +23,42 @@ from backend.domains.google_calendar.service import (
 from backend.domains.users.models import User
 
 _NOT_FOUND = "Impegno non trovato o non accessibile"
+
+
+def _event_deadline_utc(dt: datetime) -> datetime:
+    """Restituisce la mezzanotte UTC della data di inizio evento per la scadenza task."""
+    return datetime(dt.year, dt.month, dt.day, 0, 0, 0, tzinfo=timezone.utc)
+
+
+def _sync_linked_task_on_event_update(
+    db: Session,
+    current_user: User,
+    db_event: Event,
+) -> None:
+    """Mantiene allineati titolo e scadenza della task principale collegata all'evento."""
+    linked_task = tasks_repo.get_by_event_id(db, db_event.id, current_user.id)
+    if not linked_task:
+        return
+
+    new_deadline = _event_deadline_utc(db_event.data_inizio)
+    linked_task.titolo = db_event.titolo
+
+    old_deadline = linked_task.data_scadenza
+    if old_deadline is not None and old_deadline.tzinfo is None:
+        old_deadline = old_deadline.replace(tzinfo=timezone.utc)
+
+    if old_deadline != new_deadline:
+        linked_task.data_scadenza = new_deadline
+        current_start = linked_task.data_start
+        if current_start is not None:
+            aware_start = (
+                current_start.replace(tzinfo=timezone.utc)
+                if current_start.tzinfo is None
+                else current_start.astimezone(timezone.utc)
+            )
+            if aware_start > new_deadline:
+                linked_task.data_start = new_deadline
+        notif_repo.clear_reminder_dispatches(db, "task", linked_task.id)
 
 
 def populate_category_name(
@@ -179,6 +218,8 @@ def update_event(
     ):
         notif_repo.clear_reminder_dispatches(db, "event", db_event.id)
 
+    _sync_linked_task_on_event_update(db, current_user, db_event)
+
     repo.commit(db)
     db.refresh(db_event)
 
@@ -199,6 +240,11 @@ def delete_event(db: Session, current_user: User, event_id: int) -> None:
     if not db_event:
         raise HTTPException(status_code=404, detail=_NOT_FOUND)
 
+    linked_task = tasks_repo.get_by_event_id(db, db_event.id, current_user.id)
+    if linked_task:
+        for task_id in tasks_repo.get_subtree_ids(db, linked_task.id):
+            notif_repo.clear_reminder_dispatches(db, "task", task_id)
+
     google_event_id = db_event.google_event_id
     notif_repo.clear_reminder_dispatches(db, "event", db_event.id)
     repo.delete(db, db_event)
@@ -209,3 +255,92 @@ def delete_event(db: Session, current_user: User, event_id: int) -> None:
             delete_event_from_google(db, current_user, google_event_id)
         except Exception:
             pass
+
+
+def create_event_task(
+    db: Session,
+    current_user: User,
+    event_id: int,
+    task_in: schemas.EventTaskQuickCreate,
+) -> schemas.EventTaskCreateResponse:
+    """Crea una sottotask sotto l'evento, generando automaticamente la task principale se assente."""
+    db_event = repo.get_owned(db, event_id, current_user.id)
+    if not db_event:
+        raise HTTPException(status_code=404, detail=_NOT_FOUND)
+
+    tasks_service._validate_user_category(db, current_user, task_in.user_category_id)
+
+    if task_in.data_start and task_in.data_scadenza and task_in.data_scadenza < task_in.data_start:
+        raise HTTPException(
+            status_code=400,
+            detail="data_scadenza non può essere precedente a data_start.",
+        )
+
+    now_utc = datetime.now(timezone.utc)
+    root_task = tasks_repo.get_by_event_id(db, db_event.id, current_user.id)
+
+    if root_task is None:
+        event_deadline = _event_deadline_utc(db_event.data_inizio)
+        root_category_id = (
+            db_event.user_category_id
+            if db_event.category and db_event.category.genre == CategoryGenre.COMMON
+            else None
+        )
+        root_task = Task(
+            titolo=db_event.titolo,
+            data_start=min(now_utc, event_deadline),
+            data_scadenza=event_deadline,
+            priorita=PrioritaEnum.MEDIA.value,
+            user_category_id=root_category_id,
+            user_id=current_user.id,
+            event_id=db_event.id,
+        )
+        db.add(root_task)
+        db.flush()
+
+    max_depth = tasks_service.get_effective_max_depth(current_user, db)
+    if max_depth < 2:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Impossibile creare la sottotask dell'evento. "
+                f"Limite massimo di annidamento insufficiente (Max Livello: {max_depth})."
+            ),
+        )
+
+    normalized_reminders = (
+        normalize_reminders(task_in.reminders, allow_subday=False, allow_zero=False)
+        if task_in.data_scadenza is not None
+        else None
+    )
+
+    child_start = task_in.data_start or (
+        min(now_utc, task_in.data_scadenza) if task_in.data_scadenza else now_utc
+    )
+
+    child_task = Task(
+        titolo=task_in.titolo,
+        descrizione=task_in.descrizione,
+        data_start=child_start,
+        data_scadenza=task_in.data_scadenza,
+        priorita=task_in.priorita.value,
+        user_category_id=task_in.user_category_id,
+        luogo=task_in.luogo,
+        user_id=current_user.id,
+        parent_id=root_task.id,
+        reminders=normalized_reminders,
+    )
+    db.add(child_task)
+    db.commit()
+
+    loaded_root = tasks_repo.get_with_relations(db, root_task.id)
+    loaded_child = tasks_repo.get_with_relations(db, child_task.id)
+    tasks_service.populate_category_name(loaded_root)
+    tasks_service.populate_category_name(loaded_child)
+    if loaded_root and loaded_root.subtasks:
+        tasks_service.populate_category_name(loaded_root.subtasks)
+
+    return schemas.EventTaskCreateResponse(
+        root_task=loaded_root,
+        created_task=loaded_child,
+    )

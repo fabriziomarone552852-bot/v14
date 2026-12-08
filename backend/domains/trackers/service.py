@@ -2,7 +2,7 @@
 Business logic and external API integrations for Trackers domain.
 """
 from __future__ import annotations
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from typing import List, Optional
 from collections import defaultdict
@@ -13,6 +13,26 @@ from sqlalchemy.orm import Session
 
 from backend.core.settings import get_settings
 from backend.domains.trackers import repository
+from backend.domains.trackers.rating_utils import (
+    build_half_star_distribution,
+    compute_average_star_rating,
+    db_rating_to_stars,
+)
+from backend.domains.trackers.series_stats_utils import (
+    DEFAULT_EPISODE_RUNTIME,
+    build_series_genre_stat_list,
+    compute_series_watchlist_forecast,
+    ensure_utc,
+    extract_series_episode_runtime_fallback,
+    resolve_episode_runtime,
+)
+from backend.domains.trackers.stats_period_utils import (
+    compute_effective_period_days,
+    compute_weekday_averages_ita,
+    is_datetime_in_period,
+    is_period_filtered,
+    normalize_period_bounds,
+)
 
 def _sync_series_status(db: Session, user_id: int, tmdb_series_id: int):
     from backend.domains.trackers.models import TMDBEpisode, UserEpisodeLog, UserSeriesTracking, TMDBSeries
@@ -451,7 +471,12 @@ async def sync_tmdb_series_lazy(db: Session, tmdb_id: int) -> TMDBSeries:
     """Lazy update: fetches from TMDB and updates TMDBSeries and TMDBEpisodes."""
     series, seasons = await sync_tmdb_series_metadata_only(db, tmdb_id)
     if seasons:
-        await sync_tmdb_episodes_for_seasons(db, tmdb_id, seasons)
+        await sync_tmdb_episodes_for_seasons(
+            db,
+            tmdb_id,
+            seasons,
+            fallback_episode_runtime=getattr(series, "_fallback_episode_runtime", None),
+        )
     return series
 
 async def sync_tmdb_series_metadata_only(db: Session, tmdb_id: int):
@@ -493,6 +518,11 @@ async def sync_tmdb_series_metadata_only(db: Session, tmdb_id: int):
         last_sync_at=now_utc
     )
     series = repository.upsert_tmdb_series(db, series)
+    setattr(
+        series,
+        "_fallback_episode_runtime",
+        extract_series_episode_runtime_fallback(tmdb_data),
+    )
     seasons = tmdb_data.get("seasons", [])
     return series, seasons
 
@@ -570,7 +600,12 @@ async def sync_missing_user_series_providers(db: Session, current_user: User) ->
 
     return {"synced_count": synced_count, "remaining_count": remaining}
 
-async def sync_tmdb_episodes_for_seasons(db: Session, tmdb_id: int, seasons: list):
+async def sync_tmdb_episodes_for_seasons(
+    db: Session,
+    tmdb_id: int,
+    seasons: list,
+    fallback_episode_runtime: Optional[int] = None,
+):
     season_numbers = [s["season_number"] for s in seasons]
     
     if season_numbers:
@@ -615,6 +650,12 @@ async def sync_tmdb_episodes_for_seasons(db: Session, tmdb_id: int, seasons: lis
         episodes_to_upsert = []
         for season_eps in seasons_data:
             for ep_data in season_eps:
+                raw_ep_runtime = ep_data.get("runtime")
+                ep_runtime = (
+                    int(raw_ep_runtime)
+                    if isinstance(raw_ep_runtime, (int, float)) and raw_ep_runtime > 0
+                    else fallback_episode_runtime
+                )
                 episodes_to_upsert.append(
                     TMDBEpisode(
                         series_tmdb_id=tmdb_id,
@@ -624,18 +665,25 @@ async def sync_tmdb_episodes_for_seasons(db: Session, tmdb_id: int, seasons: lis
                         overview=ep_data.get("overview"),
                         air_date=safe_date(ep_data.get("air_date")),
                         still_path=ep_data.get("still_path"),
-                        vote_average=ep_data.get("vote_average")
+                        vote_average=ep_data.get("vote_average"),
+                        runtime=ep_runtime,
                     )
                 )
         
         if episodes_to_upsert:
             repository.upsert_tmdb_episodes(db, episodes_to_upsert)
 
-async def background_sync_tmdb_episodes(tmdb_id: int, seasons: list):
+async def background_sync_tmdb_episodes(
+    tmdb_id: int,
+    seasons: list,
+    fallback_episode_runtime: Optional[int] = None,
+):
     from backend.core.database import SessionLocal
     db = SessionLocal()
     try:
-        await sync_tmdb_episodes_for_seasons(db, tmdb_id, seasons)
+        await sync_tmdb_episodes_for_seasons(
+            db, tmdb_id, seasons, fallback_episode_runtime=fallback_episode_runtime
+        )
     finally:
         db.close()
 
@@ -646,11 +694,76 @@ async def background_full_sync_series(tmdb_id: int):
     try:
         series, seasons = await sync_tmdb_series_metadata_only(db, tmdb_id)
         if seasons:
-            await sync_tmdb_episodes_for_seasons(db, tmdb_id, seasons)
+            await sync_tmdb_episodes_for_seasons(
+                db,
+                tmdb_id,
+                seasons,
+                fallback_episode_runtime=getattr(series, "_fallback_episode_runtime", None),
+            )
     except Exception as e:
         logging.error(f"Error in background full sync for {tmdb_id}: {e}")
     finally:
         db.close()
+
+
+def find_series_ids_needing_runtime_backfill(
+    db: Session,
+    user_id: int,
+    limit: int = 15,
+) -> List[int]:
+    """
+    Trova le serie tracciate dall'utente che hanno episodi regolari senza `runtime`
+    e che non sono state sincronizzate nelle ultime 24 ore.
+    """
+    import sqlalchemy
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+    stmt = (
+        sqlalchemy.select(UserSeriesTracking.series_tmdb_id)
+        .join(TMDBSeries, TMDBSeries.tmdb_id == UserSeriesTracking.series_tmdb_id)
+        .join(TMDBEpisode, TMDBEpisode.series_tmdb_id == TMDBSeries.tmdb_id)
+        .where(
+            UserSeriesTracking.user_id == user_id,
+            TMDBEpisode.season_number > 0,
+            TMDBEpisode.runtime.is_(None),
+            TMDBSeries.last_sync_at < cutoff,
+        )
+        .distinct()
+        .limit(limit)
+    )
+    return list(db.execute(stmt).scalars().all())
+
+
+async def background_sync_missing_episode_runtimes(series_tmdb_ids: List[int]) -> None:
+    """Popola in background la durata reale degli episodi per serie pregresse."""
+    import asyncio
+    import logging
+    from backend.core.database import SessionLocal
+
+    if not series_tmdb_ids:
+        return
+
+    sem = asyncio.Semaphore(3)
+
+    async def _sync_one(tmdb_id: int) -> None:
+        async with sem:
+            db = SessionLocal()
+            try:
+                series, seasons = await sync_tmdb_series_metadata_only(db, tmdb_id)
+                if seasons:
+                    await sync_tmdb_episodes_for_seasons(
+                        db,
+                        tmdb_id,
+                        seasons,
+                        fallback_episode_runtime=getattr(
+                            series, "_fallback_episode_runtime", None
+                        ),
+                    )
+            except Exception as exc:
+                logging.warning("Backfill runtime fallito per serie %s: %s", tmdb_id, exc)
+            finally:
+                db.close()
+
+    await asyncio.gather(*[_sync_one(tid) for tid in series_tmdb_ids])
 
 
 async def add_series(db: Session, current_user: User, payload: TVSeriesCreate) -> TVSeriesResponse:
@@ -728,6 +841,7 @@ def _build_series_response(tracking: UserSeriesTracking, db=None, current_user=N
     if db and current_user:
         import sqlalchemy
         from backend.domains.trackers.models import UserSeriesLog
+        from backend.domains.trackers import review_tag_service
         from backend.domains.notifications.models import Interaction
         from backend.domains.users.models import User
         
@@ -736,6 +850,9 @@ def _build_series_response(tracking: UserSeriesTracking, db=None, current_user=N
             UserSeriesLog.series_tmdb_id == tracking.series_tmdb_id
         ).order_by(UserSeriesLog.updated_at.desc())
         raw_logs = list(db.execute(stmt).scalars().all())
+        tags_map = review_tag_service.get_tags_map_for_series_logs(
+            db, [raw_log.id for raw_log in raw_logs]
+        )
         
         for raw_log in raw_logs:
             comments_stmt = (
@@ -769,7 +886,8 @@ def _build_series_response(tracking: UserSeriesTracking, db=None, current_user=N
                 "review_visibility": raw_log.review_visibility,
                 "watched_at": raw_log.watched_at,
                 "updated_at": raw_log.updated_at,
-                "comments": comments_list
+                "comments": comments_list,
+                "tags": tags_map.get(raw_log.id, []),
             }
             logs_data.append(log_dict)
     return TVSeriesResponse(
@@ -1418,8 +1536,13 @@ def _get_or_create_tv_platform(db: Session, user_id: int, platform_name: str) ->
 def add_series_log(db, current_user, tmdb_id, payload):
     import sqlalchemy
     from backend.domains.trackers.models import UserSeriesLog
+    from backend.domains.trackers import review_tag_service
     from datetime import datetime, timezone
-        
+
+    tag_ids = getattr(payload, "tag_ids", None)
+    if tag_ids is not None:
+        review_tag_service.validate_media_tag_ids(db, current_user.id, tag_ids)
+
     # Ensure tracking exists
     tracking = repository.get_user_series_tracking(db, tmdb_id, current_user.id)
     if not tracking:
@@ -1436,6 +1559,13 @@ def add_series_log(db, current_user, tmdb_id, payload):
     )
     db.add(log)
     db.commit()
+    db.refresh(log)
+
+    if tag_ids is not None:
+        review_tag_service.sync_review_tags(
+            db, current_user.id, tag_ids, series_log_id=log.id
+        )
+
     db.expire_all() # Force fresh fetch, don't detach users
     
     # Reload tracking
@@ -1445,12 +1575,17 @@ def add_series_log(db, current_user, tmdb_id, payload):
 def update_series_log(db, current_user, log_id, payload):
     import sqlalchemy
     from backend.domains.trackers.models import UserSeriesLog
+    from backend.domains.trackers import review_tag_service
     
     log = db.execute(sqlalchemy.select(UserSeriesLog).where(UserSeriesLog.id == log_id, UserSeriesLog.user_id == current_user.id)).scalar_one_or_none()
     if not log:
         from fastapi import HTTPException, status
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Log non trovato")
-        
+
+    tag_ids = getattr(payload, "tag_ids", None)
+    if tag_ids is not None:
+        review_tag_service.validate_media_tag_ids(db, current_user.id, tag_ids)
+
     if getattr(payload, "rating", None) is not None:
         log.rating = payload.rating
     if getattr(payload, "notes", None) is not None:
@@ -1463,6 +1598,12 @@ def update_series_log(db, current_user, log_id, payload):
         
     series_tmdb_id = log.series_tmdb_id
     db.commit()
+
+    if tag_ids is not None:
+        review_tag_service.sync_review_tags(
+            db, current_user.id, tag_ids, series_log_id=log.id
+        )
+
     db.expire_all() # Force fresh fetch, don't detach users
     tracking = repository.get_user_series_tracking(db, series_tmdb_id, current_user.id)
     return _build_series_response(tracking, db, current_user)
@@ -1487,7 +1628,12 @@ from collections import defaultdict
 from datetime import timedelta
 import math
 
-def get_full_stats(db: Session, current_user: User):
+def get_full_stats(
+    db: Session,
+    current_user: User,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+):
     from backend.domains.trackers.schemas import (
         TVFullStats, GenreStat, TimeTrendStat, TotalWatchTime,
         CompletionRate, WatchlistForecast, PlatformStat, ViewingHabits,
@@ -1495,42 +1641,148 @@ def get_full_stats(db: Session, current_user: User):
         RatingDistribution, GenreRating, TopSeries, RewatchStat, RewatchComparison, GeneralStats, GuiltyPleasureStat
     )
     from backend.domains.trackers.models import UserSeriesTracking, TMDBSeries, UserEpisodeLog, TMDBEpisode, UserSeriesLog
-    
+    import sqlalchemy
+
+    period_active = is_period_filtered(start_date, end_date)
+    start_dt, end_dt = normalize_period_bounds(start_date, end_date)
+
     # 1. Fetch user's series tracking
     trackings = db.query(UserSeriesTracking).filter(UserSeriesTracking.user_id == current_user.id).all()
+    tracking_by_series = {t.series_tmdb_id: t for t in trackings}
     tmdb_ids = [t.series_tmdb_id for t in trackings]
-    
+
     # 2. Fetch TMDB info for these series
     series_map = {}
     if tmdb_ids:
         series_info = db.query(TMDBSeries).filter(TMDBSeries.tmdb_id.in_(tmdb_ids)).all()
         series_map = {s.tmdb_id: s for s in series_info}
-        
-    # 3. Fetch user's episode logs
-    episode_logs = db.query(UserEpisodeLog).filter(UserEpisodeLog.user_id == current_user.id).all()
-    
-    # We will assume a default runtime of 45 minutes for episodes for now
-    DEFAULT_RUNTIME = 45
-    
+
+    # 3. Fetch user's episode logs (with viewing_platform) & all episodes for tracked series
+    all_episode_logs_stmt = (
+        sqlalchemy.select(UserEpisodeLog)
+        .options(sqlalchemy.orm.joinedload(UserEpisodeLog.viewing_platform))
+        .where(UserEpisodeLog.user_id == current_user.id)
+    )
+    all_episode_logs = list(db.execute(all_episode_logs_stmt).scalars().all())
+
+    series_episodes_map: dict[int, List[TMDBEpisode]] = defaultdict(list)
+    ep_map: dict[int, TMDBEpisode] = {}
+    if tmdb_ids:
+        all_series_episodes = (
+            db.query(TMDBEpisode)
+            .filter(TMDBEpisode.series_tmdb_id.in_(tmdb_ids))
+            .all()
+        )
+        for ep in all_series_episodes:
+            ep_map[ep.id] = ep
+            if (ep.season_number or 0) > 0:
+                series_episodes_map[ep.series_tmdb_id].append(ep)
+
+    missing_logged_ep_ids = [
+        log.episode_id for log in all_episode_logs if log.episode_id not in ep_map
+    ]
+    if missing_logged_ep_ids:
+        extra_eps = (
+            db.query(TMDBEpisode)
+            .filter(TMDBEpisode.id.in_(set(missing_logged_ep_ids)))
+            .all()
+        )
+        for ep in extra_eps:
+            ep_map[ep.id] = ep
+
+    # Identify global first-watch episode logs & backlog counts
+    sorted_all_ep_logs = sorted(
+        all_episode_logs,
+        key=lambda log: (
+            ensure_utc(log.watched_at) or datetime.min.replace(tzinfo=timezone.utc),
+            log.id or 0,
+        ),
+    )
+    seen_eps_global = set()
+    first_watch_ep_log_ids = set()
+    all_ep_watch_counts = defaultdict(list)
+    for log in sorted_all_ep_logs:
+        all_ep_watch_counts[log.episode_id].append(log)
+        if log.episode_id not in seen_eps_global:
+            seen_eps_global.add(log.episode_id)
+            if log.id is not None:
+                first_watch_ep_log_ids.add(log.id)
+
+    watched_ep_ids_global = set(all_ep_watch_counts.keys())
+    watched_eps_by_series_global = defaultdict(int)
+    for ep_id, ep_logs in all_ep_watch_counts.items():
+        ep = ep_map.get(ep_id)
+        if ep and (ep.season_number or 0) > 0 and len(ep_logs) > 0:
+            watched_eps_by_series_global[ep.series_tmdb_id] += 1
+
+    episode_logs = (
+        [
+            log
+            for log in all_episode_logs
+            if is_datetime_in_period(log.watched_at, start_dt, end_dt)
+        ]
+        if period_active
+        else all_episode_logs
+    )
+    watched_series_ids_in_period = {
+        ep_map[log.episode_id].series_tmdb_id
+        for log in episode_logs
+        if log.episode_id in ep_map
+    }
+
     now = datetime.now(timezone.utc)
     one_month_ago = now - timedelta(days=30)
     one_year_ago = now - timedelta(days=365)
-    
+
     # --- General Stats ---
-    episodes_last_month = sum(1 for log in episode_logs if log.watched_at and log.watched_at >= one_month_ago)
-    episodes_last_year = sum(1 for log in episode_logs if log.watched_at and log.watched_at >= one_year_ago)
-    
-    series_completed_last_month = sum(1 for t in trackings if t.status == 'watched' and t.updated_at and t.updated_at >= one_month_ago)
-    series_completed_last_year = sum(1 for t in trackings if t.status == 'watched' and t.updated_at and t.updated_at >= one_year_ago)
-    
-    series_watching_last_month = sum(1 for t in trackings if t.status == 'watching' and t.updated_at and t.updated_at >= one_month_ago)
-    series_watching_last_year = sum(1 for t in trackings if t.status == 'watching' and t.updated_at and t.updated_at >= one_year_ago)
-    
-    series_to_watch_last_month = sum(1 for t in trackings if t.status == 'to_watch' and t.added_at and t.added_at >= one_month_ago)
-    series_to_watch_last_year = sum(1 for t in trackings if t.status == 'to_watch' and t.added_at and t.added_at >= one_year_ago)
-    
-    series_dropped_last_month = sum(1 for t in trackings if t.status == 'dropped' and t.updated_at and t.updated_at >= one_month_ago)
-    series_dropped_last_year = sum(1 for t in trackings if t.status == 'dropped' and t.updated_at and t.updated_at >= one_year_ago)
+    episodes_last_month = 0
+    episodes_last_year = 0
+    minutes_last_year = 0
+    for log in all_episode_logs:
+        w_at = ensure_utc(log.watched_at)
+        if not w_at:
+            continue
+        if w_at >= one_month_ago:
+            episodes_last_month += 1
+        if w_at >= one_year_ago:
+            episodes_last_year += 1
+            minutes_last_year += resolve_episode_runtime(ep_map.get(log.episode_id))
+
+    series_completed_last_month = sum(
+        1 for t in trackings
+        if t.status == 'watched' and (u := ensure_utc(t.updated_at)) and u >= one_month_ago
+    )
+    series_completed_last_year = sum(
+        1 for t in trackings
+        if t.status == 'watched' and (u := ensure_utc(t.updated_at)) and u >= one_year_ago
+    )
+
+    series_watching_last_month = sum(
+        1 for t in trackings
+        if t.status == 'watching' and (u := ensure_utc(t.updated_at)) and u >= one_month_ago
+    )
+    series_watching_last_year = sum(
+        1 for t in trackings
+        if t.status == 'watching' and (u := ensure_utc(t.updated_at)) and u >= one_year_ago
+    )
+
+    series_to_watch_last_month = sum(
+        1 for t in trackings
+        if t.status == 'to_watch' and (a := ensure_utc(t.added_at)) and a >= one_month_ago
+    )
+    series_to_watch_last_year = sum(
+        1 for t in trackings
+        if t.status == 'to_watch' and (a := ensure_utc(t.added_at)) and a >= one_year_ago
+    )
+
+    series_dropped_last_month = sum(
+        1 for t in trackings
+        if t.status == 'dropped' and (u := ensure_utc(t.updated_at)) and u >= one_month_ago
+    )
+    series_dropped_last_year = sum(
+        1 for t in trackings
+        if t.status == 'dropped' and (u := ensure_utc(t.updated_at)) and u >= one_year_ago
+    )
     
     general_stats = GeneralStats(
         episodes_last_month=episodes_last_month,
@@ -1546,56 +1798,66 @@ def get_full_stats(db: Session, current_user: User):
     )
     
     # --- Genre Distribution ---
-    genre_counts = defaultdict(int)
-    total_genres = 0
-    for t in trackings:
-        s = series_map.get(t.series_tmdb_id)
-        if s and s.genres:
-            genres = [g.strip() for g in s.genres.split(",")]
-            for g in genres:
-                genre_counts[g] += 1
-                total_genres += 1
-    
-    genres_distribution = []
-    if total_genres > 0:
-        for genre, count in sorted(genre_counts.items(), key=lambda x: x[1], reverse=True):
-            genres_distribution.append(GenreStat(
-                genre=genre,
-                count=count,
-                percentage=round((count / total_genres) * 100, 1)
-            ))
+    if period_active:
+        watched_series_objs = [
+            series_map[sid] for sid in watched_series_ids_in_period if sid in series_map
+        ]
+        completed_series_objs = []
+    else:
+        watched_series_objs = [
+            series_map[t.series_tmdb_id] for t in trackings if t.series_tmdb_id in series_map
+        ]
+        completed_series_objs = [
+            series_map[t.series_tmdb_id]
+            for t in trackings
+            if t.status == "watched" and t.series_tmdb_id in series_map
+        ]
+
+    genres_distribution = [
+        GenreStat(**item) for item in build_series_genre_stat_list(watched_series_objs)
+    ]
+    genres_completed_distribution = [
+        GenreStat(**item) for item in build_series_genre_stat_list(completed_series_objs)
+    ]
             
     # --- Time Trend (By Year) ---
-    time_trend_map = defaultdict(lambda: defaultdict(int))
+    time_trend_counts = defaultdict(lambda: defaultdict(int))
+    time_trend_minutes = defaultdict(lambda: defaultdict(int))
     for log in episode_logs:
         if log.watched_at:
             year = log.watched_at.strftime("%Y")
             period = log.watched_at.strftime("%b").capitalize()  # e.g., 'Gen', 'Feb'
-            time_trend_map[year][period] += 1
-            
+            time_trend_counts[year][period] += 1
+            time_trend_minutes[year][period] += resolve_episode_runtime(
+                ep_map.get(log.episode_id)
+            )
+
     time_trend = {}
     months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     # localized roughly
     month_names = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"]
-    
+
     # Reprocess properly to have all 12 months for every year found
-    years_found = list(time_trend_map.keys())
+    years_found = list(time_trend_counts.keys())
     if not years_found:
         years_found = [now.strftime("%Y")]
-        
+
     for year in years_found:
         time_trend[year] = []
         for eng_m, ita_m in zip(months, month_names):
             # check both English and Italian just in case locale affects strftime
-            count = time_trend_map[year].get(eng_m, 0) + time_trend_map[year].get(ita_m, 0)
+            count = time_trend_counts[year].get(eng_m, 0) + time_trend_counts[year].get(ita_m, 0)
+            mins = time_trend_minutes[year].get(eng_m, 0) + time_trend_minutes[year].get(ita_m, 0)
             time_trend[year].append(TimeTrendStat(
                 period=ita_m,
                 episodes=count,
-                hours=round((count * DEFAULT_RUNTIME) / 60, 1)
+                hours=round(mins / 60, 1)
             ))
-        
+
     # --- Total Watch Time ---
-    total_minutes = len(episode_logs) * DEFAULT_RUNTIME
+    total_minutes = sum(
+        resolve_episode_runtime(ep_map.get(log.episode_id)) for log in episode_logs
+    )
     days = total_minutes // 1440
     hours = (total_minutes % 1440) // 60
     minutes = total_minutes % 60
@@ -1612,63 +1874,44 @@ def get_full_stats(db: Session, current_user: User):
         percentage=round((completed_count / total_started * 100) if total_started > 0 else 0, 1)
     )
     
-    # --- Forecast ---
-    # We need to find episodes watched more than once, and series watched more than once.
-    # Group episode logs by episode_id
-    ep_watch_counts = defaultdict(list)
-    for log in episode_logs:
-        ep_watch_counts[log.episode_id].append(log)
-        
-    # Need episode mapping early to calculate exact remaining episodes
-    episodes_cache = db.query(TMDBEpisode).filter(TMDBEpisode.id.in_(ep_watch_counts.keys())).all()
-    ep_map = {e.id: e for e in episodes_cache}
-    
-    watched_eps_by_series = defaultdict(int)
-    for ep_id, logs in ep_watch_counts.items():
-        ep = ep_map.get(ep_id)
-        if ep and (ep.season_number or 0) > 0 and len(logs) > 0:
-            watched_eps_by_series[ep.series_tmdb_id] += 1
-            
-    remaining_episodes = 0
-    for t in trackings:
-        if t.status in ("to_watch", "watching"):
-            s = series_map.get(t.series_tmdb_id)
-            tot_eps = s.total_episodes if (s and s.total_episodes) else 10
-            watched = watched_eps_by_series.get(t.series_tmdb_id, 0)
-            remaining_episodes += max(tot_eps - watched, 0)
-            
-    remaining_minutes = remaining_episodes * DEFAULT_RUNTIME
-    
-    daily_pace_minutes = (episodes_last_month * DEFAULT_RUNTIME) / 30 if episodes_last_month else DEFAULT_RUNTIME
-    
-    estimated_days = remaining_minutes / daily_pace_minutes if daily_pace_minutes > 0 else 0
-    estimated_date = (now + timedelta(days=estimated_days)).strftime("%Y-%m-%d") if estimated_days > 0 else None
-    
-    watchlist_forecast = WatchlistForecast(
-        estimated_date=estimated_date,
-        remaining_minutes=remaining_minutes,
-        daily_pace=round(daily_pace_minutes, 1)
-    )
-    
-    # --- Platform Distribution ---
-    from backend.domains.trackers.models import UserEpisodeLog, UserTVPlatform
-    import sqlalchemy
-    episode_logs_stmt = (
-        sqlalchemy.select(UserEpisodeLog)
-        .options(sqlalchemy.orm.joinedload(UserEpisodeLog.viewing_platform))
-        .where(UserEpisodeLog.user_id == current_user.id)
-    )
-    episode_logs_for_platform = list(db.execute(episode_logs_stmt).scalars().all())
+    # --- Forecast (Rolling 365d pace or Custom Period pace + real episode runtimes) ---
+    period_log_dates = [
+        w_at.date()
+        for log in episode_logs
+        if (w_at := ensure_utc(log.watched_at)) is not None
+    ]
+    range_days = 365
+    weekday_occurrences = {wd: 1 for wd in range(7)}
+    if period_active:
+        _, _, range_days, weekday_occurrences = compute_effective_period_days(
+            start_date=start_date,
+            end_date=end_date,
+            log_dates=period_log_dates,
+            today=now.date(),
+        )
 
+    forecast_data = compute_series_watchlist_forecast(
+        trackings=trackings,
+        series_map=series_map,
+        series_episodes_map=series_episodes_map,
+        watched_ep_ids=watched_ep_ids_global,
+        watched_eps_by_series=watched_eps_by_series_global,
+        minutes_in_window=total_minutes if period_active else minutes_last_year,
+        window_days=range_days if period_active else 365,
+        now=now,
+    )
+    watchlist_forecast = WatchlistForecast(**forecast_data)
+
+    # --- Platform Distribution ---
     platform_counts = defaultdict(int)
     total_platforms = 0
-    for log in episode_logs_for_platform:
+    for log in episode_logs:
         if log.viewing_platform and log.viewing_platform.name:
             platform = log.viewing_platform.name.strip()
             if platform:
                 platform_counts[platform] += 1
                 total_platforms += 1
-                
+
     platform_distribution = []
     if total_platforms > 0:
         for platform, count in sorted(platform_counts.items(), key=lambda x: x[1], reverse=True)[:10]:
@@ -1677,39 +1920,30 @@ def get_full_stats(db: Session, current_user: User):
                 count=count,
                 percentage=round((count / total_platforms) * 100, 1)
             ))
-            
+
     # --- Viewing Habits ---
     by_day = {}
+    by_day_episodes = {}
     by_time = {"Mattina (6-12)": 0, "Pomeriggio (12-18)": 0, "Sera (18-24)": 0, "Notte (0-6)": 0}
-    
-    weekdays = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"]
-    
-    # Initialize the last 7 days ending today (Today is first, then Yesterday, etc.)
-    last_7_dates = [(now - timedelta(days=i)).date() for i in range(7)]
-    for i, d in enumerate(last_7_dates):
-        if i == 0:
-            name = "Oggi"
-        elif i == 1:
-            name = "Ieri"
-        else:
-            name = weekdays[d.weekday()]
-        by_day[name] = 0
-        
-    for log in episode_logs:
-        if log.watched_at:
-            d = log.watched_at.date()
-            if d in last_7_dates:
-                # Find the index to get the exact name
-                idx = (now.date() - d).days
-                if idx == 0:
-                    name = "Oggi"
-                elif idx == 1:
-                    name = "Ieri"
-                else:
-                    name = weekdays[d.weekday()]
-                by_day[name] += DEFAULT_RUNTIME
-                
-            h = log.watched_at.hour
+
+    if period_active:
+        weekday_entries = [
+            (log.watched_at, resolve_episode_runtime(ep_map.get(log.episode_id)))
+            for log in episode_logs
+            if log.watched_at
+        ]
+        avg_mins_by_day, avg_eps_by_day = compute_weekday_averages_ita(
+            entries=weekday_entries,
+            weekday_occurrences=weekday_occurrences,
+        )
+        by_day = avg_mins_by_day
+        by_day_episodes = avg_eps_by_day
+
+        for log in episode_logs:
+            w_at = ensure_utc(log.watched_at)
+            if not w_at:
+                continue
+            h = w_at.hour
             if 6 <= h < 12:
                 by_time["Mattina (6-12)"] += 1
             elif 12 <= h < 18:
@@ -1718,59 +1952,105 @@ def get_full_stats(db: Session, current_user: User):
                 by_time["Sera (18-24)"] += 1
             else:
                 by_time["Notte (0-6)"] += 1
-                
-    viewing_habits = ViewingHabits(by_day=dict(by_day), by_time=by_time)
-    
+    else:
+        weekdays = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"]
+        last_7_dates = [(now - timedelta(days=i)).date() for i in range(7)]
+        for i, d in enumerate(last_7_dates):
+            name = "Oggi" if i == 0 else ("Ieri" if i == 1 else weekdays[d.weekday()])
+            by_day[name] = 0
+            by_day_episodes[name] = 0
+
+        for log in episode_logs:
+            w_at = ensure_utc(log.watched_at)
+            if not w_at:
+                continue
+            d = w_at.date()
+            if d in last_7_dates:
+                idx = (now.date() - d).days
+                name = "Oggi" if idx == 0 else ("Ieri" if idx == 1 else weekdays[d.weekday()])
+                by_day[name] += resolve_episode_runtime(ep_map.get(log.episode_id))
+                by_day_episodes[name] += 1
+
+            h = w_at.hour
+            if 6 <= h < 12:
+                by_time["Mattina (6-12)"] += 1
+            elif 12 <= h < 18:
+                by_time["Pomeriggio (12-18)"] += 1
+            elif 18 <= h <= 23:
+                by_time["Sera (18-24)"] += 1
+            else:
+                by_time["Notte (0-6)"] += 1
+
+    viewing_habits = ViewingHabits(
+        by_day=dict(by_day),
+        by_time=by_time,
+        by_day_episodes=dict(by_day_episodes),
+    )
+
     # --- Graveyard ---
     graveyard = []
     for t in trackings:
         if t.status == "dropped":
+            if period_active and not is_datetime_in_period(t.updated_at, start_dt, end_dt):
+                continue
             s = series_map.get(t.series_tmdb_id)
             graveyard.append(GraveyardStat(
                 title=s.title if s else "Sconosciuto",
                 abandoned_date=t.updated_at.strftime("%Y-%m-%d") if t.updated_at else None
             ))
-            
+
     # --- Ratings & Satisfaction ---
-    # series_logs serve solo per i rating (viewing_platform non è più su UserSeriesLog)
-    from backend.domains.trackers.models import UserSeriesLog as _UserSeriesLog
-    series_logs_stmt = sqlalchemy.select(_UserSeriesLog).where(_UserSeriesLog.user_id == current_user.id)
-    series_logs = list(db.execute(series_logs_stmt).scalars().all())
+    series_logs_stmt = sqlalchemy.select(UserSeriesLog).where(UserSeriesLog.user_id == current_user.id)
+    all_series_logs = list(db.execute(series_logs_stmt).scalars().all())
+    series_logs = (
+        [
+            log
+            for log in all_series_logs
+            if is_datetime_in_period(log.watched_at, start_dt, end_dt)
+        ]
+        if period_active
+        else all_series_logs
+    )
 
     satisfaction_index = []
 
-    series_rating_counts = {r / 2.0: 0 for r in range(1, 11)}
-    episode_rating_counts = {r / 2.0: 0 for r in range(1, 11)}
-
+    series_raw_ratings = []
     genre_ratings = defaultdict(list)
     top_series_list = []
 
     for log in series_logs:
         s = series_map.get(log.series_tmdb_id)
-        if not s: continue
-        
-        if log.rating:
-            r_val = log.rating / 2.0
-            series_rating_counts[r_val] = series_rating_counts.get(r_val, 0) + 1
+        if not s:
+            continue
+
+        r_val = db_rating_to_stars(log.rating)
+        if r_val is not None:
+            series_raw_ratings.append(log.rating)
             if s.genres:
                 for g in [g.strip() for g in s.genres.split(",")]:
                     genre_ratings[g].append(r_val)
-                    
+
+            series_eps = series_episodes_map.get(s.tmdb_id)
+            if series_eps:
+                series_total_minutes = sum(resolve_episode_runtime(ep) for ep in series_eps)
+            else:
+                series_total_minutes = (s.total_episodes or 0) * DEFAULT_EPISODE_RUNTIME
+
             satisfaction_index.append(SatisfactionStat(
                 title=s.title,
-                time_spent_hours=round((s.total_episodes or 0) * DEFAULT_RUNTIME / 60, 1),
+                time_spent_hours=round(series_total_minutes / 60, 1),
                 rating=r_val
             ))
-            
+
             top_series_list.append((s.title, r_val, log.watched_at))
-            
-    for log in episode_logs:
-        if log.rating:
-            r_val = log.rating / 2.0
-            episode_rating_counts[r_val] = episode_rating_counts.get(r_val, 0) + 1
-            
-    series_ratings_distribution = [RatingDistribution(rating=r, count=c) for r, c in sorted(series_rating_counts.items())]
-    episode_ratings_distribution = [RatingDistribution(rating=r, count=c) for r, c in sorted(episode_rating_counts.items())]
+
+    series_ratings_distribution = [
+        RatingDistribution(**item) for item in build_half_star_distribution(series_raw_ratings)
+    ]
+    episode_ratings_distribution = [
+        RatingDistribution(**item)
+        for item in build_half_star_distribution(log.rating for log in episode_logs)
+    ]
     
     ratings_by_genre = []
     for genre, ratings in genre_ratings.items():
@@ -1807,41 +2087,57 @@ def get_full_stats(db: Session, current_user: User):
     )
     
     # --- Rewatch Stats ---
-    # Calculate most rewatched series (by episodes rewatched) or most rewatched episodes.
-    series_rewatch_counts = defaultdict(int)
-    episode_rewatch_counts = defaultdict(int)
-    total_rewatch_episodes = 0
-    total_first_watch_episodes = 0
-    
-    # Series rating is in series_logs. Build a map of average user ratings for series.
+    # Series rating map (prioritizing period series logs with fallback to overall user rating for rewatched series)
     series_ratings_list = defaultdict(list)
     for log in series_logs:
         if log.rating:
             series_ratings_list[log.series_tmdb_id].append(log.rating)
-    series_ratings_map = {tid: (sum(r)/len(r)) / 2 for tid, r in series_ratings_list.items()}
-    
+    if period_active:
+        for log in all_series_logs:
+            if log.rating and log.series_tmdb_id not in series_ratings_list:
+                series_ratings_list[log.series_tmdb_id].append(log.rating)
+
+    series_ratings_map = {
+        tid: avg
+        for tid, raw_list in series_ratings_list.items()
+        if (avg := compute_average_star_rating(raw_list)) is not None
+    }
+
+    episode_rewatch_counts = defaultdict(int)
+    rewatched_series_ids = set()
+    total_first_watch_minutes = 0
+    total_rewatch_minutes = 0
+
+    for log in episode_logs:
+        ep = ep_map.get(log.episode_id)
+        ep_rt = resolve_episode_runtime(ep)
+        is_first_ever = log.id in first_watch_ep_log_ids if log.id is not None else False
+        if is_first_ever:
+            total_first_watch_minutes += ep_rt
+        else:
+            total_rewatch_minutes += ep_rt
+            total_ep_cnt = max(len(all_ep_watch_counts.get(log.episode_id, [])), 2)
+            episode_rewatch_counts[log.episode_id] = total_ep_cnt
+            if ep and (ep.season_number or 0) > 0:
+                rewatched_series_ids.add(ep.series_tmdb_id)
+
     series_ep_counts = defaultdict(list)
-    
-    for ep_id, logs in ep_watch_counts.items():
-        count = len(logs)
-        if count > 0:
-            total_first_watch_episodes += 1
-            ep = ep_map.get(ep_id)
-            if ep:
-                if (ep.season_number or 0) > 0:
-                    series_ep_counts[ep.series_tmdb_id].append(count)
-            if count > 1:
-                total_rewatch_episodes += (count - 1)
-                if ep:
-                    episode_rewatch_counts[ep_id] = count
-                    
-    # Calculate average watch count for each series
+    for ep_id, ep_logs in all_ep_watch_counts.items():
+        ep = ep_map.get(ep_id)
+        if ep and (ep.season_number or 0) > 0 and len(ep_logs) > 0:
+            series_ep_counts[ep.series_tmdb_id].append(len(ep_logs))
+
     series_watch_counts = {}
-    for tmdb_id, counts in series_ep_counts.items():
+    target_series_ids = rewatched_series_ids if period_active else set(series_ep_counts.keys())
+    for tmdb_id in target_series_ids:
+        counts = series_ep_counts.get(tmdb_id, [])
+        if not counts:
+            continue
         avg_watch = sum(counts) / len(counts)
         rounded_watch = round(avg_watch)
+        if period_active and rounded_watch <= 1:
+            rounded_watch = 2
         if rounded_watch > 1:
-            # We store a tuple (rounded_watch, sum_counts) to tie-break on total volume
             series_watch_counts[tmdb_id] = (rounded_watch, sum(counts))
             
     most_rewatched = []
@@ -1884,13 +2180,14 @@ def get_full_stats(db: Session, current_user: User):
     guilty_pleasures = guilty_pleasures[:5]
     
     rewatch_comparison = RewatchComparison(
-        first_watch_hours=round(total_first_watch_episodes * DEFAULT_RUNTIME / 60, 1),
-        rewatch_hours=round(total_rewatch_episodes * DEFAULT_RUNTIME / 60, 1)
+        first_watch_hours=round(total_first_watch_minutes / 60, 1),
+        rewatch_hours=round(total_rewatch_minutes / 60, 1)
     )
 
     return TVFullStats(
         general_stats=general_stats,
         genres_distribution=genres_distribution,
+        genres_completed_distribution=genres_completed_distribution,
         time_trend=time_trend,
         total_watch_time=total_watch_time,
         completion_rate=completion_rate,
@@ -1905,8 +2202,10 @@ def get_full_stats(db: Session, current_user: User):
         ratings_by_genre=ratings_by_genre,
         top_10_series=top_10_series,
         most_rewatched=most_rewatched,
+        most_rewatched_episodes=most_rewatched_episodes,
         rewatch_comparison=rewatch_comparison,
-        guilty_pleasures=guilty_pleasures
+        guilty_pleasures=guilty_pleasures,
+        is_period_filtered=period_active,
     )
 
 

@@ -75,6 +75,7 @@ export function useMobileMovieSearchModalLogic({
         Boolean(debouncedQuery) ||
         Boolean(filters.people?.trim()) ||
         isGenreFilterActive(filters.genres) ||
+        isGenreFilterActive(filters.tags) ||
         (filters.platforms?.length ?? 0) > 0 ||
         (filters.sagas?.length ?? 0) > 0 ||
         (filters.years?.length ?? 0) > 0 ||
@@ -169,6 +170,7 @@ export function useMobileMovieSearchModalLogic({
   const hasPersonalLibraryFilter =
     (filters.ratings?.length ?? 0) > 0 ||
     (filters.sagas?.length ?? 0) > 0 ||
+    isGenreFilterActive(filters.tags) ||
     filters.obtainedFilter === 'obtained';
   const isLocalResultsMode = hasListFilter || hasPersonalLibraryFilter;
 
@@ -277,13 +279,23 @@ export function useMobileMovieSearchModalLogic({
       );
       return `Piattaforme: ${label}`;
     }
+    if (isGenreFilterActive(currentFilterSource.tags)) {
+      const label = formatGenreFilterSummary(
+        currentFilterSource.tags,
+        filterOptions.availableTags,
+        'Tutti i tag'
+      );
+      return `Tag: ${label}`;
+    }
     return null;
   }, [
     currentFilterSource.people,
     currentFilterSource.peopleMode,
     currentFilterSource.genres,
+    currentFilterSource.tags,
     currentFilterSource.platforms,
     filterOptions.availableGenres,
+    filterOptions.availableTags,
     filterOptions.availablePlatforms,
     userProviders,
   ]);

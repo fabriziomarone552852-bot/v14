@@ -10,6 +10,7 @@ export interface MobileReviewTagInputProps {
   onSelectTag: (id: number) => void;
   onCreateTag: () => void;
   onClose: () => void;
+  dropdownAlign?: 'left' | 'right';
 }
 
 export const MobileReviewTagInput: React.FC<MobileReviewTagInputProps> = ({
@@ -20,6 +21,7 @@ export const MobileReviewTagInput: React.FC<MobileReviewTagInputProps> = ({
   onSelectTag,
   onCreateTag,
   onClose,
+  dropdownAlign = 'left',
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -66,7 +68,11 @@ export const MobileReviewTagInput: React.FC<MobileReviewTagInputProps> = ({
       />
 
       {(suggestions.length > 0 || search.trim()) && (
-        <div className="absolute bottom-full left-0 mb-1.5 w-48 max-w-[calc(100vw-32px)] bg-white rounded-xl shadow-2xl border border-gray-200 max-h-40 overflow-y-auto z-50">
+        <div
+          className={`absolute bottom-full ${
+            dropdownAlign === 'right' ? 'right-0' : 'left-0'
+          } mb-1.5 w-48 max-w-[calc(100vw-32px)] bg-white rounded-xl shadow-2xl border border-gray-200 max-h-40 overflow-y-auto z-50`}
+        >
           {suggestions.map((tag) => (
             <button
               key={tag.id}

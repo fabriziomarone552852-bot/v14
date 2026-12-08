@@ -293,3 +293,27 @@ export const matchesYearMultiFilter = (
   if (!dateStr) return false;
   return years.some((yr) => dateStr.startsWith(yr));
 };
+
+export const matchesTagFilterRule = (
+  itemTagIds: readonly (string | number)[],
+  rule: GenreFilterRule | undefined
+): boolean => {
+  if (!rule || (rule.include.length === 0 && rule.exclude.length === 0)) {
+    return true;
+  }
+
+  const normalizedSet = new Set(itemTagIds.map((id) => String(id)));
+
+  if (rule.exclude.length > 0) {
+    const hasExcluded = rule.exclude.some((exc) => normalizedSet.has(exc));
+    if (hasExcluded) return false;
+  }
+
+  if (rule.include.length > 0) {
+    return rule.mode === 'AND'
+      ? rule.include.every((inc) => normalizedSet.has(inc))
+      : rule.include.some((inc) => normalizedSet.has(inc));
+  }
+
+  return true;
+};

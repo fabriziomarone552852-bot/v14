@@ -1,4 +1,4 @@
-import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
+import { useQuery, useQueries, useInfiniteQuery } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
 import type {
   Movie,
@@ -225,28 +225,48 @@ export const useMovieDashboardStats = () => {
   });
 };
 
-export const useMovieFullStats = () => {
+export const useMovieFullStats = (period?: { startDate?: string | null; endDate?: string | null }) => {
+  const startDate = period?.startDate ?? null;
+  const endDate = period?.endDate ?? null;
   return useQuery<MovieFullStats>({
-    queryKey: ['trackers', 'movies', 'full-stats'],
+    queryKey: ['trackers', 'movies', 'full-stats', startDate, endDate],
     queryFn: async () => {
-      const data = await api.get<MovieFullStats>('/trackers/movies/full-stats');
+      const params: Record<string, string> = {};
+      if (startDate) params.start_date = startDate;
+      if (endDate) params.end_date = endDate;
+      const data = await api.get<MovieFullStats>('/trackers/movies/full-stats', { params });
       return data as MovieFullStats;
     },
   });
 };
 
+export const MOVIE_EXTRAS_STALE_TIME = 1000 * 60 * 60 * 12; // 12 ore
+
+export const getMovieExtrasQueryOptions = (tmdbId: number) => ({
+  queryKey: ['trackers', 'movies', tmdbId, 'extras'] as const,
+  queryFn: async (): Promise<MovieExtras> => {
+    if (!tmdbId) {
+      return { cast: [], recommendations: [], collection: null };
+    }
+    const data = await api.get<MovieExtras>(`/trackers/movies/${tmdbId}/extras`);
+    return data as MovieExtras;
+  },
+  staleTime: MOVIE_EXTRAS_STALE_TIME,
+});
+
 export const useMovieExtras = (tmdbId?: number, enabled: boolean = true) => {
   return useQuery<MovieExtras>({
-    queryKey: ['trackers', 'movies', tmdbId, 'extras'],
-    queryFn: async () => {
-      if (!tmdbId) {
-        return { cast: [], recommendations: [], collection: null };
-      }
-      const data = await api.get<MovieExtras>(`/trackers/movies/${tmdbId}/extras`);
-      return data as MovieExtras;
-    },
+    ...getMovieExtrasQueryOptions(tmdbId ?? 0),
     enabled: enabled && !!tmdbId,
-    staleTime: 1000 * 60 * 60 * 12, // 12 ore
+  });
+};
+
+export const useMultipleMovieExtras = (tmdbIds: number[]) => {
+  return useQueries({
+    queries: tmdbIds.map((tmdbId) => ({
+      ...getMovieExtrasQueryOptions(tmdbId),
+      enabled: tmdbId > 0,
+    })),
   });
 };
 

@@ -14,6 +14,7 @@ from backend.core.database import Base
 
 if TYPE_CHECKING:
     from backend.domains.categories.models import UserCategory
+    from backend.domains.tasks.models import Task
     from backend.domains.users.models import User
 
 
@@ -68,6 +69,13 @@ class Event(Base):
     user: Mapped["User"] = relationship(
         "User",
         back_populates="events",
+    )
+    linked_task: Mapped[Optional["Task"]] = relationship(
+        "Task",
+        back_populates="event",
+        uselist=False,
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
     def __repr__(self) -> str:

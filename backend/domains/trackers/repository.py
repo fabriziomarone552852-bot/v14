@@ -74,6 +74,8 @@ def upsert_tmdb_episodes(db: Session, episodes: List[TMDBEpisode]) -> None:
             existing.air_date = ep.air_date
             existing.still_path = ep.still_path
             existing.vote_average = ep.vote_average
+            if ep.runtime is not None:
+                existing.runtime = ep.runtime
         else:
             db.add(ep)
     db.commit()
@@ -441,7 +443,13 @@ def get_friends_series_logs(db: Session, current_user_id: int, tmdb_id: int) -> 
         )
     )
     results = db.execute(stmt).all()
-    
+
+    from backend.domains.trackers.review_tag_service import get_tags_map_for_series_logs
+    visible_log_ids = [
+        log.id for _, _, log in results if log is not None and log.review_visibility != "private"
+    ]
+    tags_map = get_tags_map_for_series_logs(db, visible_log_ids)
+
     logs_data = []
     for tracking, user, log in results:
         comments_list = []
@@ -486,7 +494,8 @@ def get_friends_series_logs(db: Session, current_user_id: int, tmdb_id: int) -> 
             "notes": log.notes if log and log.review_visibility != "private" else None,
             "review_visibility": log.review_visibility if log else "friends_only",
             "updated_at": updated_date_str,
-            "comments": comments_list if log and log.review_visibility != "private" else []
+            "comments": comments_list if log and log.review_visibility != "private" else [],
+            "tags": tags_map.get(log.id, []) if log and log.review_visibility != "private" else [],
         })
         
     return logs_data
@@ -508,7 +517,13 @@ def get_friends_episode_logs(db: Session, current_user_id: int, episode_id: int)
         )
     )
     results = db.execute(stmt).all()
-    
+
+    from backend.domains.trackers.review_tag_service import get_tags_map_for_series_logs
+    visible_log_ids = [
+        log.id for _, _, log in results if log is not None and log.review_visibility != "private"
+    ]
+    tags_map = get_tags_map_for_series_logs(db, visible_log_ids)
+
     logs_data = []
     for tracking, user in results:
         comments_stmt = (

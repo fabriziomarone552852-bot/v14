@@ -58,6 +58,7 @@ export const MobileMovieCatalogSearchModal: React.FC<MobileMovieCatalogSearchMod
     availableGenres,
     availablePlatforms,
     availableSagas,
+    availableTags,
     ratingOptions,
     obtainedOptions,
     sortOptions,
@@ -100,6 +101,7 @@ export const MobileMovieCatalogSearchModal: React.FC<MobileMovieCatalogSearchMod
           availableGenres={availableGenres}
           availablePlatforms={availablePlatforms}
           availableSagas={availableSagas}
+          availableTags={availableTags}
           ratingOptions={ratingOptions}
           obtainedOptions={obtainedOptions}
           sortOptions={sortOptions}

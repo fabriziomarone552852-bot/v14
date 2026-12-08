@@ -5,7 +5,7 @@ import TaskDetailModal from '@/components/shared/tasks/TaskDetailModal';
 import TaskNewModal from '@/components/shared/tasks/TaskNewModal';
 import MobileTaskDetailModal from '@/mobile/components/modals/MobileTaskDetailModal';
 import MobileTaskNewModal from '@/mobile/components/modals/MobileTaskNewModal';
-import type { TaskSummary } from '@/types';
+import type { InitialEventTaskContext, TaskSummary } from '@/types';
 import type { SubtaskTemplateNode } from '@/utils/taskDuplicateUtils';
 import { useTaskMutations } from '@/hooks/mutations/useTaskMutations';
 import { useIsMobile } from '@/mobile/hooks/useIsMobile';
@@ -18,6 +18,7 @@ interface TaskFormModalState {
   subtasksToClone?: SubtaskTemplateNode[];
   initialParentId?: number | null;
   initialDate?: string | null;
+  initialEventContext?: InitialEventTaskContext | null;
 }
 
 interface TaskModalContextProps {
@@ -28,18 +29,34 @@ interface TaskModalContextProps {
     initialParentIdOrDate?: number | string | null, 
     initialDate?: string | null
   ) => void;
+  openEventTaskForm: (eventContext: InitialEventTaskContext) => void;
   closeTaskForm: () => void;
 }
 
 const TaskModalContext = createContext<TaskModalContextProps | undefined>(undefined);
+
+interface TaskModalHostContextType {
+  isDetailOpen: boolean;
+  detailData: TaskSummary | null | undefined;
+  closeDetailAll: () => void;
+  toggleTaskFromDetail: (id: number) => void;
+  navigateSubtask: (nextTask: TaskSummary) => void;
+  openEditFromDetail: () => void;
+  duplicateFromDetail: (task: TaskSummary, subtasks: SubtaskTemplateNode[]) => void;
+  addSubtaskFromDetail: (parentId: number) => void;
+  isFormOpen: boolean;
+  formData: TaskFormModalState | null | undefined;
+  closeForm: () => void;
+}
+
+const TaskModalHostContext = createContext<TaskModalHostContextType | undefined>(undefined);
 
 export const TaskModalProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const detailModal = useModal<TaskSummary>();
   const formModal = useModal<TaskFormModalState>();
   const [taskHistory, setTaskHistory] = useState<TaskSummary[]>([]);
   const isMobile = useIsMobile();
-  const { isAuthenticated } = useAuth();
-  
+
   const { toggleTask } = useTaskMutations(['tasks']);
 
   const handleCloseDetailAll = useCallback(() => {
@@ -124,70 +141,101 @@ export const TaskModalProvider: React.FC<{ children: ReactNode }> = ({ children 
           dateVal = initialDate;
         }
 
-        formModal.open({ taskToEdit, initialParentId: parentId, initialDate: dateVal });
+        formModal.open({ taskToEdit, initialParentId: parentId, initialDate: dateVal, initialEventContext: null });
+      },
+      openEventTaskForm: (eventContext) => {
+        formModal.open({
+          taskToEdit: null,
+          taskToDuplicate: null,
+          subtasksToClone: [],
+          initialParentId: null,
+          initialDate: null,
+          initialEventContext: eventContext,
+        });
       },
       closeTaskForm: formModal.close,
     }}>
-      {children}
-
-      {isAuthenticated && (
-        isMobile ? (
-          <>
-            <MobileTaskDetailModal
-              isOpen={detailModal.isOpen}
-              onClose={handleCloseDetailAll}
-              selectedTask={detailModal.data}
-              onToggleTask={handleToggleTask}
-              onSelectTask={handleNavigateSubtask}
-              tasks={[]}
-              onEditClick={() => {
-                formModal.open({ taskToEdit: detailModal.data, taskToDuplicate: null, subtasksToClone: [], initialParentId: null });
-                handleCloseDetailAll();
-              }}
-              onDuplicateClick={handleDuplicateTask}
-              onAddSubtask={handleAddSubtaskTransition}
-            />
-
-            <MobileTaskNewModal
-              isOpen={formModal.isOpen}
-              onClose={formModal.close}
-              taskToEdit={formModal.data?.taskToEdit}
-              taskToDuplicate={formModal.data?.taskToDuplicate}
-              subtasksToClone={formModal.data?.subtasksToClone}
-              initialParentId={formModal.data?.initialParentId}
-              initialDate={formModal.data?.initialDate}
-            />
-          </>
-        ) : (
-          <>
-            <TaskDetailModal
-              isOpen={detailModal.isOpen}
-              onClose={detailModal.close}
-              selectedTask={detailModal.data}
-              onToggleTask={handleToggleTask}
-              onSelectTask={(task) => detailModal.open(task)}
-              tasks={[]}
-              onEditClick={() => {
-                formModal.open({ taskToEdit: detailModal.data, taskToDuplicate: null, subtasksToClone: [], initialParentId: null });
-                detailModal.close();
-              }}
-              onDuplicateClick={handleDuplicateTask}
-              onAddSubtask={handleAddSubtaskTransition}
-            />
-
-            <TaskNewModal
-              isOpen={formModal.isOpen}
-              onClose={formModal.close}
-              taskToEdit={formModal.data?.taskToEdit}
-              taskToDuplicate={formModal.data?.taskToDuplicate}
-              subtasksToClone={formModal.data?.subtasksToClone}
-              initialParentId={formModal.data?.initialParentId}
-              initialDate={formModal.data?.initialDate}
-            />
-          </>
-        )
-      )}
+      <TaskModalHostContext.Provider
+        value={{
+          isDetailOpen: detailModal.isOpen,
+          detailData: detailModal.data,
+          closeDetailAll: handleCloseDetailAll,
+          toggleTaskFromDetail: handleToggleTask,
+          navigateSubtask: handleNavigateSubtask,
+          openEditFromDetail: () => {
+            formModal.open({ taskToEdit: detailModal.data, taskToDuplicate: null, subtasksToClone: [], initialParentId: null });
+            handleCloseDetailAll();
+          },
+          duplicateFromDetail: handleDuplicateTask,
+          addSubtaskFromDetail: handleAddSubtaskTransition,
+          isFormOpen: formModal.isOpen,
+          formData: formModal.data,
+          closeForm: formModal.close,
+        }}
+      >
+        {children}
+      </TaskModalHostContext.Provider>
     </TaskModalContext.Provider>
+  );
+};
+
+export const TaskModalsHost: React.FC = () => {
+  const host = useContext(TaskModalHostContext);
+  const isMobile = useIsMobile();
+  const { isAuthenticated } = useAuth();
+
+  if (!host || !isAuthenticated) return null;
+
+  return isMobile ? (
+    <>
+      <MobileTaskDetailModal
+        isOpen={host.isDetailOpen}
+        onClose={host.closeDetailAll}
+        selectedTask={host.detailData ?? null}
+        onToggleTask={host.toggleTaskFromDetail}
+        onSelectTask={host.navigateSubtask}
+        tasks={[]}
+        onEditClick={host.openEditFromDetail}
+        onDuplicateClick={host.duplicateFromDetail}
+        onAddSubtask={host.addSubtaskFromDetail}
+      />
+
+      <MobileTaskNewModal
+        isOpen={host.isFormOpen}
+        onClose={host.closeForm}
+        taskToEdit={host.formData?.taskToEdit}
+        taskToDuplicate={host.formData?.taskToDuplicate}
+        subtasksToClone={host.formData?.subtasksToClone}
+        initialParentId={host.formData?.initialParentId}
+        initialDate={host.formData?.initialDate}
+        initialEventContext={host.formData?.initialEventContext}
+      />
+    </>
+  ) : (
+    <>
+      <TaskDetailModal
+        isOpen={host.isDetailOpen}
+        onClose={host.closeDetailAll}
+        selectedTask={host.detailData ?? null}
+        onToggleTask={host.toggleTaskFromDetail}
+        onSelectTask={host.navigateSubtask}
+        tasks={[]}
+        onEditClick={host.openEditFromDetail}
+        onDuplicateClick={host.duplicateFromDetail}
+        onAddSubtask={host.addSubtaskFromDetail}
+      />
+
+      <TaskNewModal
+        isOpen={host.isFormOpen}
+        onClose={host.closeForm}
+        taskToEdit={host.formData?.taskToEdit}
+        taskToDuplicate={host.formData?.taskToDuplicate}
+        subtasksToClone={host.formData?.subtasksToClone}
+        initialParentId={host.formData?.initialParentId}
+        initialDate={host.formData?.initialDate}
+        initialEventContext={host.formData?.initialEventContext}
+      />
+    </>
   );
 };
 

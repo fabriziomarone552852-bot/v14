@@ -11,7 +11,11 @@ import type {
   TMDBMovieSearchResult,
 } from '@/types/movies';
 import type { MediaFilterState } from '@/hooks/trackers/useMediaFilterOptions';
-import { calculateSeriesRating } from '@/utils/ratingUtils';
+import {
+  calculateMovieRating,
+  calculateSeriesRating,
+  matchesStarRatingBuckets,
+} from '@/utils/ratingUtils';
 import {
   matchesMoviePlatformFilter,
   matchesSeriesPlatformFilter,
@@ -21,18 +25,6 @@ import {
   matchesYearMultiFilter,
 } from '@/utils/trackerFilterUtils';
 import { matchesPeopleCreditsFilter } from '@/utils/trackerPeopleUtils';
-
-const matchesRatingBuckets = (rawRating: number, activeRatings: readonly string[]): boolean => {
-  if (activeRatings.length === 0) return true;
-  const r = Number(rawRating.toFixed(1));
-  if (activeRatings.includes('unrated') && r === 0) return true;
-  if (activeRatings.includes('5') && r >= 4.9) return true;
-  if (activeRatings.includes('4') && r >= 4.0 && r < 4.9) return true;
-  if (activeRatings.includes('3') && r >= 3.0 && r < 4.0) return true;
-  if (activeRatings.includes('2') && r >= 2.0 && r < 3.0) return true;
-  if (activeRatings.includes('1') && r > 0 && r < 2.0) return true;
-  return false;
-};
 
 export const filterSeriesListForSearchModal = (params: {
   isOpen: boolean;
@@ -124,7 +116,7 @@ export const filterSeriesListForSearchModal = (params: {
 
   if (filters.ratings && filters.ratings.length > 0) {
     items = items.filter(({ existing }) =>
-      existing ? matchesRatingBuckets(calculateSeriesRating(existing), filters.ratings) : false
+      existing ? matchesStarRatingBuckets(calculateSeriesRating(existing), filters.ratings) : false
     );
   }
 
@@ -260,7 +252,7 @@ export const filterMoviesListForSearchModal = (params: {
 
   if (filters.ratings && filters.ratings.length > 0) {
     items = items.filter(({ existing }) =>
-      existing ? matchesRatingBuckets(existing.my_rating || 0, filters.ratings) : false
+      existing ? matchesStarRatingBuckets(calculateMovieRating(existing), filters.ratings) : false
     );
   }
 
@@ -285,7 +277,9 @@ export const filterMoviesListForSearchModal = (params: {
       return b.result.title.localeCompare(a.result.title);
     }
     if (filters.sortBy === 'rating_desc') {
-      return (b.existing?.my_rating || 0) - (a.existing?.my_rating || 0);
+      const rA = a.existing ? calculateMovieRating(a.existing) : 0;
+      const rB = b.existing ? calculateMovieRating(b.existing) : 0;
+      return rB - rA;
     }
     if (filters.sortBy === 'release_date_desc') {
       return (b.result.release_date || '').localeCompare(a.result.release_date || '');

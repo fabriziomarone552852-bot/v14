@@ -1,6 +1,6 @@
 // src/hooks/forms/useTaskFormLogic.ts
 import { useState, useEffect, useMemo, useRef } from 'react';
-import type { Category, DbTask, ReminderRule, TaskSummary } from '@/types';
+import type { Category, DbTask, InitialEventTaskContext, ReminderRule, TaskSummary } from '@/types';
 import { normalizeReminderList } from '@/utils/reminderUtils';
 import { getLocalTodayStr } from '@/utils/dateUtils';
 import { useCategories } from '@/hooks/useCategories';
@@ -38,6 +38,7 @@ export interface UseTaskFormLogicProps {
   subtasksToClone?: SubtaskTemplateNode[];
   initialParentId?: number | null;
   initialDate?: string | null;
+  initialEventContext?: InitialEventTaskContext | null;
   onTaskSaved?: (savedTask?: DbTask) => void;
 }
 
@@ -49,10 +50,11 @@ export const useTaskFormLogic = ({
   subtasksToClone,
   initialParentId,
   initialDate,
+  initialEventContext,
   onTaskSaved,
 }: UseTaskFormLogicProps) => {
   const { data: dbCategories = EMPTY_CATEGORIES } = useCategories(isOpen);
-  const { saveTask, cloneSubtasksTree } = useTaskMutations(['tasks']);
+  const { saveTask, cloneSubtasksTree, createEventTask } = useTaskMutations(['tasks']);
   const { confirm } = useConfirm();
   const { user, isAuthenticated } = useAuth();
   const maxDepth = user?.max_subtask_depth_user ?? 3;
@@ -237,6 +239,23 @@ export const useTaskFormLogic = ({
           ...pacchettoPerIlServer,
           id: taskToEdit?.id,
         });
+      } else if (initialEventContext) {
+        const res = await createEventTask({
+          eventId: initialEventContext.eventId,
+          eventTitle: initialEventContext.eventTitle,
+          eventDate: initialEventContext.eventDate,
+          task: {
+            titolo: newTaskForm.titolo,
+            descrizione: newTaskForm.descrizione || null,
+            data_start: newTaskForm.data_start,
+            data_scadenza: newTaskForm.data_scadenza || null,
+            priorita: newTaskForm.priorita,
+            user_category_id: categoryId,
+            luogo: newTaskForm.luogo || null,
+            reminders: normalizedReminders.length > 0 ? normalizedReminders : null,
+          },
+        });
+        savedTask = res?.created_task;
       } else {
         savedTask = await saveTask(pacchettoPerIlServer);
 
@@ -284,6 +303,7 @@ export const useTaskFormLogic = ({
     setIsStartDatePickerOpen,
     isSubtaskPanelOpen,
     setIsSubtaskPanelOpen,
+    isEventLinkedCreation: Boolean(initialEventContext && !taskToEdit),
     isSaving,
     handleSalvaNuovaTask,
     isConfirmDisabled: !newTaskForm.titolo.trim(),

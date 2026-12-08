@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import type { MovieDetailTarget } from '@/types/movies';
 import { extractMovieTmdbId } from '@/types/movies';
@@ -43,6 +43,7 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
   zIndexClass = 'z-[10020]',
 }) => {
   const posterRef = useRef<HTMLDivElement>(null);
+  const [isWritingReview, setIsWritingReview] = useState(false);
 
   const {
     tmdbId,
@@ -125,7 +126,13 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
       hideHeader={true}
       zIndexClass={zIndexClass}
     >
-      <div className="-m-6 relative flex flex-col min-h-[70vh] max-h-[85vh] rounded-2xl overflow-hidden bg-gray-50">
+      <div
+        className={`-m-6 relative flex flex-col ${
+          activeTab === 'review' && isWritingReview
+            ? 'h-[88vh] max-h-[88vh]'
+            : 'min-h-[70vh] max-h-[85vh]'
+        } rounded-2xl overflow-hidden bg-gray-50 transition-[height,min-height] duration-200`}
+      >
         {/* TESTATA CON BACKDROP, BADGE E AMICI */}
         <MovieDetailHeader
           backdropUrl={backdropUrl}
@@ -190,7 +197,7 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
           />
 
           {/* COLONNA DESTRA (Schede dinamiche con scrollbar personalizzata) */}
-          <div className="flex-1 overflow-y-auto bg-transparent modal-scrollbar p-6 relative z-10">
+          <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden bg-transparent modal-scrollbar p-6 relative z-10">
             {activeTab === 'overview' && (
               <MovieOverviewTab
                 title={title}
@@ -228,6 +235,7 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
                 userMovie={userMovie}
                 initialReviewLogId={initialReviewLogId}
                 onAddTracking={handleToggleLibrary}
+                onWritingReviewChange={setIsWritingReview}
               />
             )}
 

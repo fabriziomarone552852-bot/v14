@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StarRating } from '@/components/trackers/shared/detail/StarRating';
 import { DatePicker } from '@/components/shared/utils/DatePicker/DatePicker';
 import { ReviewVisibilityIcon } from '@/components/trackers/shared/detail/ReviewVisibilityBadge';
+import { DesktopTrackerReviewTagBar } from '@/components/trackers/shared/detail/DesktopTrackerReviewTagBar';
 
 interface MovieReviewFormProps {
   editingLogId: number | null;
@@ -17,6 +18,8 @@ interface MovieReviewFormProps {
   setReview: (r: string) => void;
   rating: number;
   setRating: (n: number) => void;
+  selectedTagIds?: number[];
+  onChangeTagIds?: (ids: number[]) => void;
   onSave: () => void;
 }
 
@@ -34,6 +37,8 @@ export const MovieReviewForm: React.FC<MovieReviewFormProps> = ({
   setReview,
   rating,
   setRating,
+  selectedTagIds,
+  onChangeTagIds,
   onSave,
 }) => {
   const [isVisibilityDropdownOpen, setIsVisibilityDropdownOpen] = useState(false);
@@ -42,7 +47,7 @@ export const MovieReviewForm: React.FC<MovieReviewFormProps> = ({
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
   return (
-    <div className="flex flex-col h-full animate-fadeIn text-left">
+    <div className="flex flex-col h-full w-full min-w-0 animate-fadeIn text-left">
       {/* Header bar */}
       <div className="flex items-center justify-between pb-4 mb-4 border-b border-gray-200 shrink-0">
         <div className="flex items-center gap-3">
@@ -338,7 +343,7 @@ export const MovieReviewForm: React.FC<MovieReviewFormProps> = ({
       </div>
 
       {/* Review text input */}
-      <div className="flex flex-col flex-1 min-h-0 mb-4">
+      <div className="flex flex-col flex-1 min-h-[180px] mb-2">
         <textarea
           value={review}
           onChange={(e) => setReview(e.target.value)}
@@ -347,8 +352,18 @@ export const MovieReviewForm: React.FC<MovieReviewFormProps> = ({
         />
       </div>
 
+      {/* Barra Tag (stile Review Mesi/Anni) sopra al rating e al tasto Salva */}
+      {selectedTagIds !== undefined && onChangeTagIds !== undefined && (
+        <div className="w-full min-w-0 border-t border-gray-100 pt-1.5 pb-1 shrink-0">
+          <DesktopTrackerReviewTagBar
+            selectedTagIds={selectedTagIds}
+            onChangeTagIds={onChangeTagIds}
+          />
+        </div>
+      )}
+
       {/* Footer bar con Rating a Stelle e Tasti Azione */}
-      <div className="flex items-center justify-between pt-4 border-t border-gray-100 shrink-0">
+      <div className="flex items-center justify-between pt-3 border-t border-gray-100 shrink-0">
         <StarRating value={rating} onChange={setRating} hideNumber size="xl" />
 
         <button

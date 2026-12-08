@@ -8,30 +8,47 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 
 ## 📊 Matrice di Stato Rapida (Attività Aperte & Future)
 
-| ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Priorità |
-| **FEAT-004 (Libri)** | Sezione Media: Estensione a Libri (Google Books, Pagine lette, Stati lettura) | `media` / books | 🔴 Da Strutturare | 🔴 Da Implementare | 🔴 **Massima (Passo Fondamentale)** |
-| **TRACKERS-051** | Possesso & Collocazione Media (Film & Libri: Piattaforma/PC/Supporto, Organizer Librerie & Scaffali, Prestiti) | `trackers` / media | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
-| **TRACKERS-053** | Pagina Profilo Media per Utente (Film, Serie TV, Tracker Futuri, Liste, Preferiti & Copertine Personalizzate) | `trackers` / social | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
-| **FEAT-001** | Liste Spesa: Preferite & Pinnate (`pin_status` desktop & mobile) | `shopping` / lists | 🟢 Completato | 🔴 Da Implementare | 🟡 **Media-Alta** |
-| **SHOPPING-004** | Ricerca & Consultazione Prezzi nel Modale Dettaglio Prodotto (per Brand) | `shopping` / UI | 🔴 Da Iniziare | 🔴 Da Iniziare | 🟡 **Media-Alta** |
-| **FEAT-006** | Hub Spesa, Ricettario, Meal Prep & Wishlist Desideri | `shopping` / food | 🔴 Da Strutturare | 🔴 Da Implementare | 🔴 **Massima (Passo Fondamentale)** |
-| **FEAT-003** | Dashboard Analytics & Storico Prezzi Spesa | `analytics` / shopping | 🟢 Completato | 🔴 Da Implementare | 🟢 **Bassa** |
-| **CAL-002** | Filtro Categorie Eventi nel Calendario Homepage (Menu Ingranaggio ⚙️) | `calendar` / UI | 🔴 Da Iniziare | 🔴 Da Iniziare | 🟡 **Media-Alta** |
-| **FEAT-011** | Sezione Lavoro & Gestione Turni di Lavoro (Punto da definire con Daniela) | `work` / shifts | 🔴 Da Definire | 🔴 Da Definire | 🟡 **Media-Alta** |
-| **FEAT-005** | Sezione Liste Tematiche & Personalizzate (Posti, Siti, Wishlist, Giochi) | `custom_lists` | 🟡 Parziale | 🟡 Parziale | 🔴 **Massima (Passo Fondamentale)** |
-| **AI-001** | Studio & Integrazione Intelligenza Artificiale (Voice, Breakdown, Briefing) | `ai` / assistant | 🔴 Da Analizzare | 🔴 Da Analizzare | 🟡 **Media-Alta (Ricerca)** |
-| **HOME-001** | Widget Homepage con Oroscopo & Modale "Oggi in pillole" (Backend & UI pronti nel cassetto) | `home` / UI | 🟢 Pronto (in pausa) | 🟡 In Pausa (nel cassetto) | 🟢 **Bassa** |
+| ID | Attività / Funzionalità | Target | Ambito | Stato Backend | Stato Frontend | Priorità |
+| **TRACKERS-056** | Homepage Trackers: Feed Update Amici (Film visti, Serie viste/completate, Libri letti, ecc.) | `v15.x` | `trackers` / social | 🔴 Da Strutturare | 🔴 Da Implementare | 🔴 **Alta** |
+| **FEAT-004 (Libri)** | Sezione Media: Estensione a Libri (Google Books, Pagine lette, Stati lettura) | `v15.x / Media` | `media` / books | 🔴 Da Strutturare | 🔴 Da Implementare | 🔴 **Massima (Passo Fondamentale)** |
+| **TRACKERS-051** | Possesso & Collocazione Media (Film & Libri: Piattaforma/PC/Supporto, Organizer Librerie & Scaffali, Prestiti) | `v15.x / Media` | `trackers` / media | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
+| **TRACKERS-053** | Pagina Profilo Media per Utente (Film, Serie TV, Tracker Futuri, Liste, Preferiti & Copertine Personalizzate) | `v15.x / Media` | `trackers` / social | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
+| **FEAT-001** | Liste Spesa: Preferite & Pinnate (`pin_status` desktop & mobile) | `v15.x` | `shopping` / lists | 🟢 Completato | 🔴 Da Implementare | 🟡 **Media-Alta** |
+| **SHOPPING-004** | Ricerca & Consultazione Prezzi nel Modale Dettaglio Prodotto (per Brand) | `v15.x` | `shopping` / UI | 🔴 Da Iniziare | 🔴 Da Iniziare | 🟡 **Media-Alta** |
+| **CAL-002** | Filtro Categorie Eventi nel Calendario Homepage (Menu Ingranaggio ⚙️) | `v15.x / v16` | `calendar` / UI | 🔴 Da Iniziare | 🔴 Da Iniziare | 🟡 **Media-Alta** |
+| **STUDY-001** | Sezione Studio: Esami, Libri/Sbobine con Ritmo Pagine/Ora, Spaced Repetitions & Studio Libero | **`v16.0`** | `study` / planner | 🔴 Da Strutturare | 🔴 Da Implementare | 🔴 **Massima (Passo Fondamentale)** |
+| **FEAT-011** | Sezione Lavoro: Turni di Lavoro (es. 8h, 12h, reperibilità 24h) su Calendario & Task Lavoro | **`v16.0`** | `work` / shifts | 🔴 Da Definire | 🔴 Da Definire | 🔴 **Massima (Passo Fondamentale)** |
+| **FEAT-006** | Sezione Cibo: Hub Spesa, Ricettario, Meal Prep, Dispensa & Alert Scadenze | **`v17.0`** | `shopping` / food | 🔴 Da Strutturare | 🔴 Da Implementare | 🔴 **Massima (Passo Fondamentale)** |
+| **FEAT-005** | Sezione Liste Tematiche & Personalizzate (Posti, Siti, Wishlist, Giochi, **Giardino/Piante**) | **`v18.0`** | `custom_lists` | 🟡 Parziale | 🟡 Parziale | 🔴 **Massima (Passo Fondamentale)** |
+| **FIN-001** | Sezione Finanze: Gestione Finanziaria & Collegamento Bancario (Import Movimenti Conto) | `Futura` | `finance` / banking | 🔴 Da Analizzare | 🔴 Da Strutturare | 🟡 **Media-Alta** |
+| **FEAT-003** | Dashboard Analytics & Storico Prezzi Spesa | `Futura` | `analytics` / shopping | 🟢 Completato | 🔴 Da Implementare | 🟢 **Bassa** |
+| **AI-001** | Studio & Integrazione Intelligenza Artificiale (Voice, Breakdown, Briefing) | `Futura` | `ai` / assistant | 🔴 Da Analizzare | 🔴 Da Analizzare | 🟡 **Media-Alta (Ricerca)** |
+| **HOME-001** | Widget Homepage con Oroscopo & Modale "Oggi in pillole" (Backend & UI pronti nel cassetto) | `In Pausa` | `home` / UI | 🟢 Pronto (in pausa) | 🟡 In Pausa (nel cassetto) | 🟢 **Bassa** |
 
 *Legenda Stati:*
 - 🟢 **Completato / Supportato**: Già sviluppato, presente nel DB o API pronta.
 - 🟡 **In Corso / Parziale**: In fase di sviluppo o parzialmente integrato.
 - 🔴 **Da Implementare / Da Iniziare**: Attività da sviluppare ex-novo.
 
+### 🗺️ Roadmap Pianificata per Versione
+- **v15.x.x (Trackers & Rifiniture)**: **Homepage Trackers** con feed aggiornamenti degli amici (`TRACKERS-056`), estensione a Libri (`FEAT-004`), possesso/scaffali (`TRACKERS-051`), profili media (`TRACKERS-053`) e completamenti spesa/calendario.
+- **v16.0.0 — Studio & Lavoro**: Nuovo macro-modulo **Studio** (`STUDY-001` con esami, suddivisione libri/sbobine su ritmo pagine/ora, Spaced Repetitions +1/+3/+7 giorni e studio libero) e **Lavoro** (`FEAT-011` con turni personalizzabili 8h/12h/24h su calendario e task dedicate).
+- **v17.0.0 — Cibo & Cucina**: Nuovo macro-modulo **Cibo** (`FEAT-006` con Ricettario, Meal Prep settimanale, integrazione automatica lista della spesa e dashboard dispensa/scadenze).
+- **v18.0.0 — Liste & Giardino Personale**: Nuovo macro-modulo **Liste** (`FEAT-005` con Posti da visitare, Link/Siti utili, Wishlist oggetti, Videogiochi, Liste libere e **Cura delle Piante / Giardino Personale**).
+- **Versione Futura — Finanze**: Nuovo macro-modulo **Finanze** (`FIN-001` con gestione spese/entrate, budget e integrazione bancaria automatica dei movimenti).
+
 ---
 
 ## 📺 1. Media & Trackers (Libri, Serie TV & Funzionalità Evolutive)
 
-> 🗄️ **Moduli Serie TV & Film Completati**: I moduli completi delle **Serie TV** e dei **Film** (inclusa la gestione Saghe TMDB, calendari visioni, statistiche di durata reale, liste miste, valutazione multi-log per singole stagioni `TRACKERS-019`, standardizzazione header/cards `TRACKERS-023`, modale statistiche unificata `TRACKERS-024`, ricerca e filtro multi-persona `AND`/`OR` con scheda filmografia `TRACKERS-025`, standardizzazione modale dettaglio `TRACKERS-028`, armonizzazione recensioni/citazioni `TRACKERS-029`, social/commenti ottimistici `TRACKERS-030`, paginazione progressiva TMDB `TRACKERS-031`, standardizzazione catalogo `TRACKERS-032`, standardizzazione mobile trackers `TRACKERS-033`, il modulo Cinema & orari in sala `TRACKERS-034`, le piattaforme streaming utente con fallback home mobile `TRACKERS-037`, il motore di ricerca incrociata avanzata con generi 3 stati e reset rapido `TRACKERS-038`, il modale piattaforma universale con ordinamento alfabetico `TRACKERS-039`, la centratura geometrica dell'header e del catalogo mobile `TRACKERS-040`, il modale analytics mobile film con calendario unificato ed EmptyState universali `TRACKERS-041`, la riorganizzazione architetturale simmetrica `shared/`-`series/`-`movies/` con nomenclatura unificata `TRACKERS-042`, la rifinitura scheda dettaglio film e standardizzazione recensioni mobile `TRACKERS-043`, la suite liste personali mobile filtrata per tracker con slider header a doppio livello `TRACKERS-044`, il porting mobile di scheda attori/registi, navigazione a stack cross-media e rating compatti per stagioni/episodi/serie/film `TRACKERS-045`, la barra liste adattiva anti-sovrapposizione locandina con sidebar scorrevoli Liste/Amici `TRACKERS-046`, il pulsante e modale piattaforme catalogo desktop `TRACKERS-036`, gli orari cinema e carosello "In sala" su Webpage Desktop `TRACKERS-035` e l'ottimizzazione a 0ms dell'inserimento storico puntate/stagioni mobile con modularizzazione degli hook `TRACKERS-047`, oltre alla sincronizzazione bidirezionale Film con Bingers & Letterboxd e al fix touch/slittamento stelle `TRACKERS-048`, e alla finestra rapida di visione episodio su Mobile, pulizia sezioni vuote Diario, cristallizzazione date recensioni e Timeline Prossime Uscite senza uscite future `TRACKERS-049`) sono stati completati con successo e archiviati in dettaglio in [`docs/BACKLOG_ARCHIVE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/BACKLOG_ARCHIVE.md).
+> 🗄️ **Moduli Serie TV & Film Completati**: I moduli completi delle **Serie TV** e dei **Film** (inclusa la gestione Saghe TMDB, calendari visioni, statistiche di durata reale, liste miste, valutazione multi-log per singole stagioni `TRACKERS-019`, standardizzazione header/cards `TRACKERS-023`, modale statistiche unificata `TRACKERS-024`, ricerca e filtro multi-persona `AND`/`OR` con scheda filmografia `TRACKERS-025`, standardizzazione modale dettaglio `TRACKERS-028`, armonizzazione recensioni/citazioni `TRACKERS-029`, social/commenti ottimistici `TRACKERS-030`, paginazione progressiva TMDB `TRACKERS-031`, standardizzazione catalogo `TRACKERS-032`, standardizzazione mobile trackers `TRACKERS-033`, il modulo Cinema & orari in sala `TRACKERS-034`, le piattaforme streaming utente con fallback home mobile `TRACKERS-037`, il motore di ricerca incrociata avanzata con generi 3 stati e reset rapido `TRACKERS-038`, il modale piattaforma universale con ordinamento alfabetico `TRACKERS-039`, la centratura geometrica dell'header e del catalogo mobile `TRACKERS-040`, il modale analytics mobile film con calendario unificato ed EmptyState universali `TRACKERS-041`, la riorganizzazione architetturale simmetrica `shared/`-`series/`-`movies/` con nomenclatura unificata `TRACKERS-042`, la rifinitura scheda dettaglio film e standardizzazione recensioni mobile `TRACKERS-043`, la suite liste personali mobile filtrata per tracker con slider header a doppio livello `TRACKERS-044`, il porting mobile di scheda attori/registi, navigazione a stack cross-media e rating compatti per stagioni/episodi/serie/film `TRACKERS-045`, la barra liste adattiva anti-sovrapposizione locandina con sidebar scorrevoli Liste/Amici `TRACKERS-046`, il pulsante e modale piattaforme catalogo desktop `TRACKERS-036`, gli orari cinema e carosello "In sala" su Webpage Desktop `TRACKERS-035` e l'ottimizzazione a 0ms dell'inserimento storico puntate/stagioni mobile con modularizzazione degli hook `TRACKERS-047`, oltre alla sincronizzazione bidirezionale Film con Bingers & Letterboxd e al fix touch/slittamento stelle `TRACKERS-048`, alla finestra rapida di visione episodio su Mobile, pulizia sezioni vuote Diario, cristallizzazione date recensioni e Timeline Prossime Uscite senza uscite future `TRACKERS-049`, nonché il sistema completo di Tag Recensioni Film & Serie TV su Desktop e Mobile con modale dedicato e Archivio `/media-tags` `TRACKERS-055`, e la standardizzazione delle Statistiche per Film, Serie TV e futuri tracker con voti 0.5–5★, durate reali degli episodi nelle Proiezioni Future, slider Saghe/Generi e filtro per periodo Desktop/Mobile `TRACKERS-057`) sono stati completati con successo e archiviati in dettaglio in [`docs/BACKLOG_ARCHIVE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/BACKLOG_ARCHIVE.md).
+
+### [TRACKERS-056] Homepage Trackers — Feed Attività & Update Amici *(Target: v15.x.x)*
+- **Descrizione**: Pagina principale unificata dell'area Trackers pensata come vetrina e feed sociale in tempo reale delle attività degli amici (nel rispetto dei permessi di visibilità):
+  - **Feed Aggiornamenti Amici**: cronologia visiva degli ultimi traguardi e movimenti degli amici su tutti i tracker attivi (es. **quale film hanno visto** e con quale voto/recensione, **che serie TV stanno guardando** o quali episodi/stagioni hanno visto, **che serie hanno completato**, **quale libro hanno letto** o iniziato, ecc.).
+  - **Filtri Rapidi & Cross-Tracker**: possibilità di filtrare il feed per tipo di media (Film, Serie TV, Libri, ecc.) o per singolo amico, con accesso diretto alla scheda dettaglio del titolo o al profilo media dell'utente (`TRACKERS-053`).
+  - **Integrazione Incrocio Liste**: eventuale box/scorciatoia per il confronto liste miste tra amici (evoluzione di `SeriesMatchModal`).
+- **Stato**: 🔴 Da Strutturare / Da Implementare *(Desktop & Mobile — Target: `v15.x.x`)*.
 
 ### [FEAT-004 (Libri)] Estensione Sezione Media: Libri
 *(Attività futura pianificata per il completamento dell'hub Media).*
@@ -87,13 +104,14 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 > **📝 Note per Sviluppatori — `note per papà` (Spunti & Decisioni Aperte da Affrontare):**
 > 1. **Pulizia Nomi Prodotti vs Brand (`"ace candeggina"`)**: Nella lista dei prodotti compare ad esempio *"ace candeggina"*, ma il marchio (*"Ace"*) non dovrebbe stare esclusivamente tra i **Brand** lasciando solo *"candeggina"* tra i prodotti canonici? *(I pannelli laterali Marchi & Giudizi, la sola consultazione in creazione prodotto, lo snellimento del catalogo rapido, l'inserimento rapido prezzi multi-scontrino a cascata e le scrollbar a scomparsa nelle liste aperte `SHOPPING-005` + `SHOPPING-020` + `SHOPPING-022` sono stati completati e archiviati in [`docs/BACKLOG_ARCHIVE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/BACKLOG_ARCHIVE.md)).*
 
-### [FEAT-006] Hub Spesa, Ricettario, Meal Prep & Wishlist Oggetti
-- **Descrizione**: Evoluzione della sezione Spesa in un ecosistema integrato per la pianificazione alimentare, ricette e acquisti:
-  1. **Ricettario Personale (Cookbook)**: Ricette con foto, tempi, porzioni, categoria, passaggi e ingredienti strutturati; pulsante rapido per aggiungere gli ingredienti mancanti alla lista della spesa attiva.
+### [FEAT-006] Sezione Cibo: Hub Spesa, Ricettario, Meal Prep & Dispensa *(Target: v17.0.0)*
+- **Descrizione**: Evoluzione della sezione Spesa in un macro-modulo dedicato al **Cibo & Cucina** per la pianificazione alimentare, ricette e dispensa domestica:
+  1. **Ricettario Personale (Libro di Ricette / Cookbook)**: Ricette con foto, tempi di preparazione, porzioni, categoria, passaggi guidati e ingredienti strutturati; pulsante rapido per aggiungere gli ingredienti mancanti alla lista della spesa attiva.
   2. **Meal Prep & Pianificazione Pasti**: Griglia settimanale suddivisa per fasce (Colazione, Pranzo, Cena, Snack); generatore automatico di lista spesa sommando gli ingredienti dei pasti pianificati per i giorni scelti.
-  3. **Wishlist Oggetti & Desideri (Non Alimentari)**: Spazio separato dalla spesa quotidiana per salvare oggetti, attrezzi, tecnologia, idee regalo, con prezzo stimato, link allo store e priorità.
-  4. **Dashboard Spesa Riassuntiva**: Box pasti del giorno, widget liste spesa attive con barre di avanzamento, alert prodotti in scadenza.
-- **Stato**: 🔴 Da Strutturare / Da Implementare *(Passo Fondamentale)*.
+  3. **Dispensa & Alert Scadenze**: Tracciamento degli alimenti disponibili in casa/dispensa e avvisi sugli articoli in scadenza per ridurre gli sprechi e suggerire ricette compatibili.
+  4. **Dashboard Spesa & Cibo Riassuntiva**: Box pasti del giorno, widget liste spesa attive con barre di avanzamento e alert prodotti in scadenza.
+  *(Nota: la **Wishlist Oggetti & Desideri non alimentari** è collocata nella sezione Liste `FEAT-005` prevista per la v18.0.0).*
+- **Stato**: 🔴 Da Strutturare / Da Implementare *(Passo Fondamentale — Target: `v17.0.0`)*.
 
 ### [FEAT-003] Dashboard Analytics & Storico Prezzi
 - **Descrizione**: Grafici sull'andamento della spesa mensile, ripartizione per categorie merceologiche, confronto prezzi nel tempo per singolo prodotto e statistiche sui fornitori più convenienti.
@@ -101,37 +119,62 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 
 ---
 
-## 📅 3. Calendario, Agenda & Turni di Lavoro
+## 📅 3. Calendario, Agenda, Studio & Lavoro *(Target Macro: v16.0.0)*
+
+> 🗄️ **Task Collegate agli Eventi Completato (`CAL-004`)**: Integrata la creazione e gestione di alberi di task direttamente dal dettaglio evento su Desktop e Mobile (task principale specchio con titolo/scadenza sincronizzati, `CASCADE` all'eliminazione e apertura modale task in sovrapposizione) — dettagli completi in [`docs/BACKLOG_ARCHIVE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/BACKLOG_ARCHIVE.md).
 
 ### [CAL-002] Filtro Categorie Eventi nel Calendario Homepage (Menu Ingranaggio ⚙️)
 - **Descrizione**: Integrazione di un menu di filtraggio rapido rappresentato da un'icona ingranaggio ⚙️ nella vista Calendario della Homepage (Desktop e Mobile), per scegliere dinamicamente quali categorie mostrare:
   - Eventi Agenda Standard.
   - Eventi & Turni di Lavoro (collegato a `FEAT-011`).
+  - Esami / Scadenze Studio (collegato a `STUDY-001`).
   - Eventi importati da Google Calendar.
   - Altre categorie / Tag personalizzati.
 - **Persistenza**: Preferenze salvate in memoria locale dell'utente per mantenere attiva la configurazione scelta tra le sessioni.
 - **Stato**: 🔴 Da Iniziare *(Priorità: Media-Alta)*.
 
-### [FEAT-011] Sezione Lavoro & Gestione Turni di Lavoro
-- **Descrizione**: Modulo dedicato alla gestione delle attività lavorative, tracciamento orari e organizzazione turni.
+### [STUDY-001] Sezione Studio: Esami, Piani di Studio su Pagine/Ora, Spaced Repetitions & Studio Libero *(Target: v16.0.0)*
+- **Descrizione**: Nuovo modulo completo dedicato allo studio universitario, certificazioni e apprendimento personale, suddiviso in due modalità operative:
+  1. **Esami, Scadenze & Promemoria Dedicati**:
+     - Gestione degli **esami da sostenere** *(da valutare in fase di design se modellarli come tipologia di Evento nel Calendario o entità collegata all'Agenda)* con data di scadenza/appello.
+     - **Reminder dedicati agli esami**: promemoria specifici ad ampio anticipo rispetto agli eventi standard (es. **1 mese prima**, **2 settimane prima**, **1 settimana prima**, ecc.).
+  2. **Materiale di Studio Collegato & Pianificazione Dinamica del Ritmo**:
+     - Collegamento a ciascun esame di **libri, dispense o sbobine** con il rispettivo **numero totale di pagine** (e tracciamento progressivo delle pagine studiate).
+     - **Suddivisione automatica nei giorni precedenti all'esame**: calcolo e distribuzione del carico di studio giornaliero valutando costantemente il **ritmo di studio reale dell'utente (pagine/ora)** e le ore disponibili.
+     - **⚠️ Punti Aperti da Definire in Fase di Design**:
+       - Come gestire la suddivisione dei capitoli/blocchi del libro o delle sbobine sotto l'esame.
+       - **Politica di ritardo / sforamento**: se l'utente resta indietro e con il ritmo attuale non riesce a finire in tempo per la data dell'esame, decidere se limitarsi a mostrare un avviso chiaro di impossibilità nei tempi oppure **ricalcolare dinamicamente** consigliando di aumentare le pagine/ore giornaliere (o riallocando i giorni rimanenti).
+  3. **Spaced Repetitions (Ripetizione Spaziata)**:
+     - Ogni volta che si registra lo studio di un argomento, capitolo o blocco di pagine, il sistema genera e suggerisce automaticamente un calendario di **ripasso programmato** a intervalli crescenti: **+1 giorno**, **+3 giorni** e **+7 giorni** dopo la sessione di studio.
+  4. **Studio Personale / Libero (Senza Esame)**:
+     - Modalità slegata dagli esami per tracciare lo **studio libero di argomenti personali** (es. letture tecniche, lingue, hobby, corsi) e poter comunque usufruire del motore di **Spaced Repetitions** (+1, +3, +7 giorni) e del tracciamento del ritmo.
+- **Stato**: 🔴 Da Strutturare / Da Implementare *(Passo Fondamentale — Target: `v16.0.0`)*.
+
+### [FEAT-011] Sezione Lavoro: Turni di Lavoro Personalizzati & Task Lavorative *(Target: v16.0.0)*
+- **Descrizione**: Modulo dedicato alla gestione delle attività lavorative, organizzazione turni su calendario e task professionali:
+  1. **Turni di Lavoro Definibili dall'Utente**:
+     - Creazione di modelli/preset di turno completamente personalizzabili in base alle esigenze personali (es. turno standard da **8h**, turno da **12h**, **turno di reperibilità da 24h**, riposi, notti, orari spezzati).
+     - Inserimento rapido dei turni all'interno del **calendario dedicato / agenda** *(da valutare se modellarli come eventi calendario dedicati con categoria Lavoro)*.
+     - Calcolo automatico delle ore lavorate, ore di reperibilità e statistiche mensili/periodiche.
+  2. **Task Dedicate al Lavoro**:
+     - Spazio/filtro o vista separata per **task e to-do esclusivamente lavorativi**, integrabili con progetti o giornate di turno senza mescolarli con la vita privata.
 - **Punti da Definire con Daniela**:
-  - Modello dei turni (turni rotanti, riposi, orari spezzati, reperibilità, straordinari).
-  - Modalità di visualizzazione (vista calendario turni dedicata, badge nei giorni dell'agenda o prospetto mensile).
-  - Calcolo delle ore lavorate e statistiche periodiche.
-- **Stato**: 🔴 Da Definire con Daniela *(Priorità: Media-Alta)*.
+  - Regole pratiche per turni rotanti, straordinari, reperibilità e vista calendario preferita (badge giornalieri vs prospetto mensile).
+- **Stato**: 🔴 Da Definire con Daniela & Strutturare *(Passo Fondamentale — Target: `v16.0.0`)*.
 
 ---
 
-## 📋 4. Liste Tematiche & Personalizzate
+## 📋 4. Liste Tematiche, Personalizzate & Giardino *(Target: v18.0.0)*
 
-### [FEAT-005] Creazione Sezione "Liste" (Liste Tematiche & Personalizzate)
-- **Descrizione**: Modulo per creare e organizzare liste di idee, interessi, mete e desideri, completamente slegate dalla spesa alimentare quotidiana:
+### [FEAT-005] Creazione Sezione "Liste" (Liste Tematiche, Personalizzate & Cura Piante) *(Target: v18.0.0)*
+- **Descrizione**: Modulo per creare e organizzare liste di idee, interessi, mete, desideri e cure periodiche, completamente slegate dalla spesa alimentare quotidiana:
   1. **Posti da Visitare / Luoghi & Viaggi**: Città, musei, ristoranti, mete vacanza, con link Google Maps, note, checklist attrazioni e stato (*Da visitare / Visitato*).
   2. **Siti da Vedere / Link Utili & Risorse**: Strumenti online, articoli da leggere (*Read it later*), documentazioni, video, con anteprima/favicon automatica e tag tematici.
   3. **Oggetti da Comprare / Wishlist**: Desideri non alimentari, link allo store, prezzo stimato, priorità e stato (*In lista desideri, In attesa offerta, Ordinato, Acquistato*).
   4. **Giochi & Videogiochi**: Titoli PC/Console/Boardgame da provare o finire, con piattaforma, genere, ore di gioco e stato (*Da giocare, In corso, Finito, Platinato, Abbandonato*).
-  5. **Liste Generiche & Flessibili**: Liste libere create dall'utente con nome, icona/emoji a scelta, colore e formato (checklist, note o link).
-- **Stato**: 🟡 Parziale *(Modulo generale da strutturare e collegare alla navigazione — Passo Fondamentale)*.
+  5. **Giardino Personale & Cura delle Piante**: Elenco delle proprie piante (interno/esterno/orto) con scheda botanica essenziale, esposizione luce e **calendario/promemoria ricorrenti di cura**: quando **innaffiare**, quando **fertilizzare**, **rinvasi**, potature, trattamenti e storico interventi.
+  6. **Liste Generiche & Flessibili**: Liste libere create dall'utente con nome, icona/emoji a scelta, colore e formato (checklist, note o link).
+- **Stato**: 🟡 Parziale *(Modulo generale da strutturare e collegare alla navigazione — Passo Fondamentale — Target: `v18.0.0`)*.
 
 ---
 
@@ -171,18 +214,29 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 
 ---
 
-## 🚀 9. Progetti Futuri & Idee di Roadmap
+## 💰 9. Finanze & Gestione Bancaria *(Versione Futura)*
 
-### 9.1 Mobile & Esperienza Utente
+### [FIN-001] Sezione Finanze: Gestione Finanziaria & Collegamento Bancario *(Target: Versione Futura)*
+- **Descrizione**: Nuovo macro-modulo per la gestione delle finanze personali e familiari, con sincronizzazione bancaria automatica:
+  1. **Collegamento Bancario & Import Automatico Movimenti**: Integrazione con conto/carte (es. tramite API Open Banking / PSD2 come GoCardless/Nordigen, aggregatori o import automatico estratti) per acquisire automaticamente i movimenti in entrata e uscita sul conto.
+  2. **Categorizzazione & Budget**: Classificazione delle transazioni per categoria (utenze, spesa, abbonamenti, trasporti, svago), budget mensili, entrate/uscite ricorrenti e saldo complessivo.
+  3. **Integrazione con Spesa & Analytics**: Possibile collegamento tra i movimenti bancari dei supermercati e i costi tracciati nel modulo Spesa (`FEAT-003`).
+- **Stato**: 🔴 Da Analizzare & Strutturare *(Versione Futura — Priorità: Media-Alta)*.
+
+---
+
+## 🚀 10. Progetti Futuri & Idee di Roadmap
+
+### 10.1 Mobile & Esperienza Utente
 - [ ] **[ADMIN-MOBILE-001] Pannello Admin Mobile per Interventi Rapidi di Emergenza**: Mini-console SU ottimizzata per smartphone (attualmente coperta dal placeholder *In Sviluppo* su `/admin`) per eseguire interventi amministrativi urgenti senza PC (es. ripristino password/utenti, codici invito, stato sistema, avvisi broadcast o manutenzione rapida).
 - [ ] **[HOME-001] Riattivazione Oroscopo & Modale "Oggi in pillole" (Già sviluppati e messi nel cassetto)**: La striscia rotante Citazione ↔ Meteo è già attiva in Home Mobile (`MobileRotatingBriefingStrip`). Il parser Python self-hosted per l'oroscopo italiano (`backend/domains/horoscope/`), gli hook 0ms (`useHoroscope`, `useHoroscopePreference`), la card impostazioni (`MobileHoroscopeSettingsCard`) e il modale a tutt'altezza con barra inferiore a icone (`MobileDailyBriefingModal`) sono già codificati e conservati nel codebase per un eventuale utilizzo futuro.
-- [ ] **Scansione Codici a Barre (Barcode Scanner)**: Utilizzo fotocamera smartphone per aggiungere al volo prodotti alla lista spesa o libri tramite ISBN.
+- [ ] **[SCAN-001] Scanner Fotocamera Universale (ISBN, Codici a Barre & QR Code)**: Utilizzo della fotocamera smartphone per leggere al volo **codici ISBN** (aggiunta rapida libri), **codici a barre EAN/UPC** (prodotti spesa e prezzi) e **QR Code** (apertura rapida link utili, condivisione liste/profili amici o importazione dati).
 - [ ] **Widget Android**: Widget per la schermata home dello smartphone per spuntare i task rapidi del giorno, la lista spesa e visualizzare la puntata in corso.
 
-### 9.2 Agenda, Task & Pianificazione
+### 10.2 Agenda, Task & Pianificazione
 - [ ] **Visualizzazione Vista Gantt / Timeline**: Per progetti complessi con sotto-task gerarchici e scadenze concatenate.
 - [ ] **Report Settimanale / Mensile PDF**: Esportazione automatica di un documento riassuntivo con impegni svolti, abitudini rispettate, statistiche media consumati e bilancio dell'umore (*Mood Entries*).
 
-### 9.3 Spesa & Dispensa
+### 10.3 Spesa & Dispensa
 - [ ] **Condivisione Liste in Tempo Reale**: Aggiornamento real-time tra dispositivi diversi appartenenti allo stesso gruppo spesa (es. WebSocket / SSE).
 - [ ] **Stima Totale Spesa Intelligente**: Calcolo del costo stimato del carrello prima della spesa basato sullo storico prezzi dei fornitori abituali.

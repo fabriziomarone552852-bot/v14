@@ -12,6 +12,7 @@ import type {
 } from '@/types/movies';
 import type { MovieDetailTabType } from '@/hooks/trackers/useMovieUrlParams';
 import { formatPeopleFilterSummary } from '@/utils/trackerPeopleUtils';
+import { isGenreFilterActive } from '@/utils/trackerFilterUtils';
 
 export interface MovieLibraryProps {
   setIsFilterModalOpen: (b: boolean) => void;
@@ -76,6 +77,7 @@ export const MovieLibrary: React.FC<MovieLibraryProps> = ({
   const hasListFilter = (filters.listIds?.length ?? 0) > 0;
   const hasPersonalOnlyFilter =
     hasListFilter ||
+    isGenreFilterActive(filters.tags) ||
     (filters.ratings?.length ?? 0) > 0 ||
     (filters.sagas?.length ?? 0) > 0 ||
     filters.obtainedFilter === 'obtained';

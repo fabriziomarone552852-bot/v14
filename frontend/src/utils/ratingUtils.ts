@@ -1,25 +1,98 @@
 // src/utils/ratingUtils.ts
-import type { TVSeries } from '@/types/trackers';
+import type {
+  ReviewComment,
+  TrackerReviewTagItem,
+  TVSeries,
+  UnifiedReviewData,
+} from '@/types/trackers';
+import type { Movie } from '@/types/movies';
 
 /**
- * Calcola il rating medio di una serie TV partendo dai suoi log.
- * Se non ci sono log validi, utilizza il rating base della serie.
- * Converte i voti in scala 1-5 se sono su scala 1-10.
+ * Converte un voto grezzo salvato nel DB (scala 1..10, dove 1 = 0.5 stelle)
+ * nella scala UI canonica a stelle 0.5..5.0. Restituisce null se assente o <= 0.
  */
-export const calculateSeriesRating = (s: TVSeries): number => {
-  const validLogs = s.logs ? s.logs.filter((l) => l.rating !== null && l.rating !== undefined && Number(l.rating) > 0) : [];
-  
+export const dbRatingToStars = (rawRating: number | null | undefined): number | null => {
+  if (rawRating === null || rawRating === undefined) return null;
+  const numeric = Number(rawRating);
+  if (!Number.isFinite(numeric) || numeric <= 0) return null;
+  return numeric / 2;
+};
+
+/**
+ * Calcola la media in scala stelle (0.5..5.0) a partire dai log di qualsiasi tracker
+ * (Film, Serie TV o nuovi tracker futuri), con eventuale fallback sul voto grezzo 1..10.
+ */
+export const calculateLogAverageStars = (
+  logs?: ReadonlyArray<{ rating?: number | null }>,
+  fallbackRawRating?: number | null
+): number => {
+  const validLogs = logs
+    ? logs.filter((l) => l.rating !== null && l.rating !== undefined && Number(l.rating) > 0)
+    : [];
+
   if (validLogs.length > 0) {
-    const sum = validLogs.reduce((acc, l) => acc + (Number(l.rating) / 2), 0);
+    const sum = validLogs.reduce((acc, l) => acc + (dbRatingToStars(l.rating) ?? 0), 0);
     return sum / validLogs.length;
   }
-  
+
+  return dbRatingToStars(fallbackRawRating) ?? 0;
+};
+
+/**
+ * Calcola il rating medio di una serie TV partendo dai suoi log (scala 0.5..5.0).
+ * Se non ci sono log validi, utilizza il rating base della serie.
+ */
+export const calculateSeriesRating = (s: TVSeries): number => {
+  const validLogs = s.logs
+    ? s.logs.filter((l) => l.rating !== null && l.rating !== undefined && Number(l.rating) > 0)
+    : [];
+
+  if (validLogs.length > 0) {
+    return calculateLogAverageStars(validLogs);
+  }
+
   if (s.rating !== undefined && s.rating !== null) {
     const r = Number(s.rating);
     return r > 5 ? r / 2 : r;
   }
-  
+
   return 0;
+};
+
+/**
+ * Calcola il rating medio personale di un film (scala 0.5..5.0) partendo dai suoi log,
+ * con fallback sicuro su `my_rating` (che nel DB/API è in scala 1..10).
+ */
+export const calculateMovieRating = (m: Pick<Movie, 'logs' | 'my_rating'>): number => {
+  return calculateLogAverageStars(m.logs, m.my_rating);
+};
+
+export const TRACKER_STAR_FILTER_OPTIONS = [
+  { value: '5', label: '5⭐' },
+  { value: '4', label: '4⭐' },
+  { value: '3', label: '3⭐' },
+  { value: '2', label: '2⭐' },
+  { value: '1', label: '1⭐' },
+  { value: 'unrated', label: '🚫' },
+];
+
+/**
+ * Verifica se un voto in scala stelle (0..5) corrisponde ai bucket selezionati nei filtri.
+ * Condivisa da tutti i tracker (Film, Serie TV e liste personali).
+ */
+export const matchesStarRatingBuckets = (
+  starRating: number,
+  activeRatings: readonly string[]
+): boolean => {
+  if (activeRatings.length === 0) return true;
+  const r = Number(starRating.toFixed(1));
+  if (activeRatings.includes('unrated') && r === 0) return true;
+  if (activeRatings.includes('5') && r >= 4.9) return true;
+  if (activeRatings.includes('4') && r >= 4.0 && r < 4.9) return true;
+  if (activeRatings.includes('3') && r >= 3.0 && r < 4.0) return true;
+  if (activeRatings.includes('2') && r >= 2.0 && r < 3.0) return true;
+  if (activeRatings.includes('1') && r > 0 && r < 2.0) return true;
+  return false;
 };
 
 /**
@@ -186,4 +259,55 @@ export const aggregateFriendsReviews = <T extends BaseFriendReviewInput>(
       };
     })
     .filter((u) => u.average !== null || u.ratings.length > 0 || userMap[String(u.id)]?.hasReviewText);
+};
+
+const areCommentListsEqual = (
+  a: ReviewComment[] | undefined,
+  b: ReviewComment[] | undefined
+): boolean => {
+  const listA = a || [];
+  const listB = b || [];
+  if (listA === listB) return true;
+  if (listA.length !== listB.length) return false;
+  return listA.every(
+    (item, idx) =>
+      String(item.id) === String(listB[idx].id) && item.text === listB[idx].text
+  );
+};
+
+const areTagListsEqual = (
+  a: TrackerReviewTagItem[] | undefined,
+  b: TrackerReviewTagItem[] | undefined
+): boolean => {
+  const listA = a || [];
+  const listB = b || [];
+  if (listA === listB) return true;
+  if (listA.length !== listB.length) return false;
+  return listA.every(
+    (item, idx) =>
+      item.id === listB[idx].id && item.category_name === listB[idx].category_name
+  );
+};
+
+/**
+ * Aggiorna commenti e tag sulla recensione selezionata solo se sono cambiati,
+ * evitando nuovi riferimenti e loop di re-rendering in useEffect.
+ */
+export const syncSelectedReviewExtras = (
+  prev: UnifiedReviewData | null,
+  nextComments: ReviewComment[] | undefined,
+  nextTags: TrackerReviewTagItem[] | undefined
+): UnifiedReviewData | null => {
+  if (!prev) return null;
+  if (
+    areCommentListsEqual(prev.comments, nextComments) &&
+    areTagListsEqual(prev.tags, nextTags)
+  ) {
+    return prev;
+  }
+  return {
+    ...prev,
+    comments: nextComments || [],
+    tags: nextTags || [],
+  };
 };

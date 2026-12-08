@@ -59,6 +59,7 @@ export const MobileSeriesCatalogSearchModal: React.FC<MobileSeriesCatalogSearchM
   const {
     availableGenres,
     availableNetworks,
+    availableTags,
     ratingOptions,
     tmdbStatusOptions,
     sortOptions,
@@ -100,6 +101,7 @@ export const MobileSeriesCatalogSearchModal: React.FC<MobileSeriesCatalogSearchM
           myLists={myLists}
           availableGenres={availableGenres}
           availableNetworks={availableNetworks}
+          availableTags={availableTags}
           ratingOptions={ratingOptions}
           tmdbStatusOptions={tmdbStatusOptions}
           sortOptions={sortOptions}

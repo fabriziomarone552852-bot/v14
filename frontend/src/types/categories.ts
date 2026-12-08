@@ -12,6 +12,7 @@ export const CategoryGenre = {
   COMMON: 3,
   MOOD: 4,
   TAG: 5,
+  MEDIA_TAG: 6,
 } as const;
 
 export type CategoryGenre = typeof CategoryGenre[keyof typeof CategoryGenre];

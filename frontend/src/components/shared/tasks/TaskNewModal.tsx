@@ -1,6 +1,6 @@
 // src/components/shared/tasks/TaskNewModal.tsx
 import React, { useState } from 'react';
-import { type DbTask, type TaskSummary, CategoryGenre } from '@/types';
+import { type DbTask, type InitialEventTaskContext, type TaskSummary, CategoryGenre } from '@/types';
 import type { SubtaskTemplateNode } from '@/utils/taskDuplicateUtils';
 import DatePicker from '@/components/shared/utils/DatePicker/DatePicker';
 import CategorySelect from '@/components/shared/utils/CategorySelect';
@@ -23,6 +23,7 @@ interface TaskNewModalProps {
   onTaskSaved?: (savedTask?: DbTask) => void;
   initialParentId?: number | null;
   initialDate?: string | null;
+  initialEventContext?: InitialEventTaskContext | null;
 }
 
 const TaskNewModal: React.FC<TaskNewModalProps> = ({ 
@@ -33,7 +34,8 @@ const TaskNewModal: React.FC<TaskNewModalProps> = ({
   subtasksToClone,
   onTaskSaved,
   initialParentId,
-  initialDate
+  initialDate,
+  initialEventContext
 }) => {
   const {
     newTaskForm,
@@ -48,6 +50,7 @@ const TaskNewModal: React.FC<TaskNewModalProps> = ({
     setIsDatePickerOpen,
     isSubtaskPanelOpen,
     setIsSubtaskPanelOpen,
+    isEventLinkedCreation,
     isSaving,
     handleSalvaNuovaTask,
     isConfirmDisabled,
@@ -60,6 +63,7 @@ const TaskNewModal: React.FC<TaskNewModalProps> = ({
     subtasksToClone,
     initialParentId,
     initialDate,
+    initialEventContext,
     onTaskSaved,
   });
 
@@ -136,18 +140,25 @@ const TaskNewModal: React.FC<TaskNewModalProps> = ({
           onClear={clearPendingSubtasks}
         />
 
-        <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
-          <div className="flex items-center gap-2">
-            <input type="checkbox" id="isSubtaskToggle" checked={isSubtaskPanelOpen} onChange={(e) => { setIsSubtaskPanelOpen(e.target.checked); if (!e.target.checked) setNewTaskForm({...newTaskForm, parent_id: ''}); }} className="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500 cursor-pointer" />
-            <label htmlFor="isSubtaskToggle" className="text-sm font-bold text-gray-700 cursor-pointer select-none">Questa è una Sottotask</label>
+        {isEventLinkedCreation && initialEventContext ? (
+          <div className="bg-blue-50 p-3 rounded-xl border border-blue-100 text-xs font-bold text-blue-700 flex items-center gap-2">
+            <span>📅</span>
+            <span className="truncate">Collegata all&apos;evento: {initialEventContext.eventTitle}</span>
           </div>
-          {isSubtaskPanelOpen && newTaskForm.parent_id && (
-            <div className="mt-2 text-xs font-bold text-blue-600 flex items-start gap-1">
-              <CheckCircleIcon className="h-4 w-4 shrink-0" />
-               <span className="break-words">Collegata a: {tasks.find((t: DbTask) => t.id.toString() === newTaskForm.parent_id)?.titolo}</span>
+        ) : (
+          <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+            <div className="flex items-center gap-2">
+              <input type="checkbox" id="isSubtaskToggle" checked={isSubtaskPanelOpen} onChange={(e) => { setIsSubtaskPanelOpen(e.target.checked); if (!e.target.checked) setNewTaskForm({...newTaskForm, parent_id: ''}); }} className="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500 cursor-pointer" />
+              <label htmlFor="isSubtaskToggle" className="text-sm font-bold text-gray-700 cursor-pointer select-none">Questa è una Sottotask</label>
             </div>
-          )}
-        </div>
+            {isSubtaskPanelOpen && newTaskForm.parent_id && (
+              <div className="mt-2 text-xs font-bold text-blue-600 flex items-start gap-1">
+                <CheckCircleIcon className="h-4 w-4 shrink-0" />
+                 <span className="break-words">Collegata a: {tasks.find((t: DbTask) => t.id.toString() === newTaskForm.parent_id)?.titolo}</span>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-4 items-end">
           <div className="w-full">

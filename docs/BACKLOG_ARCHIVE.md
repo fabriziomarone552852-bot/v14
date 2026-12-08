@@ -8,6 +8,9 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-057** | Statistiche Trackers Standardizzate (Voti 0.5–5★, Proiezioni Future con Durate Reali Episodi & Finestra 365gg, Slider Saghe/Generi `In lista`/`Completate`/`Guardati` & Filtro Periodo Desktop/Mobile) | `trackers` / analytics | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
+| **CAL-004** | Task Collegate agli Eventi (Task Principale Specchio Unica, Sottotask, Sync Titolo/Data, `CASCADE` & UI `"Albero Task"` Desktop/Mobile in Sovrapposizione) | `calendar` / events & tasks | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
+| **TRACKERS-055** | Sistema Tag Recensioni Film & Serie TV (Backend Privacy, Desktop & Mobile UI, Modale Unificato, Filtro Tag, Semplificazione Filtro Persone & Archivio `/media-tags`) + Fix Colore Categorie Comuni | `trackers` / fullstack & UI | 🟢 Completato | 🟢 Completato (Desktop, Mobile & Archivio) | Dicembre 2026 |
 | **TRACKERS-054** | Finestra Rapida Episodi nelle Stagioni Mobile, Priorità Date Reali Card Serie TV & Serie Storiche in "Da riprendere" nel Diario Mobile | `trackers` / mobile & UI | 🟢 Supportato | 🟢 Completato | Dicembre 2026 |
 | **TRACKERS-052** | Fix Prossime Uscite Senza Speciali (`Stagione 0`), Reset Stato Modale Episodio Residuo & Ordinamento Card Serie TV (`added_at` / Ultima Visione) | `trackers` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
 | **TRACKERS-050** | Esclusione Episodi Speciali (Stagione 0) da Completamento Serie TV, Rewatch, Prossimo Episodio, "Segna Tutto Visto", Ottimistico 0ms & Riallineamento DB (`t9u0v1w2x3y4`) | `trackers` / fullstack | 🟢 Completato | 🟢 Completato | Novembre 2026 |
@@ -128,6 +131,52 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-057] Statistiche Trackers Standardizzate: Voti 0.5–5★, Proiezioni con Durate Reali & Filtro per Periodo Desktop/Mobile (🟢 Completato — v15.9.0)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Voti Unificati 0.5–5.0★ Cross-Tracker (`rating_utils.py`, `ratingUtils.ts`, `TrackerRatingBadge.tsx`)**:
+  - Centralizzata la normalizzazione da scala DB `1..10` a stelle `0.5..5.0` con distribuzione a passi di mezzo voto (`build_half_star_distribution`), eliminando il raddoppio e le barre `1–10` in statistiche Film (Desktop & Mobile), calendario visioni (`MobileTrackerStatsCalendarModal`, `CalendarDayDetailModal`), filtri e ordinamenti personali.
+- **Durate Reali Episodi & Proiezioni Future Serie TV (`w2x3y4z5a6b7`, `series_stats_utils.py`, `test_series_forecast_stats.py`)**:
+  - Aggiunta colonna `tmdb_episodes.runtime` (migrazione Alembic idempotente su test e produzione) con backfill automatico in background (`find_series_ids_needing_runtime_backfill`) per calcolare sia il tempo totale di visione reale sia il backlog residuo escludendo speciali (`season_number == 0`) ed episodi futuri/TBA.
+  - Finestra mobile di ritmo estesa agli ultimi 365 giorni su base minuti reali, con stima `N/A` (`None`) se il ritmo nel periodo è zero.
+- **Filtro per Periodo Standardizzato su Web Desktop & Mobile (`stats_period_utils.py`, `useStatsPeriodState.ts`, `TrackerStatsPeriodModal.tsx`, `MobileStatsActionSpeedDial.tsx`, `MediaStatsModalShell.tsx`, `MobileTrackerStatsModalShell.tsx`)**:
+  - **Mobile**: il tasto calendario nelle statistiche apre uno Speed-Dial flottante (*Apri calendario visioni* / *Cambia periodo*) con modale centrato a preset rapidi o intervallo personalizzato `Dal/Al`.
+  - **Web Desktop**: pulsante periodo nell'header condiviso con modale a preset rapidi e campi `Dal/Al` subito visibili con `DatePicker` posizionato sopra/sotto il campo.
+  - **Adattamento Metriche (`start_date`/`end_date` su `/full-stats`)**: ricalcolo su tempo totale, binge, voti, piattaforme, cimitero serie (`dropped`), saghe attive nel range mantenendo il progresso complessivo, *Proiezioni Future* sul ritmo in min/giorno del periodo, medie per giorno della settimana (`Lun`–`Dom` con decimali discreti) e rewatch classificati contro la prima visione storica assoluta (nascondendo *Completamento*, *Ultimi 30/365gg* e *Andamento Annuale*).
+- **Slider Dedicati Saghe & Generi Preferiti**:
+  - Aggiunto slider **"Completate / Da finire"** in `FranchiseTrackerList.tsx` e slider **"In lista / Completate"** (Serie TV) + **"In lista / Guardati"** (Film) in *Generi Preferiti* su Web Desktop e Mobile (nascosti in modalità periodo), estraendo anche `MobileStatsMonthlyTrendCard.tsx` e `MobileStatsPlatformsCard.tsx` e verificando la copertura con `test_tracker_stats_period.py` (33 unit test totali OK).
+
+### [CAL-004] Task Collegate agli Eventi del Calendario (🟢 Completato — v15.9.0)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Modello Dati & Migrazione Alembic (`v1w2x3y4z5a6_add_event_id_to_tasks.py`)**:
+  - Aggiunta colonna nullable `tasks.event_id` con `ForeignKey("events.id", ondelete="CASCADE")` e indice parziale univoco `uq_tasks_event_id` (`WHERE event_id IS NOT NULL`), garantendo al massimo una task principale collegata per evento (applicata su `test` e `prod`).
+- **Backend (`events` & `tasks`)**:
+  - Nuovo endpoint `POST /events/{event_id}/tasks`: genera in modo atomico (se assente) la task principale dell'evento con `titolo` e `data_scadenza` sincronizzati all'evento e crea la prima attività come sottotask (`parent_id = root_task.id`).
+  - Sincronizzazione automatica in `update_event` (aggiorna titolo e scadenza della task principale collegata) ed eliminazione a cascata in `delete_event` con pulizia dei `reminder_dispatches`.
+  - Eventi ricorrenti (`rrule`) condividono automaticamente lo stesso albero task attraverso l'ID univoco dell'evento (`originalId`).
+- **Frontend Desktop & Mobile + Stack Modali (`0ms` Optimistic UI)**:
+  - Creato `useEventTasksLogic.ts` e il componente condiviso `EventTasksPanelContent.tsx`: prima dell'inserimento mostra una riga vuota inline stile `TaskTreeNode` con placeholder `"Aggiungi task"`, poi renderizza il normale albero interattivo `<TaskTreeNode />` con spunta a 0ms e aggiunta sottotask.
+  - **Desktop (`EventDetailModal`)**: pulsante dedicato con contatore nella barra header per aprire il `sidePanel` `"Albero Task"` (auto-aperto automaticamente se l'evento ha già almeno una task).
+  - **Mobile (`MobileEventDetailModal`)**: riquadro `"Albero Sottotask"` identico per struttura e stile a `MobileTaskDetailModal`.
+  - Estratto `EventModalsHost` e `TaskModalsHost` in `App.tsx` con z-index stratificato (`z-[9998]` / `z-[9999]`): aprendo una task dall'evento il modale task si apre in sovrapposizione sopra l'evento senza flash, tornando all'evento alla chiusura o eliminazione (incluso tasto Back Android LIFO).
+
+### [TRACKERS-055] Tag Recensioni Film & Serie TV, Archivio `/media-tags`, Semplificazione Filtro Persone & Preservazione Colore Categorie Comuni (🟢 Completato — v15.9.0)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Backend Tag Recensioni Film & Serie TV (`CategoryGenre.MEDIA_TAG = 6`, `tracker_review_tags`)**:
+  - Creata categoria dedicata separata dai tag Mesi/Anni (`tracker_review_tags` con migrazione Alembic idempotente applicata su test e produzione), associabile alle recensioni di Film e Serie TV (esclusi i singoli episodi) ed ereditando la privacy della recensione (`public`, `friends_only`, `private`).
+- **Frontend Mobile & Desktop Recensioni + Modale Unificato Tag**:
+  - Aggiunta barra orizzontale su riga singola con `+ Tag` fisso a sinistra su Mobile (`MobileTrackerReviewTagBar`) e Desktop (`DesktopTrackerReviewTagBar` con `HorizontalTagStrip` dotata di indicatore di scorrimento a scomparsa `3px` visibile in hover e applicata anche a `ReviewTagBar` delle review Mesi/Anni); su Desktop aumentata l'altezza della finestra modale durante la scrittura recensioni (`h-[88vh]`). Tag nascosti nelle liste e mostrati come chip `#tag` cliccabili nel dettaglio recensione (`MobileReviewDetailView` e `ReviewDetailCard`).
+  - Introdotti `MobileMediaTagModal` / `MobileMediaTagSection` e `MediaTagModal` / `MediaTagSection` (struttura ispirata a `PersonDetailModal` con tab `Tutti / Film / Serie TV`, ricerca interna e titoli raggruppati sotto una sola locandina) gestiti sullo stack `TrackerModalStackHost` (`media_tag`).
+- **Filtri Ricerca & Catalogo Desktop & Mobile + Filtro Persone**:
+  - Aggiunto filtro Tag tri-stato (`+` / `-`, `OR` / `AND` con *Includi tutti*) sotto *Voto Personale* sia su Mobile (`MobileTVSeriesSearchModal`, `MobileMovieSearchModal`, `MobileTVSeriesFilterOptions`, `MobileMovieFilterOptions`) sia su Desktop (`MovieFilterModal`, `SeriesFilterModal`, con `hasPersonalOnlyFilter` aggiornato per ricerca locale con tag attivi).
+  - Sostituito in `PeopleAutocompleteInput` il selettore `Tutti (AND) / Almeno uno (OR)` con il singolo tasto compatto `Includi tutti` (`IncludeAllToggleButton`, default `OR`, blu in `AND` con 2+ nomi).
+- **Nuova Sezione & Pagina Archivio (`Media & Trackers` → `Tag Film & Serie` `/media-tags`)**:
+  - Pagina condivisa `MediaTagsPage` con `TagCloudBoard` e `TagsTableContainer` parametrizzata su `Totale`, `Recensioni Film`, `Recensioni Serie TV`, modifica inline e doppio clic per aprire `MediaTagModal` (Desktop) o `MobileMediaTagModal` (Mobile).
+- **Categorie Comuni & Dashboard Mobile**:
+  - Preservato il colore originale delle categorie quando vengono estese automaticamente da *Eventi* a *Comune* (Eventi + Task) creando una categoria con lo stesso nome; inclusi gli affinamenti grafici alle card dashboard mobile e il fix dello stato ricerca creazione/modifica liste.
 
 ### [TRACKERS-054] Finestra Rapida Episodi nelle Stagioni Mobile, Priorità Date Reali Card Serie TV & Serie Storiche in "Da riprendere" (🟢 Completato)
 

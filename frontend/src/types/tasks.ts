@@ -21,8 +21,15 @@ export interface DbTask {
   data_fatto?: string | null;
   user_id: number;
   parent_id?: number | null;
+  event_id?: number | null;
   reminders?: ReminderRule[] | null;
   subtasks: DbTask[]; 
+}
+
+export interface InitialEventTaskContext {
+  eventId: number;
+  eventTitle: string;
+  eventDate: string;
 }
 
 export interface TaskSummary {
@@ -37,6 +44,7 @@ export interface TaskSummary {
   description: string;
   location: string;
   parent_id?: number | null;
+  event_id?: number | null;
   reminders?: ReminderRule[] | null;
   isUrgentFromSubtask?: boolean;
   hasActiveSubtasks?: boolean;

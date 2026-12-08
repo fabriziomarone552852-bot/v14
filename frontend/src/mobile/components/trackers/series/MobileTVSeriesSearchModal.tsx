@@ -77,6 +77,7 @@ export const MobileTVSeriesSearchModal: React.FC<MobileTVSeriesSearchModalProps>
     handleClearAll,
     availableGenres,
     availableNetworks,
+    availableTags,
     ratingOptions,
     tmdbStatusOptions,
     sortOptions,
@@ -153,6 +154,7 @@ export const MobileTVSeriesSearchModal: React.FC<MobileTVSeriesSearchModalProps>
             myLists={myLists}
             availableGenres={availableGenres}
             availableNetworks={availableNetworks}
+            availableTags={availableTags}
             ratingOptions={ratingOptions}
             tmdbStatusOptions={tmdbStatusOptions}
             sortOptions={sortOptions}

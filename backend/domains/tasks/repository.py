@@ -39,6 +39,29 @@ def get_family(db: Session, task_id: int, user_id: int) -> Optional[Task]:
     ).first()
 
 
+def get_by_event_id(db: Session, event_id: int, user_id: int) -> Optional[Task]:
+    """Recupera l'eventuale task principale collegata a un evento dell'utente."""
+    return _with_relations(
+        db.query(Task).filter(Task.event_id == event_id, Task.user_id == user_id)
+    ).first()
+
+
+def get_subtree_ids(db: Session, root_task_id: int) -> List[int]:
+    """Restituisce gli ID della task radice e di tutte le sue discendenti."""
+    subtree_cte = (
+        select(Task.id)
+        .where(Task.id == root_task_id)
+        .cte(name="task_subtree_ids", recursive=True)
+    )
+    recursive_part = select(Task.id).join(
+        subtree_cte,
+        Task.parent_id == subtree_cte.c.id,
+    )
+    subtree_cte = subtree_cte.union_all(recursive_part)
+    rows = db.execute(select(subtree_cte.c.id)).scalars().all()
+    return list(rows)
+
+
 def add(db: Session, task: Task) -> Task:
     db.add(task)
     db.commit()

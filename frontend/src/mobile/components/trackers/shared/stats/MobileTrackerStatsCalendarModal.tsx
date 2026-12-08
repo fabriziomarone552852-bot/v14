@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { UndoIcon } from '@/components/shared/utils/Icons';
 import { DayCellPostersGrid } from '@/components/trackers/shared/stats/DayCellPostersGrid';
+import { TrackerRatingBadge } from '@/components/trackers/shared/detail/TrackerRatingBadge';
 
 export interface MobileCalendarItemDetail {
   id: string | number;
@@ -315,10 +316,10 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
                           {item.subtitle}
                         </p>
                       )}
-                      {item.rating !== null && item.rating !== undefined && (
-                        <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 mt-1 inline-block">
-                          ★ {item.rating}/10
-                        </span>
+                      {item.rating !== null && item.rating !== undefined && item.rating > 0 && (
+                        <div className="mt-1">
+                          <TrackerRatingBadge rating={item.rating} />
+                        </div>
                       )}
                       {item.notes && (
                         <p className="text-[10px] text-slate-400 italic line-clamp-1 mt-0.5">

@@ -11,6 +11,7 @@ import { MobileTrackerRatingsBar } from '../../shared/detail/MobileTrackerRating
 import { MobileSeriesReviewForm } from './MobileSeriesReviewForm';
 import { MobileSeriesMyReviewsList } from './MobileSeriesMyReviewsList';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useTrackerModalStack } from '@/context/TrackerModalStackContext';
 
 export interface MobileSeriesReviewTabProps {
   tmdbSeries: TMDBSeries;
@@ -25,6 +26,7 @@ export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
   initialReviewLogId,
   onOpenEpisode,
 }) => {
+  const { pushMediaTag } = useTrackerModalStack();
   const {
     view,
     setView,
@@ -39,6 +41,8 @@ export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
     setReview,
     visibility,
     setVisibility,
+    selectedTagIds,
+    setSelectedTagIds,
     reviewDate,
     setReviewDate,
     SERIES_QUOTES,
@@ -97,6 +101,8 @@ export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
           setReview={setReview}
           rating={rating}
           setRating={setRating}
+          selectedTagIds={selectedTagIds}
+          onChangeTagIds={setSelectedTagIds}
           onSave={handleSave}
         />
       </div>
@@ -122,6 +128,7 @@ export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
             notes: log.notes || '',
             updated_at: log.updated_at || new Date().toISOString(),
             comments: log.comments || [],
+            tags: log.tags || [],
             is_mine: true,
             review_visibility: log.review_visibility,
             original_log: log,
@@ -184,6 +191,7 @@ export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
               notes: log.notes || '',
               updated_at: log.watched_at || log.updated_at || new Date().toISOString(),
               comments: log.comments || [],
+              tags: log.tags || [],
               is_mine: false,
               review_visibility: log.review_visibility,
               original_log: log,
@@ -238,6 +246,7 @@ export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
           onChangeComment={commentMentions.handleCommentChange}
           onSelectMention={commentMentions.handleSelectMention}
           onSubmitComment={handleSendComment}
+          onSelectTag={(tag) => pushMediaTag(tag, 'mobile')}
         />
       </div>
     );
