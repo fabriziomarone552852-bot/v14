@@ -9,6 +9,7 @@ import {
 } from '../../MobileQuickWatchEpisodeModal';
 import {
   sortDiaryWatchedHistory,
+  sortDiaryOnHoldItems,
   type DiaryEpisodeItem,
   type WatchedHistoryItem,
 } from '../diarySortUtils';
@@ -233,21 +234,15 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
       }
     });
 
-    // Ordinamento cronologico decrescente (dal più recente al meno recente; serie solo storiche in coda)
+    // Ordinamento cronologico decrescente per "I prossimi da guardare" e "Nuove serie";
+    // "Da riprendere" ordinato per data di uscita del prossimo episodio (decrescente)
     nextToWatchList.sort((a, b) => b.lastActivityDate.getTime() - a.lastActivityDate.getTime());
-    onHoldList.sort((a, b) => {
-      const diff = b.lastActivityDate.getTime() - a.lastActivityDate.getTime();
-      if (diff !== 0) return diff;
-      const bFallback = new Date(b.series.updated_at || b.series.added_at || b.series.created_at || 0).getTime();
-      const aFallback = new Date(a.series.updated_at || a.series.added_at || a.series.created_at || 0).getTime();
-      if (bFallback !== aFallback) return bFallback - aFallback;
-      return (b.series.tmdb_id || 0) - (a.series.tmdb_id || 0);
-    });
+    const sortedOnHoldList = sortDiaryOnHoldItems(onHoldList);
     unstartedList.sort((a, b) => b.lastActivityDate.getTime() - a.lastActivityDate.getTime());
 
     return {
       nextToWatch: nextToWatchList,
-      onHold: onHoldList,
+      onHold: sortedOnHoldList,
       unstarted: unstartedList,
       watchedHistory: sortedHistoryList,
     };

@@ -90,6 +90,7 @@ Quando l'utente scrive **"fine"** (o frasi equivalenti come *"abbiamo finito"*, 
 
 3. **📲 Aggiornamento Note Popup Avvio ([`frontend/public/version.json`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/public/version.json))**:
    - Aggiornare il campo `"notes"` di `frontend/public/version.json` con un **brevissimo riassunto discorsivo** (1 frase compatta, orientata all'utente) delle novità della versione corrente in cima al changelog, così che compaia nel riquadro *"Note di rilascio"* del popup di aggiornamento all'apertura dell'app Android (`AppUpdateModal`).
+   - **Regola Bug Fix nelle Note di Rilascio**: **Solo nel campo `"notes"` di `version.json`** (mantenendo invece la descrizione dettagliata nel changelog `frontend/src/data/changelogs/v<MAJOR>.ts`), eventuali bug fix vanno segnalati semplicemente senza elencare i dettagli delle singole correzioni: se la versione contiene **solo** bug fix scrivere unicamente **`"bug fix"`**; se include **anche** nuove funzionalità o miglioramenti, riassumere le novità e aggiungere semplicemente **`"e bug fix"`** in coda.
 
 4. **🧪 Verifica Compilazione & Type-Check**:
    - Eseguire `npm run build` all'interno di `frontend/` per verificare che non vi siano errori di compilazione TypeScript o problemi di bundling.

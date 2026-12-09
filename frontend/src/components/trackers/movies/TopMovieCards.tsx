@@ -38,11 +38,15 @@ export const TopMovieCards: React.FC<TopMovieCardsProps> = ({ movies, openMovieD
 
   const lastWatched =
     watchedMovies.length > 0
-      ? [...watchedMovies].sort(
-          (a, b) =>
+      ? [...watchedMovies].sort((a, b) => {
+          const bHasDate = Boolean(b.my_last_watched_at);
+          const aHasDate = Boolean(a.my_last_watched_at);
+          if (aHasDate !== bHasDate) return bHasDate ? 1 : -1;
+          return (
             new Date(b.my_last_watched_at || b.updated_at || 0).getTime() -
             new Date(a.my_last_watched_at || a.updated_at || 0).getTime()
-        )[0]
+          );
+        })[0]
       : null;
 
   const formatObtainedSubtitle = (m: Movie | null) => {

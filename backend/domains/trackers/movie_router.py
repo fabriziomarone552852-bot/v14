@@ -383,13 +383,28 @@ def delete_movie_log(
 @router.post("/{tmdb_id}/watched-all", response_model=MovieResponse)
 def mark_movie_watched(
     tmdb_id: int,
+    is_historic: bool = Query(False, description="Se true registra la visione nello storico senza data (non altera statistiche recenti)"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Azione rapida per segnare il film come visto istantaneamente."""
+    """Azione rapida per segnare il film come visto istantaneamente (o nello storico)."""
     return service.add_movie_log(
-        db, current_user, tmdb_id, UserMovieLogCreate(review_visibility="friends_only")
+        db,
+        current_user,
+        tmdb_id,
+        UserMovieLogCreate(review_visibility="friends_only", is_historic=is_historic),
     )
+
+
+@router.delete("/{tmdb_id}/watched", response_model=MovieResponse)
+def unmark_movie_watched(
+    tmdb_id: int,
+    reset_all: bool = Query(False, description="Se true rimuove tutte le visioni del film e lo riporta a da vedere"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Rimuove l'ultima visione del film o azzera tutte le visioni (reset_all=true)."""
+    return service.unwatch_movie(db, current_user, tmdb_id, reset_all=reset_all)
 
 
 @router.get("/{tmdb_id}/providers")

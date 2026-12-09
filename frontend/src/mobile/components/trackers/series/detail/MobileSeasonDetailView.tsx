@@ -1,5 +1,5 @@
 // src/mobile/components/trackers/series/detail/MobileSeasonDetailView.tsx
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect } from 'react';
 import type {
   TMDBSeries,
   UserSeriesTracking,
@@ -26,6 +26,7 @@ export interface MobileSeasonDetailViewProps {
   isHistoricMode?: boolean;
   initialView?: SeasonViewState;
   initialReviewLogId?: number;
+  onWritingReviewChange?: (isWriting: boolean) => void;
 }
 
 export const MobileSeasonDetailView: React.FC<MobileSeasonDetailViewProps> = ({
@@ -35,6 +36,7 @@ export const MobileSeasonDetailView: React.FC<MobileSeasonDetailViewProps> = ({
   isHistoricMode = false,
   initialView = 'main',
   initialReviewLogId,
+  onWritingReviewChange,
 }) => {
   const { data: extras } = useSeriesExtras(tmdbSeries.tmdb_id);
   const seasonInfo = useMemo(
@@ -121,10 +123,15 @@ export const MobileSeasonDetailView: React.FC<MobileSeasonDetailViewProps> = ({
     10
   );
 
+  useEffect(() => {
+    onWritingReviewChange?.(view === 'form');
+    return () => onWritingReviewChange?.(false);
+  }, [view, onWritingReviewChange]);
+
   // 1. Form View
   if (view === 'form') {
     return (
-      <div className="absolute inset-0 z-20 bg-gray-50 flex flex-col justify-between overflow-hidden p-4 pb-0 select-none animate-fadeIn">
+      <div className="absolute inset-0 z-20 bg-gray-50 flex flex-col justify-between overflow-visible select-none animate-fadeIn">
         <MobileSeriesReviewForm
           editingLogId={editingLogId}
           onBack={() => setView(logs.length > 0 ? 'reviews' : 'main')}

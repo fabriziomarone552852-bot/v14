@@ -1007,7 +1007,12 @@ def add_movie_log(
         else:
             platform_id = None
 
-    # 3. Crea la nuova sessione nel diario
+    # 3. Crea la nuova sessione nel diario (watched_at=None in modalità inserimento storico)
+    resolved_watched_at = (
+        None
+        if payload.is_historic
+        else (payload.watched_at or datetime.now(timezone.utc))
+    )
     log = UserMovieLog(
         user_id=current_user.id,
         movie_tmdb_id=tmdb_id,
@@ -1015,7 +1020,7 @@ def add_movie_log(
         notes=payload.notes,
         review_visibility=payload.review_visibility or "friends_only",
         viewing_platform_id=platform_id,
-        watched_at=payload.watched_at or datetime.now(timezone.utc),
+        watched_at=resolved_watched_at,
     )
     repo.save_movie_log(db, log)
 
@@ -1089,6 +1094,42 @@ def delete_movie_log(db: Session, current_user: User, log_id: int) -> MovieRespo
     tracking = repo.get_user_movie_tracking(db, current_user.id, tmdb_id)
     movie = repo.get_tmdb_movie(db, tmdb_id)
     logs = repo.get_user_movie_logs(db, current_user.id, tmdb_id)
+    if tracking and not logs and tracking.status == "watched":
+        tracking.status = "to_watch"
+        tracking.updated_at = datetime.now(timezone.utc)
+        repo.save_user_movie_tracking(db, tracking)
+    quotes = repo.get_movie_quotes(db, current_user.id, tmdb_id)
+    return _build_movie_response_with_extras(db, tracking, movie, logs, quotes)
+
+
+def unwatch_movie(
+    db: Session,
+    current_user: User,
+    tmdb_id: int,
+    reset_all: bool = False,
+) -> MovieResponse:
+    """Rimuove l'ultima visione (o tutte se reset_all=True) e aggiorna lo stato a to_watch se non restano visioni."""
+    if reset_all:
+        repo.delete_all_movie_logs(db, current_user.id, tmdb_id)
+    else:
+        latest_log = repo.get_latest_movie_log(db, current_user.id, tmdb_id)
+        if latest_log:
+            repo.delete_movie_log(db, latest_log)
+
+    tracking = repo.get_user_movie_tracking(db, current_user.id, tmdb_id)
+    movie = repo.get_tmdb_movie(db, tmdb_id)
+    if not movie:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Film non trovato nel catalogo.",
+        )
+
+    logs = repo.get_user_movie_logs(db, current_user.id, tmdb_id)
+    if tracking and not logs and tracking.status == "watched":
+        tracking.status = "to_watch"
+        tracking.updated_at = datetime.now(timezone.utc)
+        repo.save_user_movie_tracking(db, tracking)
+
     quotes = repo.get_movie_quotes(db, current_user.id, tmdb_id)
     return _build_movie_response_with_extras(db, tracking, movie, logs, quotes)
 

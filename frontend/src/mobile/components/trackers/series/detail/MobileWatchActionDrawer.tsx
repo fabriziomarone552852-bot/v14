@@ -5,11 +5,12 @@ import { Eye, EyeOff, Minus, Plus, X } from 'lucide-react';
 import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface MobileWatchActionTarget {
-  type: 'episode' | 'season';
+  type: 'episode' | 'season' | 'movie';
   id: number;
   title: string;
   seasonNumber?: number;
   episodeNumber?: number;
+  releaseYear?: string;
   watchCount: number;
 }
 
@@ -43,7 +44,18 @@ export const MobileWatchActionDrawer: React.FC<MobileWatchActionDrawerProps> = (
   if (!isOpen || !target) return null;
 
   const isEpisode = target.type === 'episode';
+  const isSeason = target.type === 'season';
   const hasMultipleWatches = target.watchCount > 1;
+
+  const headerContextLabel = isEpisode
+    ? `${target.seasonNumber === 0 ? 'Episodi Speciali' : `Stagione ${target.seasonNumber}`} • Episodio ${target.episodeNumber}`
+    : isSeason
+    ? target.seasonNumber === 0
+      ? 'Episodi Speciali'
+      : `Stagione ${target.seasonNumber}`
+    : target.releaseYear
+    ? `Film • ${target.releaseYear}`
+    : 'Film';
 
   const content = (
     <div
@@ -61,11 +73,7 @@ export const MobileWatchActionDrawer: React.FC<MobileWatchActionDrawerProps> = (
         <div className="flex items-start justify-between gap-3 border-b border-gray-100 pb-3">
           <div className="flex flex-col min-w-0">
             <span className="text-[11px] font-black uppercase tracking-wider text-blue-600">
-              {isEpisode
-                ? `${target.seasonNumber === 0 ? 'Episodi Speciali' : `Stagione ${target.seasonNumber}`} • Episodio ${target.episodeNumber}`
-                : target.seasonNumber === 0
-                ? 'Episodi Speciali'
-                : `Stagione ${target.seasonNumber}`}
+              {headerContextLabel}
             </span>
             <h3 className="text-base font-extrabold text-gray-900 leading-snug truncate">
               {target.title}
@@ -108,7 +116,7 @@ export const MobileWatchActionDrawer: React.FC<MobileWatchActionDrawerProps> = (
                 <Plus className="w-4 h-4 stroke-[2.5]" />
               </div>
               <span className="text-gray-900 font-bold">
-                {isEpisode ? 'Aggiungi una visione' : 'Aggiungi visione a tutti'}
+                {isSeason ? 'Aggiungi visione a tutti' : 'Aggiungi una visione'}
               </span>
             </div>
             <span className="text-xs font-black text-blue-600 uppercase tracking-wider">
@@ -130,7 +138,7 @@ export const MobileWatchActionDrawer: React.FC<MobileWatchActionDrawerProps> = (
                 <EyeOff className="w-4 h-4 stroke-[2.5]" />
               </div>
               <span className="text-gray-900 font-bold">
-                {isEpisode ? 'Segna come non visto' : 'Segna stagione come non vista'}
+                {isSeason ? 'Segna stagione come non vista' : 'Segna come non visto'}
               </span>
             </div>
             <span className="text-xs font-bold text-rose-600">
@@ -153,7 +161,7 @@ export const MobileWatchActionDrawer: React.FC<MobileWatchActionDrawerProps> = (
                   <Minus className="w-4 h-4 stroke-[2.5]" />
                 </div>
                 <span className="text-gray-900 font-bold">
-                  {isEpisode ? 'Togli una visione' : 'Togli una visione a tutti'}
+                  {isSeason ? 'Togli una visione a tutti' : 'Togli una visione'}
                 </span>
               </div>
               <span className="text-xs font-black text-amber-700 uppercase tracking-wider">

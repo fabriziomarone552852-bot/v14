@@ -6,8 +6,11 @@ import {
   Trash2,
   CheckCircle2,
   FileCode,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { resolveImageUrl } from '@/utils/imageUtils';
+import { copyTextToClipboard } from '@/utils/clipboardUtils';
 import type { FeedbackReport, FeedbackStatus } from '@/types/feedback';
 import { TYPE_ICONS } from './feedbackConfig';
 
@@ -33,6 +36,7 @@ export const AdminFeedbackDetailModal: React.FC<AdminFeedbackDetailModalProps> =
   const [modalStatus, setModalStatus] = useState<FeedbackStatus>(report?.status || 'new');
   const [modalAdminNotes, setModalAdminNotes] = useState(report?.admin_notes || '');
   const [isImageZoomed, setIsImageZoomed] = useState(false);
+  const [isJsonCopied, setIsJsonCopied] = useState(false);
 
   // Aggiorna lo stato locale quando cambia il report
   React.useEffect(() => {
@@ -40,14 +44,24 @@ export const AdminFeedbackDetailModal: React.FC<AdminFeedbackDetailModalProps> =
       setModalStatus(report.status);
       setModalAdminNotes(report.admin_notes || '');
       setIsImageZoomed(false);
+      setIsJsonCopied(false);
     }
   }, [report]);
 
   if (!report) return null;
 
+  const handleCopyJson = async (): Promise<void> => {
+    if (!report.error_context) return;
+    const copied = await copyTextToClipboard(report.error_context);
+    if (copied) {
+      setIsJsonCopied(true);
+      window.setTimeout(() => setIsJsonCopied(false), 2000);
+    }
+  };
+
   return (
     <>
-      <div className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 animate-fadeIn select-none">
+      <div className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
         <div
           className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
           onClick={onClose}
@@ -185,11 +199,34 @@ export const AdminFeedbackDetailModal: React.FC<AdminFeedbackDetailModalProps> =
             {/* Contesto Tecnico / Telemetria JSON */}
             {report.error_context && (
               <div className="p-4 bg-white rounded-2xl border border-slate-200 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  <FileCode className="w-4 h-4 text-blue-600" />
-                  <span>Contesto Tecnico & Telemetria JSON</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                    <FileCode className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span>Contesto Tecnico & Telemetria JSON</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyJson}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer shrink-0 ${
+                      isJsonCopied
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
+                    }`}
+                  >
+                    {isJsonCopied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Copiato!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copia JSON</span>
+                      </>
+                    )}
+                  </button>
                 </div>
-                <pre className="text-[11px] font-mono bg-slate-900 text-slate-200 p-3 rounded-xl overflow-x-auto max-h-48 custom-scrollbar">
+                <pre className="text-[11px] font-mono bg-slate-900 text-slate-200 p-3 rounded-xl overflow-x-auto max-h-48 custom-scrollbar select-text cursor-text">
                   {report.error_context}
                 </pre>
               </div>

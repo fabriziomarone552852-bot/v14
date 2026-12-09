@@ -87,3 +87,58 @@ export const sortDiaryWatchedHistory = (
 
   return indexed.map((entry) => entry.item);
 };
+
+/**
+ * Converte la data di uscita di un episodio (`YYYY-MM-DD` o ISO) in timestamp locale.
+ * Restituisce `null` se la data è assente o non valida ("Data da definire").
+ */
+const getEpisodeAirDateMs = (airDate?: string | null): number | null => {
+  if (!airDate) return null;
+  const trimmed = airDate.trim();
+  if (!trimmed) return null;
+
+  const parsed = /^\d{4}-\d{2}-\d{2}/.test(trimmed)
+    ? new Date(`${trimmed.slice(0, 10)}T00:00:00`)
+    : new Date(trimmed);
+
+  const ms = parsed.getTime();
+  return Number.isNaN(ms) ? null : ms;
+};
+
+/**
+ * Ordina la sezione "Da riprendere" del Diario Mobile per data di uscita
+ * del prossimo episodio da guardare in ordine decrescente (es. 2027, 2026, 2025...).
+ * Gli episodi privi di data di uscita restano in coda.
+ * A parità di data, mantiene il fallback cronologico per ultima attività e ID TMDB.
+ */
+export const sortDiaryOnHoldItems = (
+  items: DiaryEpisodeItem[]
+): DiaryEpisodeItem[] => {
+  if (items.length <= 1) return [...items];
+
+  return [...items].sort((a, b) => {
+    const aAirMs = getEpisodeAirDateMs(a.episode.air_date);
+    const bAirMs = getEpisodeAirDateMs(b.episode.air_date);
+
+    if (aAirMs !== null && bAirMs !== null) {
+      if (bAirMs !== aAirMs) return bAirMs - aAirMs;
+    } else if (aAirMs !== null) {
+      return -1;
+    } else if (bAirMs !== null) {
+      return 1;
+    }
+
+    const activityDiff = b.lastActivityDate.getTime() - a.lastActivityDate.getTime();
+    if (activityDiff !== 0) return activityDiff;
+
+    const bFallback = new Date(
+      b.series.updated_at || b.series.added_at || b.series.created_at || 0
+    ).getTime();
+    const aFallback = new Date(
+      a.series.updated_at || a.series.added_at || a.series.created_at || 0
+    ).getTime();
+    if (bFallback !== aFallback) return bFallback - aFallback;
+
+    return (b.series.tmdb_id || 0) - (a.series.tmdb_id || 0);
+  });
+};

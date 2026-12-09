@@ -5,6 +5,7 @@ import { api } from '@/api/apiService';
 import { userGoalsApi } from '@/api/userGoalsApi';
 import { useConfirm } from '@/context/ConfirmContext';
 import { useAuth } from '@/context/AuthContext';
+import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
 import { logger } from '@/utils/logger';
 import {
   useMySeries,
@@ -31,6 +32,7 @@ export const useTVSeriesPageLogic = () => {
   const { confirm } = useConfirm();
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const { deleteSeries } = useTrackersMutations();
 
   const { data: series, isLoading, isError } = useMySeries();
   useAutoSyncSeriesProviders(series);
@@ -68,15 +70,6 @@ export const useTVSeriesPageLogic = () => {
     filters,
     user?.streaming_providers ?? EMPTY_PROVIDERS
   );
-
-  const removeSeriesMutation = useMutation({
-    mutationFn: async (tmdbId: number) => {
-      await api.delete(`/trackers/series/${tmdbId}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'series'] });
-    },
-  });
 
   const addSeriesMutation = useMutation({
     mutationFn: async (payload: { tmdb_id: number; status: string }) => {
@@ -166,7 +159,7 @@ export const useTVSeriesPageLogic = () => {
         cancelText: 'Annulla',
         isDestructive: true,
         onConfirm: () => {
-          removeSeriesMutation.mutate(tmdbId);
+          deleteSeries(tmdbId);
           detailNav.closeSeriesDetail();
         },
       });

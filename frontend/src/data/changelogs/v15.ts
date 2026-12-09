@@ -3,12 +3,35 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.1',
+    version: '15.9.1',
+    date: 'Dicembre 2026',
+    title: 'Fix Film Storico, Drawer Visioni & Diario Serie TV Mobile',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Film Mobile: toccando l\'icona stato vista nel banner si apre ora il drawer rapido dal basso per aggiungere (+1), togliere (-1) o azzerare le visioni.',
+      'Risolto "Inserimento Storico" nei Film (Mobile e Desktop): registra la visione nel passato senza data né impatto sulle statistiche recenti.',
+      'Diario Serie TV Mobile: sezione "Da riprendere" ordinata per data di uscita del prossimo episodio (decrescente) e a capo automatico dei badge generi nel banner mobile.',
+    ],
+    features: [],
+    improvements: [
+      'Ordinate le serie in "Da riprendere" (Diario Mobile) per data di uscita del prossimo episodio da guardare, lasciando in coda eventuali episodi senza data.',
+      'Menu opzioni Film mobile semplificato: rimosso "Aggiungi Rewatch" (spostato nel drawer rapido sull\'icona stato) e aggiornato "Inserimento Storico".',
+    ],
+    fixes: [
+      'Corretto "Inserimento Storico" nei Film (backend e frontend): salva la visione senza data escludendola dalle statistiche recenti e dalle card "Ultimo visto".',
+      'Corretto il margine dei badge generi nel banner di dettaglio Mobile (Serie TV e Film) per evitare sovrapposizioni con il pulsante opzioni.',
+      'Risolto il layout dell\'editor recensioni Serie TV e Film su Mobile quando si selezionano i tag: la sezione superiore scorre in alto senza tagliare il menu suggerimenti tag, mantenendo visibili banner e barra inferiore.',
+    ],
+  },
+  {
     id: 'v15.9.0',
     version: '15.9.0',
     date: 'Dicembre 2026',
     title: 'Tag Recensioni, Task su Eventi e Statistiche per Periodo',
-    isLatest: true,
-    published: false,
+    isLatest: false,
+    published: true,
     highlights: [
       'Nuovo sistema completo di Tag per le recensioni di Film e Serie TV (Web Desktop & Mobile), con filtro dedicato in ricerca e pagina Archivio /media-tags.',
       'Task collegate agli Eventi del calendario (Desktop & Mobile): albero interattivo sincronizzato per titolo, scadenza ed eliminazione in cascata.',
@@ -21,12 +44,14 @@ export const CHANGELOG_V15: ChangelogItem[] = [
       'Nuovi slider nelle statistiche: "Completate / Da finire" sulle Saghe e "In lista / Completate" (Serie TV) o "In lista / Guardati" (Film) su Generi Preferiti in modalità Generale.',
     ],
     improvements: [
-      'Ridisegnati i riquadri inferiori della dashboard mobile ("Le tue serie", "I tuoi film" e "Le tue liste") con locandine a tutto sfondo e badge ovale blu.',
+      'Ridisegnati i riquadri inferiori della dashboard mobile ("Le tue serie", "I tuoi film" e "Le tue liste") con locandine a tutto sfondo in griglia fissa a 4 colonne da sinistra e badge ovale blu.',
       'Proiezioni Future e tempo totale delle Serie TV ora basati sulle durate effettive degli episodi, ritmo mobile su 365 giorni (con "N/A" a ritmo zero) ed esclusione di speciali e uscite future.',
+      'Trackers (Desktop & Mobile): rimozione delle serie TV dal catalogo e operazioni sulle liste personali ora istantanee a 0ms, protette anche in caso di rimozioni rapide consecutive.',
     ],
     fixes: [
       'Corretti i voti nelle statistiche Film (Desktop & Mobile), nel calendario visioni e nei filtri/ordinamenti personali: usano ora ovunque la scala 0.5–5 stelle con mezzi voti.',
       'Risolto nella ricerca liste mobile il messaggio vuoto residuo sotto "Ricerca in corso..." e preservato il colore originale delle categorie estese automaticamente a "Comune".',
+      'Risolto il crash "Invalid array length" nel DatePicker su Mobile in presenza di date con orario o formato non standard, e abilitata la copia e selezione del JSON diagnostico nelle segnalazioni admin e nella schermata di errore.',
     ],
   },
   {

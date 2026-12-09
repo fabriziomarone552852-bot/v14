@@ -21,7 +21,7 @@ export const DatePickerMonthGrid: React.FC<DatePickerMonthGridProps> = ({
   return (
     <div className="grid grid-cols-4 gap-y-3 gap-x-1 mt-2">
       {nomiMesiCorto.map((mese, idx) => {
-        const isActive = value.startsWith(`${year}-${pad(idx + 1)}-`);
+        const isActive = (value || '').startsWith(`${year}-${pad(idx + 1)}-`);
         const isCurrentMonth = currentYear === year && currentMonth === idx;
         
         return (

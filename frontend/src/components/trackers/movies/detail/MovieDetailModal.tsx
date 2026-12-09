@@ -82,8 +82,6 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
     setIsImageModalOpen,
     listDetailId,
     setListDetailId,
-    isHistoricMode,
-    setIsHistoricMode,
     isPressing,
     handleMouseDown,
     handleMouseUp,
@@ -93,6 +91,7 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
     handleToggleLibrary,
     handleToggleObtained,
     handleRewatch,
+    handleMarkHistoric,
     handleSaveCustomPoster,
     isFriendsLoading,
     hasCinemaShowtimes,
@@ -144,10 +143,7 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
           isObtained={isObtained}
           obtainedAt={obtainedAt}
           onToggleObtained={handleToggleObtained}
-          isHistoricMode={isHistoricMode}
-          onToggleHistoricMode={() => {
-            setIsHistoricMode((prev) => !prev);
-          }}
+          onMarkHistoric={handleMarkHistoric}
           genres={genres}
           onGenreClick={onGenreClick}
           providersData={providersData}

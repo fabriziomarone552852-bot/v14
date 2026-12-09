@@ -69,6 +69,7 @@ class UserMovieLogCreate(BaseModel):
     viewing_platform_name: Optional[str] = None
     watched_at: Optional[datetime] = None
     tag_ids: Optional[List[int]] = None
+    is_historic: bool = False
 
 
 class UserMovieLogUpdate(BaseModel):

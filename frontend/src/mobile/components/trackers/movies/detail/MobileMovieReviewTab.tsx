@@ -1,5 +1,5 @@
 // src/mobile/components/trackers/movies/detail/MobileMovieReviewTab.tsx
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Trash2 } from 'lucide-react';
 import type { Movie, MovieDetailTarget, UserMovieLog } from '@/types/movies';
 import { useMovieReviewTabLogic } from '@/components/trackers/movies/detail/useMovieReviewTabLogic';
@@ -22,6 +22,7 @@ export interface MobileMovieReviewTabProps {
   userMovie?: Movie;
   initialReviewLogId?: number;
   onAddTracking?: () => void;
+  onWritingReviewChange?: (isWriting: boolean) => void;
 }
 
 export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
@@ -30,6 +31,7 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
   userMovie,
   initialReviewLogId,
   onAddTracking,
+  onWritingReviewChange,
 }) => {
   const { pushMediaTag } = useTrackerModalStack();
   const {
@@ -105,9 +107,14 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
     10
   );
 
+  useEffect(() => {
+    onWritingReviewChange?.(view === 'form');
+    return () => onWritingReviewChange?.(false);
+  }, [view, onWritingReviewChange]);
+
   if (view === 'form') {
     return (
-      <div className="absolute inset-0 z-20 bg-gray-50 flex flex-col justify-between overflow-hidden p-4 pb-0 select-none animate-fadeIn">
+      <div className="absolute inset-0 z-20 bg-gray-50 flex flex-col justify-between overflow-visible select-none animate-fadeIn">
         <MobileMovieReviewForm
           editingLogId={editingLogId}
           onBack={() => setView(logs.length > 0 ? 'my_reviews' : 'main')}

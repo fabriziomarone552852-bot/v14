@@ -112,19 +112,20 @@ export const useTaskFormLogic = ({
 
     if (taskToEdit) {
       const rawTask = tasks.find((t) => t.id === taskToEdit.id);
-      const isIsoDate = (d?: string) => d && /^\d{4}-\d{2}-\d{2}/.test(d);
+      const extractDateOnly = (d?: string | null): string =>
+        d && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.split('T')[0].split(' ')[0] : '';
 
       setNewTaskForm({
         titolo: taskToEdit.title || '',
         descrizione: taskToEdit.description || '',
         data_start:
-          rawTask?.data_start ||
-          (isIsoDate(taskToEdit.dateStr)
-            ? taskToEdit.dateStr
-            : getLocalTodayStr()),
+          extractDateOnly(rawTask?.data_start) ||
+          extractDateOnly(taskToEdit.dateStr) ||
+          getLocalTodayStr(),
         data_scadenza:
-          rawTask?.data_scadenza ||
-          (isIsoDate(taskToEdit.deadline) ? taskToEdit.deadline : ''),
+          extractDateOnly(rawTask?.data_scadenza) ||
+          extractDateOnly(taskToEdit.deadline) ||
+          '',
         priorita: taskToEdit.priority || 'Bassa',
         category: taskToEdit.category || '',
         luogo: taskToEdit.location || '',

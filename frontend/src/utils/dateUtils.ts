@@ -22,11 +22,17 @@ export const pad = (num: number) => String(num).padStart(2, '0');
 
 // --- 1. MATEMATICA DEI CALENDARI (Migliorata con date-fns) ---
 
-export const getDaysInMonth = (year: number, month: number) => dfGetDaysInMonth(new Date(year, month));
+export const getDaysInMonth = (year: number, month: number): number => {
+  if (!Number.isFinite(year) || !Number.isFinite(month)) return 31;
+  const days = dfGetDaysInMonth(new Date(year, month));
+  return Number.isFinite(days) && days > 0 ? days : 31;
+};
 
-export const getFirstDayIndex = (year: number, month: number) => {
+export const getFirstDayIndex = (year: number, month: number): number => {
+  if (!Number.isFinite(year) || !Number.isFinite(month)) return 0;
   const index = new Date(year, month, 1).getDay();
-  return index === 0 ? 6 : index - 1; 
+  if (!Number.isFinite(index)) return 0;
+  return index === 0 ? 6 : index - 1;
 };
 
 export const getMondayOfCurrentWeek = (d: Date) => startOfWeek(d, { weekStartsOn: 1 });
@@ -187,14 +193,24 @@ export const getLocalDateString = getLocalTodayStr;
   // Gestione difensiva se per errore vengono passati (year, month) con year > 31
   let actualFirstDay = firstDayIdx;
   let actualDays = daysInMo;
-  if (firstDayIdx > 31) {
+  if (Number.isFinite(firstDayIdx) && firstDayIdx > 31) {
     actualFirstDay = getFirstDayIndex(firstDayIdx, daysInMo);
     actualDays = getDaysInMonth(firstDayIdx, daysInMo);
   }
 
+  // Protezione contro NaN / valori fuori intervallo che causerebbero RangeError: Invalid array length
+  const safeFirstDay =
+    Number.isFinite(actualFirstDay) && actualFirstDay >= 0
+      ? Math.min(6, Math.floor(actualFirstDay))
+      : 0;
+  const safeDays =
+    Number.isFinite(actualDays) && actualDays >= 0
+      ? Math.min(31, Math.floor(actualDays))
+      : 0;
+
   const cells: (number | null)[] = [
-    ...Array(actualFirstDay).fill(null),
-    ...Array.from({ length: actualDays }, (_, i) => i + 1)
+    ...Array(safeFirstDay).fill(null),
+    ...Array.from({ length: safeDays }, (_, i) => i + 1)
   ];
   
   while (cells.length % 7 !== 0) {

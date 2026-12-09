@@ -8,6 +8,7 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-058** | Ordinamento "Da riprendere" per Data Uscita Episodio, A Capo Badge Generi Banner Mobile, Fix "Inserimento Storico" Film & Drawer Rapido Visioni Film Mobile | `trackers` / fullstack & mobile | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-057** | Statistiche Trackers Standardizzate (Voti 0.5–5★, Proiezioni Future con Durate Reali Episodi & Finestra 365gg, Slider Saghe/Generi `In lista`/`Completate`/`Guardati` & Filtro Periodo Desktop/Mobile) | `trackers` / analytics | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **CAL-004** | Task Collegate agli Eventi (Task Principale Specchio Unica, Sottotask, Sync Titolo/Data, `CASCADE` & UI `"Albero Task"` Desktop/Mobile in Sovrapposizione) | `calendar` / events & tasks | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-055** | Sistema Tag Recensioni Film & Serie TV (Backend Privacy, Desktop & Mobile UI, Modale Unificato, Filtro Tag, Semplificazione Filtro Persone & Archivio `/media-tags`) + Fix Colore Categorie Comuni | `trackers` / fullstack & UI | 🟢 Completato | 🟢 Completato (Desktop, Mobile & Archivio) | Dicembre 2026 |
@@ -131,6 +132,21 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-058] Rifinitura Diario Serie TV Mobile, Banner Generi, "Inserimento Storico" Film & Drawer Rapido Visioni (🟢 Completato — v15.9.1)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Ordinamento "Da riprendere" nel Diario Serie TV Mobile (`diarySortUtils.ts`, `useMobileTVDiaryLogic.ts`)**:
+  - Le serie nella sezione *"Da riprendere"* sono ora ordinate in modo decrescente per `episode.air_date` del prossimo episodio da guardare (es. 2027, 2026, 2025), lasciando in coda gli episodi senza data definita.
+- **Fix Sovrapposizione Badge Generi nel Banner Mobile (`MobileTrackerDetailBanner.tsx`)**:
+  - Aggiornata la larghezza massima del contenitore generi (`max-w-[calc(100%-6.75rem)]`) affinché i badge vadano a capo sulla riga sottostante senza sovrapporsi al pulsante opzioni in alto a destra.
+- **Fix "Inserimento Storico" Film (`movie_router.py`, `movie_service.py`, `movie_repository.py`, `movie_stats_service.py`, `useMovieWatchMutations.ts`)**:
+  - Supporto completo a `is_historic=true` su `POST /trackers/movies/{tmdb_id}/watched-all` e `UserMovieLogCreate` (salvataggio con `watched_at = None`, ordinamento SQL `NULLS LAST`, esclusione dalle statistiche recenti e dalle card *"Ultimo visto"* in `TopMovieCards.tsx` e `MobileMovieView.tsx`).
+  - Rinominato il tasto nel menu opzioni Film (Mobile & Desktop) in **"Inserimento Storico"** con sottotitolo *"Segna come visto nel passato senza alterare le statistiche"*.
+- **Drawer Rapido Visioni Film Mobile (`MobileWatchActionDrawer.tsx`, `DELETE /trackers/movies/{tmdb_id}/watched`)**:
+  - Rimosso **"Aggiungi Rewatch"** dal menu opzioni mobile e collegata l'icona stato/occhio nel banner di `MobileMovieDetailModal` al drawer dal basso per aggiungere visioni (`+1`), togliere una visione (`-1`) o azzerare le visioni (`Azzera`), con mutazioni ottimistiche a 0ms (`useMovieWatchMutations.ts`) e test unitari dedicati (`test_movie_historic_and_unwatch.py`).
+- **Scroll & Tag nell'Editor Recensioni Mobile (`MobileMovieReviewForm.tsx`, `MobileSeriesReviewForm.tsx`, `MobileMovieDetailModal.tsx`, `MobileTVSeriesDetailModal.tsx`)**:
+  - Resa scorrevole la sezione superiore (`Intestazione`, `Stelline`, `Textarea`) mantenendo visibili banner superiore e barra inferiore, e impostato `overflow-visible` nell'area centrale durante la composizione affinché il menu suggerimenti tag non venga tagliato all'apertura della tastiera.
 
 ### [TRACKERS-057] Statistiche Trackers Standardizzate: Voti 0.5–5★, Proiezioni con Durate Reali & Filtro per Periodo Desktop/Mobile (🟢 Completato — v15.9.0)
 

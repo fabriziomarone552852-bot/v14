@@ -7,20 +7,25 @@ import { MobileMovieOptionsModal } from './MobileMovieOptionsModal';
 import { MobileTrackerListManagerModal } from '../../shared/detail/MobileTrackerListManagerModal';
 import { TrackerListDetailModal } from '@/components/trackers/shared/detail/TrackerListDetailModal';
 import { MobileCinemaProvinceModal } from '../cinema/MobileCinemaProvinceModal';
+import {
+  MobileWatchActionDrawer,
+  type MobileWatchActionTarget,
+} from '../../series/detail/MobileWatchActionDrawer';
 
 export interface MobileMovieDetailDrawersProps {
   tmdbId?: number;
   hasCustomPoster: boolean;
   onSaveCustomPoster: (url: string) => void;
   isTracked: boolean;
-  isWatched: boolean;
-  watchCount: number;
   onRewatch: () => void;
+  onSubWatch: () => void;
+  onResetWatched: () => void;
+  watchDrawerTarget: MobileWatchActionTarget | null;
+  onCloseWatchDrawer: () => void;
   isObtained: boolean;
   obtainedAt?: string | null;
   onToggleObtained: () => void;
-  isHistoricMode: boolean;
-  onToggleHistoricMode: () => void;
+  onMarkHistoric: () => void;
   showFriendsPanel: boolean;
   onCloseFriendsPanel: () => void;
   friends: SeriesFriendDisplayItem[];
@@ -51,14 +56,15 @@ export const MobileMovieDetailDrawers: React.FC<MobileMovieDetailDrawersProps> =
   hasCustomPoster,
   onSaveCustomPoster,
   isTracked,
-  isWatched,
-  watchCount,
   onRewatch,
+  onSubWatch,
+  onResetWatched,
+  watchDrawerTarget,
+  onCloseWatchDrawer,
   isObtained,
   obtainedAt,
   onToggleObtained,
-  isHistoricMode,
-  onToggleHistoricMode,
+  onMarkHistoric,
   showFriendsPanel,
   onCloseFriendsPanel,
   friends,
@@ -104,14 +110,19 @@ export const MobileMovieDetailDrawers: React.FC<MobileMovieDetailDrawersProps> =
       hasCustomPoster={hasCustomPoster}
       onPosterUpdated={(url) => onSaveCustomPoster(url || '')}
       isUserTracked={isTracked}
-      isWatched={isWatched}
-      watchCount={watchCount}
-      onRewatch={onRewatch}
       isObtained={isObtained}
       obtainedAt={obtainedAt}
       onToggleObtained={onToggleObtained}
-      isHistoricMode={isHistoricMode}
-      onToggleHistoricMode={onToggleHistoricMode}
+      onMarkHistoric={onMarkHistoric}
+    />
+
+    <MobileWatchActionDrawer
+      isOpen={watchDrawerTarget !== null}
+      onClose={onCloseWatchDrawer}
+      target={watchDrawerTarget}
+      onAddWatch={onRewatch}
+      onResetWatch={onResetWatched}
+      onSubWatch={onSubWatch}
     />
 
     {isListManagerOpen && (

@@ -1,5 +1,5 @@
 // src/mobile/components/trackers/detail/MobileSeriesReviewTab.tsx
-import React from 'react';
+import React, { useEffect } from 'react';
 import type { TMDBSeries, UserSeriesTracking, TMDBEpisode, UserSeriesLog } from '@/types/trackers';
 import { useSeriesReviewTabLogic } from '@/components/trackers/series/detail/useSeriesReviewTabLogic';
 import { aggregateFriendsReviews } from '@/utils/ratingUtils';
@@ -18,6 +18,7 @@ export interface MobileSeriesReviewTabProps {
   userTracking: UserSeriesTracking | null;
   initialReviewLogId?: number;
   onOpenEpisode?: (episode: TMDBEpisode) => void;
+  onWritingReviewChange?: (isWriting: boolean) => void;
 }
 
 export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
@@ -25,6 +26,7 @@ export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
   userTracking,
   initialReviewLogId,
   onOpenEpisode,
+  onWritingReviewChange,
 }) => {
   const { pushMediaTag } = useTrackerModalStack();
   const {
@@ -86,10 +88,15 @@ export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
     10
   );
 
+  useEffect(() => {
+    onWritingReviewChange?.(view === 'form');
+    return () => onWritingReviewChange?.(false);
+  }, [view, onWritingReviewChange]);
+
   // 1. Form View (Nuova o Modifica Recensione Serie)
   if (view === 'form') {
     return (
-      <div className="absolute inset-0 z-20 bg-gray-50 flex flex-col justify-between overflow-hidden p-4 pb-0 select-none animate-fadeIn">
+      <div className="absolute inset-0 z-20 bg-gray-50 flex flex-col justify-between overflow-visible select-none animate-fadeIn">
         <MobileSeriesReviewForm
           editingLogId={editingLogId}
           onBack={() => setView(logs.length > 0 ? 'my_reviews' : 'main')}

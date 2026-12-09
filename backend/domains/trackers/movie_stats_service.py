@@ -127,10 +127,11 @@ def get_movie_dashboard_stats(db: Session, current_user: User) -> MovieDashboard
 
     # Ultimo aggiunto in watchlist
     last_added = trackings[0].tmdb_movie.title if trackings and trackings[0].tmdb_movie else None
-    # Ultimo guardato
+    # Ultimo guardato (solo visioni datate, escludendo quelle inserite nello storico senza data)
+    dated_logs = [l for l in logs if l.watched_at is not None]
     last_watched = None
-    if logs and logs[0].tmdb_movie:
-        last_watched = logs[0].tmdb_movie.title
+    if dated_logs and dated_logs[0].tmdb_movie:
+        last_watched = dated_logs[0].tmdb_movie.title
 
     to_watch_count = sum(1 for t in trackings if t.status == "to_watch")
 

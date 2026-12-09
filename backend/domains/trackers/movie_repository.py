@@ -4,7 +4,7 @@ Data access methods for TMDBMovie, UserMovieTracking, UserMovieLog, MovieQuote.
 """
 
 from typing import List, Optional, Tuple
-from sqlalchemy import select, or_, and_, desc
+from sqlalchemy import select, or_, and_, desc, delete
 from sqlalchemy.orm import Session, selectinload, joinedload
 
 from backend.domains.trackers.models import (
@@ -97,8 +97,40 @@ def get_user_movie_logs(
     )
     if movie_tmdb_id is not None:
         stmt = stmt.where(UserMovieLog.movie_tmdb_id == movie_tmdb_id)
-    stmt = stmt.order_by(desc(UserMovieLog.watched_at), desc(UserMovieLog.created_at))
+    stmt = stmt.order_by(
+        UserMovieLog.watched_at.desc().nullslast(),
+        desc(UserMovieLog.created_at),
+        desc(UserMovieLog.id),
+    )
     return list(db.execute(stmt).scalars().all())
+
+
+def get_latest_movie_log(
+    db: Session, user_id: int, movie_tmdb_id: int
+) -> Optional[UserMovieLog]:
+    stmt = (
+        select(UserMovieLog)
+        .where(
+            UserMovieLog.user_id == user_id,
+            UserMovieLog.movie_tmdb_id == movie_tmdb_id,
+        )
+        .order_by(
+            UserMovieLog.watched_at.desc().nullslast(),
+            desc(UserMovieLog.created_at),
+            desc(UserMovieLog.id),
+        )
+        .limit(1)
+    )
+    return db.execute(stmt).scalar_one_or_none()
+
+
+def delete_all_movie_logs(db: Session, user_id: int, movie_tmdb_id: int) -> None:
+    stmt = delete(UserMovieLog).where(
+        UserMovieLog.user_id == user_id,
+        UserMovieLog.movie_tmdb_id == movie_tmdb_id,
+    )
+    db.execute(stmt)
+    db.commit()
 
 
 def get_movie_log(db: Session, log_id: int) -> Optional[UserMovieLog]:
@@ -198,7 +230,7 @@ def get_friends_movie_logs(
             UserMovieTracking.movie_tmdb_id == movie_tmdb_id,
             UserMovieTracking.user_id.in_(friend_ids),
         )
-        .order_by(desc(UserMovieLog.watched_at), desc(UserMovieLog.created_at))
+        .order_by(UserMovieLog.watched_at.desc().nullslast(), desc(UserMovieLog.created_at))
     )
     results = db.execute(stmt).all()
 

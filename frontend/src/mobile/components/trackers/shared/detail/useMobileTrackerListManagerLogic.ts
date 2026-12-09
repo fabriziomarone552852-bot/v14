@@ -29,7 +29,7 @@ export function useMobileTrackerListManagerLogic({
   const [isSaving, setIsSaving] = useState(false);
 
   const { data: mediaLists = [] } = useMediaLists();
-  const { createListAsync, addToListAsync, removeFromListAsync } = useTrackersMutations();
+  const { createListAsync, addToList, removeFromList } = useTrackersMutations();
 
   useBackHandler(
     isOpen && !isSaving,
@@ -80,51 +80,42 @@ export function useMobileTrackerListManagerLogic({
     }
 
     try {
-      setIsSaving(true);
-      const promises: Promise<unknown>[] = [];
-
       const trimmedName = newListName.trim();
-      if (trimmedName) {
-        const newList = await createListAsync({
-          name: trimmedName,
-          visibility: listPrivacy,
-        });
-        if (newList?.id) {
-          promises.push(
-            addToListAsync({
-              list_id: newList.id,
-              payload: getItemPayload(),
-            })
-          );
-        }
-      }
+      const targetPayload = getItemPayload();
 
+      // Le modifiche su liste esistenti partono subito in modalità ottimistica (0ms)
       for (const list of mediaLists) {
         const wasInList = list.items?.some(isMatch);
         const isNowSelected = selectedListIds.includes(list.id);
 
         if (!wasInList && isNowSelected) {
-          promises.push(
-            addToListAsync({
-              list_id: list.id,
-              payload: getItemPayload(),
-            })
-          );
+          addToList({
+            list_id: list.id,
+            payload: targetPayload,
+          });
         } else if (wasInList && !isNowSelected) {
           const item = list.items?.find(isMatch);
           if (item) {
-            promises.push(
-              removeFromListAsync({
-                list_id: list.id,
-                item_id: item.id,
-              })
-            );
+            removeFromList({
+              list_id: list.id,
+              item_id: item.id,
+            });
           }
         }
       }
 
-      if (promises.length > 0) {
-        await Promise.all(promises);
+      if (trimmedName) {
+        setIsSaving(true);
+        const newList = await createListAsync({
+          name: trimmedName,
+          visibility: listPrivacy,
+        });
+        if (newList?.id) {
+          addToList({
+            list_id: newList.id,
+            payload: targetPayload,
+          });
+        }
       }
 
       setNewListName('');

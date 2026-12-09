@@ -64,6 +64,7 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
   const [showListsDrawer, setShowListsDrawer] = useState(false);
   const [showOptionsModal, setShowOptionsModal] = useState(false);
   const [isHistoricMode, setIsHistoricMode] = useState(false);
+  const [isWritingReview, setIsWritingReview] = useState(false);
 
   const { updateSeries } = useTrackersMutations();
 
@@ -206,7 +207,13 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
       )}
 
       {/* 2. CONTENUTO SCROLLABILE (Episodio, Stagione o Schede Serie) */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] flex flex-col relative">
+      <div
+        className={`flex-1 min-h-0 flex flex-col relative ${
+          isWritingReview
+            ? 'overflow-visible z-40'
+            : 'overflow-y-auto p-4 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'
+        }`}
+      >
         {currentEpisode ? (
           <MobileEpisodeDetailView
             episode={currentEpisode}
@@ -231,6 +238,7 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
             initialReviewLogId={
               initialSeasonNumber === currentSeasonNumber ? internalReviewLogId : undefined
             }
+            onWritingReviewChange={setIsWritingReview}
           />
         ) : (
           <>
@@ -264,6 +272,7 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
                 tmdbSeries={tmdbSeries}
                 userTracking={userTracking}
                 initialReviewLogId={internalReviewLogId}
+                onWritingReviewChange={setIsWritingReview}
                 onOpenEpisode={(ep) => {
                   setInternalSeasonNumber(null);
                   setInternalEpisode(ep);

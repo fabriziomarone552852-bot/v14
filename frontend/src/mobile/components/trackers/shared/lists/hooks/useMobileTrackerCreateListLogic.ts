@@ -49,7 +49,7 @@ export function useMobileTrackerCreateListLogic({
   const [selectedTmdbIds, setSelectedTmdbIds] = useState<number[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
-  const { createListAsync, updateListAsync, addToListAsync, removeFromListAsync } =
+  const { createListAsync, updateList, addToList, removeFromList } =
     useTrackersMutations();
 
   // Debounce per la ricerca TMDB
@@ -253,9 +253,8 @@ export function useMobileTrackerCreateListLogic({
     if (!trimmed || isSaving) return;
 
     try {
-      setIsSaving(true);
       if (listToEdit) {
-        await updateListAsync({
+        updateList({
           list_id: listToEdit.id,
           payload: {
             name: trimmed,
@@ -275,34 +274,31 @@ export function useMobileTrackerCreateListLogic({
           return typeof targetId === 'number' && !selectedTmdbIds.includes(targetId);
         });
 
-        await Promise.all([
-          ...toAdd.map((tmdbId) =>
-            addToListAsync({
-              list_id: listToEdit.id,
-              payload: buildAddPayload(tmdbId),
-            })
-          ),
-          ...toRemove.map((item) =>
-            removeFromListAsync({
-              list_id: listToEdit.id,
-              item_id: item.id,
-            })
-          ),
-        ]);
+        toAdd.forEach((tmdbId) =>
+          addToList({
+            list_id: listToEdit.id,
+            payload: buildAddPayload(tmdbId),
+          })
+        );
+        toRemove.forEach((item) =>
+          removeFromList({
+            list_id: listToEdit.id,
+            item_id: item.id,
+          })
+        );
       } else {
+        setIsSaving(true);
         const newList = await createListAsync({
           name: trimmed,
           visibility: privacy,
         });
 
         if (newList?.id && selectedTmdbIds.length > 0) {
-          await Promise.all(
-            selectedTmdbIds.map((tmdbId) =>
-              addToListAsync({
-                list_id: newList.id,
-                payload: buildAddPayload(tmdbId),
-              })
-            )
+          selectedTmdbIds.forEach((tmdbId) =>
+            addToList({
+              list_id: newList.id,
+              payload: buildAddPayload(tmdbId),
+            })
           );
         }
       }

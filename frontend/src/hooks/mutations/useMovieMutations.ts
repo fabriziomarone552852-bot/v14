@@ -1,6 +1,7 @@
 // src/hooks/mutations/useMovieMutations.ts
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
+import { useMovieWatchMutations } from './useMovieWatchMutations';
 import type {
   Movie,
   UserMovieLog,
@@ -9,6 +10,7 @@ import type {
 
 export const useMovieMutations = () => {
   const queryClient = useQueryClient();
+  const { markMovieWatchedMutation, unwatchMovieMutation } = useMovieWatchMutations();
 
   // 1. Aggiunta Film alla libreria
   const addMovieMutation = useMutation({
@@ -327,49 +329,7 @@ export const useMovieMutations = () => {
     },
   });
 
-  // 7. Segna come visto rapido
-  const markMovieWatchedMutation = useMutation({
-    mutationFn: async (tmdb_id: number) => {
-      return await api.post<Movie>(`/trackers/movies/${tmdb_id}/watched-all`, {});
-    },
-    onMutate: async (tmdb_id) => {
-      await queryClient.cancelQueries({ queryKey: ['trackers', 'movies'] });
-      const previousMovies = queryClient.getQueryData<Movie[]>(['trackers', 'movies']);
-
-      if (previousMovies) {
-        queryClient.setQueryData<Movie[]>(['trackers', 'movies'], (old) => {
-          if (!old) return old;
-          return old.map((m) => {
-            if (m.tmdb_id !== tmdb_id) return m;
-            return {
-              ...m,
-              status: 'watched',
-              watch_count: (m.watch_count || 0) + 1,
-              my_last_watched_at: new Date().toISOString(),
-            };
-          });
-        });
-      }
-
-      return { previousMovies };
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.previousMovies) {
-        queryClient.setQueryData(['trackers', 'movies'], context.previousMovies);
-      }
-    },
-    onSettled: (data) => {
-      if (data?.tmdb_id) {
-        queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', data.tmdb_id] });
-      }
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', 'stats'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', 'full-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', 'upcoming'] });
-    },
-  });
-
-  // 8. Citazioni
+  // 7. Citazioni
   const addMovieQuoteMutation = useMutation({
     mutationFn: async ({ tmdb_id, quote_text }: { tmdb_id: number; quote_text: string }) => {
       return await api.post<MovieQuote>(`/trackers/movies/${tmdb_id}/quotes`, { quote_text });
@@ -481,6 +441,7 @@ export const useMovieMutations = () => {
     updateMovieLogMutation,
     deleteMovieLogMutation,
     markMovieWatchedMutation,
+    unwatchMovieMutation,
     addMovieQuoteMutation,
     updateMovieQuoteMutation,
     deleteMovieQuoteMutation,

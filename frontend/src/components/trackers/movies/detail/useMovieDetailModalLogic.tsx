@@ -11,6 +11,7 @@ import { useMovieCinemaAvailability } from '@/hooks/trackers/useMovieCinemaAvail
 import { useMediaLists } from '@/hooks/queries/useTrackersQueries';
 import { useMovieMutations } from '@/hooks/mutations/useMovieMutations';
 import { useConfirm } from '@/context/ConfirmContext';
+import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { resolveImageUrl } from '@/utils/imageUtils';
 import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
 import {
@@ -61,7 +62,6 @@ export const useMovieDetailModalLogic = ({
   const [isListManagerOpen, setIsListManagerOpen] = useState(false);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [listDetailId, setListDetailId] = useState<number | null>(null);
-  const [isHistoricMode, setIsHistoricMode] = useState(false);
 
   // Gestione Pressione Lunga / Click Rapido sulla Locandina
   const [isPressing, setIsPressing] = useState(false);
@@ -93,11 +93,13 @@ export const useMovieDetailModalLogic = ({
     addMovieMutation,
     updateMovieMutation,
     markMovieWatchedMutation,
+    unwatchMovieMutation,
     deleteMovieMutation,
   } = useMovieMutations();
 
   const isTracked = Boolean(userMovie);
   const isWatched = userMovie?.status === 'watched';
+  const watchCount = userMovie?.watch_count || (isWatched ? 1 : 0);
   const isObtained = Boolean(userMovie?.obtained_at);
   const obtainedAt = userMovie?.obtained_at || null;
 
@@ -194,29 +196,35 @@ export const useMovieDetailModalLogic = ({
   // Toggle stato visto
   const handleToggleWatched = () => {
     if (!tmdbId) return;
-    if (!isTracked) {
-      addMovieMutation.mutate(
-        { tmdb_id: tmdbId, status: 'watched' },
-        {
-          onSuccess: () => {
-            markMovieWatchedMutation.mutate(tmdbId);
-          },
-        }
-      );
-    } else if (isWatched) {
-      updateMovieMutation.mutate({
-        tmdb_id: tmdbId,
-        updates: { status: 'to_watch' },
-      });
-    } else {
+    if (!isTracked || !isWatched) {
       markMovieWatchedMutation.mutate(tmdbId);
+    } else {
+      unwatchMovieMutation.mutate({ tmdb_id: tmdbId, reset_all: true });
     }
   };
 
-  // Rewatch
+  // Rewatch (+1 visione)
   const handleRewatch = () => {
-    if (!tmdbId || !isTracked) return;
+    if (!tmdbId) return;
     markMovieWatchedMutation.mutate(tmdbId);
+  };
+
+  // Segna come visto nello storico (senza data, non altera statistiche recenti)
+  const handleMarkHistoric = () => {
+    if (!tmdbId) return;
+    markMovieWatchedMutation.mutate({ tmdb_id: tmdbId, is_historic: true });
+    showTrackerToast('Film segnato nello storico', 'success');
+  };
+
+  // Togli una visione (-1) o azzera tutte le visioni
+  const handleSubWatch = () => {
+    if (!tmdbId) return;
+    unwatchMovieMutation.mutate({ tmdb_id: tmdbId, reset_all: false });
+  };
+
+  const handleResetWatched = () => {
+    if (!tmdbId) return;
+    unwatchMovieMutation.mutate({ tmdb_id: tmdbId, reset_all: true });
   };
 
   // Toggle ottenuto (comprato/scaricato)
@@ -313,9 +321,15 @@ export const useMovieDetailModalLogic = ({
     ? 'Visto (Tocca per segnare come da vedere)'
     : 'Non visto (Tocca per segnare come visto)';
   const StatusIcon: React.ReactNode = isWatched ? (
-    <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-    </svg>
+    watchCount > 1 ? (
+      <span className="text-[10px] font-black leading-none text-white">
+        X{watchCount}
+      </span>
+    ) : (
+      <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+      </svg>
+    )
   ) : (
     <svg className="w-3.5 h-3.5 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path
@@ -355,7 +369,7 @@ export const useMovieDetailModalLogic = ({
     isWatched,
     isObtained,
     obtainedAt,
-    watchCount: userMovie?.watch_count || (isWatched ? 1 : 0),
+    watchCount,
     logs,
     quotes,
     activeTab,
@@ -370,8 +384,6 @@ export const useMovieDetailModalLogic = ({
     setIsImageModalOpen,
     listDetailId,
     setListDetailId,
-    isHistoricMode,
-    setIsHistoricMode,
     isPressing,
     handleMouseDown,
     handleMouseUp,
@@ -382,6 +394,9 @@ export const useMovieDetailModalLogic = ({
     handleToggleWatched,
     handleToggleObtained,
     handleRewatch,
+    handleMarkHistoric,
+    handleSubWatch,
+    handleResetWatched,
     handleSaveCustomPoster,
     StatusIcon,
     statusColor,

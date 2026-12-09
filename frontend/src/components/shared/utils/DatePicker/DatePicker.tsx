@@ -25,7 +25,39 @@ interface DatePickerProps {
 }
 
 const get9YearRangeStart = (y: number): number => {
-  return 2000 + Math.floor((y - 2000) / 9) * 9;
+  const safeYear = Number.isFinite(y) ? y : new Date().getFullYear();
+  return 2000 + Math.floor((safeYear - 2000) / 9) * 9;
+};
+
+/**
+ * Converte in sicurezza una stringa data (es. "YYYY-MM-DD" o ISO con "T...") in Date locale.
+ * Se il valore è assente o malformato restituisce la data odierna evitando Invalid Date / NaN.
+ */
+const parsePickerDate = (value?: string): Date => {
+  if (!value || typeof value !== 'string') return new Date();
+  const datePart = value.trim().split(/[T ]/)[0];
+  const match = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/.exec(datePart);
+  if (match) {
+    const yNum = Number(match[1]);
+    const mNum = Number(match[2]);
+    const dNum = Number(match[3] || 1);
+    if (
+      Number.isInteger(yNum) &&
+      Number.isInteger(mNum) &&
+      Number.isInteger(dNum) &&
+      mNum >= 1 &&
+      mNum <= 12 &&
+      dNum >= 1 &&
+      dNum <= 31
+    ) {
+      const parsed = new Date(yNum, mNum - 1, dNum);
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed;
+      }
+    }
+  }
+  const fallback = new Date(value);
+  return Number.isNaN(fallback.getTime()) ? new Date() : fallback;
 };
 
 const DatePicker: React.FC<DatePickerProps> = ({ 
@@ -80,32 +112,27 @@ const DatePicker: React.FC<DatePickerProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      if (value) {
-        const [yyyy, mm, dd] = value.split('-');
-        const yNum = Number(yyyy);
-        setPickerMonthDate(new Date(yNum, Number(mm) - 1, Number(dd || 1)));
-        setYearRangeStart(get9YearRangeStart(yNum));
-      } else {
-        const now = new Date();
-        setPickerMonthDate(now);
-        setYearRangeStart(get9YearRangeStart(now.getFullYear()));
-      }
+      const targetDate = parsePickerDate(value);
+      setPickerMonthDate(targetDate);
+      setYearRangeStart(get9YearRangeStart(targetDate.getFullYear()));
     }
   }, [isOpen, value]);
 
-  const year = pickerMonthDate.getFullYear();
-  const month = pickerMonthDate.getMonth();
-  
   // Data di "oggi" per calcolare l'indicatore ambra "pieno"
   const today = new Date();
   const currentYear = today.getFullYear();
   const currentMonth = today.getMonth();
   const currentDay = today.getDate();
 
+  const isPickerDateValid = !Number.isNaN(pickerMonthDate.getTime());
+  const year = isPickerDateValid ? pickerMonthDate.getFullYear() : currentYear;
+  const month = isPickerDateValid ? pickerMonthDate.getMonth() : currentMonth;
+
   // --- LOGICA DI RAGGRUPPAMENTO PER SETTIMANE ---
-  const firstDayIdx = getFirstDayIndex(year, month);
-  const daysInMo = getDaysInMonth(year, month);
-  const weeks = generateWeeksGrid(firstDayIdx, daysInMo);
+  const weeks =
+    isOpen && selectionMode !== 'year' && selectionMode !== 'month'
+      ? generateWeeksGrid(getFirstDayIndex(year, month), getDaysInMonth(year, month))
+      : [];
 
   // Helper per la navigazione condizionale (Anno vs Mese vs Giorno)
   const handleBack = () => {

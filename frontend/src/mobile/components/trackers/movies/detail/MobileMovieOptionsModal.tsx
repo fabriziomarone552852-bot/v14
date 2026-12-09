@@ -1,7 +1,7 @@
 // src/mobile/components/trackers/detail/MobileMovieOptionsModal.tsx
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { History, PackageCheck, Package, RotateCw, Trash2 } from 'lucide-react';
+import { History, PackageCheck, Package, Trash2 } from 'lucide-react';
 import { mediaService } from '@/api/mediaService';
 import { logger } from '@/utils/logger';
 import { PhotoIcon, LoadingIcon, CloseIcon } from '@/components/shared/utils/Icons';
@@ -14,14 +14,10 @@ export interface MobileMovieOptionsModalProps {
   hasCustomPoster: boolean;
   onPosterUpdated: (newUrl: string | null) => void;
   isUserTracked: boolean;
-  isWatched?: boolean;
-  watchCount?: number;
-  onRewatch?: () => void;
   isObtained?: boolean;
   obtainedAt?: string | null;
   onToggleObtained?: () => void;
-  isHistoricMode?: boolean;
-  onToggleHistoricMode?: () => void;
+  onMarkHistoric?: () => void;
 }
 
 export const MobileMovieOptionsModal: React.FC<MobileMovieOptionsModalProps> = ({
@@ -30,14 +26,10 @@ export const MobileMovieOptionsModal: React.FC<MobileMovieOptionsModalProps> = (
   hasCustomPoster,
   onPosterUpdated,
   isUserTracked,
-  isWatched = false,
-  watchCount = 0,
-  onRewatch,
   isObtained = false,
   obtainedAt,
   onToggleObtained,
-  isHistoricMode = false,
-  onToggleHistoricMode,
+  onMarkHistoric,
 }) => {
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -166,38 +158,13 @@ export const MobileMovieOptionsModal: React.FC<MobileMovieOptionsModalProps> = (
             </button>
           )}
 
-          {/* Opzione: Aggiungi Rewatch (visibile se guardato) */}
-          {isWatched && onRewatch && (
+          {/* Opzione: Inserimento Storico (segna come visto nel passato senza alterare le statistiche recenti) */}
+          {onMarkHistoric && (
             <button
               type="button"
               disabled={isUploading}
               onClick={() => {
-                onRewatch();
-                onClose();
-              }}
-              className="w-full p-3.5 flex items-center gap-3.5 rounded-2xl bg-gray-50 hover:bg-blue-50/70 border border-gray-100 hover:border-blue-200 transition-all cursor-pointer active:scale-[0.98] text-left group"
-            >
-              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 group-hover:bg-amber-200 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                <RotateCw className="w-5 h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="font-bold text-gray-900 text-sm group-hover:text-blue-600 transition-colors">
-                  Aggiungi Rewatch ({watchCount || 1} visioni)
-                </p>
-                <p className="text-[11px] text-gray-500 font-medium">
-                  Registra una nuova visione per questo film
-                </p>
-              </div>
-            </button>
-          )}
-
-          {/* Opzione: Modalità Inserimento Storico */}
-          {isUserTracked && onToggleHistoricMode && (
-            <button
-              type="button"
-              disabled={isUploading}
-              onClick={() => {
-                onToggleHistoricMode();
+                onMarkHistoric();
                 onClose();
               }}
               className="w-full p-3.5 flex items-center gap-3.5 rounded-2xl bg-gray-50 hover:bg-blue-50/70 border border-gray-100 hover:border-blue-200 transition-all cursor-pointer active:scale-[0.98] text-left group"
@@ -207,12 +174,10 @@ export const MobileMovieOptionsModal: React.FC<MobileMovieOptionsModalProps> = (
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-bold text-gray-900 text-sm group-hover:text-blue-600 transition-colors">
-                  {isHistoricMode ? 'Disattiva Inserimento Storico' : 'Modalità Inserimento Storico'}
+                  Inserimento Storico
                 </p>
                 <p className="text-[11px] text-gray-500 font-medium">
-                  {isHistoricMode
-                    ? 'Torna alla modalità di visione quotidiana'
-                    : 'Segna visti nel passato senza alterare le statistiche'}
+                  Segna come visto nel passato senza alterare le statistiche
                 </p>
               </div>
             </button>

@@ -18,6 +18,7 @@ import { MobileMovieReviewTab } from './MobileMovieReviewTab';
 import { MobileCinemaShowtimesView } from '../cinema/MobileCinemaShowtimesView';
 import { MobileMovieDetailDrawers } from './MobileMovieDetailDrawers';
 import type { MovieDetailTabType } from '@/hooks/trackers/useMovieUrlParams';
+import type { MobileWatchActionTarget } from '../../series/detail/MobileWatchActionDrawer';
 
 export interface MobileMovieDetailModalProps {
   isOpen: boolean;
@@ -48,6 +49,8 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
 }) => {
   const [showOptionsModal, setShowOptionsModal] = useState(false);
   const [isProvinceModalOpen, setIsProvinceModalOpen] = useState(false);
+  const [watchDrawerTarget, setWatchDrawerTarget] = useState<MobileWatchActionTarget | null>(null);
+  const [isWritingReview, setIsWritingReview] = useState(false);
 
   const {
     tmdbId,
@@ -83,13 +86,14 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
     setIsListManagerOpen,
     listDetailId,
     setListDetailId,
-    isHistoricMode,
-    setIsHistoricMode,
     handleClickTrack,
     handleToggleLibrary,
     handleToggleWatched,
     handleToggleObtained,
     handleRewatch,
+    handleMarkHistoric,
+    handleSubWatch,
+    handleResetWatched,
     handleSaveCustomPoster,
     StatusIcon,
     statusColor,
@@ -191,15 +195,26 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
   useBackHandler(
     isOpen,
     () => {
-      if (isHistoricMode) {
-        setIsHistoricMode(false);
-        return true;
-      }
       onClose();
       return true;
     },
     backHandlerPriority
   );
+
+  const handleStatusButtonClick = () => {
+    if (!isWatched) {
+      handleToggleWatched();
+      return;
+    }
+    if (!tmdbId) return;
+    setWatchDrawerTarget({
+      type: 'movie',
+      id: tmdbId,
+      title,
+      releaseYear: releaseDate ? releaseDate.substring(0, 4) : undefined,
+      watchCount: watchCount || 1,
+    });
+  };
 
   if (!isOpen) return null;
 
@@ -219,7 +234,7 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
         lists={listsWithMovie}
         StatusIcon={StatusIcon}
         statusColor={statusColor}
-        onStatusClick={handleToggleWatched}
+        onStatusClick={handleStatusButtonClick}
         onClose={onClose}
         onOpenOptions={() => setShowOptionsModal(true)}
         onOpenFriendsDrawer={() => setShowFriendsPanel(true)}
@@ -229,7 +244,13 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
       />
 
       {/* 2. CONTENUTO SCROLLABILE (Schede Film) */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] flex flex-col relative">
+      <div
+        className={`flex-1 min-h-0 flex flex-col relative ${
+          isWritingReview
+            ? 'overflow-visible z-40'
+            : 'overflow-y-auto p-4 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'
+        }`}
+      >
         {activeTab === 'overview' && (
           <MobileMovieOverviewTab
             title={title}
@@ -281,6 +302,7 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
             userMovie={userMovie}
             initialReviewLogId={initialReviewLogId}
             onAddTracking={handleToggleLibrary}
+            onWritingReviewChange={setIsWritingReview}
           />
         )}
       </div>
@@ -298,14 +320,15 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
         hasCustomPoster={Boolean(userMovie?.custom_poster_path)}
         onSaveCustomPoster={handleSaveCustomPoster}
         isTracked={isTracked}
-        isWatched={isWatched}
-        watchCount={watchCount}
         onRewatch={handleRewatch}
+        onSubWatch={handleSubWatch}
+        onResetWatched={handleResetWatched}
+        watchDrawerTarget={watchDrawerTarget}
+        onCloseWatchDrawer={() => setWatchDrawerTarget(null)}
         isObtained={isObtained}
         obtainedAt={obtainedAt}
         onToggleObtained={handleToggleObtained}
-        isHistoricMode={isHistoricMode}
-        onToggleHistoricMode={() => setIsHistoricMode((prev) => !prev)}
+        onMarkHistoric={handleMarkHistoric}
         showFriendsPanel={showFriendsPanel}
         onCloseFriendsPanel={() => setShowFriendsPanel(false)}
         friends={MOVIE_FRIENDS}

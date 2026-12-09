@@ -15,8 +15,7 @@ interface MovieDetailHeaderProps {
   isObtained?: boolean;
   obtainedAt?: string | null;
   onToggleObtained?: () => void;
-  isHistoricMode?: boolean;
-  onToggleHistoricMode?: () => void;
+  onMarkHistoric?: () => void;
   genres: string[];
   onGenreClick?: (genre: string) => void;
   providersData?: MovieProvidersResponse | null;
@@ -40,8 +39,7 @@ export const MovieDetailHeader: React.FC<MovieDetailHeaderProps> = ({
   isObtained = false,
   obtainedAt,
   onToggleObtained,
-  isHistoricMode = false,
-  onToggleHistoricMode,
+  onMarkHistoric,
   genres,
   onGenreClick,
   providersData,
@@ -86,7 +84,7 @@ export const MovieDetailHeader: React.FC<MovieDetailHeaderProps> = ({
             type="button"
             onClick={() => setIsMenuOpen((prev) => !prev)}
             className={`p-2 backdrop-blur-md rounded-full text-white transition-all cursor-pointer border shadow-lg flex items-center justify-center active:scale-95 ${
-              isMenuOpen || isHistoricMode
+              isMenuOpen
                 ? 'bg-white/20 border-white/40 ring-2 ring-white/30'
                 : 'bg-black/30 hover:bg-black/50 border-white/10'
             }`}
@@ -152,27 +150,21 @@ export const MovieDetailHeader: React.FC<MovieDetailHeaderProps> = ({
                   </button>
                 )}
 
-                {/* Voce Modalità Inserimento Storico */}
-                {onToggleHistoricMode && (
+                {/* Voce Inserimento Storico */}
+                {onMarkHistoric && (
                   <button
                     type="button"
                     onClick={() => {
-                      onToggleHistoricMode();
+                      onMarkHistoric();
                       setIsMenuOpen(false);
                     }}
                     className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-bold flex items-center gap-2.5 hover:bg-white/15 transition-colors cursor-pointer text-gray-100"
                   >
                     <History className="w-4 h-4 text-amber-400 shrink-0" />
                     <div className="flex flex-col">
-                      <span>
-                        {isHistoricMode
-                          ? 'Disattiva Inserimento Storico'
-                          : 'Modalità Inserimento Storico'}
-                      </span>
+                      <span>Inserimento Storico</span>
                       <span className="text-[10px] font-normal text-gray-400">
-                        {isHistoricMode
-                          ? 'Torna a visione normale'
-                          : 'Segna visti nel passato senza alterare le statistiche'}
+                        Segna come visto nel passato senza alterare le statistiche
                       </span>
                     </div>
                   </button>

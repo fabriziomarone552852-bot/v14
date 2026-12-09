@@ -1,6 +1,7 @@
 // src/components/AppErrorBoundary.tsx
 import React from 'react';
 import { recordTelemetryError } from '@/utils/telemetry';
+import { copyTextToClipboard } from '@/utils/clipboardUtils';
 import { FeedbackModal } from '@/components/modals/FeedbackModal';
 
 interface AppErrorBoundaryProps {
@@ -12,6 +13,7 @@ interface AppErrorBoundaryState {
   error: Error | null;
   errorInfo: React.ErrorInfo | null;
   isFeedbackOpen: boolean;
+  isCopied: boolean;
 }
 
 /**
@@ -27,6 +29,7 @@ class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, AppErrorBo
       error: null,
       errorInfo: null,
       isFeedbackOpen: false,
+      isCopied: false,
     };
   }
 
@@ -50,6 +53,25 @@ class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, AppErrorBo
 
   private handleReload = (): void => {
     window.location.reload();
+  };
+
+  private handleCopyError = async (): Promise<void> => {
+    const payload = JSON.stringify(
+      {
+        errorMessage: this.state.error?.message || 'Errore imprevisto di rendering React',
+        errorStack: this.state.error?.stack,
+        componentStack: this.state.errorInfo?.componentStack,
+        route: window.location.pathname,
+        timestamp: new Date().toISOString(),
+      },
+      null,
+      2
+    );
+    const copied = await copyTextToClipboard(payload);
+    if (copied) {
+      this.setState({ isCopied: true });
+      window.setTimeout(() => this.setState({ isCopied: false }), 2000);
+    }
   };
 
   render() {
@@ -81,8 +103,23 @@ class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, AppErrorBo
 
             {/* Dettaglio Errore compatto */}
             <div className="p-3 bg-rose-50/70 border border-rose-200 rounded-2xl text-left">
-              <div className="text-[10px] font-bold uppercase text-rose-500 tracking-wider">Dettaglio Errore</div>
-              <div className="text-xs font-mono font-bold text-rose-800 break-words mt-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] font-bold uppercase text-rose-500 tracking-wider">
+                  Dettaglio Errore
+                </div>
+                <button
+                  type="button"
+                  onClick={this.handleCopyError}
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
+                    this.state.isCopied
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-rose-100 hover:bg-rose-200 text-rose-700'
+                  }`}
+                >
+                  {this.state.isCopied ? '✓ Copiato!' : '📋 Copia dettagli'}
+                </button>
+              </div>
+              <div className="text-xs font-mono font-bold text-rose-800 break-words mt-1 select-text">
                 {errorMsg}
               </div>
             </div>

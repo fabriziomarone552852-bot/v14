@@ -58,9 +58,9 @@ export const MobileTrackerDetailBanner: React.FC<MobileTrackerDetailBannerProps>
       {/* Sfumatura di contrasto per garantire massima leggibilità di testi e icone */}
       <div className="absolute inset-0 bg-gradient-to-t from-gray-950/95 via-gray-950/30 to-black/40 pointer-events-none" />
 
-      {/* 2. PILLS DEI GENERI IN ALTO A SINISTRA */}
+      {/* 2. PILLS DEI GENERI IN ALTO A SINISTRA (lascia spazio ai pulsanti top-right e va a capo sotto) */}
       {genres.length > 0 && (
-        <div className="absolute top-3 left-3 max-w-[calc(100%-84px)] z-20 flex flex-wrap gap-1.5 items-center">
+        <div className="absolute top-3 left-3 max-w-[calc(100%-6.75rem)] z-20 flex flex-wrap gap-1.5 items-center">
           {genres.map((g) => (
             <span
               key={g}
