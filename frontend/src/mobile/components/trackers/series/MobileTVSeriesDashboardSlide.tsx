@@ -79,7 +79,7 @@ export const MobileTVSeriesDashboardSlide: React.FC<MobileTVSeriesDashboardSlide
 
   return (
     <div
-      className={`absolute inset-0 w-full h-full flex flex-col justify-between overflow-hidden p-2 gap-2 transition-all duration-300 ease-out ${
+      className={`absolute inset-0 w-full h-full flex flex-col justify-between overflow-hidden p-2 gap-2 ${
         className || (activePageIndex === 2 ? 'translate-x-0 pointer-events-auto z-10' : 'translate-x-full pointer-events-none z-0')
       }`}
     >

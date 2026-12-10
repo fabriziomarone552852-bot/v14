@@ -83,6 +83,7 @@ const ActiveTrackerStackRenderer: React.FC<ActiveTrackerStackRendererProps> = ({
     pushSeries,
     updateTopPersonUiState,
     updateTopMediaTagUiState,
+    updateTopMovieUiState,
   } = useTrackerModalStack();
   const { confirm } = useConfirm();
   const { data: myMovies = [] } = useMyMovies();
@@ -217,6 +218,8 @@ const ActiveTrackerStackRenderer: React.FC<ActiveTrackerStackRendererProps> = ({
           movie={targetMovie}
           initialTab={entry.initialTab}
           initialReviewLogId={entry.initialReviewLogId}
+          initialUiState={entry.uiState}
+          onUiStateChange={updateTopMovieUiState}
           onToggleTrack={handleToggleMovieTrack}
           onSelectRecommendation={(rec) => {
             const targetId = extractMovieTmdbId(rec);
@@ -238,6 +241,8 @@ const ActiveTrackerStackRenderer: React.FC<ActiveTrackerStackRendererProps> = ({
         movie={targetMovie}
         initialTab={entry.initialTab}
         initialReviewLogId={entry.initialReviewLogId}
+        initialUiState={entry.uiState}
+        onUiStateChange={updateTopMovieUiState}
         onToggleTrack={handleToggleMovieTrack}
         onSelectRecommendation={(rec) => {
           const targetId = extractMovieTmdbId(rec);

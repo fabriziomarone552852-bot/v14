@@ -1,12 +1,23 @@
 // src/mobile/hooks/useMobileHorizontalSlidePages.ts
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import type React from 'react';
+
+export type HorizontalSlideDirection = 'next' | 'prev';
+
+interface SlideTransitionState<TPage extends number> {
+  activePage: TPage;
+  prevPage: TPage | null;
+  direction: HorizontalSlideDirection | null;
+}
 
 export interface UseMobileHorizontalSlidePagesOptions<TPage extends number> {
   pageCount: number;
   initialPage: TPage;
   circular?: boolean;
   minSwipeDeltaPx?: number;
+  axisDominanceRatio?: number;
+  onVerticalSwipeDown?: () => void;
+  onVerticalSwipeUp?: () => void;
 }
 
 export interface UseMobileHorizontalSlidePagesReturn<TPage extends number> {
@@ -17,68 +28,162 @@ export interface UseMobileHorizontalSlidePagesReturn<TPage extends number> {
   handleTouchEnd: (e: React.TouchEvent) => void;
 }
 
+const SLIDE_ANIMATION_RESET_MS = 320;
+
 export const useMobileHorizontalSlidePages = <TPage extends number>({
   pageCount,
   initialPage,
-  circular = false,
+  circular = true,
   minSwipeDeltaPx = 45,
+  axisDominanceRatio,
+  onVerticalSwipeDown,
+  onVerticalSwipeUp,
 }: UseMobileHorizontalSlidePagesOptions<TPage>): UseMobileHorizontalSlidePagesReturn<TPage> => {
-  const [activePageIndex, setActivePageIndex] = useState<TPage>(initialPage);
-  const [touchStartX, setTouchStartX] = useState<number | null>(null);
-  const [touchStartY, setTouchStartY] = useState<number | null>(null);
+  const [slideState, setSlideState] = useState<SlideTransitionState<TPage>>({
+    activePage: initialPage,
+    prevPage: null,
+    direction: null,
+  });
+
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const hasVerticalHandlers = Boolean(onVerticalSwipeDown || onVerticalSwipeUp);
+  const resolvedRatio = axisDominanceRatio ?? (hasVerticalHandlers ? 1.5 : 1);
+
+  // Ripristina le classi statiche al termine dell'animazione keyframe (300ms)
+  useEffect(() => {
+    if (slideState.direction === null) return;
+    const timer = window.setTimeout(() => {
+      setSlideState((prev) =>
+        prev.direction === null
+          ? prev
+          : {
+              activePage: prev.activePage,
+              prevPage: null,
+              direction: null,
+            }
+      );
+    }, SLIDE_ANIMATION_RESET_MS);
+    return () => window.clearTimeout(timer);
+  }, [slideState.activePage, slideState.direction]);
+
+  const setActivePageIndex: React.Dispatch<React.SetStateAction<TPage>> = useCallback(
+    (action) => {
+      setSlideState((prev) => {
+        const nextPage =
+          typeof action === 'function'
+            ? (action as (prevState: TPage) => TPage)(prev.activePage)
+            : action;
+        if (nextPage === prev.activePage) {
+          return prev;
+        }
+        const direction: HorizontalSlideDirection =
+          nextPage > prev.activePage ? 'next' : 'prev';
+        return {
+          activePage: nextPage,
+          prevPage: prev.activePage,
+          direction,
+        };
+      });
+    },
+    []
+  );
+
+  const stepPage = useCallback(
+    (direction: HorizontalSlideDirection) => {
+      if (pageCount <= 1) return;
+      setSlideState((prev) => {
+        const nextNumeric =
+          direction === 'next'
+            ? circular
+              ? (prev.activePage + 1) % pageCount
+              : Math.min(pageCount - 1, prev.activePage + 1)
+            : circular
+            ? (prev.activePage - 1 + pageCount) % pageCount
+            : Math.max(0, prev.activePage - 1);
+        const nextPage = nextNumeric as TPage;
+        if (nextPage === prev.activePage) {
+          return prev;
+        }
+        return {
+          activePage: nextPage,
+          prevPage: prev.activePage,
+          direction,
+        };
+      });
+    },
+    [circular, pageCount]
+  );
 
   const getSlideClass = useCallback(
     (pageIdx: TPage): string => {
-      const diff = pageIdx - activePageIndex;
-      if (diff === 0) {
+      if (pageIdx === slideState.activePage) {
+        if (slideState.direction === 'next') {
+          return 'animate-slide-in-right pointer-events-auto z-10 opacity-100';
+        }
+        if (slideState.direction === 'prev') {
+          return 'animate-slide-in-left pointer-events-auto z-10 opacity-100';
+        }
         return 'translate-x-0 pointer-events-auto z-10 opacity-100';
       }
-      if (circular) {
-        if (diff === 1 || diff === -(pageCount - 1)) {
-          return 'translate-x-full pointer-events-none z-0 opacity-0';
+
+      if (pageIdx === slideState.prevPage && slideState.direction !== null) {
+        if (slideState.direction === 'next') {
+          return 'animate-slide-out-left pointer-events-none z-0';
         }
-        return '-translate-x-full pointer-events-none z-0 opacity-0';
+        return 'animate-slide-out-right pointer-events-none z-0';
       }
-      if (diff > 0) {
-        return 'translate-x-full pointer-events-none z-0 opacity-0';
-      }
-      return '-translate-x-full pointer-events-none z-0 opacity-0';
+
+      return 'translate-x-full pointer-events-none z-0 opacity-0';
     },
-    [activePageIndex, circular, pageCount]
+    [slideState.activePage, slideState.prevPage, slideState.direction]
   );
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    setTouchStartX(e.touches[0].clientX);
-    setTouchStartY(e.touches[0].clientY);
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+    };
   }, []);
 
   const handleTouchEnd = useCallback(
     (e: React.TouchEvent) => {
-      if (touchStartX === null || touchStartY === null) return;
-      const deltaX = e.changedTouches[0].clientX - touchStartX;
-      const deltaY = e.changedTouches[0].clientY - touchStartY;
-      setTouchStartX(null);
-      setTouchStartY(null);
+      if (!touchStartRef.current) return;
+      const deltaX = e.changedTouches[0].clientX - touchStartRef.current.x;
+      const deltaY = e.changedTouches[0].clientY - touchStartRef.current.y;
+      touchStartRef.current = null;
 
-      // Ignora lo swipe orizzontale se prevale lo scroll verticale o sotto la soglia minima
-      if (Math.abs(deltaY) > Math.abs(deltaX)) return;
-      if (Math.abs(deltaX) < minSwipeDeltaPx) return;
+      if (
+        Math.abs(deltaX) >= minSwipeDeltaPx &&
+        Math.abs(deltaX) > Math.abs(deltaY) * resolvedRatio
+      ) {
+        stepPage(deltaX < 0 ? 'next' : 'prev');
+        return;
+      }
 
-      if (deltaX < 0) {
-        setActivePageIndex((prev) =>
-          (circular ? (prev + 1) % pageCount : Math.min(pageCount - 1, prev + 1)) as TPage
-        );
-      } else if (deltaX > 0) {
-        setActivePageIndex((prev) =>
-          (circular ? (prev - 1 + pageCount) % pageCount : Math.max(0, prev - 1)) as TPage
-        );
+      if (
+        hasVerticalHandlers &&
+        Math.abs(deltaY) >= minSwipeDeltaPx &&
+        Math.abs(deltaY) > Math.abs(deltaX) * resolvedRatio
+      ) {
+        if (deltaY > 0) {
+          onVerticalSwipeDown?.();
+        } else if (deltaY < 0) {
+          onVerticalSwipeUp?.();
+        }
       }
     },
-    [touchStartX, touchStartY, minSwipeDeltaPx, circular, pageCount]
+    [
+      minSwipeDeltaPx,
+      resolvedRatio,
+      stepPage,
+      hasVerticalHandlers,
+      onVerticalSwipeDown,
+      onVerticalSwipeUp,
+    ]
   );
 
   return {
-    activePageIndex,
+    activePageIndex: slideState.activePage,
     setActivePageIndex,
     getSlideClass,
     handleTouchStart,

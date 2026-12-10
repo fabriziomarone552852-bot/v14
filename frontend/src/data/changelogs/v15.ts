@@ -3,12 +3,31 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.4',
+    version: '15.9.4',
+    date: 'Dicembre 2026',
+    title: 'Sliding Circolare Mobile & Navigazione Saghe Film',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Esteso lo scorrimento orizzontale circolare infinito su Mobile a tutte le pagine con carosello (Giorno, Settimana, Mese, Anno e Film), come già presente in Serie TV.',
+      'Ripristinata automaticamente la scheda "Saga" (e la posizione di scorrimento) quando si torna indietro dopo aver aperto un film dalla vista Saghe.',
+    ],
+    features: [],
+    improvements: [
+      'Mobile (Giorno, Settimana, Mese, Anno e Film): unificato lo swipe orizzontale circolare con animazione direzionale continua quando si supera la prima o l\'ultima slide.',
+    ],
+    fixes: [
+      'Film (Desktop & Mobile): tornando indietro dopo aver aperto un film dalla scheda "Saga", viene ora ripristinata la scheda "Saga" del film precedente anziché tornare alla panoramica iniziale.',
+    ],
+  },
+  {
     id: 'v15.9.3',
     version: '15.9.3',
     date: 'Dicembre 2026',
     title: 'Pulizia Toast Conferma Film & Recensioni',
-    isLatest: true,
-    published: false,
+    isLatest: false,
+    published: true,
     highlights: [
       'Rimossi i restanti toast di conferma dalle azioni rapide e recensioni Film, allineando il flusso alla risposta ottimistica a 0 ms.',
     ],

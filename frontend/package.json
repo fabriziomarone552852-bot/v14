@@ -1,7 +1,7 @@
 {
   "name": "agenda-smart-frontend-react",
   "private": true,
-  "version": "15.9.3",
+  "version": "15.9.4",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -1,22 +1,19 @@
-// src/mobile/components/trackers/detail/MobileMovieDetailModal.tsx
+// src/mobile/components/trackers/movies/detail/MobileMovieDetailModal.tsx
 import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Clock, Info, Layers, Star } from 'lucide-react';
 import type { MovieDetailTarget } from '@/types/movies';
-import { extractMovieTmdbId } from '@/types/movies';
+import type { MovieModalUiSnapshot } from '@/context/TrackerModalStackContext';
 import { useMovieDetailModalLogic } from '@/components/trackers/movies/detail/useMovieDetailModalLogic';
+import { useMovieDetailStackSync } from '@/components/trackers/movies/detail/useMovieDetailStackSync';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { MobileTrackerDetailBanner } from '../../shared/detail/MobileTrackerDetailBanner';
-import {
-  MobileTrackerDetailBottomBar,
-  type MobileTrackerBottomBarTab,
-} from '../../shared/detail/MobileTrackerDetailBottomBar';
-import { useTrackerPersonNavigation } from '@/hooks/trackers/useTrackerPersonNavigation';
+import { MobileTrackerDetailBottomBar } from '../../shared/detail/MobileTrackerDetailBottomBar';
 import { MobileMovieOverviewTab } from './MobileMovieOverviewTab';
 import { MobileMovieSagaTab } from './MobileMovieSagaTab';
 import { MobileMovieReviewTab } from './MobileMovieReviewTab';
 import { MobileCinemaShowtimesView } from '../cinema/MobileCinemaShowtimesView';
 import { MobileMovieDetailDrawers } from './MobileMovieDetailDrawers';
+import { buildMobileMovieDetailTabs } from './buildMobileMovieDetailTabs';
 import type { MovieDetailTabType } from '@/hooks/trackers/useMovieUrlParams';
 import type { MobileWatchActionTarget } from '../../series/detail/MobileWatchActionDrawer';
 
@@ -26,6 +23,8 @@ export interface MobileMovieDetailModalProps {
   movie: MovieDetailTarget;
   initialTab?: MovieDetailTabType;
   initialReviewLogId?: number;
+  initialUiState?: Partial<MovieModalUiSnapshot>;
+  onUiStateChange?: (patch: Partial<MovieModalUiSnapshot>) => void;
   onToggleTrack?: (tmdbId: number, isTracked: boolean) => void;
   onSelectRecommendation?: (movie: MovieDetailTarget) => void;
   onGenreClick?: (genre: string) => void;
@@ -40,6 +39,8 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
   movie,
   initialTab = 'overview',
   initialReviewLogId,
+  initialUiState,
+  onUiStateChange,
   onToggleTrack,
   onSelectRecommendation,
   onGenreClick,
@@ -51,6 +52,7 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
   const [isProvinceModalOpen, setIsProvinceModalOpen] = useState(false);
   const [watchDrawerTarget, setWatchDrawerTarget] = useState<MobileWatchActionTarget | null>(null);
   const [isWritingReview, setIsWritingReview] = useState(false);
+  const resolvedInitialTab: MovieDetailTabType = initialUiState?.activeTab ?? initialTab;
 
   const {
     tmdbId,
@@ -106,90 +108,43 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
   } = useMovieDetailModalLogic({
     isOpen,
     movie,
-    initialTab,
+    initialTab: resolvedInitialTab,
     initialReviewLogId,
     onToggleTrack,
   });
 
-  const { openPersonDetail, openMovieInStack } = useTrackerPersonNavigation({
+  const {
+    scrollContainerRef,
+    handleTabChange,
+    handlePersonClick,
+    handleSelectRelatedMovie,
+  } = useMovieDetailStackSync({
     surface: 'mobile',
+    tmdbId,
+    activeTab,
+    setActiveTab,
+    isContentLoading: isExtrasLoading || isMovieDetailLoading,
+    initialUiState,
+    onUiStateChange,
+    onSelectRecommendation,
   });
-
-  const handleSelectRelatedMovie = (selected: MovieDetailTarget) => {
-    const targetTmdbId = extractMovieTmdbId(selected);
-    if (targetTmdbId && targetTmdbId !== tmdbId) {
-      openMovieInStack(targetTmdbId);
-      return;
-    }
-    onSelectRecommendation?.(selected);
-  };
 
   const hasCollection = Boolean(
     extras?.collection?.parts && extras.collection.parts.length > 0
   );
   const showCinemaTab = Boolean(hasCinemaShowtimes || activeTab === 'cinema');
+  const showSagaTab = Boolean(hasCollection || activeTab === 'saga');
 
-  // Tasti Barra Inferiore dinamici
-  const tabs = useMemo<MobileTrackerBottomBarTab<MovieDetailTabType>[]>(() => {
-    const list: MobileTrackerBottomBarTab<MovieDetailTabType>[] = [
-      {
-        id: 'overview',
-        label: 'Panoramica',
-        icon: (
-          <Info
-            className={`w-5 h-5 ${
-              activeTab === 'overview' ? 'stroke-[2.5]' : 'stroke-2'
-            }`}
-          />
-        ),
-      },
-    ];
-
-    if (showCinemaTab) {
-      list.push({
-        id: 'cinema',
-        label: 'Orari',
-        icon: (
-          <Clock
-            className={`w-5 h-5 ${
-              activeTab === 'cinema' ? 'stroke-[2.5]' : 'stroke-2'
-            }`}
-          />
-        ),
-      });
-    }
-
-    if (hasCollection) {
-      list.push({
-        id: 'saga',
-        label: 'Saga',
-        icon: (
-          <Layers
-            className={`w-5 h-5 ${
-              activeTab === 'saga' ? 'stroke-[2.5]' : 'stroke-2'
-            }`}
-          />
-        ),
-      });
-    }
-
-    list.push({
-      id: 'review',
-      label: 'Recensioni',
-      icon: (
-        <Star
-          className={`w-5 h-5 ${
-            activeTab === 'review'
-              ? 'fill-blue-500 text-blue-600 stroke-[2.5]'
-              : 'stroke-2'
-          }`}
-        />
-      ),
-      badge: logs.length > 0 ? logs.length : undefined,
-    });
-
-    return list;
-  }, [activeTab, showCinemaTab, hasCollection, logs.length]);
+  const tabs = useMemo(
+    () =>
+      buildMobileMovieDetailTabs({
+        activeTab,
+        showCinemaTab,
+        showSagaTab,
+        reviewsCount: logs.length,
+      }),
+    [activeTab, showCinemaTab, showSagaTab, logs.length]
+  );
 
   // Gestione Tasto Indietro Hardware Android (i drawer/modali figli registrano il proprio handler LIFO)
   useBackHandler(
@@ -245,6 +200,7 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
 
       {/* 2. CONTENUTO SCROLLABILE (Schede Film) */}
       <div
+        ref={scrollContainerRef}
         className={`flex-1 min-h-0 flex flex-col relative ${
           isWritingReview
             ? 'overflow-visible z-40'
@@ -268,7 +224,7 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
             providersData={providersData}
             onPlatformClick={onPlatformClick}
             onSelectRecommendation={handleSelectRelatedMovie}
-            onPersonClick={openPersonDetail}
+            onPersonClick={handlePersonClick}
           />
         )}
 
@@ -311,7 +267,7 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
       <MobileTrackerDetailBottomBar
         activeTab={activeTab}
         tabs={tabs}
-        onTabChange={(tab) => setActiveTab(tab)}
+        onTabChange={handleTabChange}
       />
 
       {/* 4. DRAWERS DAL BASSO E MODALI SECONDARI */}

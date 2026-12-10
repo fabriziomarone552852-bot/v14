@@ -1,5 +1,5 @@
 // src/mobile/hooks/useMobileYearLogic.ts
-import { useState, useRef, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useDay } from '@/context/DayContext';
 import { useYearPageLogic } from '@/hooks/uiYear/useYearPageLogic';
 import { useMobileSwipeTransition } from './useMobileSwipeTransition';
+import { useMobileHorizontalSlidePages } from './useMobileHorizontalSlidePages';
 import type { PriorityLikeEntry } from '../components/MobileGoalsAndPrioritiesChips';
 
 export const useMobileYearLogic = () => {
@@ -15,11 +16,7 @@ export const useMobileYearLogic = () => {
   const { changeDate } = useDay();
   const { state, handlers, nav, apiData, highlights, bingo, review } = useYearPageLogic();
 
-  // 1. STATO SLIDING & GESTURE TOUCH (0 = Calendario 12 Mesi, 1 = Bingo & Propositi)
-  const [activePageIndex, setActivePageIndex] = useState<0 | 1>(0);
-  const touchStartX = useRef<number | null>(null);
-  const touchStartY = useRef<number | null>(null);
-
+  // 1. STATO SLIDING CIRCOLARE & GESTURE TOUCH (0 = Calendario 12 Mesi, 1 = Bingo & Propositi)
   const { swipeDirection, triggerSwipeDown, triggerSwipeUp } = useMobileSwipeTransition();
 
   const handlePrevYear = useCallback(() => {
@@ -33,6 +30,20 @@ export const useMobileYearLogic = () => {
       handlers.handleNextYear();
     });
   }, [triggerSwipeUp, handlers]);
+
+  const {
+    activePageIndex,
+    setActivePageIndex,
+    getSlideClass,
+    handleTouchStart,
+    handleTouchEnd,
+  } = useMobileHorizontalSlidePages<0 | 1>({
+    pageCount: 2,
+    initialPage: 0,
+    circular: true,
+    onVerticalSwipeDown: handlePrevYear,
+    onVerticalSwipeUp: handleNextYear,
+  });
 
   // 2. STATO MODALE BINGO
   const [isBingoModalOpen, setIsBingoModalOpen] = useState(false);
@@ -62,39 +73,6 @@ export const useMobileYearLogic = () => {
     }
   };
 
-  // Touch Swipe Gestures
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX;
-    touchStartY.current = e.touches[0].clientY;
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX.current === null || touchStartY.current === null) return;
-    const deltaX = e.changedTouches[0].clientX - touchStartX.current;
-    const deltaY = e.changedTouches[0].clientY - touchStartY.current;
-
-    // 1. Swipe orizzontale -> cambio slide (0 = Calendario 12 Mesi, 1 = Bingo & Propositi)
-    if (Math.abs(deltaX) > 45 && Math.abs(deltaX) > Math.abs(deltaY) * 1.5) {
-      if (deltaX < 0 && activePageIndex === 0) {
-        setActivePageIndex(1); // Swipe sinistra -> Pagina 2 (Bingo & Propositi)
-      } else if (deltaX > 0 && activePageIndex === 1) {
-        setActivePageIndex(0); // Swipe destra -> Pagina 1 (Calendario Annuale)
-      }
-    }
-    // 2. Swipe verticale -> cambio anno (-1 portando giù, +1 portando su) con onda blu chiaro
-    else if (Math.abs(deltaY) > 45 && Math.abs(deltaY) > Math.abs(deltaX) * 1.5) {
-      if (deltaY > 0) {
-        // Dall'alto verso il basso (portando giù) -> -1 (anno prima)
-        handlePrevYear();
-      } else if (deltaY < 0) {
-        // Dal basso verso l'alto (portando su) -> +1 (anno successivo)
-        handleNextYear();
-      }
-    }
-    touchStartX.current = null;
-    touchStartY.current = null;
-  };
-
   return {
     queryClient,
     state,
@@ -106,6 +84,7 @@ export const useMobileYearLogic = () => {
     review,
     activePageIndex,
     setActivePageIndex,
+    getSlideClass,
     isBingoModalOpen,
     setIsBingoModalOpen,
     mappedPriorities,

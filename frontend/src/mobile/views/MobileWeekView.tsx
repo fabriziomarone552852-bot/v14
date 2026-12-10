@@ -29,6 +29,7 @@ export const MobileWeekView: React.FC = () => {
     subtitleStr,
     activePageIndex,
     setActivePageIndex,
+    getSlideClass,
     expandedTasksDay,
     setExpandedTasksDay,
     handleToggleTask,
@@ -84,6 +85,7 @@ export const MobileWeekView: React.FC = () => {
         {/* Slide 0: Focus Obiettivi/Priorità & Calendario Settimanale */}
         <MobileWeekCalendarSlide
           activePageIndex={activePageIndex}
+          slideClassName={getSlideClass(0)}
           goalText={goals.goalEntry?.testo}
           priorities={goals.prioritiesEntries}
           onSaveGoal={goals.handleSaveGoal}
@@ -102,6 +104,7 @@ export const MobileWeekView: React.FC = () => {
         {/* Slide 1: Eventi Emotivi (Cose Positive & Negative) */}
         <MobileWeekMoodSlide
           activePageIndex={activePageIndex}
+          slideClassName={getSlideClass(1)}
           positiveEvents={moodBoard.positiveEvents}
           negativeEvents={moodBoard.negativeEvents}
           onAddMoodEvent={moodBoard.addMood}

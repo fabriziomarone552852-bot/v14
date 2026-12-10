@@ -29,6 +29,7 @@ export const MobileYearView: React.FC = () => {
     review,
     activePageIndex,
     setActivePageIndex,
+    getSlideClass,
     isBingoModalOpen,
     setIsBingoModalOpen,
     mappedPriorities,
@@ -84,6 +85,7 @@ export const MobileYearView: React.FC = () => {
         {/* Slide 0: Obiettivi/Priorità + Calendario 12 Mesi */}
         <MobileYearCalendarSlide
           activePageIndex={activePageIndex}
+          slideClassName={getSlideClass(0)}
           goalText={apiData.entries.obiettivo?.yearly_field}
           priorities={mappedPriorities}
           onSaveGoal={apiData.entries.handleSaveObiettivo}
@@ -100,6 +102,7 @@ export const MobileYearView: React.FC = () => {
         {/* Slide 1: Mini Bingo & Buoni Propositi */}
         <MobileYearBingoSlide
           activePageIndex={activePageIndex}
+          slideClassName={getSlideClass(1)}
           cells={bingo.cells}
           onOpenBingoModal={() => setIsBingoModalOpen(true)}
           propositi={apiData.entries.propositi}

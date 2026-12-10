@@ -6,6 +6,7 @@ import MobileYearResolutionsColumn from '../MobileYearResolutionsColumn';
 
 interface MobileYearBingoSlideProps {
   activePageIndex: 0 | 1;
+  slideClassName?: string;
   cells: DbBingoEntry[];
   onOpenBingoModal: () => void;
   propositi: DbYearlyEntry[];
@@ -16,6 +17,7 @@ interface MobileYearBingoSlideProps {
 
 export const MobileYearBingoSlide: React.FC<MobileYearBingoSlideProps> = ({
   activePageIndex,
+  slideClassName,
   cells,
   onOpenBingoModal,
   propositi,
@@ -23,13 +25,15 @@ export const MobileYearBingoSlide: React.FC<MobileYearBingoSlideProps> = ({
   onUpdateProposito,
   onDeleteProposito,
 }) => {
+  const positionClass =
+    slideClassName ??
+    (activePageIndex === 1
+      ? 'translate-x-0 pointer-events-auto'
+      : 'translate-x-full pointer-events-none');
+
   return (
     <div
-      className={`absolute inset-0 w-full h-full flex flex-col gap-2.5 overflow-hidden transition-transform duration-300 ease-out ${
-        activePageIndex === 1
-          ? 'translate-x-0 pointer-events-auto'
-          : 'translate-x-full pointer-events-none'
-      }`}
+      className={`absolute inset-0 w-full h-full flex flex-col gap-2.5 overflow-hidden ${positionClass}`}
     >
       {/* MINI BINGO CENTRATO IN ALTO */}
       <div className="flex justify-center w-full shrink-0">

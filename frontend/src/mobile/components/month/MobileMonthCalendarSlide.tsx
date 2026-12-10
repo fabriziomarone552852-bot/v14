@@ -6,6 +6,7 @@ import MobileMonthCalendar from '../MobileMonthCalendar';
 
 interface MobileMonthCalendarSlideProps {
   activePageIndex: 0 | 1 | 2;
+  slideClassName?: string;
   goalText?: string | null;
   priorities?: (PriorityLikeEntry | null)[] | null;
   onSaveGoal: (testo: string) => void;
@@ -25,6 +26,7 @@ interface MobileMonthCalendarSlideProps {
 
 export const MobileMonthCalendarSlide: React.FC<MobileMonthCalendarSlideProps> = ({
   activePageIndex,
+  slideClassName,
   goalText,
   priorities,
   onSaveGoal,
@@ -41,15 +43,17 @@ export const MobileMonthCalendarSlide: React.FC<MobileMonthCalendarSlideProps> =
   onMoodChange,
   onOpenExpandedTasks,
 }) => {
+  const positionClass =
+    slideClassName ??
+    (activePageIndex === 1
+      ? 'translate-x-0 pointer-events-auto'
+      : activePageIndex === 0
+      ? 'translate-x-full pointer-events-none'
+      : '-translate-x-full pointer-events-none');
+
   return (
     <div
-      className={`absolute inset-0 w-full h-full flex flex-col gap-2 overflow-hidden transition-transform duration-300 ease-out ${
-        activePageIndex === 1
-          ? 'translate-x-0 pointer-events-auto'
-          : activePageIndex === 0
-          ? 'translate-x-full pointer-events-none'
-          : '-translate-x-full pointer-events-none'
-      }`}
+      className={`absolute inset-0 w-full h-full flex flex-col gap-2 overflow-hidden ${positionClass}`}
     >
       {/* OBIETTIVO E PRIORITÀ MENSILI COMPATTI A CHIPS */}
       <MobileGoalsAndPrioritiesChips

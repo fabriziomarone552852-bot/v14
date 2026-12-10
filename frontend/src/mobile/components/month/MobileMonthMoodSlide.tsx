@@ -6,6 +6,7 @@ import MobileMoodEventsBoard from '../MobileMoodEventsBoard';
 
 interface MobileMonthMoodSlideProps {
   activePageIndex: 0 | 1 | 2;
+  slideClassName?: string;
   positiveEvents: MoodEvent[];
   negativeEvents: MoodEvent[];
   onAddMoodEvent: (tipo: MoodEventType, title: string) => void;
@@ -15,21 +16,24 @@ interface MobileMonthMoodSlideProps {
 
 export const MobileMonthMoodSlide: React.FC<MobileMonthMoodSlideProps> = ({
   activePageIndex,
+  slideClassName,
   positiveEvents,
   negativeEvents,
   onAddMoodEvent,
   onUpdateMoodEvent,
   onDeleteMoodEvent,
 }) => {
+  const positionClass =
+    slideClassName ??
+    (activePageIndex === 2
+      ? 'translate-x-0 pointer-events-auto'
+      : activePageIndex === 1
+      ? 'translate-x-full pointer-events-none'
+      : 'translate-x-[200%] pointer-events-none');
+
   return (
     <div
-      className={`absolute inset-0 w-full h-full flex flex-col gap-2.5 overflow-hidden transition-transform duration-300 ease-out ${
-        activePageIndex === 2
-          ? 'translate-x-0 pointer-events-auto'
-          : activePageIndex === 1
-          ? 'translate-x-full pointer-events-none'
-          : 'translate-x-[200%] pointer-events-none'
-      }`}
+      className={`absolute inset-0 w-full h-full flex flex-col gap-2.5 overflow-hidden ${positionClass}`}
     >
       <MobileMoodEventsBoard
         positiveEvents={positiveEvents}

@@ -7,6 +7,7 @@ import MobileYearCalendar from '../MobileYearCalendar';
 
 interface MobileYearCalendarSlideProps {
   activePageIndex: 0 | 1;
+  slideClassName?: string;
   goalText?: string | null;
   priorities?: (PriorityLikeEntry | null)[] | null;
   onSaveGoal: (text: string) => void;
@@ -22,6 +23,7 @@ interface MobileYearCalendarSlideProps {
 
 export const MobileYearCalendarSlide: React.FC<MobileYearCalendarSlideProps> = ({
   activePageIndex,
+  slideClassName,
   goalText,
   priorities,
   onSaveGoal,
@@ -34,13 +36,15 @@ export const MobileYearCalendarSlide: React.FC<MobileYearCalendarSlideProps> = (
   highlightedDays,
   onMonthClick,
 }) => {
+  const positionClass =
+    slideClassName ??
+    (activePageIndex === 0
+      ? 'translate-x-0 pointer-events-auto'
+      : '-translate-x-full pointer-events-none');
+
   return (
     <div
-      className={`absolute inset-0 w-full h-full flex flex-col gap-2 overflow-hidden transition-transform duration-300 ease-out ${
-        activePageIndex === 0
-          ? 'translate-x-0 pointer-events-auto'
-          : '-translate-x-full pointer-events-none'
-      }`}
+      className={`absolute inset-0 w-full h-full flex flex-col gap-2 overflow-hidden ${positionClass}`}
     >
       {/* OBIETTIVO E PRIORITÀ ANNUALI COMPATTI A CHIPS */}
       <MobileGoalsAndPrioritiesChips

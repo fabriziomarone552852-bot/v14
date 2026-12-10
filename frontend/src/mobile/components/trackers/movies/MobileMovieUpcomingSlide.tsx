@@ -120,7 +120,7 @@ export const MobileMovieUpcomingSlide: React.FC<MobileMovieUpcomingSlideProps> =
 
   return (
     <div
-      className={`absolute inset-0 w-full h-full flex flex-col overflow-hidden p-3 gap-3 transition-all duration-300 ease-out text-left ${
+      className={`absolute inset-0 w-full h-full flex flex-col overflow-hidden p-3 gap-3 text-left ${
         className ||
         (activePageIndex === 0
           ? 'translate-x-0 pointer-events-auto z-10'

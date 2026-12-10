@@ -34,6 +34,7 @@ export const MobileMonthView: React.FC = () => {
     mappedEvents,
     activePageIndex,
     setActivePageIndex,
+    getSlideClass,
     expandedTasksDay,
     setExpandedTasksDay,
     handleToggleTask,
@@ -92,6 +93,7 @@ export const MobileMonthView: React.FC = () => {
         {/* Slide 0: Grafici Tracker (Umore & Sfere) */}
         <MobileMonthTrackersSlide
           activePageIndex={activePageIndex}
+          slideClassName={getSlideClass(0)}
           moodsUI={state.moodsUI}
           spheresUI={state.spheresUI}
           onUpdateMood={handlers.handleUpdateMood}
@@ -101,6 +103,7 @@ export const MobileMonthView: React.FC = () => {
         {/* Slide 1: Obiettivi, Priorità & Calendario Mensile */}
         <MobileMonthCalendarSlide
           activePageIndex={activePageIndex}
+          slideClassName={getSlideClass(1)}
           goalText={apiData?.obiettivi?.[0]?.monthly_field}
           priorities={apiData?.priorita}
           onSaveGoal={handlers.handleSaveGoal}
@@ -123,6 +126,7 @@ export const MobileMonthView: React.FC = () => {
         {/* Slide 2: Eventi Emotivi */}
         <MobileMonthMoodSlide
           activePageIndex={activePageIndex}
+          slideClassName={getSlideClass(2)}
           positiveEvents={apiData?.eventi_positivi || []}
           negativeEvents={apiData?.eventi_negativi || []}
           onAddMoodEvent={handlers.handleAddMoodEvent}

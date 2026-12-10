@@ -224,6 +224,7 @@ export const useMobileDayLogic = () => {
     // Paginazione e Gesture
     activePageIndex: dateNav.activePageIndex,
     setActivePageIndex: dateNav.setActivePageIndex,
+    getSlideClass: dateNav.getSlideClass,
     handleTouchStart: dateNav.handleTouchStart,
     handleTouchEnd: dateNav.handleTouchEnd,
     swipeDirection: dateNav.swipeDirection,

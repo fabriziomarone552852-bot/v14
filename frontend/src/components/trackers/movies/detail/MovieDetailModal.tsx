@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import type { MovieDetailTarget } from '@/types/movies';
-import { extractMovieTmdbId } from '@/types/movies';
+import type { MovieModalUiSnapshot } from '@/context/TrackerModalStackContext';
 import { useMovieDetailModalLogic } from './useMovieDetailModalLogic';
+import { useMovieDetailStackSync } from './useMovieDetailStackSync';
 import { MovieDetailHeader } from './MovieDetailHeader';
 import { MovieDetailSidebar } from './MovieDetailSidebar';
 import { MovieOverviewTab } from './MovieOverviewTab';
@@ -14,7 +15,6 @@ import { TrackerDetailFriendsDrawer } from '@/components/trackers/shared/detail/
 import { TrackerListManagerModal } from '@/components/trackers/shared/detail/TrackerListManagerModal';
 import { TrackerImageModal } from '@/components/trackers/shared/detail/TrackerImageModal';
 import { TrackerListDetailModal } from '@/components/trackers/shared/detail/TrackerListDetailModal';
-import { useTrackerPersonNavigation } from '@/hooks/trackers/useTrackerPersonNavigation';
 import type { MovieDetailTabType } from '@/hooks/trackers/useMovieUrlParams';
 
 export interface MovieDetailModalProps {
@@ -23,6 +23,8 @@ export interface MovieDetailModalProps {
   movie: MovieDetailTarget;
   initialTab?: MovieDetailTabType;
   initialReviewLogId?: number;
+  initialUiState?: Partial<MovieModalUiSnapshot>;
+  onUiStateChange?: (patch: Partial<MovieModalUiSnapshot>) => void;
   onToggleTrack?: (tmdbId: number, isTracked: boolean) => void;
   onSelectRecommendation?: (movie: MovieDetailTarget) => void;
   onGenreClick?: (genre: string) => void;
@@ -36,6 +38,8 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
   movie,
   initialTab = 'overview',
   initialReviewLogId,
+  initialUiState,
+  onUiStateChange,
   onToggleTrack,
   onSelectRecommendation,
   onGenreClick,
@@ -44,6 +48,7 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
 }) => {
   const posterRef = useRef<HTMLDivElement>(null);
   const [isWritingReview, setIsWritingReview] = useState(false);
+  const resolvedInitialTab: MovieDetailTabType = initialUiState?.activeTab ?? initialTab;
 
   const {
     tmdbId,
@@ -98,23 +103,26 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
   } = useMovieDetailModalLogic({
     isOpen,
     movie,
-    initialTab,
+    initialTab: resolvedInitialTab,
     initialReviewLogId,
     onToggleTrack,
   });
 
-  const { openPersonDetail, openMovieInStack } = useTrackerPersonNavigation({
+  const {
+    scrollContainerRef,
+    handleTabChange,
+    handlePersonClick,
+    handleSelectRelatedMovie,
+  } = useMovieDetailStackSync({
     surface: 'desktop',
+    tmdbId,
+    activeTab,
+    setActiveTab,
+    isContentLoading: isExtrasLoading || isMovieDetailLoading,
+    initialUiState,
+    onUiStateChange,
+    onSelectRecommendation,
   });
-
-  const handleSelectRelatedMovie = (selected: MovieDetailTarget) => {
-    const targetTmdbId = extractMovieTmdbId(selected);
-    if (targetTmdbId && targetTmdbId !== tmdbId) {
-      openMovieInStack(targetTmdbId);
-      return;
-    }
-    onSelectRecommendation?.(selected);
-  };
 
   return (
     <BaseModal
@@ -177,7 +185,7 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
             isTracked={isTracked}
             isWatched={isWatched}
             activeTab={activeTab}
-            onTabChange={setActiveTab}
+            onTabChange={handleTabChange}
             onToggleLibrary={handleToggleLibrary}
             onOpenImageModal={() => setIsImageModalOpen(true)}
             isPressing={isPressing}
@@ -187,13 +195,19 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
             handleTouchEnd={handleTouchEnd}
             handleClickTrack={handleClickTrack}
             hasCinemaShowtimes={hasCinemaShowtimes}
-            hasCollection={Boolean(extras?.collection?.parts && extras.collection.parts.length > 0)}
+            hasCollection={Boolean(
+              (extras?.collection?.parts && extras.collection.parts.length > 0) ||
+                activeTab === 'saga'
+            )}
             reviewsCount={logs.length}
             posterRef={posterRef}
           />
 
           {/* COLONNA DESTRA (Schede dinamiche con scrollbar personalizzata) */}
-          <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden bg-transparent modal-scrollbar p-6 relative z-10">
+          <div
+            ref={scrollContainerRef}
+            className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden bg-transparent modal-scrollbar p-6 relative z-10"
+          >
             {activeTab === 'overview' && (
               <MovieOverviewTab
                 title={title}
@@ -208,7 +222,7 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
                 isLoadingExtras={isExtrasLoading}
                 isLoadingDetails={isMovieDetailLoading}
                 onSelectRecommendation={handleSelectRelatedMovie}
-                onPersonClick={openPersonDetail}
+                onPersonClick={handlePersonClick}
               />
             )}
 

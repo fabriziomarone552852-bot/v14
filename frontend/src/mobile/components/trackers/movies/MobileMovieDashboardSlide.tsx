@@ -87,7 +87,7 @@ export const MobileMovieDashboardSlide: React.FC<MobileMovieDashboardSlideProps>
 
   return (
     <div
-      className={`absolute inset-0 w-full h-full flex flex-col justify-between overflow-hidden p-2 gap-2 transition-all duration-300 ease-out ${
+      className={`absolute inset-0 w-full h-full flex flex-col justify-between overflow-hidden p-2 gap-2 ${
         className ||
         (activePageIndex === 1
           ? 'translate-x-0 pointer-events-auto z-10'

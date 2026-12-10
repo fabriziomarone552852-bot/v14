@@ -193,7 +193,7 @@ export const MobileTVSeriesView: React.FC = () => {
       <div className="flex-1 min-h-0 relative overflow-hidden">
         {/* PAGINA 0: TIMELINE USCITE EPISODI */}
         <div
-          className={`absolute inset-0 w-full h-full flex flex-col transition-all duration-300 ease-out ${getSlideClass(0)}`}
+          className={`absolute inset-0 w-full h-full flex flex-col ${getSlideClass(0)}`}
         >
           <MobileTVEpisodesTimeline
             series={series}
@@ -216,7 +216,7 @@ export const MobileTVSeriesView: React.FC = () => {
 
         {/* PAGINA 1: DIARIO EPISODI */}
         <div
-          className={`absolute inset-0 w-full h-full flex flex-col transition-all duration-300 ease-out ${getSlideClass(1)}`}
+          className={`absolute inset-0 w-full h-full flex flex-col ${getSlideClass(1)}`}
         >
           <MobileTVSeriesDiarySlide
             series={series}

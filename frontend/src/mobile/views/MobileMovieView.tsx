@@ -105,7 +105,7 @@ export const MobileMovieView: React.FC = () => {
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
   const [isPersonalListsModalOpen, setIsPersonalListsModalOpen] = useState(false);
 
-  // Paginazione lineare a 2 slide: 0 = Al Cinema & Prossime Uscite, 1 = Dashboard
+  // Paginazione circolare a 2 slide: 0 = Al Cinema & Prossime Uscite, 1 = Dashboard
   const {
     activePageIndex,
     setActivePageIndex,
@@ -115,7 +115,7 @@ export const MobileMovieView: React.FC = () => {
   } = useMobileHorizontalSlidePages<0 | 1>({
     pageCount: 2,
     initialPage: 0,
-    circular: false,
+    circular: true,
   });
 
   if (isLoading) {
@@ -186,15 +186,12 @@ export const MobileMovieView: React.FC = () => {
     >
       <div className="flex-1 min-h-0 relative overflow-hidden">
         {/* PAGINA 0: AL CINEMA & PROSSIME USCITE */}
-        <div
-          className={`absolute inset-0 w-full h-full flex flex-col transition-all duration-300 ease-out ${getSlideClass(0)}`}
-        >
-          <MobileMovieUpcomingSlide
-            activePageIndex={activePageIndex}
-            movies={movies}
-            onOpenMovieDetail={openMovieDetail}
-          />
-        </div>
+        <MobileMovieUpcomingSlide
+          className={getSlideClass(0)}
+          activePageIndex={activePageIndex}
+          movies={movies}
+          onOpenMovieDetail={openMovieDetail}
+        />
 
         {/* PAGINA 1: DASHBOARD, OBIETTIVO, CATALOGO & LISTE */}
         <MobileMovieDashboardSlide

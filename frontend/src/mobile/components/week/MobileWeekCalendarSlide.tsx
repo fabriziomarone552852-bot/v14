@@ -6,6 +6,7 @@ import MobileWeekCalendar from '../MobileWeekCalendar';
 
 interface MobileWeekCalendarSlideProps {
   activePageIndex: 0 | 1;
+  slideClassName?: string;
   goalText?: string | null;
   priorities?: (PriorityLikeEntry | null)[] | null;
   onSaveGoal: (text: string) => void;
@@ -21,6 +22,7 @@ interface MobileWeekCalendarSlideProps {
 
 export const MobileWeekCalendarSlide: React.FC<MobileWeekCalendarSlideProps> = ({
   activePageIndex,
+  slideClassName,
   goalText,
   priorities,
   onSaveGoal,
@@ -33,13 +35,15 @@ export const MobileWeekCalendarSlide: React.FC<MobileWeekCalendarSlideProps> = (
   onSelectTask,
   onOpenExpandedTasks,
 }) => {
+  const positionClass =
+    slideClassName ??
+    (activePageIndex === 0
+      ? 'translate-x-0 pointer-events-auto'
+      : '-translate-x-full pointer-events-none');
+
   return (
     <div
-      className={`absolute inset-0 w-full h-full flex flex-col gap-2 overflow-hidden transition-transform duration-300 ease-out ${
-        activePageIndex === 0
-          ? 'translate-x-0 pointer-events-auto'
-          : '-translate-x-full pointer-events-none'
-      }`}
+      className={`absolute inset-0 w-full h-full flex flex-col gap-2 overflow-hidden ${positionClass}`}
     >
       {/* OBIETTIVO E PRIORITÀ SETTIMANALI COMPATTI A CHIPS */}
       <MobileGoalsAndPrioritiesChips

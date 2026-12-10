@@ -36,6 +36,7 @@ export const MobileDayView: React.FC = () => {
     // Paginazione e Gesture
     activePageIndex,
     setActivePageIndex,
+    getSlideClass,
     handleTouchStart,
     handleTouchEnd,
     swipeDirection,
@@ -144,11 +145,7 @@ export const MobileDayView: React.FC = () => {
       >
         {/* Pagina 1: Focus & Task */}
         <div
-          className={`absolute inset-0 w-full h-full flex flex-col gap-2 overflow-hidden transition-transform duration-300 ease-out ${
-            activePageIndex === 0
-              ? 'translate-x-0 pointer-events-auto'
-              : '-translate-x-full pointer-events-none'
-          }`}
+          className={`absolute inset-0 w-full h-full flex flex-col gap-2 overflow-hidden ${getSlideClass(0)}`}
         >
           <MobileGoalsAndPrioritiesChips
             goalText={dayData?.obiettivi?.[0]?.testo}
@@ -190,11 +187,7 @@ export const MobileDayView: React.FC = () => {
 
         {/* Pagina 2: Tracker & Routine */}
         <div
-          className={`absolute inset-0 w-full h-full flex flex-col gap-2.5 overflow-hidden transition-transform duration-300 ease-out ${
-            activePageIndex === 1
-              ? 'translate-x-0 pointer-events-auto'
-              : 'translate-x-full pointer-events-none'
-          }`}
+          className={`absolute inset-0 w-full h-full flex flex-col gap-2.5 overflow-hidden ${getSlideClass(1)}`}
         >
           <MobileDayTrackerPage
             widgetCountdowns={widgetCountdowns}
