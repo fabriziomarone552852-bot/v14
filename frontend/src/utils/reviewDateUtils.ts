@@ -62,3 +62,6 @@ export const resolveEpisodeWatchedAtOnSave = ({
   }
   return { includeField: true, value: reviewDate };
 };
+
+export type ReviewWatchedAtDecision = EpisodeWatchedAtDecision;
+export const resolveReviewWatchedAtOnSave = resolveEpisodeWatchedAtOnSave;

@@ -3,7 +3,7 @@ Pydantic schemas for Movie Tracker domain.
 """
 
 from datetime import date, datetime
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Union
 from pydantic import Field, field_validator, BaseModel
 
 from backend.core.schemas import ORMBaseModel, StrictBaseModel
@@ -67,7 +67,7 @@ class UserMovieLogCreate(BaseModel):
     review_visibility: Optional[str] = "friends_only"
     viewing_platform_id: Optional[int] = None
     viewing_platform_name: Optional[str] = None
-    watched_at: Optional[datetime] = None
+    watched_at: Optional[Union[datetime, date]] = None
     tag_ids: Optional[List[int]] = None
     is_historic: bool = False
 
@@ -79,7 +79,7 @@ class UserMovieLogUpdate(BaseModel):
     review_visibility: Optional[str] = None
     viewing_platform_id: Optional[int] = None
     viewing_platform_name: Optional[str] = None
-    watched_at: Optional[datetime] = None
+    watched_at: Optional[Union[datetime, date]] = None
     tag_ids: Optional[List[int]] = None
 
 

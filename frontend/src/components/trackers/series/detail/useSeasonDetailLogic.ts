@@ -21,6 +21,7 @@ import {
   getSeasonPersonalRating,
   roundRatingToHalfStar,
 } from '@/utils/ratingUtils';
+import { toLocalIsoDate, resolveReviewWatchedAtOnSave } from '@/utils/reviewDateUtils';
 import {
   getTodayIsoDate,
   formatSeasonAirDateRange,
@@ -152,6 +153,7 @@ export const useSeasonDetailLogic = ({
   const [review, setReview] = useState<string>('');
   const [visibility, setVisibility] = useState<string>('friends_only');
   const [reviewDate, setReviewDate] = useState<string>(getTodayIsoDate);
+  const [initialReviewDate, setInitialReviewDate] = useState<string>(getTodayIsoDate);
 
   const mySeasonRating = useMemo(
     () => getSeasonPersonalRating(logs, seasonNumber),
@@ -191,20 +193,24 @@ export const useSeasonDetailLogic = ({
   );
 
   const openNewReview = useCallback(() => {
+    const todayIso = getTodayIsoDate();
     setEditingLogId(null);
     setRating(0);
     setReview('');
     setVisibility('friends_only');
-    setReviewDate(getTodayIsoDate());
+    setReviewDate(todayIso);
+    setInitialReviewDate(todayIso);
     setView('form');
   }, []);
 
   const openEditReview = useCallback((log: UserSeasonLog) => {
+    const normalizedDate = toLocalIsoDate(log.watched_at);
     setEditingLogId(log.id);
     setRating(log.rating ? log.rating / 2 : 0);
     setReview(log.notes || '');
     setVisibility(log.review_visibility || 'friends_only');
-    setReviewDate(log.watched_at ? log.watched_at.split('T')[0] : '');
+    setReviewDate(normalizedDate);
+    setInitialReviewDate(normalizedDate);
     setView('form');
   }, []);
 
@@ -232,26 +238,29 @@ export const useSeasonDetailLogic = ({
     }
 
     const payloadRating = rating > 0 ? Math.round(rating * 2) : null;
+    const watchedAtDecision = resolveReviewWatchedAtOnSave({
+      isEditing: Boolean(editingLogId),
+      reviewDate,
+      initialReviewDate,
+      todayIsoDate: getTodayIsoDate(),
+    });
+    const basePayload = {
+      rating: payloadRating,
+      notes: review,
+      review_visibility: visibility,
+      ...(watchedAtDecision.includeField ? { watched_at: watchedAtDecision.value } : {}),
+    };
+
     if (editingLogId) {
       updateSeasonLog({
         log_id: editingLogId,
-        payload: {
-          rating: payloadRating,
-          notes: review,
-          review_visibility: visibility,
-          watched_at: reviewDate || null,
-        },
+        payload: basePayload,
       });
     } else {
       addSeasonLog({
         tmdb_id: tmdbSeries.tmdb_id,
         season_number: seasonNumber,
-        payload: {
-          rating: payloadRating,
-          notes: review,
-          review_visibility: visibility,
-          watched_at: reviewDate || null,
-        },
+        payload: basePayload,
       });
     }
     setView('reviews');
@@ -265,6 +274,7 @@ export const useSeasonDetailLogic = ({
     review,
     visibility,
     reviewDate,
+    initialReviewDate,
   ]);
 
   const handleSendComment = useCallback(() => {

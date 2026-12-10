@@ -133,7 +133,12 @@ def delete_all_movie_logs(db: Session, user_id: int, movie_tmdb_id: int) -> None
     db.commit()
 
 
+PG_INT32_MAX = 2_147_483_647
+
+
 def get_movie_log(db: Session, log_id: int) -> Optional[UserMovieLog]:
+    if log_id <= 0 or log_id > PG_INT32_MAX:
+        return None
     stmt = (
         select(UserMovieLog)
         .options(

@@ -121,8 +121,9 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
         // Se l'errore è di tipo 4xx (Client Error come 400, 404, 422), la richiesta non avrà mai successo.
         // Rimuoviamola dalla coda per evitare un loop infinito di retry inutili.
         const status = isAxiosError && err.response ? err.response.status : 0;
-        if (status >= 400 && status < 500) {
-           console.warn(`[SyncEngine] Richiesta fallita con ${status} (${errMsg}). Rimuovo dalla coda per evitare loop.`);
+        const hasNegativeTempIdInUrl = /\/-\d+(?:[/?#]|$)/.test(item.url);
+        if ((status >= 400 && status < 500) || (hasNegativeTempIdInUrl && status >= 500)) {
+           console.warn(`[SyncEngine] Richiesta irrecuperabile (${status}: ${errMsg}). Rimuovo dalla coda per evitare loop.`);
            await outboxStore.dequeue(item.id);
         } else {
            await outboxStore.updateItem(item.id, {

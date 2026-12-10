@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import unittest
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
@@ -11,7 +11,7 @@ from backend.core.database import Base
 from backend.core.models import import_all_models
 from backend.domains.trackers import movie_service, movie_stats_service
 from backend.domains.trackers.models import TMDBMovie
-from backend.domains.trackers.movie_schemas import UserMovieLogCreate
+from backend.domains.trackers.movie_schemas import UserMovieLogCreate, UserMovieLogUpdate
 from backend.domains.users.models import User
 
 
@@ -99,6 +99,92 @@ class MovieHistoricAndUnwatchTests(unittest.TestCase):
         self.assertEqual(after_reset.watch_count, 0)
         self.assertEqual(after_reset.status, "to_watch")
         self.assertEqual(after_reset.logs, [])
+
+    def test_update_and_create_movie_log_can_clear_watched_at_date(self) -> None:
+        now = datetime.now(timezone.utc)
+        created = movie_service.add_movie_log(
+            self.db,
+            self.user,
+            self.movie_dated.tmdb_id,
+            UserMovieLogCreate(notes="Ottimo", watched_at=now),
+        )
+        self.assertEqual(len(created.logs), 1)
+        self.assertIsNotNone(created.logs[0].watched_at)
+        log_id = created.logs[0].id
+
+        updated = movie_service.update_movie_log(
+            self.db,
+            self.user,
+            log_id,
+            UserMovieLogUpdate(notes="Ottimo", watched_at=None),
+        )
+        self.assertEqual(len(updated.logs), 1)
+        self.assertIsNone(updated.logs[0].watched_at)
+        self.assertIsNone(updated.my_last_watched_at)
+
+        created_no_date = movie_service.add_movie_log(
+            self.db,
+            self.user,
+            self.movie_historic.tmdb_id,
+            UserMovieLogCreate(notes="Senza data", watched_at=None),
+        )
+        self.assertEqual(len(created_no_date.logs), 1)
+        self.assertIsNone(created_no_date.logs[0].watched_at)
+
+        deleted = movie_service.delete_movie_log(self.db, self.user, log_id)
+        self.assertEqual(deleted.watch_count, 0)
+        self.assertEqual(deleted.status, "to_watch")
+
+    def test_movie_log_midnight_utc_and_bare_date_normalization(self) -> None:
+        midnight_utc = datetime(2026, 12, 9, 23, 13, 0, tzinfo=timezone.utc)
+        created = movie_service.add_movie_log(
+            self.db,
+            self.user,
+            self.movie_dated.tmdb_id,
+            UserMovieLogCreate(notes="Mezzanotte", watched_at=midnight_utc),
+        )
+        log_id = created.logs[0].id
+
+        # In Europe/Rome 2026-12-09T23:13Z is 2026-12-10: sending that bare date preserves timestamp
+        same_day = movie_service.update_movie_log(
+            self.db,
+            self.user,
+            log_id,
+            UserMovieLogUpdate(notes="Modificata", watched_at=date(2026, 12, 10)),
+        )
+        self.assertEqual(
+            same_day.logs[0].watched_at.replace(tzinfo=timezone.utc),
+            midnight_utc,
+        )
+
+        # Changing to another bare date normalizes to 00:00 UTC
+        changed_day = movie_service.update_movie_log(
+            self.db,
+            self.user,
+            log_id,
+            UserMovieLogUpdate(watched_at=date(2026, 12, 5)),
+        )
+        self.assertEqual(
+            changed_day.logs[0].watched_at.replace(tzinfo=timezone.utc),
+            datetime(2026, 12, 5, 0, 0, tzinfo=timezone.utc),
+        )
+
+    def test_non_positive_or_overflow_log_id_returns_404(self) -> None:
+        from fastapi import HTTPException
+
+        for invalid_id in (-1796857957410, -1, 0, 2_147_483_648):
+            with self.assertRaises(HTTPException) as ctx_upd:
+                movie_service.update_movie_log(
+                    self.db,
+                    self.user,
+                    invalid_id,
+                    UserMovieLogUpdate(notes="Test"),
+                )
+            self.assertEqual(ctx_upd.exception.status_code, 404)
+
+            with self.assertRaises(HTTPException) as ctx_del:
+                movie_service.delete_movie_log(self.db, self.user, invalid_id)
+            self.assertEqual(ctx_del.exception.status_code, 404)
 
 
 if __name__ == "__main__":

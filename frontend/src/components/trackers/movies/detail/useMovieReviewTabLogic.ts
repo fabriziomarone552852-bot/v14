@@ -13,10 +13,13 @@ import { useFriendsMovieReviews } from '@/hooks/queries/useMovieQueries';
 import { useTVPlatforms } from '@/hooks/queries/useTrackersQueries';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useAuth } from '@/context/AuthContext';
+import { useConfirm } from '@/context/ConfirmContext';
 import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { buildUnifiedPlatforms } from '@/components/trackers/shared/platformUtils';
 import { syncSelectedReviewExtras } from '@/utils/ratingUtils';
+import { getTodayIsoDate } from '@/components/trackers/series/detail/seasonDetailUtils';
+import { toLocalIsoDate, resolveReviewWatchedAtOnSave } from '@/utils/reviewDateUtils';
 
 export type MovieReviewViewState =
   | 'main'
@@ -43,6 +46,7 @@ export const useMovieReviewTabLogic = ({
 }: UseMovieReviewTabLogicProps) => {
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const { confirm } = useConfirm();
 
   const {
     addMovieLogMutation,
@@ -74,7 +78,7 @@ export const useMovieReviewTabLogic = ({
           author_name: 'Tu',
           rating: (myLog.rating || 0) / 2,
           notes: myLog.notes || '',
-          updated_at: myLog.updated_at || myLog.watched_at || new Date().toISOString(),
+          updated_at: myLog.watched_at || '',
           comments: myLog.comments || [],
           tags: myLog.tags || [],
           is_mine: true,
@@ -178,20 +182,11 @@ export const useMovieReviewTabLogic = ({
   const [visibility, setVisibility] = useState<string>('friends_only');
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [platform, setPlatform] = useState<string>('');
-  const [reviewDate, setReviewDate] = useState<string>(() => {
-    const d = new Date();
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-  });
+  const [reviewDate, setReviewDate] = useState<string>(getTodayIsoDate);
+  const [initialReviewDate, setInitialReviewDate] = useState<string>(getTodayIsoDate);
 
   const { data: dbPlatforms = [] } = useTVPlatforms();
   const allPlatforms = useMemo(() => buildUnifiedPlatforms(dbPlatforms), [dbPlatforms]);
-
-  // Dialog conferma cancellazione
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-  const [logToDelete, setLogToDelete] = useState<number | null>(null);
 
   // Quote form state
   const [isAddingQuote, setIsAddingQuote] = useState(false);
@@ -222,103 +217,92 @@ export const useMovieReviewTabLogic = ({
     if (!userMovie && onAddTracking) {
       onAddTracking();
     }
+    const todayIso = getTodayIsoDate();
     setEditingLogId(null);
     setRating(0);
     setReview('');
     setVisibility('friends_only');
     setSelectedTagIds([]);
     setPlatform('');
-    const d = new Date();
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    setReviewDate(`${yyyy}-${mm}-${dd}`);
+    setReviewDate(todayIso);
+    setInitialReviewDate(todayIso);
     setView('form');
   };
 
   const openEditReview = (log: UserMovieLog) => {
+    const normalizedDate = toLocalIsoDate(log.watched_at);
     setEditingLogId(log.id);
     setRating(log.rating ? log.rating / 2 : 0);
     setReview(log.notes || '');
     setVisibility(log.review_visibility || 'friends_only');
     setSelectedTagIds((log.tags || []).map((t) => t.id));
     setPlatform(log.viewing_platform_name || '');
-    setReviewDate(
-      log.watched_at ? log.watched_at.split('T')[0] : new Date().toISOString().split('T')[0]
-    );
+    setReviewDate(normalizedDate);
+    setInitialReviewDate(normalizedDate);
     setView('form');
   };
 
   const handleSave = () => {
     const payloadRating = rating > 0 ? Math.round(rating * 2) : null;
+    const watchedAtDecision = resolveReviewWatchedAtOnSave({
+      isEditing: Boolean(editingLogId),
+      reviewDate,
+      initialReviewDate,
+      todayIsoDate: getTodayIsoDate(),
+    });
+    const basePayload = {
+      rating: payloadRating,
+      notes: review,
+      review_visibility: visibility,
+      viewing_platform_name: platform.trim() || null,
+      tag_ids: selectedTagIds,
+      ...(watchedAtDecision.includeField ? { watched_at: watchedAtDecision.value } : {}),
+    };
+
     if (editingLogId) {
-      updateMovieLogMutation.mutate(
-        {
-          log_id: editingLogId,
-          payload: {
-            rating: payloadRating,
-            notes: review,
-            review_visibility: visibility,
-            viewing_platform_name: platform.trim() || null,
-            watched_at: reviewDate || null,
-            tag_ids: selectedTagIds,
-          },
-        },
-        {
-          onSuccess: () => {
-            showTrackerToast('Recensione aggiornata con successo', 'success');
-            setView('my_reviews');
-          },
-        }
-      );
+      updateMovieLogMutation.mutate({
+        log_id: editingLogId,
+        payload: basePayload,
+      });
     } else {
-      addMovieLogMutation.mutate(
-        {
-          tmdb_id: movieTmdbId,
-          payload: {
-            rating: payloadRating,
-            notes: review,
-            review_visibility: visibility,
-            viewing_platform_name: platform.trim() || null,
-            watched_at: reviewDate || null,
-            tag_ids: selectedTagIds,
-          },
-        },
-        {
-          onSuccess: () => {
-            showTrackerToast('Recensione salvata nel diario', 'success');
-            setView('my_reviews');
-          },
-        }
-      );
+      addMovieLogMutation.mutate({
+        tmdb_id: movieTmdbId,
+        payload: basePayload,
+      });
     }
+    setSelectedReview(null);
+    setEditingLogId(null);
+    setView('my_reviews');
   };
 
-  const confirmDeleteLog = (logId: number) => {
-    setLogToDelete(logId);
-    setIsDeleteDialogOpen(true);
-  };
+  const deleteLogImmediate = useCallback(
+    (logId: number) => {
+      deleteMovieLogMutation.mutate({ log_id: logId });
+      if (view === 'review_detail') {
+        setSelectedReview(null);
+        setView('my_reviews');
+      }
+    },
+    [deleteMovieLogMutation, view]
+  );
 
-  const executeDeleteLog = () => {
-    if (logToDelete) {
-      deleteMovieLogMutation.mutate(
-        { log_id: logToDelete },
-        {
-          onSuccess: () => {
-            showTrackerToast('Recensione eliminata', 'info');
-            setIsDeleteDialogOpen(false);
-            setLogToDelete(null);
-            setView('my_reviews');
-          },
-        }
-      );
-    }
-  };
+  const confirmDeleteLog = useCallback(
+    (logId: number) => {
+      confirm({
+        title: 'Elimina recensione',
+        message:
+          "Vuoi davvero eliminare questa recensione? L'operazione non può essere annullata.",
+        confirmText: 'Elimina',
+        cancelText: 'Annulla',
+        isDestructive: true,
+        onConfirm: () => deleteLogImmediate(logId),
+      });
+    },
+    [confirm, deleteLogImmediate]
+  );
 
-  const cancelDeleteLog = () => {
-    setIsDeleteDialogOpen(false);
-    setLogToDelete(null);
-  };
+  const executeDeleteLog = useCallback(() => {}, []);
+  const cancelDeleteLog = useCallback(() => {}, []);
 
   // Gestione Citazioni
   const handleOpenAddQuote = useCallback(() => {
@@ -530,8 +514,9 @@ export const useMovieReviewTabLogic = ({
     allPlatforms,
     reviewDate,
     setReviewDate,
-    isDeleteDialogOpen,
+    isDeleteDialogOpen: false,
     confirmDeleteLog,
+    deleteLogImmediate,
     executeDeleteLog,
     cancelDeleteLog,
     isAddingQuote,

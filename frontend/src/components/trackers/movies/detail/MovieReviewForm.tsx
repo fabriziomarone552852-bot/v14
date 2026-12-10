@@ -251,7 +251,7 @@ export const MovieReviewForm: React.FC<MovieReviewFormProps> = ({
                         />
                       </svg>
                       <span className={`text-xs ${reviewDate ? 'text-gray-700 font-semibold' : 'text-gray-400 italic'}`}>
-                        {reviewDate ? new Date(reviewDate).toLocaleDateString('it-IT') : 'Senza data'}
+                        {reviewDate ? new Date(`${reviewDate}T00:00:00`).toLocaleDateString('it-IT') : 'Senza data'}
                       </span>
                     </div>
                   </div>

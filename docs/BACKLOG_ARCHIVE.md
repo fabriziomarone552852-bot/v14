@@ -8,6 +8,7 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-059** | Fix Date Recensioni (Mezzanotte & Rimozione Data), "Prossimamente in Uscita" `dal DD/MM/YYYY` & Fix Paginazione Griglie Archivio Mobile (Countdown, Routine, Note) | `trackers` & `archive` / fullstack | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-058** | Ordinamento "Da riprendere" per Data Uscita Episodio, A Capo Badge Generi Banner Mobile, Fix "Inserimento Storico" Film & Drawer Rapido Visioni Film Mobile | `trackers` / fullstack & mobile | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-057** | Statistiche Trackers Standardizzate (Voti 0.5–5★, Proiezioni Future con Durate Reali Episodi & Finestra 365gg, Slider Saghe/Generi `In lista`/`Completate`/`Guardati` & Filtro Periodo Desktop/Mobile) | `trackers` / analytics | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **CAL-004** | Task Collegate agli Eventi (Task Principale Specchio Unica, Sottotask, Sync Titolo/Data, `CASCADE` & UI `"Albero Task"` Desktop/Mobile in Sovrapposizione) | `calendar` / events & tasks | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
@@ -132,6 +133,20 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-059] Fix Date Recensioni (Mezzanotte & Rimozione), "Prossimamente in Uscita" Mobile & Fix Paginazione Griglie Archivio (🟢 Completato — v15.9.2 / v15.9.3)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Date Recensioni intorno alla Mezzanotte & Rimozione Data (`movie_schemas.py`, `movie_service.py`, `reviewDateUtils.ts`, `useMovieReviewTabLogic.ts`, `useSeriesReviewTabLogic.ts`, `useSeasonDetailLogic.ts`)**:
+  - Sostituito `.split('T')[0]` con `toLocalIsoDate(...)` nell'apertura in modifica delle recensioni (Film, Serie TV e Stagioni), evitando lo slittamento di un giorno intorno alla mezzanotte in fuso locale.
+  - Introdotto `resolveReviewWatchedAtOnSave` con tracciamento di `initialReviewDate`: preserva data e orario originali quando si modificano solo voto, testo o tag, invia `watched_at: null` al clic sulla `X` (*"Visto nel passato"*), azzera `selectedReview`/`editingLogId` e rimuove tutti i toast di conferma Film (*"Film segnato nello storico"*, *"Recensione salvata nel diario"*, *"Recensione aggiornata con successo"*, *"Recensione eliminata"*) con aggiornamento a 0ms (`useMovieDetailModalLogic.tsx`, `useMovieReviewTabLogic.ts`).
+  - Estesi `UserMovieLogCreate`/`UserMovieLogUpdate` ad accettare `Union[datetime, date]` tramite `resolve_episode_watched_at` (verificato con `test_movie_historic_and_unwatch.py`, 10 test OK + `TestClient` end-to-end) e ampliato il pulsante `X` su mobile (`MobileMovieReviewForm.tsx`).
+- **Protezione ID Temporanei & Outbox Sync (`movie_repository.py`, `service.py`, `season_service.py`, `useMovieLogMutations.ts`, `syncEngine.ts`)**:
+  - Restituito `404` su `log_id <= 0` o `> 2_147_483_647` evitando errori PostgreSQL `500 NumericValueOutOfRange`, bloccate le mutazioni `PATCH` su ID ottimistici non sincronizzati e aggiunta la rimozione automatica dalla coda Outbox di eventuali richieste residue con ID negativi.
+- **Film Mobile "Prossimamente in Uscita" (`MobileMovieUpcomingSlide.tsx`, `useMobileMovieUpcomingLogic.ts`)**:
+  - Rimossa la dicitura `"tra X giorni/settimane/mesi"` e il badge blu, mostrando unicamente `dal DD/MM/YYYY` con stile testo grigio compatto (`text-[10px] font-bold text-gray-500`).
+- **Fix Paginazione & Flickering Griglie Archivio (`useDynamicPageSize.ts`, `archiveGridSizing.ts`, `useCountdownsPageLogic.ts`, `useHabitsPageLogic.ts`, `useNotesPageLogic.ts`)**:
+  - Impostato `measureFirstChild: false` e calcolate dinamicamente altezze reali delle card (`128/176/192px` e `112/160/176px` + gap `16px`) e colonne per breakpoint su Countdown, Routine, Abitudini e Note, eliminando il taglio righe su mobile e il loop/flickering al cambio pagina.
 
 ### [TRACKERS-058] Rifinitura Diario Serie TV Mobile, Banner Generi, "Inserimento Storico" Film & Drawer Rapido Visioni (🟢 Completato — v15.9.1)
 

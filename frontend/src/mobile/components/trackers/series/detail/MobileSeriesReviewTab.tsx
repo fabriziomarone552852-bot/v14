@@ -56,6 +56,7 @@ export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
     openNewReview,
     openEditReview,
     confirmDeleteLog,
+    deleteLogImmediate,
     handleSave,
     commentMentions,
     handleSendComment,
@@ -124,8 +125,8 @@ export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
         onBack={() => setView('main')}
         onOpenNewReview={openNewReview}
         onOpenEditReview={openEditReview}
-        onDeleteReview={(id) => confirmDeleteLog(id)}
-        onDeleteReviews={(ids) => ids.forEach((id) => confirmDeleteLog(id))}
+        onDeleteReview={(id) => deleteLogImmediate(id)}
+        onDeleteReviews={(ids) => ids.forEach((id) => deleteLogImmediate(id))}
         onSelectReview={(log) => {
           setSelectedReview({
             id: log.id,

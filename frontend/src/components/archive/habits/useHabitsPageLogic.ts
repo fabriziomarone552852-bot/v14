@@ -17,6 +17,13 @@ import {
 } from '@/hooks/useHabitArchiveData';
 import type { HabitTabType } from '@/components/archive/habits/ArchiveTabs';
 import { useDynamicPageSize } from '@/hooks/useDynamicPageSize';
+import {
+  getArchiveGridVerticalOffset,
+  getArchiveThreeColGridColumns,
+  getHabitCardGridColumns,
+  getHabitCardRowHeight,
+  getMediaCardRowHeight,
+} from '@/components/archive/common/archiveGridSizing';
 import { useModal } from '@/hooks/useModals';
 import { useArchiveHeader } from '@/context/ArchiveHeaderContext';
 import { getLocalTodayStr } from '@/utils/dateUtils';
@@ -56,11 +63,13 @@ export const useHabitsPageLogic = () => {
 
   // Calcolo dinamico page size
   const { containerRef, pageSize } = useDynamicPageSize({
-    rowHeight: 145,
-    columns: (w) => (w >= 1024 ? 3 : w >= 640 ? 2 : 1),
+    rowHeight: activeTab === 'routines' ? getMediaCardRowHeight : getHabitCardRowHeight,
+    headerHeight: getArchiveGridVerticalOffset,
+    columns: activeTab === 'routines' ? getArchiveThreeColGridColumns : getHabitCardGridColumns,
     defaultPageSize: 6,
     minItems: 2,
     maxItems: 18,
+    measureFirstChild: false,
   });
 
   // Elaborazione dati in RAM

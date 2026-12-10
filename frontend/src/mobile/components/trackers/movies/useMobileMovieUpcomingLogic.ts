@@ -41,32 +41,22 @@ export const resolveMovieMediaUrl = (
   return `https://image.tmdb.org/t/p/${size}${rawPath}`;
 };
 
-export const formatDalDate = (dateStr?: string | null): string => {
+export const formatDalDate = (dateStr?: string | null, includeYear = false): string => {
   if (!dateStr) return '';
   try {
-    const d = new Date(dateStr);
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr.trim());
+    const d = match
+      ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+      : new Date(dateStr);
     if (isNaN(d.getTime())) return dateStr;
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
-    return `dal ${day}/${month}`;
+    return includeYear
+      ? `dal ${day}/${month}/${d.getFullYear()}`
+      : `dal ${day}/${month}`;
   } catch {
     return dateStr;
   }
-};
-
-export const getDaysUntilText = (d: Date): string => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(d);
-  target.setHours(0, 0, 0, 0);
-
-  const diffDays = Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-  if (diffDays <= 0) return 'Oggi';
-  if (diffDays === 1) return 'Domani';
-  if (diffDays < 7) return `tra ${diffDays} giorni`;
-  if (diffDays < 14) return 'tra 1 sett.';
-  if (diffDays < 30) return `tra ${Math.round(diffDays / 7)} sett.`;
-  return `tra ${Math.round(diffDays / 30)} mesi`;
 };
 
 export const useMobileMovieUpcomingLogic = (movies: Movie[]) => {

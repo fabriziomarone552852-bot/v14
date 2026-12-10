@@ -10,7 +10,6 @@ import {
   useMobileMovieUpcomingLogic,
   resolveMovieMediaUrl,
   formatDalDate,
-  getDaysUntilText,
 } from './useMobileMovieUpcomingLogic';
 
 export interface MobileMovieUpcomingSlideProps {
@@ -261,8 +260,7 @@ export const MobileMovieUpcomingSlide: React.FC<MobileMovieUpcomingSlideProps> =
                     item.movie.custom_poster_path || item.movie.poster_path,
                     'w200'
                   );
-                  const dalText = formatDalDate(item.releaseDateStr);
-                  const daysUntil = getDaysUntilText(item.releaseDate);
+                  const dalText = formatDalDate(item.releaseDateStr, true);
 
                   return (
                     <div
@@ -296,16 +294,11 @@ export const MobileMovieUpcomingSlide: React.FC<MobileMovieUpcomingSlideProps> =
                           {item.movie.title}
                         </h4>
 
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {dalText && (
-                            <span className="text-[10px] font-black text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200/60">
-                              {dalText}
-                            </span>
-                          )}
+                        {dalText && (
                           <span className="text-[10px] font-bold text-gray-500">
-                            {daysUntil}
+                            {dalText}
                           </span>
-                        </div>
+                        )}
                       </div>
 
                       <div className="shrink-0 text-gray-300">

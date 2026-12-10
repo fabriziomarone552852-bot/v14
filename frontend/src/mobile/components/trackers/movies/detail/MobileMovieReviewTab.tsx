@@ -73,6 +73,7 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
     openNewReview,
     openEditReview,
     confirmDeleteLog,
+    deleteLogImmediate,
     handleSave,
     commentMentions,
     handleSendComment,
@@ -144,8 +145,8 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
         onBack={() => setView('main')}
         onOpenNewReview={openNewReview}
         onOpenEditReview={openEditReview}
-        onDeleteReview={(id) => confirmDeleteLog(id)}
-        onDeleteReviews={(ids) => ids.forEach((id) => confirmDeleteLog(id))}
+        onDeleteReview={(id) => deleteLogImmediate(id)}
+        onDeleteReviews={(ids) => ids.forEach((id) => deleteLogImmediate(id))}
         onSelectReview={(log) => {
           setSelectedReview({
             id: log.id,
@@ -153,7 +154,7 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
             author_name: 'Tu',
             rating: (log.rating || 0) / 2,
             notes: log.notes || '',
-            updated_at: log.watched_at || log.updated_at || new Date().toISOString(),
+            updated_at: log.watched_at || '',
             comments: log.comments || [],
             tags: log.tags || [],
             is_mine: true,

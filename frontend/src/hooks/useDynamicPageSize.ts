@@ -2,8 +2,8 @@
 import { useState, useEffect, useCallback } from 'react';
 
 interface UseDynamicPageSizeOptions {
-  rowHeight: number;
-  headerHeight?: number;
+  rowHeight: number | ((width: number) => number);
+  headerHeight?: number | ((width: number) => number);
   safetyBuffer?: number;
   columns?: number | ((width: number) => number);
   minItems?: number;
@@ -39,7 +39,7 @@ export function useDynamicPageSize<T extends HTMLElement = HTMLDivElement>({
       if (height <= 0) return;
 
       // Misuriamo l'altezza effettiva del primo elemento figlio nel DOM se abilitato e presente
-      let effectiveRowHeight = rowHeight;
+      let effectiveRowHeight = typeof rowHeight === 'function' ? rowHeight(width) : rowHeight;
       if (measureFirstChild) {
         const firstChild = element.firstElementChild as HTMLElement | null;
         if (firstChild && firstChild.offsetHeight > 0) {
@@ -47,7 +47,9 @@ export function useDynamicPageSize<T extends HTMLElement = HTMLDivElement>({
         }
       }
 
-      const availableHeight = Math.max(0, height - headerHeight - safetyBuffer);
+      const effectiveHeaderHeight =
+        typeof headerHeight === 'function' ? headerHeight(width) : headerHeight;
+      const availableHeight = Math.max(0, height - effectiveHeaderHeight - safetyBuffer);
       const rows = Math.floor(availableHeight / effectiveRowHeight);
 
       let cols = 1;
@@ -70,15 +72,18 @@ export function useDynamicPageSize<T extends HTMLElement = HTMLDivElement>({
 
     resizeObserver.observe(element);
 
-    // Osserva anche modifiche alla lista figli per calcolare l'altezza esatta
-    const mutationObserver = new MutationObserver(() => {
-      calculate();
-    });
-    mutationObserver.observe(element, { childList: true });
+    // Osserva le modifiche ai figli solo quando misuriamo davvero l'altezza della prima riga
+    let mutationObserver: MutationObserver | null = null;
+    if (measureFirstChild) {
+      mutationObserver = new MutationObserver(() => {
+        calculate();
+      });
+      mutationObserver.observe(element, { childList: true });
+    }
 
     return () => {
       resizeObserver.disconnect();
-      mutationObserver.disconnect();
+      mutationObserver?.disconnect();
     };
   }, [element, rowHeight, headerHeight, safetyBuffer, columns, minItems, maxItems, measureFirstChild]);
 

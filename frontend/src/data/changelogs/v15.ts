@@ -3,12 +3,47 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.3',
+    version: '15.9.3',
+    date: 'Dicembre 2026',
+    title: 'Pulizia Toast Conferma Film & Recensioni',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Rimossi i restanti toast di conferma dalle azioni rapide e recensioni Film, allineando il flusso alla risposta ottimistica a 0 ms.',
+    ],
+    features: [],
+    improvements: [
+      'Film (Desktop & Mobile): rimossi i toast "Film segnato nello storico", "Recensione salvata nel diario" e "Recensione eliminata", con passaggio immediato (0 ms) alla lista anche dopo la creazione di una nuova recensione.',
+    ],
+    fixes: [],
+  },
+  {
+    id: 'v15.9.2',
+    version: '15.9.2',
+    date: 'Dicembre 2026',
+    title: 'Fix Date Recensioni, Prossimamente in Uscita & Griglie Archivio',
+    isLatest: false,
+    published: true,
+    highlights: [
+      'Corretta la gestione delle date nelle recensioni intorno alla mezzanotte e la rimozione data, semplificato "Prossimamente in Uscita" su mobile e risolto il flickering della paginazione in Archivio.',
+    ],
+    features: [],
+    improvements: [
+      'Film Mobile ("Prossimamente in Uscita"): mostrato solo "dal DD/MM/YYYY" in stile testo grigio al posto di "tra X giorni/settimane/mesi"; rimosso inoltre il toast di conferma dopo la modifica di una recensione.',
+    ],
+    fixes: [
+      'Recensioni (Film, Serie TV e Stagioni): allineate le date dell\'editor al fuso locale intorno alla mezzanotte, garantita la rimozione data con il tasto X ("Visto nel passato") con area touch ampliata, preservato l\'orario originale modificando solo voto, testo o tag e risolto l\'errore 500/loop offline in caso di ID temporanei.',
+      'Archivio Mobile (Countdown, Routine, Abitudini e Note): risolto il taglio righe e il flickering al cambio pagina calcolando la paginazione sulla singola card anziché sull\'intera griglia.',
+    ],
+  },
+  {
     id: 'v15.9.1',
     version: '15.9.1',
     date: 'Dicembre 2026',
     title: 'Fix Film Storico, Drawer Visioni & Diario Serie TV Mobile',
-    isLatest: true,
-    published: false,
+    isLatest: false,
+    published: true,
     highlights: [
       'Film Mobile: toccando l\'icona stato vista nel banner si apre ora il drawer rapido dal basso per aggiungere (+1), togliere (-1) o azzerare le visioni.',
       'Risolto "Inserimento Storico" nei Film (Mobile e Desktop): registra la visione nel passato senza data né impatto sulle statistiche recenti.',
@@ -23,6 +58,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
       'Corretto "Inserimento Storico" nei Film (backend e frontend): salva la visione senza data escludendola dalle statistiche recenti e dalle card "Ultimo visto".',
       'Corretto il margine dei badge generi nel banner di dettaglio Mobile (Serie TV e Film) per evitare sovrapposizioni con il pulsante opzioni.',
       'Risolto il layout dell\'editor recensioni Serie TV e Film su Mobile quando si selezionano i tag: la sezione superiore scorre in alto senza tagliare il menu suggerimenti tag, mantenendo visibili banner e barra inferiore.',
+      'Risolta l\'eliminazione delle recensioni dal dettaglio (Film e Serie TV) e la rimozione della data durante la creazione o modifica delle recensioni Film.',
     ],
   },
   {

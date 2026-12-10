@@ -5,6 +5,11 @@ import { api } from '@/api/apiService';
 import { useIsMobile } from '@/mobile/hooks/useIsMobile';
 import { useCountdownArchiveData } from '@/hooks/useCountdownArchiveData';
 import { useDynamicPageSize } from '@/hooks/useDynamicPageSize';
+import {
+  getArchiveGridVerticalOffset,
+  getArchiveThreeColGridColumns,
+  getMediaCardRowHeight,
+} from '@/components/archive/common/archiveGridSizing';
 import { useModal } from '@/hooks/useModals';
 import { useArchiveHeader } from '@/context/ArchiveHeaderContext';
 import { mapToCountdownItems } from '@/utils/countdownUtils';
@@ -75,11 +80,13 @@ export const useCountdownsPageLogic = () => {
 
   // 5. CALCOLO DINAMICO DEL PAGE SIZE IN BASE ALL'ALTEZZA
   const { containerRef, pageSize } = useDynamicPageSize({
-    rowHeight: 155,
-    columns: (w) => (w >= 1024 ? 3 : w >= 640 ? 2 : 1),
+    rowHeight: getMediaCardRowHeight,
+    headerHeight: getArchiveGridVerticalOffset,
+    columns: getArchiveThreeColGridColumns,
     defaultPageSize: 6,
     minItems: 2,
     maxItems: 18,
+    measureFirstChild: false,
   });
 
   // 6. HOOK IN RAM PER FILTRAGGIO, ORDINAMENTO E PAGINAZIONE

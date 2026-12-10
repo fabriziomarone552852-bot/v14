@@ -125,7 +125,7 @@ export const MobileMovieReviewForm: React.FC<MobileMovieReviewFormProps> = ({
                           day: 'numeric',
                           month: 'short',
                         })
-                      : 'Data'}
+                      : 'Senza data'}
                   </span>
                 </button>
               }
@@ -134,13 +134,16 @@ export const MobileMovieReviewForm: React.FC<MobileMovieReviewFormProps> = ({
               <button
                 type="button"
                 onClick={(e) => {
+                  e.preventDefault();
                   e.stopPropagation();
                   setReviewDate('');
+                  setIsDatePickerOpen(false);
                 }}
-                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-gray-600 hover:bg-red-500 text-white rounded-full flex items-center justify-center shadow-xs transition-colors cursor-pointer z-10"
+                className="absolute -top-2 -right-2 w-6 h-6 bg-gray-600 hover:bg-red-500 text-white rounded-full flex items-center justify-center shadow-xs transition-colors cursor-pointer z-20"
                 title="Rimuovi data"
+                aria-label="Rimuovi data"
               >
-                <X className="w-3 h-3" />
+                <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>

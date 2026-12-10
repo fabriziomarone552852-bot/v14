@@ -13,9 +13,12 @@ import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
 import { useFriendsSeriesReviews } from '@/hooks/queries/useTrackersQueries';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useAuth } from '@/context/AuthContext';
+import { useConfirm } from '@/context/ConfirmContext';
 import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { syncSelectedReviewExtras } from '@/utils/ratingUtils';
+import { getTodayIsoDate } from './seasonDetailUtils';
+import { toLocalIsoDate } from '@/utils/reviewDateUtils';
 
 export type SeriesReviewViewState =
   | 'main'
@@ -38,6 +41,7 @@ export const useSeriesReviewTabLogic = ({
 }: UseSeriesReviewTabLogicProps) => {
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const { confirm } = useConfirm();
   const { addSeriesLog, updateSeriesLog, deleteSeriesLog } = useTrackersMutations();
   const { data: friendsLogsData = [] } = useFriendsSeriesReviews(tmdbSeries.tmdb_id);
   const { createInteraction } = useNotifications();
@@ -194,10 +198,6 @@ export const useSeriesReviewTabLogic = ({
     return `${yyyy}-${mm}-${dd}`;
   });
 
-  // Delete modal state
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState<boolean>(false);
-  const [logToDeleteId, setLogToDeleteId] = useState<number | null>(null);
-
   const tmdbValue =
     typeof tmdbSeries.vote_average === 'number' ? tmdbSeries.vote_average / 2 : null;
 
@@ -236,12 +236,7 @@ export const useSeriesReviewTabLogic = ({
     setReview('');
     setVisibility('friends_only');
     setSelectedTagIds([]);
-    const d = new Date();
-    setReviewDate(
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-        d.getDate()
-      ).padStart(2, '0')}`
-    );
+    setReviewDate(getTodayIsoDate());
     setView('form');
   }, []);
 
@@ -251,28 +246,38 @@ export const useSeriesReviewTabLogic = ({
     setReview(log.notes || '');
     setVisibility(log.review_visibility || 'friends_only');
     setSelectedTagIds((log.tags || []).map((t) => t.id));
-    setReviewDate(log.updated_at ? log.updated_at.split('T')[0] : '');
+    setReviewDate(toLocalIsoDate(log.updated_at));
     setView('form');
   }, []);
 
-  const confirmDeleteLog = useCallback((id: number) => {
-    setLogToDeleteId(id);
-    setIsDeleteDialogOpen(true);
-  }, []);
+  const deleteLogImmediate = useCallback(
+    (id: number) => {
+      deleteSeriesLog(id);
+      if (view === 'review_detail') {
+        setSelectedReview(null);
+        setView('my_reviews');
+      }
+    },
+    [deleteSeriesLog, view]
+  );
 
-  const executeDeleteLog = useCallback(() => {
-    if (logToDeleteId) {
-      deleteSeriesLog(logToDeleteId);
-    }
-    setIsDeleteDialogOpen(false);
-    setLogToDeleteId(null);
-    setView('main');
-  }, [deleteSeriesLog, logToDeleteId]);
+  const confirmDeleteLog = useCallback(
+    (id: number) => {
+      confirm({
+        title: 'Elimina recensione',
+        message:
+          "Vuoi davvero eliminare questa recensione? L'operazione non può essere annullata.",
+        confirmText: 'Elimina',
+        cancelText: 'Annulla',
+        isDestructive: true,
+        onConfirm: () => deleteLogImmediate(id),
+      });
+    },
+    [confirm, deleteLogImmediate]
+  );
 
-  const cancelDeleteLog = useCallback(() => {
-    setIsDeleteDialogOpen(false);
-    setLogToDeleteId(null);
-  }, []);
+  const executeDeleteLog = useCallback(() => {}, []);
+  const cancelDeleteLog = useCallback(() => {}, []);
 
   const handleSave = useCallback(() => {
     if (editingLogId) {
@@ -392,8 +397,9 @@ export const useSeriesReviewTabLogic = ({
     setIsDropdownOpen,
     isDatePickerOpen,
     setIsDatePickerOpen,
-    isDeleteDialogOpen,
+    isDeleteDialogOpen: false,
     confirmDeleteLog,
+    deleteLogImmediate,
     executeDeleteLog,
     cancelDeleteLog,
     SERIES_QUOTES,

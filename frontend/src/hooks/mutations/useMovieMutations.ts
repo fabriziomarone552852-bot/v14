@@ -2,15 +2,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
 import { useMovieWatchMutations } from './useMovieWatchMutations';
+import { useMovieLogMutations } from './useMovieLogMutations';
 import type {
   Movie,
-  UserMovieLog,
   MovieQuote,
 } from '@/types/movies';
 
 export const useMovieMutations = () => {
   const queryClient = useQueryClient();
   const { markMovieWatchedMutation, unwatchMovieMutation } = useMovieWatchMutations();
+  const { addMovieLogMutation, updateMovieLogMutation, deleteMovieLogMutation } =
+    useMovieLogMutations();
 
   // 1. Aggiunta Film alla libreria
   const addMovieMutation = useMutation({
@@ -174,162 +176,7 @@ export const useMovieMutations = () => {
     },
   });
 
-  // 4. Aggiunta visione/recensione film (Diario)
-  const addMovieLogMutation = useMutation({
-    mutationFn: async ({
-      tmdb_id,
-      payload,
-    }: {
-      tmdb_id: number;
-      payload: {
-        rating?: number | null;
-        notes?: string | null;
-        review_visibility?: string;
-        viewing_platform_id?: number | null;
-        viewing_platform_name?: string | null;
-        watched_at?: string | null;
-        tag_ids?: number[];
-      };
-    }) => {
-      return await api.post<Movie>(`/trackers/movies/${tmdb_id}/logs`, payload);
-    },
-    onMutate: async ({ tmdb_id, payload }) => {
-      await queryClient.cancelQueries({ queryKey: ['trackers', 'movies'] });
-      const previousMovies = queryClient.getQueryData<Movie[]>(['trackers', 'movies']);
-      const cachedCategories =
-        queryClient.getQueryData<Array<{ id: number; category_name: string; colore: string | null }>>([
-          'categories',
-        ]) || [];
-      const optimisticTags = (payload.tag_ids || [])
-        .map((id) => cachedCategories.find((c) => c.id === id))
-        .filter((c): c is { id: number; category_name: string; colore: string | null } => Boolean(c));
-
-      if (previousMovies) {
-        queryClient.setQueryData<Movie[]>(['trackers', 'movies'], (old) => {
-          if (!old) return old;
-          return old.map((m) => {
-            if (m.tmdb_id !== tmdb_id) return m;
-
-            const fakeLog: UserMovieLog = {
-              id: Date.now(),
-              user_id: 0,
-              movie_tmdb_id: tmdb_id,
-              rating: payload.rating,
-              notes: payload.notes,
-              review_visibility: payload.review_visibility || 'friends_only',
-              viewing_platform_id: payload.viewing_platform_id,
-              viewing_platform_name: payload.viewing_platform_name,
-              watched_at: payload.watched_at || new Date().toISOString(),
-              created_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-              comments: [],
-              tags: optimisticTags,
-            };
-
-            return {
-              ...m,
-              status: 'watched',
-              my_rating: payload.rating ?? m.my_rating,
-              my_last_watched_at: payload.watched_at || new Date().toISOString(),
-              watch_count: (m.watch_count || 0) + 1,
-              logs: [fakeLog, ...(m.logs || [])],
-            };
-          });
-        });
-      }
-
-      return { previousMovies };
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.previousMovies) {
-        queryClient.setQueryData(['trackers', 'movies'], context.previousMovies);
-      }
-    },
-    onSuccess: (updatedMovie) => {
-      if (updatedMovie) {
-        queryClient.setQueryData<Movie[]>(['trackers', 'movies'], (old) => {
-          if (!old) return [updatedMovie];
-          const exists = old.some((m) => m.tmdb_id === updatedMovie.tmdb_id);
-          if (exists) {
-            return old.map((m) => (m.tmdb_id === updatedMovie.tmdb_id ? updatedMovie : m));
-          }
-          return [updatedMovie, ...old];
-        });
-      }
-    },
-    onSettled: (data) => {
-      if (data?.tmdb_id) {
-        queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', data.tmdb_id] });
-      }
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', 'stats'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', 'full-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', 'upcoming'] });
-    },
-  });
-
-  // 5. Modifica log di visione
-  const updateMovieLogMutation = useMutation({
-    mutationFn: async ({
-      log_id,
-      payload,
-    }: {
-      log_id: number;
-      payload: {
-        rating?: number | null;
-        notes?: string | null;
-        review_visibility?: string;
-        viewing_platform_id?: number | null;
-        viewing_platform_name?: string | null;
-        watched_at?: string | null;
-        tag_ids?: number[];
-      };
-    }) => {
-      return await api.patch<Movie>(`/trackers/movies/logs/${log_id}`, payload);
-    },
-    onSuccess: (updatedMovie) => {
-      if (updatedMovie) {
-        queryClient.setQueryData<Movie[]>(['trackers', 'movies'], (old) => {
-          if (!old) return [updatedMovie];
-          return old.map((m) => (m.tmdb_id === updatedMovie.tmdb_id ? updatedMovie : m));
-        });
-      }
-    },
-    onSettled: (data) => {
-      if (data?.tmdb_id) {
-        queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', data.tmdb_id] });
-      }
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', 'stats'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', 'full-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'platforms'] });
-    },
-  });
-
-  // 6. Cancellazione log di visione
-  const deleteMovieLogMutation = useMutation({
-    mutationFn: async ({ log_id }: { log_id: number }) => {
-      return await api.delete<Movie>(`/trackers/movies/logs/${log_id}`);
-    },
-    onSuccess: (updatedMovie) => {
-      if (updatedMovie) {
-        queryClient.setQueryData<Movie[]>(['trackers', 'movies'], (old) => {
-          if (!old) return [updatedMovie];
-          return old.map((m) => (m.tmdb_id === updatedMovie.tmdb_id ? updatedMovie : m));
-        });
-      }
-    },
-    onSettled: (data) => {
-      if (data?.tmdb_id) {
-        queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', data.tmdb_id] });
-      }
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', 'stats'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'movies', 'full-stats'] });
-    },
-  });
-
-  // 7. Citazioni
+  // 4. Citazioni
   const addMovieQuoteMutation = useMutation({
     mutationFn: async ({ tmdb_id, quote_text }: { tmdb_id: number; quote_text: string }) => {
       return await api.post<MovieQuote>(`/trackers/movies/${tmdb_id}/quotes`, { quote_text });

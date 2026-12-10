@@ -172,6 +172,9 @@ def update_season_log(
     """Update an existing season rating/review log."""
     from backend.domains.trackers import service as trackers_service
 
+    if log_id <= 0 or log_id > 2_147_483_647:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recensione stagione non trovata.")
+
     log = db.execute(
         select(UserSeasonLog).where(
             UserSeasonLog.id == log_id,
@@ -207,6 +210,9 @@ def delete_season_log(
     log_id: int,
 ) -> TVSeriesResponse:
     """Delete an existing season rating/review log."""
+    if log_id <= 0 or log_id > 2_147_483_647:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recensione stagione non trovata.")
+
     log = db.execute(
         select(UserSeasonLog).where(
             UserSeasonLog.id == log_id,

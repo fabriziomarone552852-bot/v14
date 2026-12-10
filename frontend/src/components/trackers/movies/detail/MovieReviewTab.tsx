@@ -131,7 +131,7 @@ export const MovieReviewTab: React.FC<MovieReviewTabProps> = ({
             author_name: 'Tu',
             rating: (log.rating || 0) / 2,
             notes: log.notes || '',
-            updated_at: log.watched_at || log.updated_at || new Date().toISOString(),
+            updated_at: log.watched_at || '',
             comments: log.comments || [],
             tags: log.tags || [],
             is_mine: true,

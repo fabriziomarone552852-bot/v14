@@ -1007,12 +1007,14 @@ def add_movie_log(
         else:
             platform_id = None
 
-    # 3. Crea la nuova sessione nel diario (watched_at=None in modalità inserimento storico)
-    resolved_watched_at = (
-        None
-        if payload.is_historic
-        else (payload.watched_at or datetime.now(timezone.utc))
-    )
+    # 3. Crea la nuova sessione nel diario (watched_at=None in modalità inserimento storico o se rimossa dall'utente)
+    if payload.is_historic:
+        resolved_watched_at = None
+    elif "watched_at" in payload.model_fields_set:
+        from backend.domains.trackers.service import resolve_episode_watched_at
+        resolved_watched_at = resolve_episode_watched_at(payload.watched_at, is_new=True)
+    else:
+        resolved_watched_at = datetime.now(timezone.utc)
     log = UserMovieLog(
         user_id=current_user.id,
         movie_tmdb_id=tmdb_id,
@@ -1048,7 +1050,7 @@ def update_movie_log(
     if payload.tag_ids is not None:
         review_tag_service.validate_media_tag_ids(db, current_user.id, payload.tag_ids)
 
-    if payload.rating is not None:
+    if "rating" in payload.model_fields_set:
         log.rating = payload.rating
     if payload.notes is not None:
         log.notes = payload.notes
@@ -1062,8 +1064,13 @@ def update_movie_log(
             log.viewing_platform_id = None
     elif payload.viewing_platform_id is not None:
         log.viewing_platform_id = payload.viewing_platform_id if payload.viewing_platform_id > 0 else None
-    if payload.watched_at is not None:
-        log.watched_at = payload.watched_at
+    if "watched_at" in payload.model_fields_set:
+        from backend.domains.trackers.service import resolve_episode_watched_at
+        log.watched_at = resolve_episode_watched_at(
+            payload.watched_at,
+            is_new=False,
+            existing_watched_at=log.watched_at,
+        )
 
     log.updated_at = datetime.now(timezone.utc)
     repo.save_movie_log(db, log)

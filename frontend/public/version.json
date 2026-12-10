@@ -1,5 +1,5 @@
 {
-    "version": "15.9.1",
+    "version": "15.9.3",
     "driveUrl": "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
-    "notes": "Diario Serie TV Mobile con sezione \"Da riprendere\" ordinata per uscita episodio, menu rapido visioni nei Film e bug fix."
+    "notes": "Rimozione dei toast di conferma nelle azioni Film e recensioni."
 }

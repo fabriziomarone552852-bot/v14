@@ -11,7 +11,6 @@ import { useMovieCinemaAvailability } from '@/hooks/trackers/useMovieCinemaAvail
 import { useMediaLists } from '@/hooks/queries/useTrackersQueries';
 import { useMovieMutations } from '@/hooks/mutations/useMovieMutations';
 import { useConfirm } from '@/context/ConfirmContext';
-import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { resolveImageUrl } from '@/utils/imageUtils';
 import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
 import {
@@ -213,7 +212,6 @@ export const useMovieDetailModalLogic = ({
   const handleMarkHistoric = () => {
     if (!tmdbId) return;
     markMovieWatchedMutation.mutate({ tmdb_id: tmdbId, is_historic: true });
-    showTrackerToast('Film segnato nello storico', 'success');
   };
 
   // Togli una visione (-1) o azzera tutte le visioni

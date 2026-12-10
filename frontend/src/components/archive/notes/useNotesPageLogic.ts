@@ -3,6 +3,10 @@ import { useMemo, useState } from 'react';
 import { useNotes, useCreateNote, useUpdateNote, useDeleteNote } from '@/hooks/useNotes';
 import { useNoteArchiveData, type NoteFilterState } from '@/hooks/useNoteArchiveData';
 import { useDynamicPageSize } from '@/hooks/useDynamicPageSize';
+import {
+  getArchiveGridVerticalOffset,
+  getArchiveThreeColGridColumns,
+} from '@/components/archive/common/archiveGridSizing';
 import { useModal } from '@/hooks/useModals';
 import { useArchiveHeader } from '@/context/ArchiveHeaderContext';
 import { useConfirm } from '@/context/ConfirmContext';
@@ -36,10 +40,12 @@ export const useNotesPageLogic = () => {
   // 4. CALCOLO DINAMICO DEL PAGE SIZE IN BASE ALL'ALTEZZA
   const { containerRef, pageSize } = useDynamicPageSize({
     rowHeight: 230,
-    columns: (w) => (w >= 1024 ? 3 : w >= 640 ? 2 : 1),
+    headerHeight: getArchiveGridVerticalOffset,
+    columns: getArchiveThreeColGridColumns,
     defaultPageSize: 6,
     minItems: 2,
     maxItems: 18,
+    measureFirstChild: false,
   });
 
   // 5. ELABORAZIONE DATI IN RAM (MAZZO DI CARTE)

@@ -1201,7 +1201,10 @@ def update_episode_log(
     from datetime import datetime, timezone
     from backend.domains.trackers.models import UserEpisodeLog, TMDBEpisode, TVQuote
     from fastapi import HTTPException, status
-    
+
+    if log_id <= 0 or log_id > 2_147_483_647:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recensione non trovata.")
+
     stmt = sqlalchemy.select(UserEpisodeLog).where(UserEpisodeLog.id == log_id, UserEpisodeLog.user_id == current_user.id)
     log = db.execute(stmt).scalar_one_or_none()
     if not log:
@@ -1241,7 +1244,10 @@ def delete_episode_log(db: Session, current_user: User, log_id: int) -> TVEpisod
     import sqlalchemy
     from backend.domains.trackers.models import UserEpisodeLog, TMDBEpisode, TVQuote
     from fastapi import HTTPException, status
-    
+
+    if log_id <= 0 or log_id > 2_147_483_647:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recensione non trovata.")
+
     stmt = sqlalchemy.select(UserEpisodeLog).where(UserEpisodeLog.id == log_id, UserEpisodeLog.user_id == current_user.id)
     log = db.execute(stmt).scalar_one_or_none()
     if not log:
@@ -1574,12 +1580,15 @@ def add_series_log(db, current_user, tmdb_id, payload):
 
 def update_series_log(db, current_user, log_id, payload):
     import sqlalchemy
+    from fastapi import HTTPException, status
     from backend.domains.trackers.models import UserSeriesLog
     from backend.domains.trackers import review_tag_service
-    
+
+    if log_id <= 0 or log_id > 2_147_483_647:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Log non trovato")
+
     log = db.execute(sqlalchemy.select(UserSeriesLog).where(UserSeriesLog.id == log_id, UserSeriesLog.user_id == current_user.id)).scalar_one_or_none()
     if not log:
-        from fastapi import HTTPException, status
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Log non trovato")
 
     tag_ids = getattr(payload, "tag_ids", None)
@@ -1612,7 +1621,10 @@ def delete_series_log(db, current_user, log_id):
     import sqlalchemy
     from backend.domains.trackers.models import UserSeriesLog
     from fastapi import HTTPException, status
-    
+
+    if log_id <= 0 or log_id > 2_147_483_647:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Log non trovato")
+
     log = db.execute(sqlalchemy.select(UserSeriesLog).where(UserSeriesLog.id == log_id, UserSeriesLog.user_id == current_user.id)).scalar_one_or_none()
     if not log:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Log non trovato")
