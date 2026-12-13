@@ -3,6 +3,7 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { SeriesFriendDisplayItem } from '@/types/trackers';
 import { CloseIcon } from '@/components/shared/utils/Icons';
+import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 import { getMediaStatusLabel, type MediaType } from '@/utils/mediaStatusTheme';
 import { useBackHandler } from '@/utils/backButtonManager';
 
@@ -97,10 +98,11 @@ export const MobileTrackerFriendsDrawer: React.FC<MobileTrackerFriendsDrawerProp
                 key={f.id}
                 className="flex items-center gap-3 p-3 bg-white hover:bg-gray-50 rounded-2xl border border-gray-100 shadow-2xs transition-colors"
               >
-                <img
+                <UserAvatar
                   src={f.avatar}
-                  alt={f.name}
-                  className={`w-11 h-11 rounded-full border-2 bg-gray-200 object-cover shrink-0 ${getStatusBorderColor(f.status)}`}
+                  username={f.name}
+                  className={`w-11 h-11 rounded-full border-2 bg-gray-200 text-gray-500 overflow-hidden flex items-center justify-center shrink-0 ${getStatusBorderColor(f.status)}`}
+                  fallbackClassName="font-bold text-xs uppercase"
                 />
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-gray-900 truncate text-sm">

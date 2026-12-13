@@ -9,6 +9,7 @@ Stores only text URLs (never binary blobs).
 """
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -22,6 +23,21 @@ OPEN_LIBRARY_SEARCH = "https://openlibrary.org/search.json"
 APPLE_ITUNES_SEARCH = "https://itunes.apple.com/search"
 APPLE_ITUNES_LOOKUP = "https://itunes.apple.com/lookup"
 USER_AGENT_HEADERS = {"User-Agent": "VitaApp/1.0 (personal-book-tracker)"}
+_APPLE_IGNORED_GENRES = {"libri", "books", "ebook", "ebooks"}
+_GENERIC_GENRE_TOKENS = {
+    "fiction",
+    "juvenile fiction",
+    "general",
+    "nonfiction",
+    "non-fiction",
+    "juvenile nonfiction",
+    "books",
+    "libri",
+    "ebook",
+    "ebooks",
+    "literary collections",
+    "unknown",
+}
 
 
 @dataclass
@@ -32,6 +48,17 @@ class BookEnrichmentResult:
     isbn_13: Optional[str] = None
     isbn_10: Optional[str] = None
     page_count: Optional[int] = None
+    genres: Optional[str] = None
+
+
+def is_generic_genres(genres: Optional[str]) -> bool:
+    """True when genres is empty or consists solely of generic English BISAC labels (e.g. 'Fiction')."""
+    if not genres or not genres.strip():
+        return True
+    parts = [p.strip().lower() for p in re.split(r"[,/]", genres) if p.strip()]
+    if not parts:
+        return True
+    return all(part in _GENERIC_GENRE_TOKENS for part in parts)
 
 
 def parse_year(date_str: Optional[str]) -> Optional[int]:
@@ -188,7 +215,7 @@ async def _fetch_apple_books_it_metadata(
     authors: List[str],
     isbn_13: Optional[str],
     isbn_10: Optional[str],
-) -> Tuple[Optional[date], Optional[str]]:
+) -> Tuple[Optional[date], Optional[str], Optional[str]]:
     candidates: List[Dict[str, Any]] = []
 
     for isbn in (isbn_13, isbn_10):
@@ -217,7 +244,7 @@ async def _fetch_apple_books_it_metadata(
             pass
 
     if not candidates:
-        return None, None
+        return None, None, None
 
     norm_target = re.sub(r"[^a-z0-9]", "", title.lower())
     chosen = candidates[0]
@@ -232,7 +259,13 @@ async def _fetch_apple_books_it_metadata(
     apple_hd_cover = upgrade_apple_artwork_url(
         chosen.get("artworkUrl100") or chosen.get("artworkUrl60")
     )
-    return release_dt, apple_hd_cover
+    raw_genres = [
+        str(g).strip()
+        for g in (chosen.get("genres") or [])
+        if str(g).strip() and str(g).strip().lower() not in _APPLE_IGNORED_GENRES
+    ]
+    apple_genres = ", ".join(raw_genres[:4])[:255] if raw_genres else None
+    return release_dt, apple_hd_cover, apple_genres
 
 
 async def enrich_book_on_save(
@@ -245,31 +278,80 @@ async def enrich_book_on_save(
     published_date: Optional[str],
     publisher: Optional[str] = None,
     page_count: Optional[int] = None,
+    italy_release_date: Optional[date] = None,
+    genres: Optional[str] = None,
 ) -> BookEnrichmentResult:
     """
-    Runs ONCE when a book is saved to the catalog:
+    Lightweight single-book enrichment (used on preview open and as safety net on save):
     - Fills missing publisher / ISBN / page_count via lightweight Open Library lookup
-    - Cover cascade: Open Library HD (via ISBN) -> Apple Books IT HD -> existing/Google Books cleaned URL
-    - Italian release date: Apple Books IT `releaseDate` -> fallback full ISO `published_date`
+    - Cover cascade: existing Apple Books IT HD -> Apple Books IT HD -> Open Library HD -> cleaned Google Books
+    - Italian release date & Italian genres: Apple Books IT upgrades generic English genres (e.g. 'Fiction')
     """
-    best_cover: Optional[str] = None
-    italy_release_date: Optional[date] = parse_iso_date(published_date)
+    resolved_it_date: Optional[date] = italy_release_date or parse_iso_date(published_date)
     final_publisher = publisher
     final_isbn_13 = isbn_13
     final_isbn_10 = isbn_10
     final_pages = page_count
+    final_genres = genres
 
     already_apple_hd = bool(google_cover_url and "mzstatic.com" in google_cover_url)
+    already_ol_hd = bool(google_cover_url and "covers.openlibrary.org" in google_cover_url)
+    best_cover: Optional[str] = (
+        upgrade_apple_artwork_url(google_cover_url) or google_cover_url
+        if already_apple_hd
+        else (google_cover_url if already_ol_hd else None)
+    )
+
+    need_biblio = not final_publisher or not final_isbn_13 or not final_pages
+    need_genres = is_generic_genres(final_genres)
+    need_apple = not already_apple_hd or resolved_it_date is None or need_genres
+
+    if not need_biblio and not need_apple and best_cover:
+        return BookEnrichmentResult(
+            cover_url=best_cover,
+            italy_release_date=resolved_it_date,
+            publisher=final_publisher,
+            isbn_13=final_isbn_13,
+            isbn_10=final_isbn_10,
+            page_count=final_pages,
+            genres=final_genres,
+        )
 
     async with httpx.AsyncClient(timeout=6.0, headers=USER_AGENT_HEADERS) as client:
-        if not final_publisher or not final_isbn_13 or not final_pages:
-            ol_pub, ol_isbn13, ol_isbn10, ol_pages = await _fetch_open_library_bibliographic_metadata(
+        biblio_task = (
+            _fetch_open_library_bibliographic_metadata(
                 client=client,
                 title=title,
                 authors=authors,
                 isbn_13=final_isbn_13,
                 isbn_10=final_isbn_10,
             )
+            if need_biblio
+            else None
+        )
+        apple_task = (
+            _fetch_apple_books_it_metadata(
+                client=client,
+                title=title,
+                authors=authors,
+                isbn_13=final_isbn_13,
+                isbn_10=final_isbn_10,
+            )
+            if need_apple
+            else None
+        )
+
+        if biblio_task and apple_task:
+            biblio_res, apple_res = await asyncio.gather(biblio_task, apple_task)
+        elif biblio_task:
+            biblio_res, apple_res = await biblio_task, None
+        elif apple_task:
+            biblio_res, apple_res = None, await apple_task
+        else:
+            biblio_res, apple_res = None, None
+
+        if biblio_res:
+            ol_pub, ol_isbn13, ol_isbn10, ol_pages = biblio_res
             if not final_publisher and ol_pub:
                 final_publisher = ol_pub
             if not final_isbn_13 and ol_isbn13:
@@ -279,31 +361,29 @@ async def enrich_book_on_save(
             if not final_pages and ol_pages:
                 final_pages = ol_pages
 
-        ol_cover = await _check_open_library_hd_cover(client, final_isbn_13, final_isbn_10)
-        if ol_cover:
-            best_cover = ol_cover
-
-        if not (already_apple_hd and italy_release_date is not None):
-            apple_date, apple_cover = await _fetch_apple_books_it_metadata(
-                client=client,
-                title=title,
-                authors=authors,
-                isbn_13=final_isbn_13,
-                isbn_10=final_isbn_10,
-            )
+        if apple_res:
+            apple_date, apple_cover, apple_genres = apple_res
             if apple_date is not None:
-                italy_release_date = apple_date
-            if not best_cover and apple_cover:
+                resolved_it_date = apple_date
+            if apple_cover and not already_apple_hd:
                 best_cover = apple_cover
+            if apple_genres and need_genres:
+                final_genres = apple_genres
+
+        if not best_cover and (final_isbn_13 or final_isbn_10):
+            ol_cover = await _check_open_library_hd_cover(client, final_isbn_13, final_isbn_10)
+            if ol_cover:
+                best_cover = ol_cover
 
     if not best_cover:
         best_cover = clean_google_books_cover_url(google_cover_url)
 
     return BookEnrichmentResult(
         cover_url=best_cover,
-        italy_release_date=italy_release_date,
+        italy_release_date=resolved_it_date,
         publisher=final_publisher,
         isbn_13=final_isbn_13,
         isbn_10=final_isbn_10,
         page_count=final_pages,
+        genres=final_genres,
     )

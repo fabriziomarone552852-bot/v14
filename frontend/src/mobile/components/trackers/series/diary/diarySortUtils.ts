@@ -105,6 +105,44 @@ const getEpisodeAirDateMs = (airDate?: string | null): number | null => {
   return Number.isNaN(ms) ? null : ms;
 };
 
+const UPCOMING_ONLY_SERIES_STATUSES = new Set([
+  'returning series',
+  'in production',
+  'planned',
+  'pilot',
+]);
+
+/**
+ * Determina se un episodio è già uscito (e quindi guardabile oggi) rispetto a `todayStr` (`YYYY-MM-DD`).
+ * Gli episodi con data futura (`air_date > todayStr`) o TBA su serie in corso/pianificate
+ * restituiscono `false`, così non compaiono nel Diario finché non diventano disponibili
+ * (restando comunque visibili nella slide Prossime Uscite).
+ */
+export const isEpisodeAvailableToWatch = (
+  episode: TMDBEpisode,
+  series: TVSeries,
+  todayStr: string
+): boolean => {
+  const rawAirDate = episode.air_date?.trim();
+  if (rawAirDate && /^\d{4}-\d{2}-\d{2}/.test(rawAirDate)) {
+    return rawAirDate.slice(0, 10) <= todayStr;
+  }
+
+  const seriesFirstAir = series.first_air_date?.trim();
+  if (seriesFirstAir && /^\d{4}-\d{2}-\d{2}/.test(seriesFirstAir)) {
+    if (seriesFirstAir.slice(0, 10) > todayStr) {
+      return false;
+    }
+  }
+
+  const status = (series.tmdb_status || '').trim().toLowerCase();
+  if (UPCOMING_ONLY_SERIES_STATUSES.has(status)) {
+    return false;
+  }
+
+  return true;
+};
+
 /**
  * Ordina la sezione "Da riprendere" del Diario Mobile per data di uscita
  * del prossimo episodio da guardare in ordine decrescente (es. 2027, 2026, 2025...).

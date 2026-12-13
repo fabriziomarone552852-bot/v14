@@ -206,18 +206,21 @@ def read_interaction(
                 created_at = interaction.created_at
                 
                 # Distruzione immediata nel DB
+                author_id = interaction.author_id
+                read_at = interaction.read_at
                 repo.delete(db, interaction)
                 
-                # Restituiamo un oggetto fake o ricostruito per l'ultima visione
-                return Interaction(
+                # Restituiamo un oggetto idratato per l'ultima visione
+                ephemeral_copy = Interaction(
                     id=interaction_id,
                     interaction_type=interaction_type,
-                    author_id=interaction.author_id,
+                    author_id=author_id,
                     recipient_id=current_user.id,
                     content=content,
                     created_at=created_at,
-                    read_at=interaction.read_at
+                    read_at=read_at,
                 )
+                return _hydrate_interaction(db, ephemeral_copy)
             else:
                 # Se c'è un TTL > 0, si salva e ci penserà un job cron a cancellarlo
                 interaction = repo.save(db, interaction)

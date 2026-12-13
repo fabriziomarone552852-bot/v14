@@ -3,6 +3,11 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { SyncMessage } from './useBingersSync';
+import {
+  extractSyncReportError,
+  extractSyncRequestError,
+  isValidSyncReport,
+} from '@/utils/syncImportErrorUtils';
 
 export interface LetterboxdImportReport {
   success: boolean;
@@ -17,6 +22,8 @@ export interface LetterboxdImportReport {
   warnings: string[];
   errors: string[];
 }
+
+const IMPORT_TIMEOUT_MS = 300000;
 
 export const useLetterboxdSync = () => {
   const queryClient = useQueryClient();
@@ -51,29 +58,42 @@ export const useLetterboxdSync = () => {
           headers: {
             'Content-Type': 'multipart/form-data',
           },
-          timeout: 180000,
+          timeout: IMPORT_TIMEOUT_MS,
         }
       );
 
-      const data = response.data;
-      setReport(data);
+      const data: unknown = response.data;
+      if (!isValidSyncReport(data)) {
+        setMessage({
+          type: 'error',
+          text: "Risposta non valida dal server durante l'importazione. Verifica la connessione e riprova.",
+        });
+        return;
+      }
 
-      if (data.success) {
+      const typedReport = data as LetterboxdImportReport;
+      setReport(typedReport);
+
+      if (typedReport.success) {
         setMessage({
           type: 'success',
-          text: `Import Letterboxd completato! ${data.movies_imported} film sincronizzati, ${data.watches_logged} visioni e ${data.ratings_imported} voti importati.`,
+          text: `Import Letterboxd completato! ${typedReport.movies_imported} film sincronizzati, ${typedReport.watches_logged} visioni e ${typedReport.ratings_imported} voti importati.`,
         });
         queryClient.invalidateQueries({ queryKey: ['trackers'] });
       } else {
         setMessage({
           type: 'error',
-          text: data.errors.join(' | ') || "Si è verificato un errore durante l'importazione.",
+          text: extractSyncReportError(
+            typedReport,
+            "Si è verificato un errore durante l'importazione."
+          ),
         });
       }
     } catch (err: unknown) {
-      const errorMsg =
-        err instanceof Error ? err.message : 'Errore imprevisto durante il caricamento dei file.';
-      setMessage({ type: 'error', text: errorMsg });
+      setMessage({
+        type: 'error',
+        text: extractSyncRequestError(err, 'Errore imprevisto durante il caricamento dei file.'),
+      });
     } finally {
       setImporting(false);
     }
@@ -104,9 +124,10 @@ export const useLetterboxdSync = () => {
         text: 'Archivio ZIP compatibile con Letterboxd scaricato correttamente!',
       });
     } catch (err: unknown) {
-      const errorMsg =
-        err instanceof Error ? err.message : "Errore durante l'esportazione per Letterboxd.";
-      setMessage({ type: 'error', text: errorMsg });
+      setMessage({
+        type: 'error',
+        text: extractSyncRequestError(err, "Errore durante l'esportazione per Letterboxd."),
+      });
     } finally {
       setExporting(false);
     }

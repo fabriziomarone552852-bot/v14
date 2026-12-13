@@ -115,6 +115,8 @@ class BookUpdate(StrictBaseModel):
     is_obtained: Optional[bool] = None
     custom_poster_path: Optional[str] = None
     custom_backdrop_path: Optional[str] = None
+    custom_title: Optional[str] = Field(default=None, max_length=300)
+    custom_authors: Optional[List[str]] = None
     custom_series_name: Optional[str] = None
     custom_series_position: Optional[float] = None
     started_at: Optional[datetime] = None
@@ -286,6 +288,8 @@ class BookResponse(ORMBaseModel):
     is_obtained: bool = False
     custom_poster_path: Optional[str] = None
     custom_backdrop_path: Optional[str] = None
+    custom_title: Optional[str] = Field(default=None, max_length=300)
+    custom_authors: Optional[List[str]] = None
     custom_series_name: Optional[str] = None
     custom_series_position: Optional[float] = None
     started_at: Optional[datetime] = None
@@ -302,19 +306,20 @@ class BookResponse(ORMBaseModel):
 
 
 class BookSearchResult(BaseModel):
-    """Risultato singolo della ricerca esterna (Google Books / Open Library)."""
+    """Risultato singolo della ricerca esterna (Apple Books IT / Google Books / Open Library)."""
     external_id: str
     google_books_id: Optional[str] = None
     open_library_key: Optional[str] = None
     isbn_10: Optional[str] = None
     isbn_13: Optional[str] = None
-    source: str = "google_books"
+    source: str = "apple_books"
     title: str
     subtitle: Optional[str] = None
     authors: List[str] = Field(default_factory=list)
     overview: Optional[str] = None
     publisher: Optional[str] = None
     published_date: Optional[str] = None
+    italy_release_date: Optional[date] = None
     published_year: Optional[int] = None
     page_count: Optional[int] = None
     language: Optional[str] = None
@@ -322,6 +327,17 @@ class BookSearchResult(BaseModel):
     cover_url: Optional[str] = None
     average_rating: Optional[float] = None
     existing_book_id: Optional[int] = None
+
+
+class BookPreviewEnrichmentResponse(BaseModel):
+    """Metadati arricchiti (copertina HD, editore, pagine, ISBN, uscita IT, generi) per anteprima pre-aggiunta."""
+    cover_url: Optional[str] = None
+    italy_release_date: Optional[date] = None
+    publisher: Optional[str] = None
+    isbn_13: Optional[str] = None
+    isbn_10: Optional[str] = None
+    page_count: Optional[int] = None
+    genres: Optional[str] = None
 
 
 class BookPaginatedSearch(BaseModel):

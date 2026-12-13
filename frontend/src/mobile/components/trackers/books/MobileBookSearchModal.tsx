@@ -9,7 +9,12 @@ import { useBackHandler } from '@/utils/backButtonManager';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useInfiniteSearchBooks } from '@/hooks/queries/useBookQueries';
 import { resolveTrackerImageUrl } from '@/utils/trackerImageUtils';
-import type { Book, BookDetailTarget, BookSearchResult } from '@/types/books';
+import {
+  findMatchingTrackedBook,
+  type Book,
+  type BookDetailTarget,
+  type BookSearchResult,
+} from '@/types/books';
 
 interface MobileBookSearchModalProps {
   isOpen: boolean;
@@ -65,13 +70,7 @@ export const MobileBookSearchModal: React.FC<MobileBookSearchModalProps> = ({
 
   if (!isOpen) return null;
 
-  const findLocal = (res: BookSearchResult) =>
-    books.find(
-      (b) =>
-        (res.existing_book_id && b.book_id === res.existing_book_id) ||
-        (res.google_books_id && b.google_books_id === res.google_books_id) ||
-        (res.isbn_13 && b.isbn_13 === res.isbn_13)
-    );
+  const findLocal = (res: BookSearchResult) => findMatchingTrackedBook(books, res);
 
   const handleToggleAdd = async (res: BookSearchResult) => {
     const existing = findLocal(res);

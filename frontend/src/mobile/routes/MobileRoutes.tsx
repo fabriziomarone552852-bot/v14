@@ -2,6 +2,7 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import MobileAppShell from '../layouts/MobileAppShell';
+import { ENABLE_BOOKS_TRACKER } from '@/config/featureFlags';
 import MobileSettingsView from '../views/MobileSettingsView';
 import MobileHomeView from '../views/MobileHomeView';
 import MobileDayView from '../views/MobileDayView';
@@ -60,7 +61,16 @@ export const MobileRoutes: React.FC = () => {
         <Route path="/trackers" element={<Navigate to="/trackers/serie-tv" replace />} />
         <Route path="/trackers/serie-tv" element={<MobileTVSeriesView />} />
         <Route path="/trackers/film" element={<MobileMovieView />} />
-        <Route path="/trackers/libri" element={<MobileBookView />} />
+        <Route
+          path="/trackers/libri"
+          element={
+            ENABLE_BOOKS_TRACKER ? (
+              <MobileBookView />
+            ) : (
+              <Navigate to="/trackers/serie-tv" replace />
+            )
+          }
+        />
 
         {/* Sezione 4: Impostazioni & Hub Altro */}
         <Route path="/settings" element={<MobileSettingsView />} />

@@ -3,6 +3,7 @@ import React, { useState, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from '@/context/AuthContext';
+import { ENABLE_BOOKS_TRACKER } from '@/config/featureFlags';
 
 const IS_MOBILE_BUILD = import.meta.env.VITE_APP_TARGET === 'mobile';
 
@@ -136,7 +137,12 @@ const AppRouter: React.FC = () => {
           <Route path="/trackers" element={<Navigate to="/trackers/serie-tv" replace />} />
           <Route path="/trackers/serie-tv" element={<TVSeriesPage />} />
           <Route path="/trackers/film" element={<MoviePage />} />
-          <Route path="/trackers/libri" element={<BookPage />} />
+          <Route
+            path="/trackers/libri"
+            element={
+              ENABLE_BOOKS_TRACKER ? <BookPage /> : <Navigate to="/trackers/serie-tv" replace />
+            }
+          />
 
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/settings" element={<UserSettingsPage />} />

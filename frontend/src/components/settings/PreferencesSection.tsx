@@ -1,5 +1,6 @@
 // src/components/settings/PreferencesSection.tsx
 import React, { useState } from 'react';
+import { ENABLE_BOOKS_TRACKER } from '@/config/featureFlags';
 
 interface PreferencesSectionProps {
   defaultStartupPage: string;
@@ -12,7 +13,10 @@ interface PreferencesSectionProps {
 const MACRO_SECTIONS = [
   { id: 'agenda', label: 'Agenda / Calendario' },
   { id: 'shopping', label: 'Spesa & Inventario' },
-  { id: 'trackers', label: 'Trackers Media (TV/Film/Libri)' },
+  {
+    id: 'trackers',
+    label: ENABLE_BOOKS_TRACKER ? 'Trackers Media (TV/Film/Libri)' : 'Trackers Media (TV/Film)',
+  },
 ];
 
 const AVAILABLE_PAGES = [

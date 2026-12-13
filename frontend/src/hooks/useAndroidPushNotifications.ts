@@ -118,7 +118,7 @@ export const useAndroidPushNotifications = (options?: UseAndroidPushNotification
           (notification: PushNotificationSchema) => {
             if (isCancelled) return;
             queryClient.invalidateQueries({ queryKey: ['interactions'] });
-            queryClient.invalidateQueries({ queryKey: ['friends'] });
+            queryClient.invalidateQueries({ queryKey: ['social'] });
 
             const data = parsePushData(notification.data);
             const title = notification.title || data.title || 'Vita';
@@ -134,7 +134,7 @@ export const useAndroidPushNotifications = (options?: UseAndroidPushNotification
           (action: ActionPerformed) => {
             if (isCancelled) return;
             queryClient.invalidateQueries({ queryKey: ['interactions'] });
-            queryClient.invalidateQueries({ queryKey: ['friends'] });
+            queryClient.invalidateQueries({ queryKey: ['social'] });
 
             const data = parsePushData(action.notification?.data);
 

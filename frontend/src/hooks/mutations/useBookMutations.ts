@@ -64,6 +64,7 @@ export const useBookMutations = () => {
               overview: vars.external_data.overview,
               publisher: vars.external_data.publisher,
               published_date: vars.external_data.published_date,
+              italy_release_date: vars.external_data.italy_release_date,
               published_year: vars.external_data.published_year,
               page_count: vars.external_data.page_count,
               language: vars.external_data.language,
@@ -124,9 +125,34 @@ export const useBookMutations = () => {
               : b.total_pages_override;
           const nextEffective = nextOverride || b.page_count || null;
           const nextStatus = payload.status ?? b.status;
+          const nextCustomTitle =
+            payload.custom_title !== undefined
+              ? payload.custom_title?.trim() || null
+              : b.custom_title;
+          const nextCustomAuthors =
+            payload.custom_authors !== undefined
+              ? (payload.custom_authors || []).map((a) => a.trim()).filter(Boolean)
+              : b.custom_authors;
+          const hasNextAuthors = Boolean(nextCustomAuthors && nextCustomAuthors.length > 0);
+          const nextObtained =
+            payload.is_obtained !== undefined ? payload.is_obtained : b.is_obtained;
+          const nextObtainedAt =
+            payload.is_obtained === true
+              ? b.obtained_at || new Date().toISOString()
+              : payload.is_obtained === false
+              ? null
+              : b.obtained_at;
           return {
             ...b,
             ...payload,
+            title: nextCustomTitle || b.title,
+            custom_title: nextCustomTitle,
+            authors: hasNextAuthors && nextCustomAuthors ? nextCustomAuthors : b.authors,
+            authors_text:
+              hasNextAuthors && nextCustomAuthors ? nextCustomAuthors.join(', ') : b.authors_text,
+            custom_authors: hasNextAuthors ? nextCustomAuthors : null,
+            is_obtained: nextObtained,
+            obtained_at: nextObtainedAt,
             preferred_format: nextFormat,
             total_pages_override: nextOverride,
             effective_page_count: nextEffective,

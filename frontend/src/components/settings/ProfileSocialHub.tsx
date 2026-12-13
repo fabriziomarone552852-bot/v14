@@ -6,7 +6,7 @@ import { LoadingIcon } from '@/components/shared/utils/Icons';
 import { UserProfileModal } from '@/components/social/UserProfileModal';
 import type { FriendStatusResponse } from '@/types/social';
 import { useConfirm } from '@/context/ConfirmContext';
-import { resolveImageUrl } from '@/utils/imageUtils';
+import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 
 export const ProfileSocialHub: React.FC = () => {
   const { user } = useAuth();
@@ -100,13 +100,12 @@ export const ProfileSocialHub: React.FC = () => {
                   <div key={`req-rec-${req.id}`} className="flex items-center justify-between p-3 bg-white rounded-xl border border-slate-100 shadow-sm ring-1 ring-red-100 relative overflow-hidden">
                     <div className="absolute left-0 top-0 bottom-0 w-1 bg-red-400"></div>
                     <div className="flex items-center gap-3 pl-2">
-                      <div className="w-10 h-10 rounded-full bg-slate-200 overflow-hidden flex items-center justify-center border border-slate-200 shadow-sm">
-                        {req.requester?.profile_picture_url ? (
-                          <img src={resolveImageUrl(req.requester.profile_picture_url, '/default_avatar.png')} alt="Profile" className="w-full h-full object-cover" />
-                        ) : (
-                          <span className="font-bold text-slate-400 text-sm">{req.requester?.username?.substring(0,2).toUpperCase()}</span>
-                        )}
-                      </div>
+                      <UserAvatar
+                        src={req.requester?.profile_picture_url}
+                        username={req.requester?.username}
+                        className="w-10 h-10 rounded-full bg-slate-200 overflow-hidden flex items-center justify-center border border-slate-200 shadow-sm shrink-0"
+                        fallbackClassName="font-bold text-slate-400 text-sm uppercase"
+                      />
                       <span className="font-bold text-base text-slate-800">@{req.requester?.username}</span>
                     </div>
                     <div className="flex gap-2">
@@ -132,13 +131,12 @@ export const ProfileSocialHub: React.FC = () => {
                 {sentRequests.map(req => (
                   <div key={`req-sent-${req.id}`} className="flex items-center justify-between p-3 bg-white rounded-xl border border-slate-100 shadow-sm opacity-80 hover:opacity-100 transition-opacity">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-slate-200 overflow-hidden flex items-center justify-center border border-slate-200 shadow-sm">
-                        {req.addressee?.profile_picture_url ? (
-                          <img src={resolveImageUrl(req.addressee.profile_picture_url, '/default_avatar.png')} alt="Profile" className="w-full h-full object-cover" />
-                        ) : (
-                          <span className="font-bold text-slate-400 text-sm">{req.addressee?.username?.substring(0,2).toUpperCase()}</span>
-                        )}
-                      </div>
+                      <UserAvatar
+                        src={req.addressee?.profile_picture_url}
+                        username={req.addressee?.username}
+                        className="w-10 h-10 rounded-full bg-slate-200 overflow-hidden flex items-center justify-center border border-slate-200 shadow-sm shrink-0"
+                        fallbackClassName="font-bold text-slate-400 text-sm uppercase"
+                      />
                       <span className="font-bold text-base text-slate-800">@{req.addressee?.username}</span>
                     </div>
                     <button 
@@ -159,13 +157,12 @@ export const ProfileSocialHub: React.FC = () => {
                   return (
                     <div key={`friend-${friendRel.id}`} className="flex items-center justify-between p-3 bg-white rounded-xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-slate-200 overflow-hidden flex items-center justify-center border border-slate-200 shadow-sm">
-                          {friend.profile_picture_url ? (
-                            <img src={resolveImageUrl(friend.profile_picture_url, '/default_avatar.png')} alt="Profile" className="w-full h-full object-cover" />
-                          ) : (
-                            <span className="font-bold text-slate-400 text-sm">{friend.username.substring(0,2).toUpperCase()}</span>
-                          )}
-                        </div>
+                        <UserAvatar
+                          src={friend.profile_picture_url}
+                          username={friend.username}
+                          className="w-10 h-10 rounded-full bg-slate-200 overflow-hidden flex items-center justify-center border border-slate-200 shadow-sm shrink-0"
+                          fallbackClassName="font-bold text-slate-400 text-sm uppercase"
+                        />
                         <span className="font-bold text-base text-slate-800">@{friend.username}</span>
                       </div>
                       <button 

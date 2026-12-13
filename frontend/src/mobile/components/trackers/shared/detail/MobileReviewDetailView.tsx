@@ -6,6 +6,7 @@ import { StarRating } from '@/components/trackers/shared/detail/StarRating';
 import { ReviewVisibilityIcon, getVisibilityLabel } from '@/components/trackers/shared/detail/ReviewVisibilityBadge';
 import { ReviewCommentItem } from '@/components/trackers/shared/detail/ReviewCommentItem';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
+import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 import { EditIcon, TrashIcon } from '@/components/shared/utils/Icons';
 import type { MentionFriendUser } from '@/components/trackers/shared/detail/useCommentMentions';
 
@@ -114,10 +115,11 @@ export const MobileReviewDetailView: React.FC<MobileReviewDetailViewProps> = ({
                   <ReviewVisibilityIcon visibility={review.review_visibility} className="w-4 h-4" />
                 </div>
               ) : (
-                <img
-                  src={review.author_avatar || '/default_avatar.png'}
-                  alt={review.author_name}
-                  className="w-9 h-9 rounded-full border border-gray-100 object-cover shrink-0"
+                <UserAvatar
+                  src={review.author_avatar}
+                  username={review.author_name}
+                  className="w-9 h-9 rounded-full border border-gray-100 bg-gray-100 text-gray-500 overflow-hidden flex items-center justify-center shrink-0"
+                  fallbackClassName="font-bold text-xs uppercase"
                 />
               )}
               <div className="flex flex-col min-w-0">
@@ -218,10 +220,11 @@ export const MobileReviewDetailView: React.FC<MobileReviewDetailViewProps> = ({
                 onClick={() => onSelectMention(f.username)}
                 className="w-full text-left px-3.5 py-2 hover:bg-blue-50 text-xs font-bold text-gray-800 transition-colors flex items-center gap-2 cursor-pointer"
               >
-                <img
-                  src={f.profile_picture_url || '/default_avatar.png'}
-                  alt={f.username}
-                  className="w-6 h-6 rounded-full border border-gray-100 object-cover"
+                <UserAvatar
+                  src={f.profile_picture_url}
+                  username={f.username}
+                  className="w-6 h-6 rounded-full border border-gray-100 bg-gray-100 text-gray-500 overflow-hidden flex items-center justify-center shrink-0"
+                  fallbackClassName="font-bold text-[10px] uppercase"
                 />
                 <span>@{f.username}</span>
               </button>

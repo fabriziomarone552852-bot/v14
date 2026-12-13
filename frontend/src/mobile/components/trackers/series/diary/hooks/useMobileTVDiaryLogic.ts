@@ -10,6 +10,7 @@ import {
 import {
   sortDiaryWatchedHistory,
   sortDiaryOnHoldItems,
+  isEpisodeAvailableToWatch,
   type DiaryEpisodeItem,
   type WatchedHistoryItem,
 } from '../diarySortUtils';
@@ -122,14 +123,19 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
 
       if (eps.length === 0) return;
 
+      // Nel Diario ("I prossimi da guardare", "Da riprendere", "Nuove serie") devono comparire
+      // solo episodi già usciti e guardabili oggi (quelli futuri restano nella slide Prossime Uscite).
+      const availableEps = eps.filter((e) => isEpisodeAvailableToWatch(e, s, todayStr));
+      if (availableEps.length === 0) return;
+
       // 1. Serie non ancora iniziate (0 episodi visti e nessun rewatch)
       const totalWatchedEps = eps.filter((e) => (e.watch_count || 0) > 0).length;
       if (totalWatchedEps === 0 && !s.is_rewatching) {
-        const firstEp = eps[0];
+        const firstEp = availableEps[0];
         unstartedList.push({
           series: s,
           episode: firstEp,
-          remainingAfter: eps.length - 1,
+          remainingAfter: availableEps.length - 1,
           lastActivityDate: new Date(s.added_at || s.created_at || now),
         });
         return;
@@ -149,15 +155,15 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
 
       // 3. Gestione ciclo normale vs Rewatch attivo
       if (s.is_rewatching) {
-        // In modalità rewatch: determina il ciclo corrente
-        const maxWatchCount = Math.max(0, ...eps.map((e) => e.watch_count || 0));
-        const minWatchCount = Math.min(...eps.map((e) => e.watch_count || 0));
+        // In modalità rewatch: determina il ciclo corrente sui soli episodi già usciti
+        const maxWatchCount = Math.max(0, ...availableEps.map((e) => e.watch_count || 0));
+        const minWatchCount = Math.min(...availableEps.map((e) => e.watch_count || 0));
         const targetCycle = maxWatchCount === minWatchCount ? maxWatchCount + 1 : maxWatchCount;
 
-        // Trova il primo episodio non ancora visto nel ciclo di rewatch
-        const nextRewatchEp = eps.find((e) => (e.watch_count || 0) < targetCycle);
+        // Trova il primo episodio già uscito non ancora visto nel ciclo di rewatch
+        const nextRewatchEp = availableEps.find((e) => (e.watch_count || 0) < targetCycle);
         if (nextRewatchEp) {
-          const remainingInCycle = eps.filter((e) => (e.watch_count || 0) < targetCycle).length;
+          const remainingInCycle = availableEps.filter((e) => (e.watch_count || 0) < targetCycle).length;
           const activityDate: Date =
             latestWatchedDate || new Date(s.updated_at || s.added_at || s.created_at || now);
           const isRecent = activityDate.getTime() >= thirtyDaysAgo.getTime();
@@ -176,10 +182,10 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
           }
         }
       } else {
-        // Ciclo di prima visione
-        const nextUnwatchedEp = eps.find((e) => (e.watch_count || 0) === 0);
+        // Ciclo di prima visione: considera solo episodi già usciti
+        const nextUnwatchedEp = availableEps.find((e) => (e.watch_count || 0) === 0);
         if (nextUnwatchedEp) {
-          const remainingUnwatched = eps.filter((e) => (e.watch_count || 0) === 0).length;
+          const remainingUnwatched = availableEps.filter((e) => (e.watch_count || 0) === 0).length;
           const isAired = Boolean(nextUnwatchedEp.air_date && nextUnwatchedEp.air_date <= todayStr);
           const watchedDate: Date | null = latestWatchedDate;
 

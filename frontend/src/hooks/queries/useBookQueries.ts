@@ -6,6 +6,7 @@ import type {
   BookDashboardStats,
   BookFullStats,
   BookPaginatedSearch,
+  BookPreviewEnrichment,
   BookQuote,
   BookRecommendationItem,
   BookRecommendationsResponse,
@@ -153,12 +154,131 @@ export const useBookRecommendations = (bookId: number | null | undefined, enable
   });
 };
 
+export const usePreviewBookRecommendations = (
+  target: BookSearchResult | null,
+  enabled = true
+) => {
+  const title = target?.title?.trim() || '';
+  const genres = target?.genres?.trim() || '';
+  const author = target?.authors?.[0]?.trim() || '';
+
+  return useQuery<BookRecommendationsResponse>({
+    queryKey: [
+      'trackers',
+      'books',
+      'recommendations-preview',
+      target?.external_id ?? null,
+      title,
+      genres,
+    ],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      params.set('title', title);
+      if (genres) params.set('genres', genres);
+      if (author) params.set('author', author);
+      if (target?.google_books_id) params.set('google_books_id', target.google_books_id);
+      if (target?.isbn_13) params.set('isbn_13', target.isbn_13);
+      const res = await api.get<BookRecommendationsResponse>(
+        `/trackers/books/recommendations/preview?${params.toString()}`
+      );
+      return (
+        res || {
+          book_id: 0,
+          provider: 'genre_cascade_preview',
+          recommendations: [],
+          cached: false,
+        }
+      );
+    },
+    enabled: Boolean(target && title) && enabled,
+    staleTime: 1000 * 60 * 30,
+  });
+};
+
+const GENERIC_GENRE_TOKENS = new Set([
+  'fiction',
+  'juvenile fiction',
+  'general',
+  'nonfiction',
+  'non-fiction',
+  'juvenile nonfiction',
+  'books',
+  'libri',
+  'ebook',
+  'ebooks',
+]);
+
+const hasGenericOrMissingGenres = (genres?: string | null): boolean => {
+  if (!genres || !genres.trim()) return true;
+  const parts = genres
+    .split(/[,/]/)
+    .map((p) => p.trim().toLowerCase())
+    .filter(Boolean);
+  return parts.length === 0 || parts.every((p) => GENERIC_GENRE_TOKENS.has(p));
+};
+
+export const useEnrichBookPreview = (
+  target: BookSearchResult | null,
+  enabled = true
+) => {
+  const hasHdCover = Boolean(
+    target?.cover_url &&
+      (target.cover_url.includes('mzstatic.com') || target.cover_url.includes('covers.openlibrary.org'))
+  );
+  const needsGenres = hasGenericOrMissingGenres(target?.genres);
+  const needsEnrichment = Boolean(
+    target &&
+      (!hasHdCover ||
+        !target.page_count ||
+        !target.publisher ||
+        !target.italy_release_date ||
+        !target.isbn_13 ||
+        needsGenres)
+  );
+
+  return useQuery<BookPreviewEnrichment | null>({
+    queryKey: [
+      'trackers',
+      'books',
+      'enrich-preview',
+      target?.external_id ?? null,
+      target?.title ?? '',
+      target?.isbn_13 ?? null,
+      target?.genres ?? null,
+    ],
+    queryFn: async () => {
+      if (!target) return null;
+      const params = new URLSearchParams();
+      params.set('title', target.title);
+      if (target.authors?.[0]) params.set('author', target.authors[0]);
+      if (target.isbn_13) params.set('isbn_13', target.isbn_13);
+      if (target.isbn_10) params.set('isbn_10', target.isbn_10);
+      if (target.cover_url) params.set('cover_url', target.cover_url);
+      if (target.published_date) params.set('published_date', target.published_date);
+      if (target.publisher) params.set('publisher', target.publisher);
+      if (target.page_count) params.set('page_count', String(target.page_count));
+      if (target.genres) params.set('genres', target.genres);
+      const res = await api.get<BookPreviewEnrichment>(
+        `/trackers/books/enrich-preview?${params.toString()}`
+      );
+      return res || null;
+    },
+    enabled: Boolean(target) && enabled && needsEnrichment,
+    staleTime: 1000 * 60 * 30,
+  });
+};
+
 export const useResolveBookPreview = (
   rec: BookRecommendationItem | null,
   enabled = true
 ) => {
   const needsRemoteHydration = Boolean(
-    rec && (!rec.overview || !rec.google_books_id || rec.authors.length === 0)
+    rec &&
+      (!rec.overview ||
+        rec.authors.length === 0 ||
+        !rec.page_count ||
+        !rec.publisher ||
+        !rec.cover_url)
   );
 
   return useQuery<BookSearchResult | null>({

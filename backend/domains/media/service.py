@@ -12,6 +12,7 @@ from backend.domains.media.schemas import MediaUploadResponse
 
 MAX_IMAGE_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB
 MAX_IMAGE_DIMENSION = 960
+MAX_AVATAR_DIMENSION = 320
 ALLOWED_IMAGE_FORMATS = {"JPEG", "JPG", "PNG", "WEBP", "GIF", "BMP", "TIFF"}
 
 
@@ -67,12 +68,15 @@ def process_and_save_image(
                 content_type="image/gif",
             )
 
-        # 📸 Per foto normali (JPG, PNG, WebP): correggiamo EXIF, ridimensioniamo a max 960px e convertiamo in WebP
+        # 📸 Per foto normali (JPG, PNG, WebP): correggiamo EXIF, ridimensioniamo e convertiamo in WebP
         img = ImageOps.exif_transpose(img)
 
-        # Ridimensiona proporzionalmente per banner (max 960px)
-        if img.width > MAX_IMAGE_DIMENSION or img.height > MAX_IMAGE_DIMENSION:
-            img.thumbnail((MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION), Image.Resampling.LANCZOS)
+        max_dim = MAX_AVATAR_DIMENSION if folder_name == "profiles" else MAX_IMAGE_DIMENSION
+        webp_quality = 78 if folder_name == "profiles" else 82
+
+        # Ridimensiona proporzionalmente (320px per avatar profilo, 960px per banner/copertine)
+        if img.width > max_dim or img.height > max_dim:
+            img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
 
         # Gestione colori e trasparenza per WebP
         if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
@@ -85,7 +89,7 @@ def process_and_save_image(
         file_path = os.path.join(target_dir, filename)
 
         # Salvataggio ottimizzato in WebP
-        img.save(file_path, "WEBP", quality=82, method=6)
+        img.save(file_path, "WEBP", quality=webp_quality, method=6)
 
         final_size = os.path.getsize(file_path)
         final_url = f"/uploads/{folder_name}/{filename}"

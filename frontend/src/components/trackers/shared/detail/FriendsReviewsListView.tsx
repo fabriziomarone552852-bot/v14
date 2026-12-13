@@ -2,6 +2,7 @@
 import React from 'react';
 import { StarRating } from './StarRating';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
+import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 import type { AggregatedFriendReviewer } from '@/utils/ratingUtils';
 
 export interface FriendsReviewsListViewProps {
@@ -90,10 +91,11 @@ export const FriendsReviewsListView: React.FC<FriendsReviewsListViewProps> = ({
               className="bg-white border border-gray-200 rounded-2xl p-4 flex items-center justify-between cursor-pointer transition-shadow hover:shadow-md hover:border-blue-300 group"
             >
               <div className="flex items-center gap-4">
-                <img
-                  src={friend.avatar || '/default_avatar.png'}
-                  alt={friend.name}
-                  className="w-10 h-10 rounded-full border border-gray-200 object-cover"
+                <UserAvatar
+                  src={friend.avatar}
+                  username={friend.name}
+                  className="w-10 h-10 rounded-full border border-gray-200 bg-gray-100 text-gray-500 overflow-hidden flex items-center justify-center shrink-0"
+                  fallbackClassName="font-bold text-xs uppercase"
                 />
                 <span className="font-bold text-gray-900 text-base">{friend.name}</span>
               </div>

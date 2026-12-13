@@ -4,6 +4,7 @@ import type { MediaList, SeriesFriendDisplayItem } from '@/types/trackers';
 import type { TMDBProvidersResponse } from './useSeriesDetailModalLogic';
 import { TrackerDetailListsBar } from '@/components/trackers/shared/detail/TrackerDetailListsBar';
 import { DetailHeaderPlatforms } from '@/components/trackers/shared/detail/DetailHeaderPlatforms';
+import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 
 interface SeriesDetailHeaderProps {
   backdropUrl: string;
@@ -215,12 +216,13 @@ export const SeriesDetailHeader: React.FC<SeriesDetailHeaderProps> = ({
                   onClick={onOpenFriendsPanel}
                   className="relative group/friend cursor-pointer hover:z-30 transition-transform hover:scale-110"
                 >
-                  <img
+                  <UserAvatar
                     src={f.avatar}
-                    alt={f.name}
-                    className={`w-8 h-8 object-cover rounded-full border-2 bg-gray-200 shadow-md ${getStatusBorderColor(
+                    username={f.name}
+                    className={`w-8 h-8 rounded-full border-2 bg-gray-200 text-gray-500 overflow-hidden flex items-center justify-center shadow-md shrink-0 ${getStatusBorderColor(
                       f.status
                     )}`}
+                    fallbackClassName="font-bold text-[10px] uppercase"
                   />
                   <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-[10px] font-bold px-2 py-1 rounded opacity-0 group-hover/friend:opacity-100 transition-opacity whitespace-nowrap pointer-events-none shadow-lg">
                     {f.name}

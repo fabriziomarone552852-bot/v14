@@ -769,12 +769,15 @@ def get_match_results(
 
 @router.post("/sync/bingers/import")
 async def import_bingers_data(
+    background_tasks: BackgroundTasks,
     files: List[UploadFile] = File(...),
     current_user: User = Depends(get_current_app_user),
     db: Session = Depends(get_db),
 ):
     """Importa archivio ZIP o file CSV da Bingers per sincronizzare serie, episodi visti, voti e liste."""
-    return await bingers_sync.process_bingers_import(db, current_user, files)
+    return await bingers_sync.process_bingers_import(
+        db, current_user, files, background_tasks=background_tasks
+    )
 
 
 @router.get("/sync/bingers/export")

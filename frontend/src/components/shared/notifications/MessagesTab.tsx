@@ -2,6 +2,7 @@ import React from 'react';
 import { Clock } from 'lucide-react';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { SearchIcon, CloseIcon } from '@/components/shared/utils/Icons';
+import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 
 
 import type { NotificationResponse } from '@/types/notifications';
@@ -99,13 +100,12 @@ export const MessagesTab: React.FC<Props> = ({
                           }}
                         >
                           <div className="flex items-center gap-3">
-                            {friend.profile_picture_url ? (
-                              <img src={friend.profile_picture_url} alt={friend.username} className="w-8 h-8 rounded-full object-cover" />
-                            ) : (
-                              <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-xs">
-                                {friend.username.substring(0, 2).toUpperCase()}
-                              </div>
-                            )}
+                            <UserAvatar
+                              src={friend.profile_picture_url}
+                              username={friend.username}
+                              className="w-8 h-8 rounded-full overflow-hidden bg-blue-100 text-blue-600 flex items-center justify-center shrink-0"
+                              fallbackClassName="font-bold text-xs uppercase"
+                            />
                             <span className="font-bold text-gray-700">{friend.username}</span>
                           </div>
                         </div>

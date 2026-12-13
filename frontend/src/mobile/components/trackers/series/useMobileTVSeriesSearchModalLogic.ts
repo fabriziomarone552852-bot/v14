@@ -64,10 +64,15 @@ export function useMobileTVSeriesSearchModalLogic({
   const [draftFilters, setDraftFilters] = useState<MediaFilterState>(filters);
   const shouldAutoFocusRef = useRef(false);
 
+  const prevFiltersRef = useRef<MediaFilterState>(filters);
+
   useEffect(() => {
-    if (isOpen && !prevIsOpenRef.current) {
+    const justOpened = isOpen && !prevIsOpenRef.current;
+    const filtersChangedWhileOpen = isOpen && prevIsOpenRef.current && prevFiltersRef.current !== filters;
+
+    if (justOpened || filtersChangedWhileOpen) {
       setDraftFilters(filters);
-      if (!filters.globalSearch) {
+      if (justOpened && !filters.globalSearch) {
         onFilterChange({ ...filters, globalSearch: true });
       }
 
@@ -85,7 +90,7 @@ export function useMobileTVSeriesSearchModalLogic({
       if (hasInitialCategory) {
         shouldAutoFocusRef.current = false;
         setViewMode('results');
-      } else {
+      } else if (justOpened) {
         shouldAutoFocusRef.current = true;
         setViewMode('filters');
       }
@@ -94,6 +99,7 @@ export function useMobileTVSeriesSearchModalLogic({
       shouldAutoFocusRef.current = false;
     }
     prevIsOpenRef.current = isOpen;
+    prevFiltersRef.current = filters;
   }, [isOpen, debouncedQuery, filters, onFilterChange]);
 
   useEffect(() => {

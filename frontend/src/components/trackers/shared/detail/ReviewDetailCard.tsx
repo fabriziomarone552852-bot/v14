@@ -4,6 +4,7 @@ import { StarRating } from './StarRating';
 import { ReviewVisibilityIcon, getVisibilityLabel } from './ReviewVisibilityBadge';
 import { ReviewCommentItem } from './ReviewCommentItem';
 import { EditIcon, TrashIcon } from '@/components/shared/utils/Icons';
+import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 
 interface ReviewDetailCardProps {
   review: UnifiedReviewData;
@@ -86,10 +87,11 @@ export const ReviewDetailCard: React.FC<ReviewDetailCardProps> = ({
                   <ReviewVisibilityIcon visibility={review.review_visibility} className="w-5 h-5" />
                 </div>
               ) : (
-                <img
-                  src={review.author_avatar || '/default_avatar.png'}
-                  alt={review.author_name}
-                  className="w-10 h-10 rounded-full border border-gray-100 object-cover"
+                <UserAvatar
+                  src={review.author_avatar}
+                  username={review.author_name}
+                  className="w-10 h-10 rounded-full border border-gray-100 bg-gray-100 text-gray-500 overflow-hidden flex items-center justify-center shrink-0"
+                  fallbackClassName="font-bold text-xs uppercase"
                 />
               )}
               <div>

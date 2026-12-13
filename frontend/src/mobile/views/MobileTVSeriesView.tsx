@@ -83,6 +83,8 @@ export const MobileTVSeriesView: React.FC = () => {
       });
       setDebouncedQuery('');
       closeSeriesDetail();
+      setIsCatalogModalOpen(false);
+      setIsPersonalListsModalOpen(false);
       setIsFilterModalOpen(true);
     },
     [handleFilterChange, setDebouncedQuery, closeSeriesDetail, setIsFilterModalOpen]
@@ -97,12 +99,16 @@ export const MobileTVSeriesView: React.FC = () => {
       });
       setDebouncedQuery('');
       closeSeriesDetail();
+      setIsCatalogModalOpen(false);
+      setIsPersonalListsModalOpen(false);
       setIsFilterModalOpen(true);
     },
     [handleFilterChange, setDebouncedQuery, closeSeriesDetail, setIsFilterModalOpen]
   );
 
   const handleOpenSearch = useCallback(() => {
+    setIsCatalogModalOpen(false);
+    setIsPersonalListsModalOpen(false);
     setIsFilterModalOpen(true);
   }, [setIsFilterModalOpen]);
 

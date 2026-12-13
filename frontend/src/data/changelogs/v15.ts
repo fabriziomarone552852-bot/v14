@@ -3,28 +3,28 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
-    id: 'v15.10.0',
-    version: '15.10.0',
+    id: 'v15.9.5',
+    version: '15.9.5',
     date: 'Dicembre 2026',
-    title: 'Nuova Sezione Libri nei Trackers & Ordinamento Cataloghi',
+    title: 'Fix Import Bingers, Ricerca Genere Catalogo, Avatar & Amicizie Mobile',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
-      'Introdotta la nuova sezione completa Libri (/trackers/libri) su Desktop e Mobile: ricerca Google Books con fallback Open Library, arricchimento singolo al salvataggio per copertine HD e data di uscita italiana via Apple Books, e inserimento manuale.',
-      'Avanzamento lettura nativo per pagine o percentuale (%) senza obbligo pagine per Audiolibri, sessioni giornaliere per calendario e streak, 4 formati (Brossura, Copertina rigida, eBook, Audiolibro), diario recensioni con tag media, citazioni con pagina, liste miste e statistiche dedicate.',
-      'Impostato "Data ultima recensione" come ordinamento predefinito (e prima voce nel selettore) nei cataloghi Serie TV, Film, Libri e Liste Personali su Web e Mobile.',
+      'Ottimizzata e stabilizzata l\'importazione di archivi ZIP Bingers molto grandi (prefetch parallelo TMDB, query DB in batch e sincronizzazione episodi in background).',
+      'Velocizzato il caricamento degli avatar nella lista amici con cache HTTP immutabile su /uploads e compressione dedicata WebP (320px).',
+      'Risolti i bug su Mobile relativi al click sui generi dal Catalogo Film/Serie TV, agli episodi futuri nel Diario Serie TV, alle immagini rotte nei messaggi effimeri e all\'aggiornamento immediato delle amicizie accettate.',
     ],
-    features: [
-      'Trackers — Sezione Libri (Desktop & Mobile): catalogo personale con 5 stati (Da leggere, In lettura, Letto, In pausa, Abbandonato), ricerca esterna Google Books + fallback Open Library, inserimento manuale, arricchimento singolo al salvataggio (Open Library HD → Apple Books IT → Google Books) e vista Mobile a 3 slide circolari (Uscite & Timeline, In Lettura, Dashboard).',
-      'Trackers — Libri Consigliati (Desktop & Mobile): nuova colonna destra "Consigliati" nella Panoramica Desktop (con spostamento di Avanzamento Lettura & Sessioni nella scheda dedicata in sidebar) e carosello orizzontale su Mobile, alimentati da Big Book API con cache persistente su DB, fallback automatico Google Books e modale di anteprima per aggiungere subito i titoli suggeriti.',
-      'Trackers — Progresso & Statistiche Libri: tracciamento avanzamento in pagine o percentuale (%) con sessioni giornaliere leggere, 4 formati di lettura, diario letture/riletture (incluso Inserimento Storico), tag recensioni, citazioni con numero pagina, liste miste, estrazione casuale "Cosa leggere oggi?" e statistiche filtrate per periodo.',
-      'Trackers (Web & Mobile): nuovo ordinamento predefinito "Data ultima recensione" (prima voce del menu "Ordina per") nei cataloghi Serie TV, Film, Libri e Liste Personali, con fallback automatico alla data di aggiunta in lista per i titoli privi di recensione.',
-    ],
+    features: [],
     improvements: [
-      'Trackers Condivisi: centralizzata la risoluzione URL copertine (trackerImageUtils.ts) per supportare trasparentemente URL esterni HD, upload locali e percorsi TMDB in tutti i componenti condivisi.',
-      'Trackers (Web & Mobile): nei filtri e nella ricerca di Film, Serie TV e Libri compaiono ora esclusivamente le liste personali che contengono almeno un elemento del relativo gruppo, nascondendo le liste con 0 elementi di quel tipo.',
+      'Importazione Bingers: aggiunti prefetch parallelo TMDB, elaborazione in batch delle visioni, sincronizzazione episodi in background, supporto stato "stopped" e lookup automatico TVDB->TMDB.',
+      'Avatar & Media: aggiunta cache HTTP immutabile (max-age 1 anno) sui file in /uploads, ridimensionamento WebP dedicato (320px) per le foto profilo e componente unificato UserAvatar con decoding asincrono e fallback automatico alle iniziali.',
     ],
-    fixes: [],
+    fixes: [
+      'Importazione Bingers & Letterboxd (Web & Mobile): risolto l\'errore "Cannot read properties of undefined (reading \'join\')" escludendo i caricamenti multipart/sync dall\'Outbox Offline e aggiungendo guardie difensive su risposte e timeout.',
+      'Trackers Mobile (Film & Serie TV): cliccando su un genere o piattaforma dal dettaglio aperto dentro il Catalogo o le Liste Personali, il Catalogo ora si chiude correttamente mostrando subito la ricerca filtrata.',
+      'Diario Serie TV Mobile: esclusi gli episodi non ancora usciti (o TBA) dalle sezioni "I prossimi da guardare", "Da riprendere" e "Nuove serie", mantenendoli visibili nella slide dedicata alle Prossime Uscite.',
+      'Messaggi Effimeri & Social (Desktop & Mobile): risolte le immagini profilo rotte su Mobile nei messaggi e nei dettagli recensioni/amici; corretto inoltre l\'aggiornamento immediato delle amicizie accettate su Mobile all\'arrivo della notifica o al riavvio dell\'app.',
+    ],
   },
   {
     id: 'v15.9.4',

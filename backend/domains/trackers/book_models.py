@@ -149,6 +149,8 @@ class UserBookTracking(Base):
 
     custom_poster_path: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     custom_backdrop_path: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    custom_title: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    custom_authors: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     custom_series_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     custom_series_position: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 

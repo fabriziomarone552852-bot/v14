@@ -220,10 +220,14 @@ apiClient.interceptors.response.use(
     const isNetworkError = !error.response || error.code === 'ERR_NETWORK' || error.code === 'ECONNABORTED';
     const method = (originalRequest?.method?.toUpperCase() || '') as OutboxHttpMethod;
     const isMutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+    const isMultipartUpload =
+      typeof FormData !== 'undefined' && originalRequest?.data instanceof FormData;
     const isExcluded =
+      isMultipartUpload ||
       originalRequest?.url?.includes('/auth/') ||
       originalRequest?.url?.includes('/feedback/reports') ||
-      originalRequest?.url?.includes('/media/');
+      originalRequest?.url?.includes('/media/') ||
+      originalRequest?.url?.includes('/trackers/sync/');
 
     if (isNetworkError && isMutating && !isExcluded && !originalRequest?._skipOutbox && originalRequest) {
       useNetworkStore.getState().setServerReachable(false);

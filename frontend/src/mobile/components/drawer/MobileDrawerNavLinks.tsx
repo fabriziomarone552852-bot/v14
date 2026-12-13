@@ -1,4 +1,5 @@
 import React from 'react';
+import { ENABLE_BOOKS_TRACKER } from '@/config/featureFlags';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -144,14 +145,16 @@ export const MobileDrawerNavLinks: React.FC<MobileDrawerNavLinksProps> = ({
                 <span className="text-sm">Film</span>
               </Link>
 
-              <Link
-                to="/trackers/libri"
-                onClick={onClose}
-                className={getSubLinkClasses(isActive('/trackers/libri'))}
-              >
-                <BookIcon className="w-4 h-4 shrink-0" />
-                <span className="text-sm">Libri</span>
-              </Link>
+              {ENABLE_BOOKS_TRACKER && (
+                <Link
+                  to="/trackers/libri"
+                  onClick={onClose}
+                  className={getSubLinkClasses(isActive('/trackers/libri'))}
+                >
+                  <BookIcon className="w-4 h-4 shrink-0" />
+                  <span className="text-sm">Libri</span>
+                </Link>
+              )}
             </div>
           )}
         </div>

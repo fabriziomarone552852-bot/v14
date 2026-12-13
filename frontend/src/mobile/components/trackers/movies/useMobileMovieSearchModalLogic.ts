@@ -64,10 +64,15 @@ export function useMobileMovieSearchModalLogic({
   const [draftFilters, setDraftFilters] = useState<MovieFilters>(filters);
   const shouldAutoFocusRef = useRef(false);
 
+  const prevFiltersRef = useRef<MovieFilters>(filters);
+
   useEffect(() => {
-    if (isOpen && !prevIsOpenRef.current) {
+    const justOpened = isOpen && !prevIsOpenRef.current;
+    const filtersChangedWhileOpen = isOpen && prevIsOpenRef.current && prevFiltersRef.current !== filters;
+
+    if (justOpened || filtersChangedWhileOpen) {
       setDraftFilters(filters);
-      if (!filters.globalSearch) {
+      if (justOpened && !filters.globalSearch) {
         onFilterChange({ ...filters, globalSearch: true });
       }
 
@@ -85,7 +90,7 @@ export function useMobileMovieSearchModalLogic({
       if (hasInitialCategory) {
         shouldAutoFocusRef.current = false;
         setViewMode('results');
-      } else {
+      } else if (justOpened) {
         shouldAutoFocusRef.current = true;
         setViewMode('filters');
       }
@@ -94,6 +99,7 @@ export function useMobileMovieSearchModalLogic({
       shouldAutoFocusRef.current = false;
     }
     prevIsOpenRef.current = isOpen;
+    prevFiltersRef.current = filters;
   }, [isOpen, debouncedQuery, filters, onFilterChange]);
 
   useEffect(() => {

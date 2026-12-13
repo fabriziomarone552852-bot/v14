@@ -1,4 +1,5 @@
 import React from 'react';
+import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 import type { SeriesFriendDisplayItem } from '@/types/trackers';
 import { getMediaStatusLabel, type MediaType } from '@/utils/mediaStatusTheme';
 import { TrackerDetailSideDrawer } from './TrackerDetailSideDrawer';
@@ -34,10 +35,11 @@ export const TrackerDetailFriendsDrawer: React.FC<TrackerDetailFriendsDrawerProp
           key={f.id}
           className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded-xl transition-colors cursor-pointer group/item"
         >
-          <img
+          <UserAvatar
             src={f.avatar}
-            alt={f.name}
-            className={`w-10 h-10 rounded-full border-2 bg-gray-200 object-cover ${getStatusBorderColor(f.status)}`}
+            username={f.name}
+            className={`w-10 h-10 rounded-full border-2 bg-gray-200 text-gray-500 overflow-hidden flex items-center justify-center shrink-0 ${getStatusBorderColor(f.status)}`}
+            fallbackClassName="font-bold text-xs uppercase"
           />
           <div className="flex-1 min-w-0">
             <p className="font-bold text-gray-900 truncate text-sm group-hover/item:text-blue-600 transition-colors">

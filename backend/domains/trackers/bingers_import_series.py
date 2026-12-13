@@ -1,9 +1,10 @@
 """
 Bingers CSV import handlers for TV Series & Episodes.
+Uses preloaded caches to avoid per-row N+1 DB queries and flushes on large imports.
 """
 
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -33,6 +34,7 @@ async def import_series_library_row(
     series_cache: Dict[int, TMDBSeries],
     existing_trackings: Dict[int, UserSeriesTracking],
     fav_series_list_holder: List[Optional[MediaList]],
+    fav_series_ids: Set[int],
     result: Dict[str, Any],
 ) -> None:
     """Import a single TV show row from library.csv."""
@@ -42,7 +44,7 @@ async def import_series_library_row(
     stopped_watching_at = (row.get("stopped_watching_at") or "").strip()
     for_later_at = (row.get("for_later_at") or "").strip()
 
-    if stopped_watching_at or list_status in ("stopped_watching", "dropped"):
+    if stopped_watching_at or list_status in ("stopped_watching", "stopped", "dropped"):
         status_val = "dropped"
     elif for_later_at or list_status in ("for_later", "to_watch"):
         status_val = "to_watch"
@@ -86,13 +88,7 @@ async def import_series_library_row(
             db.flush()
             fav_series_list_holder[0] = fav_list
 
-        fav_exists = db.execute(
-            select(MediaListItem.id).where(
-                MediaListItem.list_id == fav_list.id,
-                MediaListItem.series_tmdb_id == tmdb_id,
-            )
-        ).scalar_one_or_none()
-        if not fav_exists:
+        if tmdb_id not in fav_series_ids:
             db.add(
                 MediaListItem(
                     list_id=fav_list.id,
@@ -100,6 +96,7 @@ async def import_series_library_row(
                     media_type="tv",
                 )
             )
+            fav_series_ids.add(tmdb_id)
 
 
 async def import_episode_watch_row(
@@ -111,6 +108,8 @@ async def import_episode_watch_row(
     ep_num: int,
     series_cache: Dict[int, TMDBSeries],
     existing_series_trackings: Dict[int, UserSeriesTracking],
+    episodes_cache: Dict[Tuple[int, int, int], TMDBEpisode],
+    existing_ep_logs: Dict[int, List[UserEpisodeLog]],
     result: Dict[str, Any],
     watches_map: Dict[Tuple[int, int, int], List[UserEpisodeLog]],
     watches_timestamps: Dict[Tuple[int, int, int], datetime],
@@ -127,35 +126,20 @@ async def import_episode_watch_row(
     # Ensure series is tracked in user's library (even if watches.csv is uploaded standalone)
     tracking = existing_series_trackings.get(tmdb_id)
     if not tracking:
-        tracking = db.execute(
-            select(UserSeriesTracking).where(
-                UserSeriesTracking.user_id == user.id,
-                UserSeriesTracking.series_tmdb_id == tmdb_id,
-            )
-        ).scalar_one_or_none()
-        if not tracking:
-            tracking = UserSeriesTracking(
-                user_id=user.id,
-                series_tmdb_id=tmdb_id,
-                status="watching" if season_num > 0 else "to_watch",
-                added_at=first_watched or watched_at,
-            )
-            db.add(tracking)
-            db.flush()
-            result["series_imported"] += 1
+        tracking = UserSeriesTracking(
+            user_id=user.id,
+            series_tmdb_id=tmdb_id,
+            status="watching" if season_num > 0 else "to_watch",
+            added_at=first_watched or watched_at,
+        )
+        db.add(tracking)
         existing_series_trackings[tmdb_id] = tracking
+        result["series_imported"] += 1
     elif tracking.status == "to_watch" and season_num > 0:
         tracking.status = "watching"
         tracking.updated_at = datetime.now(timezone.utc)
 
-    ep = db.execute(
-        select(TMDBEpisode).where(
-            TMDBEpisode.series_tmdb_id == tmdb_id,
-            TMDBEpisode.season_number == season_num,
-            TMDBEpisode.episode_number == ep_num,
-        )
-    ).scalar_one_or_none()
-
+    ep = episodes_cache.get(key)
     if not ep:
         ep = TMDBEpisode(
             series_tmdb_id=tmdb_id,
@@ -165,33 +149,26 @@ async def import_episode_watch_row(
         )
         db.add(ep)
         db.flush()
+        episodes_cache[key] = ep
 
     plays_str = (row.get("plays") or "1").strip()
     plays = max(1, int(plays_str) if plays_str.isdigit() else 1)
 
-    existing_logs = db.execute(
-        select(UserEpisodeLog)
-        .where(
-            UserEpisodeLog.user_id == user.id,
-            UserEpisodeLog.episode_id == ep.id,
-        )
-        .order_by(UserEpisodeLog.watched_at.desc())
-    ).scalars().all()
-
+    ep_logs = existing_ep_logs.setdefault(ep.id, [])
     watches_map.setdefault(key, [])
 
     matching_last = next(
-        (el for el in existing_logs if timestamps_match_within(el.watched_at, watched_at)),
+        (el for el in ep_logs if timestamps_match_within(el.watched_at, watched_at)),
         None,
     )
     has_first = bool(
         first_watched
-        and any(timestamps_match_within(el.watched_at, first_watched) for el in existing_logs)
+        and any(timestamps_match_within(el.watched_at, first_watched) for el in ep_logs)
     )
 
     if matching_last:
         watches_map[key].append(matching_last)
-        missing_count = max(0, plays - len(existing_logs))
+        missing_count = max(0, plays - len(ep_logs))
         for _ in range(missing_count):
             new_log = UserEpisodeLog(
                 user_id=user.id,
@@ -199,11 +176,11 @@ async def import_episode_watch_row(
                 watched_at=watched_at,
             )
             db.add(new_log)
-            db.flush()
+            ep_logs.append(new_log)
             watches_map[key].append(new_log)
             result["episodes_logged"] += 1
     else:
-        count_to_create = max(1, plays - len(existing_logs)) if has_first else plays
+        count_to_create = max(1, plays - len(ep_logs)) if has_first else plays
         initial_ts = first_watched or watched_at
         for idx in range(count_to_create):
             use_first_ts = (not has_first) and count_to_create > 1 and idx == 0
@@ -214,7 +191,7 @@ async def import_episode_watch_row(
                 watched_at=log_ts,
             )
             db.add(new_log)
-            db.flush()
+            ep_logs.append(new_log)
             watches_map[key].append(new_log)
             result["episodes_logged"] += 1
 
@@ -227,6 +204,8 @@ async def import_episode_or_series_rating_row(
     raw_rating: float,
     vita_rating: float,
     series_cache: Dict[int, TMDBSeries],
+    episodes_cache: Dict[Tuple[int, int, int], TMDBEpisode],
+    existing_ep_logs: Dict[int, List[UserEpisodeLog]],
     result: Dict[str, Any],
     watches_map: Dict[Tuple[int, int, int], List[UserEpisodeLog]],
     watches_timestamps: Dict[Tuple[int, int, int], datetime],
@@ -240,24 +219,26 @@ async def import_episode_or_series_rating_row(
         ep_num = int(episode_str)
         key = (tmdb_id, season_num, ep_num)
 
-        ep = db.execute(
-            select(TMDBEpisode).where(
-                TMDBEpisode.series_tmdb_id == tmdb_id,
-                TMDBEpisode.season_number == season_num,
-                TMDBEpisode.episode_number == ep_num,
-            )
-        ).scalar_one_or_none()
-
+        ep = episodes_cache.get(key)
         if not ep:
-            await ensure_tmdb_series(db, tmdb_id, row, series_cache)
-            ep = TMDBEpisode(
-                series_tmdb_id=tmdb_id,
-                season_number=season_num,
-                episode_number=ep_num,
-                title=f"Episodio {ep_num}",
-            )
-            db.add(ep)
-            db.flush()
+            ep = db.execute(
+                select(TMDBEpisode).where(
+                    TMDBEpisode.series_tmdb_id == tmdb_id,
+                    TMDBEpisode.season_number == season_num,
+                    TMDBEpisode.episode_number == ep_num,
+                )
+            ).scalar_one_or_none()
+            if not ep:
+                await ensure_tmdb_series(db, tmdb_id, row, series_cache)
+                ep = TMDBEpisode(
+                    series_tmdb_id=tmdb_id,
+                    season_number=season_num,
+                    episode_number=ep_num,
+                    title=f"Episodio {ep_num}",
+                )
+                db.add(ep)
+                db.flush()
+            episodes_cache[key] = ep
 
         target_log: Optional[UserEpisodeLog] = None
 
@@ -268,20 +249,28 @@ async def import_episode_or_series_rating_row(
                     break
 
         if not target_log:
-            existing_logs = db.execute(
-                select(UserEpisodeLog)
-                .where(UserEpisodeLog.user_id == user.id, UserEpisodeLog.episode_id == ep.id)
-                .order_by(UserEpisodeLog.watched_at.desc())
-            ).scalars().all()
+            ep_logs = existing_ep_logs.get(ep.id)
+            if ep_logs is None:
+                ep_logs = list(
+                    db.execute(
+                        select(UserEpisodeLog)
+                        .where(
+                            UserEpisodeLog.user_id == user.id,
+                            UserEpisodeLog.episode_id == ep.id,
+                        )
+                        .order_by(UserEpisodeLog.watched_at.desc())
+                    ).scalars().all()
+                )
+                existing_ep_logs[ep.id] = ep_logs
 
-            for l in existing_logs:
+            for l in ep_logs:
                 if (l.rating is None and not l.notes) or l.rating == raw_rating:
                     target_log = l
                     break
 
             if not target_log:
                 b_ts = watches_timestamps.get(key)
-                for l in existing_logs:
+                for l in ep_logs:
                     if l.rating in (vita_rating, raw_rating):
                         if not b_ts or timestamps_match_within(l.watched_at, b_ts):
                             l.rating = vita_rating
@@ -296,7 +285,7 @@ async def import_episode_or_series_rating_row(
                         watched_at=watches_timestamps.get(key) or datetime.now(timezone.utc),
                     )
                     db.add(target_log)
-                    db.flush()
+                    ep_logs.append(target_log)
                     result["ratings_imported"] += 1
                     return
 
@@ -330,7 +319,6 @@ async def import_episode_or_series_rating_row(
                 watched_at=datetime.now(timezone.utc),
             )
             db.add(new_sl)
-            db.flush()
             result["ratings_imported"] += 1
             return
         elif existing_series_logs:
@@ -343,7 +331,6 @@ async def import_episode_or_series_rating_row(
                 watched_at=datetime.now(timezone.utc),
             )
             db.add(new_sl)
-            db.flush()
             result["ratings_imported"] += 1
             return
 

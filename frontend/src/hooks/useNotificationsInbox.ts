@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useSocial } from '@/hooks/useSocial';
 import { useAuth } from '@/context/AuthContext';
@@ -19,6 +20,15 @@ export const useNotificationsInbox = (options?: UseNotificationsInboxOptions) =>
   const { friends, pendingRequests, acceptRequest, removeFriendship } = useSocial();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  // Ricarica in background amicizie e notifiche ogni volta che l'utente apre l'Inbox
+  useEffect(() => {
+    if (isOpen) {
+      void queryClient.invalidateQueries({ queryKey: ['social'] });
+      void queryClient.invalidateQueries({ queryKey: ['interactions'] });
+    }
+  }, [isOpen, queryClient]);
 
   const [activeTab, setActiveTab] = useState<'notifiche' | 'messaggi'>('notifiche');
   const [isSearching, setIsSearching] = useState(false);

@@ -175,9 +175,23 @@ async def validation_exception_handler(request: Request, exc: ResponseValidation
         f.write("\n\n")
     return JSONResponse(status_code=500, content={"detail": "Response Validation Error"})
 
-# Serving file statici caricati su disco
+class ImmutableUploadsStaticFiles(StaticFiles):
+    """Serve uploaded immutable media files with long-lived HTTP caching."""
+
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
+# Serving file statici caricati su disco con cache HTTP immutabile (nomi file univoci UUID+timestamp)
 os.makedirs(get_settings().upload_dir, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=get_settings().upload_dir), name="uploads")
+app.mount(
+    "/uploads",
+    ImmutableUploadsStaticFiles(directory=get_settings().upload_dir),
+    name="uploads",
+)
 
 
 @app.get("/favicon.ico", include_in_schema=False)

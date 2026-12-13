@@ -1,11 +1,10 @@
 """
 Bingers CSV import handlers for Movies and Mixed Personal Lists (TV + Movies).
+Uses preloaded caches to avoid per-row N+1 DB queries and flushes on large imports.
 """
 
-import csv
-import io
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -35,6 +34,7 @@ async def import_movie_library_row(
     movie_cache: Dict[int, TMDBMovie],
     existing_movie_trackings: Dict[int, UserMovieTracking],
     fav_movie_list_holder: List[Optional[MediaList]],
+    fav_movie_ids: Set[int],
     result: Dict[str, Any],
 ) -> None:
     """
@@ -88,13 +88,7 @@ async def import_movie_library_row(
             db.flush()
             fav_movie_list_holder[0] = fav_list
 
-        fav_exists = db.execute(
-            select(MediaListItem.id).where(
-                MediaListItem.list_id == fav_list.id,
-                MediaListItem.movie_tmdb_id == tmdb_id,
-            )
-        ).scalar_one_or_none()
-        if not fav_exists:
+        if tmdb_id not in fav_movie_ids:
             db.add(
                 MediaListItem(
                     list_id=fav_list.id,
@@ -102,6 +96,7 @@ async def import_movie_library_row(
                     media_type="movie",
                 )
             )
+            fav_movie_ids.add(tmdb_id)
 
 
 async def import_movie_watch_row(
@@ -111,6 +106,7 @@ async def import_movie_watch_row(
     tmdb_id: int,
     movie_cache: Dict[int, TMDBMovie],
     existing_movie_trackings: Dict[int, UserMovieTracking],
+    existing_movie_logs: Dict[int, List[UserMovieLog]],
     result: Dict[str, Any],
     movie_watches_map: Dict[int, List[UserMovieLog]],
     movie_watches_timestamps: Dict[int, datetime],
@@ -128,16 +124,6 @@ async def import_movie_watch_row(
 
     # Ensure UserMovieTracking exists and is promoted to 'watched'
     tracking = existing_movie_trackings.get(tmdb_id)
-    if not tracking:
-        tracking = db.execute(
-            select(UserMovieTracking).where(
-                UserMovieTracking.user_id == user.id,
-                UserMovieTracking.movie_tmdb_id == tmdb_id,
-            )
-        ).scalar_one_or_none()
-        if tracking:
-            existing_movie_trackings[tmdb_id] = tracking
-
     if tracking:
         if tracking.status != "watched":
             tracking.status = "watched"
@@ -150,37 +136,28 @@ async def import_movie_watch_row(
             added_at=first_watched or watched_at,
         )
         db.add(tracking)
-        db.flush()
         existing_movie_trackings[tmdb_id] = tracking
         result["movies_imported"] += 1
 
     plays_str = (row.get("plays") or "1").strip()
     plays = max(1, int(plays_str) if plays_str.isdigit() else 1)
 
-    existing_logs = db.execute(
-        select(UserMovieLog)
-        .where(
-            UserMovieLog.user_id == user.id,
-            UserMovieLog.movie_tmdb_id == tmdb_id,
-        )
-        .order_by(UserMovieLog.watched_at.desc())
-    ).scalars().all()
-
+    movie_logs = existing_movie_logs.setdefault(tmdb_id, [])
     movie_watches_map.setdefault(tmdb_id, [])
 
     matching_last = next(
-        (el for el in existing_logs if timestamps_match_within(el.watched_at, watched_at)),
+        (el for el in movie_logs if timestamps_match_within(el.watched_at, watched_at)),
         None,
     )
     has_first = bool(
         first_watched
-        and any(timestamps_match_within(el.watched_at, first_watched) for el in existing_logs)
+        and any(timestamps_match_within(el.watched_at, first_watched) for el in movie_logs)
     )
 
     if matching_last:
         movie_watches_map[tmdb_id].append(matching_last)
         # If plays increased with identical timestamp, add only missing watches
-        missing_count = max(0, plays - len(existing_logs))
+        missing_count = max(0, plays - len(movie_logs))
         for _ in range(missing_count):
             new_log = UserMovieLog(
                 user_id=user.id,
@@ -188,12 +165,12 @@ async def import_movie_watch_row(
                 watched_at=watched_at,
             )
             db.add(new_log)
-            db.flush()
+            movie_logs.append(new_log)
             movie_watches_map[tmdb_id].append(new_log)
             result["movie_watches_logged"] += 1
     else:
         # If first watch is already recorded, only add the new rewatch(es) needed to reach `plays`
-        count_to_create = max(1, plays - len(existing_logs)) if has_first else plays
+        count_to_create = max(1, plays - len(movie_logs)) if has_first else plays
         initial_ts = first_watched or watched_at
         for idx in range(count_to_create):
             use_first_ts = (not has_first) and count_to_create > 1 and idx == 0
@@ -204,7 +181,7 @@ async def import_movie_watch_row(
                 watched_at=log_ts,
             )
             db.add(new_log)
-            db.flush()
+            movie_logs.append(new_log)
             movie_watches_map[tmdb_id].append(new_log)
             result["movie_watches_logged"] += 1
 
@@ -218,6 +195,7 @@ async def import_movie_rating_row(
     vita_rating: float,
     movie_cache: Dict[int, TMDBMovie],
     existing_movie_trackings: Dict[int, UserMovieTracking],
+    existing_movie_logs: Dict[int, List[UserMovieLog]],
     result: Dict[str, Any],
     movie_watches_map: Dict[int, List[UserMovieLog]],
     movie_watches_timestamps: Dict[int, datetime],
@@ -227,23 +205,15 @@ async def import_movie_rating_row(
 
     tracking = existing_movie_trackings.get(tmdb_id)
     if not tracking:
-        tracking = db.execute(
-            select(UserMovieTracking).where(
-                UserMovieTracking.user_id == user.id,
-                UserMovieTracking.movie_tmdb_id == tmdb_id,
-            )
-        ).scalar_one_or_none()
-        if not tracking:
-            tracking = UserMovieTracking(
-                user_id=user.id,
-                movie_tmdb_id=tmdb_id,
-                status="watched",
-                added_at=movie_watches_timestamps.get(tmdb_id) or datetime.now(timezone.utc),
-            )
-            db.add(tracking)
-            db.flush()
-            result["movies_imported"] += 1
+        tracking = UserMovieTracking(
+            user_id=user.id,
+            movie_tmdb_id=tmdb_id,
+            status="watched",
+            added_at=movie_watches_timestamps.get(tmdb_id) or datetime.now(timezone.utc),
+        )
+        db.add(tracking)
         existing_movie_trackings[tmdb_id] = tracking
+        result["movies_imported"] += 1
 
     # A rated movie is definitely watched even if watches.csv was missing or omitted it
     if tracking.status != "watched":
@@ -259,20 +229,15 @@ async def import_movie_rating_row(
                 break
 
     if not target_log:
-        existing_logs = db.execute(
-            select(UserMovieLog)
-            .where(UserMovieLog.user_id == user.id, UserMovieLog.movie_tmdb_id == tmdb_id)
-            .order_by(UserMovieLog.watched_at.desc())
-        ).scalars().all()
-
-        for l in existing_logs:
+        movie_logs = existing_movie_logs.setdefault(tmdb_id, [])
+        for l in movie_logs:
             if (l.rating is None and not l.notes) or l.rating == raw_rating:
                 target_log = l
                 break
 
         if not target_log:
             b_ts = movie_watches_timestamps.get(tmdb_id)
-            for l in existing_logs:
+            for l in movie_logs:
                 if l.rating in (vita_rating, raw_rating):
                     if not b_ts or timestamps_match_within(l.watched_at, b_ts):
                         l.rating = vita_rating
@@ -287,7 +252,7 @@ async def import_movie_rating_row(
                     watched_at=b_ts or datetime.now(timezone.utc),
                 )
                 db.add(new_log)
-                db.flush()
+                movie_logs.append(new_log)
                 result["ratings_imported"] += 1
                 return
 
@@ -297,26 +262,38 @@ async def import_movie_rating_row(
         result["ratings_imported"] += 1
 
 
-async def import_mixed_lists_csv(
+async def import_mixed_lists_rows(
     db: Session,
     user: User,
-    csv_text: str,
+    list_rows: List[Dict[str, str]],
     series_cache: Dict[int, TMDBSeries],
     movie_cache: Dict[int, TMDBMovie],
     result: Dict[str, Any],
 ) -> None:
-    """Import personal lists from lists.csv supporting both TV shows and Movies."""
-    reader = csv.DictReader(io.StringIO(csv_text))
+    """Import personal lists from lists.csv rows supporting both TV shows and Movies."""
+    if not list_rows:
+        return
 
     existing_lists = {
         lst.name.strip().lower(): lst
         for lst in db.execute(select(MediaList).where(MediaList.user_id == user.id)).scalars().all()
     }
 
-    lists_created_set = set()
+    existing_list_ids = [lst.id for lst in existing_lists.values()]
+    existing_items: Set[Tuple[int, str, int]] = set()
+    if existing_list_ids:
+        for item in db.execute(
+            select(MediaListItem).where(MediaListItem.list_id.in_(existing_list_ids))
+        ).scalars().all():
+            if item.movie_tmdb_id is not None:
+                existing_items.add((item.list_id, "movie", item.movie_tmdb_id))
+            if item.series_tmdb_id is not None:
+                existing_items.add((item.list_id, "tv", item.series_tmdb_id))
+
+    lists_created_set: Set[str] = set()
     order_counters: Dict[int, int] = {}
 
-    for row in reader:
+    for row in list_rows:
         list_name = (row.get("list_name") or "").strip()
         if not list_name:
             continue
@@ -349,13 +326,8 @@ async def import_mixed_lists_csv(
 
         if item_type == "movie":
             await ensure_tmdb_movie(db, tmdb_id, row, movie_cache)
-            item_exists = db.execute(
-                select(MediaListItem.id).where(
-                    MediaListItem.list_id == media_list.id,
-                    MediaListItem.movie_tmdb_id == tmdb_id,
-                )
-            ).scalar_one_or_none()
-            if not item_exists:
+            item_key = (media_list.id, "movie", tmdb_id)
+            if item_key not in existing_items:
                 db.add(
                     MediaListItem(
                         list_id=media_list.id,
@@ -364,16 +336,12 @@ async def import_mixed_lists_csv(
                         sort_order=next_sort,
                     )
                 )
+                existing_items.add(item_key)
                 order_counters[media_list.id] = next_sort + 1
         else:
             await ensure_tmdb_series(db, tmdb_id, row, series_cache)
-            item_exists = db.execute(
-                select(MediaListItem.id).where(
-                    MediaListItem.list_id == media_list.id,
-                    MediaListItem.series_tmdb_id == tmdb_id,
-                )
-            ).scalar_one_or_none()
-            if not item_exists:
+            item_key = (media_list.id, "tv", tmdb_id)
+            if item_key not in existing_items:
                 db.add(
                     MediaListItem(
                         list_id=media_list.id,
@@ -382,6 +350,7 @@ async def import_mixed_lists_csv(
                         sort_order=next_sort,
                     )
                 )
+                existing_items.add(item_key)
                 order_counters[media_list.id] = next_sort + 1
 
     result["lists_created"] += len(lists_created_set)

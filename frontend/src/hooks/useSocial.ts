@@ -11,6 +11,8 @@ export const useSocial = () => {
       const res = await api.get<FriendshipResponse[]>('/social/friends');
       return Array.isArray(res) ? res : [];
     },
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const { data: pendingRequests = [] as FriendshipResponse[], isLoading: isLoadingPending } = useQuery<FriendshipResponse[]>({
@@ -19,6 +21,8 @@ export const useSocial = () => {
       const res = await api.get<FriendshipResponse[]>('/social/friends/pending');
       return Array.isArray(res) ? res : [];
     },
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const { data: sentRequests = [] as FriendshipResponse[], isLoading: isLoadingSent } = useQuery<FriendshipResponse[]>({
@@ -27,6 +31,8 @@ export const useSocial = () => {
       const res = await api.get<FriendshipResponse[]>('/social/friends/pending/sent');
       return Array.isArray(res) ? res : [];
     },
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const searchUser = useMutation<FriendStatusResponse[], Error, string>({

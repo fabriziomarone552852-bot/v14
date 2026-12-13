@@ -1,46 +1,35 @@
 // src/components/trackers/books/detail/BookDetailModal.tsx
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { BookOpen, Plus } from 'lucide-react';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { resolveTrackerImageUrl } from '@/utils/trackerImageUtils';
 import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
-import { findTrackedBookForRecommendation } from '@/utils/bookRecommendationsUtils';
 import { TrackerDetailListsDrawer } from '@/components/trackers/shared/detail/TrackerDetailListsDrawer';
 import { TrackerDetailFriendsDrawer } from '@/components/trackers/shared/detail/TrackerDetailFriendsDrawer';
 import { TrackerListManagerModal } from '@/components/trackers/shared/detail/TrackerListManagerModal';
 import { TrackerListDetailModal } from '@/components/trackers/shared/detail/TrackerListDetailModal';
 import { TrackerImageModal } from '@/components/trackers/shared/detail/TrackerImageModal';
-import { useMediaLists } from '@/hooks/queries/useTrackersQueries';
-import {
-  useBookDetail,
-  useBookFriendsReviews,
-  useBookRecommendations,
-} from '@/hooks/queries/useBookQueries';
-import { resolveImageUrl } from '@/utils/imageUtils';
+import { useBookDetailModalLogic } from '@/hooks/trackers/useBookDetailModalLogic';
 import { BookDetailHeader } from './BookDetailHeader';
 import { BookDetailSidebar } from './BookDetailSidebar';
 import { BookOverviewTab } from './BookOverviewTab';
 import { BookReadingTab } from './BookReadingTab';
 import { BookReviewTab } from './BookReviewTab';
 import { BookRecommendationPreviewModal } from './BookRecommendationPreviewModal';
-import {
-  extractBookId,
-  findMatchingTrackedBook,
-  isBookSearchResult,
-  searchResultToPreviewBook,
-  type Book,
-  type BookDetailTarget,
-  type BookLogCreatePayload,
-  type BookLogUpdatePayload,
-  type BookProgressPayload,
-  type BookRecommendationItem,
-  type BookSearchResult,
-  type BookStatus,
-  type BookUpdatePayload,
+import { BookEditionEditModal } from './BookEditionEditModal';
+import { BookOwnedModal } from './BookOwnedModal';
+import type {
+  Book,
+  BookDetailTarget,
+  BookLogCreatePayload,
+  BookLogUpdatePayload,
+  BookProgressPayload,
+  BookSearchResult,
+  BookStatus,
+  BookUpdatePayload,
 } from '@/types/books';
 import type { BookDetailTabType } from '@/hooks/trackers/useBookPageLogic';
-import type { SeriesFriendDisplayItem } from '@/types/trackers';
 
 interface BookDetailModalProps {
   isOpen: boolean;
@@ -88,115 +77,45 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
   zIndexClass = 'z-[10020]',
 }) => {
   const posterRef = useRef<HTMLDivElement>(null);
-  const [isWritingReview, setIsWritingReview] = useState(false);
-  const [isAdding, setIsAdding] = useState(false);
-  const [previewRecommendation, setPreviewRecommendation] =
-    useState<BookRecommendationItem | null>(null);
-
-  const trackedBook = useMemo(
-    () => findMatchingTrackedBook(allBooks, bookTarget),
-    [allBooks, bookTarget]
-  );
-  const targetId = trackedBook?.book_id ?? extractBookId(bookTarget);
-  const { data: fetchedBook } = useBookDetail(targetId, isOpen && !trackedBook && targetId > 0);
-
-  const previewBook = useMemo(() => {
-    if (trackedBook || fetchedBook) return null;
-    return isBookSearchResult(bookTarget) ? searchResultToPreviewBook(bookTarget) : null;
-  }, [trackedBook, fetchedBook, bookTarget]);
-
-  const book = trackedBook || fetchedBook || previewBook;
-  const isTracked = Boolean(trackedBook || (fetchedBook && fetchedBook.status !== 'untracked'));
-
-  const { data: myLists = [] } = useMediaLists();
-  const { data: friendsLogs = [], isLoading: isFriendsLoading } = useBookFriendsReviews(
-    targetId,
-    isOpen && targetId > 0
-  );
-  const { data: recommendationsData, isLoading: isRecommendationsLoading } =
-    useBookRecommendations(targetId, isOpen && targetId > 0);
-
   const [activeTab, setActiveTab] = useState<BookDetailTabType>(initialTab);
+  const [isWritingReview, setIsWritingReview] = useState(false);
   const [showFriendsPanel, setShowFriendsPanel] = useState(false);
   const [showListsPanel, setShowListsPanel] = useState(false);
   const [isListManagerOpen, setIsListManagerOpen] = useState(false);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
+  const [isEditionModalOpen, setIsEditionModalOpen] = useState(false);
+  const [isOwnedModalOpen, setIsOwnedModalOpen] = useState(false);
   const [listDetailId, setListDetailId] = useState<number | null>(null);
 
-  const listsWithBook = useMemo(
-    () =>
-      targetId > 0
-        ? myLists.filter((l) =>
-            (l.items || []).some((it) => it.book_id === targetId || it.book?.id === targetId)
-          )
-        : [],
-    [myLists, targetId]
-  );
-
-  const friendsDisplay = useMemo<SeriesFriendDisplayItem[]>(() => {
-    const seen = new Set<number>();
-    const out: SeriesFriendDisplayItem[] = [];
-    for (const fl of friendsLogs) {
-      if (seen.has(fl.friend_id)) continue;
-      seen.add(fl.friend_id);
-      out.push({
-        id: fl.friend_id,
-        name: fl.friend_name,
-        avatar: fl.friend_avatar ? resolveImageUrl(fl.friend_avatar) : '/default-avatar.png',
-        status: fl.status || 'read',
-      });
-    }
-    return out;
-  }, [friendsLogs]);
-
-  const sagaBooks = useMemo(() => {
-    if (!book?.series_name) return [];
-    const norm = book.series_name.trim().toLowerCase();
-    return allBooks
-      .filter((b) => (b.series_name || '').trim().toLowerCase() === norm)
-      .sort((a, b) => (a.series_position ?? 999) - (b.series_position ?? 999));
-  }, [allBooks, book?.series_name]);
+  const {
+    book,
+    isTracked,
+    isAdding,
+    recommendations,
+    isRecommendationsLoading,
+    listsWithBook,
+    friendsDisplay,
+    isFriendsLoading,
+    sagaBooks,
+    posterUrl,
+    backdropUrl,
+    genres,
+    previewRecommendation,
+    setPreviewRecommendation,
+    handleAddCurrentBook,
+    handleToggleLibrary,
+    handleSelectRecommendation,
+  } = useBookDetailModalLogic({
+    isOpen,
+    bookTarget,
+    allBooks,
+    onAddExternalBook,
+    onRemoveBook,
+    onSelectBook,
+    onResetToOverview: () => setActiveTab('overview'),
+  });
 
   if (!isOpen || !book) return null;
-
-  const handleAddCurrentBook = async () => {
-    if (isTracked || isAdding || !onAddExternalBook || !isBookSearchResult(bookTarget)) return;
-    setIsAdding(true);
-    try {
-      await onAddExternalBook(bookTarget, 'to_read');
-    } finally {
-      setIsAdding(false);
-    }
-  };
-
-  const handleToggleLibrary = () => {
-    if (isTracked) {
-      onRemoveBook(book);
-    } else {
-      void handleAddCurrentBook();
-    }
-  };
-
-  const handleSelectRecommendation = (rec: BookRecommendationItem) => {
-    const existing = findTrackedBookForRecommendation(rec, allBooks);
-    if (existing) {
-      onSelectBook(existing);
-      setActiveTab('overview');
-      return;
-    }
-    setPreviewRecommendation(rec);
-  };
-
-  const posterUrl =
-    resolveTrackerImageUrl(book.custom_poster_path || book.cover_url, 'w500') || '/no-poster.png';
-  const backdropUrl = resolveTrackerImageUrl(
-    book.custom_backdrop_path || book.custom_poster_path || book.cover_url,
-    'w780'
-  );
-  const genres = (book.genres || '')
-    .split(',')
-    .map((g) => g.trim())
-    .filter(Boolean);
 
   const renderUntrackedPrompt = (message: string) => (
     <div className="flex-1 h-full flex flex-col items-center justify-center gap-4 py-12">
@@ -238,9 +157,8 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
           status={book.status}
           isObtained={Boolean(book.is_obtained || book.obtained_at)}
           obtainedAt={book.obtained_at}
-          onToggleObtained={() =>
-            onUpdateBook(book.book_id, { is_obtained: !book.is_obtained && !book.obtained_at })
-          }
+          preferredFormat={book.preferred_format}
+          onOpenOwnedModal={() => setIsOwnedModalOpen(true)}
           onMarkHistoric={() => onMarkBookRead(book.book_id, true)}
           onTogglePaused={() =>
             onUpdateBook(book.book_id, {
@@ -252,6 +170,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
               status: book.status === 'dropped' ? 'reading' : 'dropped',
             })
           }
+          onOpenEditEdition={() => setIsEditionModalOpen(true)}
           genres={genres}
           onGenreClick={onGenreClick}
           isFriendsLoading={isFriendsLoading}
@@ -298,12 +217,10 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
             {activeTab === 'overview' && (
               <BookOverviewTab
                 book={book}
-                isTracked={isTracked}
                 allBooks={allBooks}
-                recommendations={recommendationsData?.recommendations || []}
+                recommendations={recommendations}
                 isLoadingRecommendations={isRecommendationsLoading}
                 onSelectRecommendation={handleSelectRecommendation}
-                onUpdateBook={(payload) => onUpdateBook(book.book_id, payload)}
                 onAuthorClick={onAuthorClick}
               />
             )}
@@ -431,6 +348,26 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
             setIsImageModalOpen(false);
           }}
           zIndexClass="z-[10050]"
+        />
+      )}
+
+      {isTracked && isEditionModalOpen && (
+        <BookEditionEditModal
+          isOpen={isEditionModalOpen}
+          onClose={() => setIsEditionModalOpen(false)}
+          book={book}
+          onSave={(payload) => onUpdateBook(book.book_id, payload)}
+          zIndexClass="z-[10055]"
+        />
+      )}
+
+      {isTracked && isOwnedModalOpen && (
+        <BookOwnedModal
+          isOpen={isOwnedModalOpen}
+          onClose={() => setIsOwnedModalOpen(false)}
+          book={book}
+          onSave={(payload) => onUpdateBook(book.book_id, payload)}
+          zIndexClass="z-[10055]"
         />
       )}
 

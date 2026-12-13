@@ -2,6 +2,11 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import {
+  extractSyncReportError,
+  extractSyncRequestError,
+  isValidSyncReport,
+} from '@/utils/syncImportErrorUtils';
 
 export interface BingersImportReport {
   success: boolean;
@@ -20,6 +25,8 @@ export interface SyncMessage {
   type: 'success' | 'error';
   text: string;
 }
+
+const IMPORT_TIMEOUT_MS = 300000;
 
 export const useBingersSync = () => {
   const queryClient = useQueryClient();
@@ -51,29 +58,44 @@ export const useBingersSync = () => {
           headers: {
             'Content-Type': 'multipart/form-data',
           },
+          timeout: IMPORT_TIMEOUT_MS,
         }
       );
 
-      const data = response.data;
-      setReport(data);
+      const data: unknown = response.data;
+      if (!isValidSyncReport(data)) {
+        setMessage({
+          type: 'error',
+          text: "Risposta non valida dal server durante l'importazione. Verifica la connessione e riprova.",
+        });
+        return;
+      }
 
-      if (data.success) {
-        const totalWatches = (data.episodes_logged || 0) + (data.movie_watches_logged || 0);
+      const typedReport = data as BingersImportReport;
+      setReport(typedReport);
+
+      if (typedReport.success) {
+        const totalWatches = (typedReport.episodes_logged || 0) + (typedReport.movie_watches_logged || 0);
         setMessage({
           type: 'success',
-          text: `Sincronizzazione completata! ${data.series_imported} serie, ${data.movies_imported || 0} film, ${totalWatches} visioni e ${data.lists_created} liste importate.`,
+          text: `Sincronizzazione completata! ${typedReport.series_imported} serie, ${typedReport.movies_imported || 0} film, ${totalWatches} visioni e ${typedReport.lists_created} liste importate.`,
         });
         // Invalida cache per aggiornare istantaneamente tutte le viste Serie TV, Film e Liste
         queryClient.invalidateQueries({ queryKey: ['trackers'] });
       } else {
         setMessage({
           type: 'error',
-          text: data.errors.join(' | ') || "Si è verificato un errore durante l'importazione.",
+          text: extractSyncReportError(
+            typedReport,
+            "Si è verificato un errore durante l'importazione."
+          ),
         });
       }
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : 'Errore imprevisto durante il caricamento dei file.';
-      setMessage({ type: 'error', text: errorMsg });
+      setMessage({
+        type: 'error',
+        text: extractSyncRequestError(err, 'Errore imprevisto durante il caricamento dei file.'),
+      });
     } finally {
       setImporting(false);
     }
@@ -104,8 +126,10 @@ export const useBingersSync = () => {
         text: 'Archivio ZIP completo (Serie TV e Film) esportato e scaricato correttamente!',
       });
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : "Errore durante l'esportazione dei dati.";
-      setMessage({ type: 'error', text: errorMsg });
+      setMessage({
+        type: 'error',
+        text: extractSyncRequestError(err, "Errore durante l'esportazione dei dati."),
+      });
     } finally {
       setExporting(false);
     }

@@ -1,5 +1,6 @@
 // src/components/trackers/books/detail/BookDetailHeader.tsx
 import React, { useRef, useState, type RefObject } from 'react';
+import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 import {
   Ban,
   History,
@@ -7,10 +8,12 @@ import {
   Package,
   PackageCheck,
   PauseCircle,
+  Pencil,
   PlayCircle,
   RotateCcw,
 } from 'lucide-react';
 import type { MediaList, SeriesFriendDisplayItem } from '@/types/trackers';
+import { getBookFormatLabel } from '@/types/books';
 import { TrackerDetailListsBar } from '@/components/trackers/shared/detail/TrackerDetailListsBar';
 
 interface BookDetailHeaderProps {
@@ -20,10 +23,12 @@ interface BookDetailHeaderProps {
   status?: string;
   isObtained?: boolean;
   obtainedAt?: string | null;
-  onToggleObtained?: () => void;
+  preferredFormat?: string | null;
+  onOpenOwnedModal?: () => void;
   onMarkHistoric?: () => void;
   onTogglePaused?: () => void;
   onToggleDropped?: () => void;
+  onOpenEditEdition?: () => void;
   genres: string[];
   onGenreClick?: (genre: string) => void;
   isFriendsLoading: boolean;
@@ -43,10 +48,12 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
   status = 'untracked',
   isObtained = false,
   obtainedAt,
-  onToggleObtained,
+  preferredFormat,
+  onOpenOwnedModal,
   onMarkHistoric,
   onTogglePaused,
   onToggleDropped,
+  onOpenEditEdition,
   genres,
   onGenreClick,
   isFriendsLoading,
@@ -106,12 +113,12 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setIsMenuOpen(false)} />
                 <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-gray-900/95 backdrop-blur-xl border border-white/15 shadow-2xl p-2 z-50 flex flex-col gap-1 text-white animate-scaleUp origin-top-right">
-                  {onToggleObtained && (
+                  {onOpenOwnedModal && (
                     <button
                       type="button"
                       onClick={() => {
-                        onToggleObtained();
                         setIsMenuOpen(false);
+                        onOpenOwnedModal();
                       }}
                       className={`w-full px-3 py-2.5 rounded-xl text-left text-xs font-bold flex items-center gap-2.5 hover:bg-white/15 transition-colors cursor-pointer ${
                         isObtained ? 'text-amber-300' : 'text-gray-100'
@@ -123,11 +130,15 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
                         <Package className="w-4 h-4 text-gray-400 shrink-0" />
                       )}
                       <div className="flex flex-col">
-                        <span>{isObtained ? 'Rimuovi da posseduti' : 'Segna come posseduto'}</span>
+                        <span>
+                          {isObtained
+                            ? `Posseduto${preferredFormat ? ` (${getBookFormatLabel(preferredFormat)})` : ''}`
+                            : 'Segna come posseduto'}
+                        </span>
                         <span className="text-[10px] font-normal text-gray-400">
                           {isObtained
-                            ? `Posseduto dal ${formattedObtainedDate || 'recente'}`
-                            : 'Libro acquistato, in libreria o su eReader'}
+                            ? `Dal ${formattedObtainedDate || 'recente'} • cambia formato o rimuovi`
+                            : 'Scegli il formato (cartaceo, eBook, audiolibro)'}
                         </span>
                       </div>
                     </button>
@@ -147,6 +158,25 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
                         <span>Inserimento Storico</span>
                         <span className="text-[10px] font-normal text-gray-400">
                           Segna come letto nel passato senza data
+                        </span>
+                      </div>
+                    </button>
+                  )}
+
+                  {onOpenEditEdition && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        onOpenEditEdition();
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-bold flex items-center gap-2.5 hover:bg-white/15 transition-colors cursor-pointer text-gray-100"
+                    >
+                      <Pencil className="w-4 h-4 text-blue-400 shrink-0" />
+                      <div className="flex flex-col">
+                        <span>Personalizza edizione</span>
+                        <span className="text-[10px] font-normal text-gray-400">
+                          Titolo, autore, pagine, uscita IT e saga
                         </span>
                       </div>
                     </button>
@@ -249,12 +279,13 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
                   onClick={onOpenFriendsPanel}
                   className="relative group/friend cursor-pointer hover:z-30 transition-transform hover:scale-110"
                 >
-                  <img
+                  <UserAvatar
                     src={f.avatar}
-                    alt={f.name}
-                    className={`w-8 h-8 object-cover rounded-full border-2 bg-gray-200 shadow-md ${getStatusBorderColor(
+                    username={f.name}
+                    className={`w-8 h-8 rounded-full border-2 bg-gray-200 text-gray-500 overflow-hidden flex items-center justify-center shadow-md shrink-0 ${getStatusBorderColor(
                       f.status
                     )}`}
+                    fallbackClassName="font-bold text-[10px] uppercase"
                   />
                   <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-[10px] font-bold px-2 py-1 rounded opacity-0 group-hover/friend:opacity-100 transition-opacity whitespace-nowrap pointer-events-none shadow-lg">
                     {f.name}

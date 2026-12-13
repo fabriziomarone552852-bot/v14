@@ -5,7 +5,7 @@ Re-exports log, session, and quote operations from `book_log_service.py`.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -32,15 +32,13 @@ from backend.domains.trackers.book_models import (
     UserBookReadingSession,
     UserBookTracking,
 )
+from backend.domains.trackers.book_response_builder import build_book_response as _build_book_response
 from backend.domains.trackers.book_schemas import (
     BookCreate,
     BookManualCreate,
     BookPaginatedSearch,
-    BookQuoteResponse,
     BookResponse,
     BookUpdate,
-    UserBookLogResponse,
-    UserBookReadingSessionResponse,
 )
 from backend.domains.trackers.review_tag_service import get_tags_map_for_book_logs
 from backend.domains.users.models import User
@@ -63,113 +61,6 @@ __all__ = [
     "update_book_quote",
     "delete_book_quote",
 ]
-
-
-def _build_book_response(
-    book: BookCatalog,
-    tracking: Optional[UserBookTracking],
-    logs: Sequence[UserBookLog],
-    sessions: Sequence[UserBookReadingSession],
-    quotes: Sequence[BookQuote],
-    comments_map: Dict[int, List[dict]],
-    tags_map: Dict[int, List[dict]],
-) -> BookResponse:
-    eff_pages = effective_pages(tracking, book)
-    log_responses = [
-        UserBookLogResponse(
-            id=l.id,
-            user_id=l.user_id,
-            book_id=l.book_id,
-            rating=l.rating,
-            notes=l.notes,
-            review_visibility=l.review_visibility,
-            reading_format=l.reading_format,
-            started_at=l.started_at,
-            finished_at=l.finished_at,
-            created_at=l.created_at,
-            updated_at=l.updated_at,
-            comments=comments_map.get(l.id, []),
-            tags=tags_map.get(l.id, []),
-        )
-        for l in logs
-    ]
-    session_responses = [UserBookReadingSessionResponse.model_validate(s) for s in sessions]
-    quote_responses = [
-        BookQuoteResponse(
-            id=q.id,
-            user_id=q.user_id,
-            book_id=q.book_id,
-            quote_text=q.quote_text,
-            page_number=q.page_number,
-            created_at=q.created_at,
-            book_title=book.title,
-            book_cover_url=book.cover_url,
-            book_authors=book.authors_text,
-        )
-        for q in quotes
-    ]
-
-    latest_rated = next((l for l in logs if l.rating is not None), None)
-    latest_dated = next((l for l in logs if l.finished_at is not None), None)
-    authors_list = [str(a) for a in (book.authors or []) if str(a).strip()]
-    authors_text = book.authors_text or (", ".join(authors_list) if authors_list else None)
-    series_name = (tracking.custom_series_name if tracking and tracking.custom_series_name else None) or book.series_name
-    series_pos = (
-        tracking.custom_series_position
-        if tracking and tracking.custom_series_position is not None
-        else book.series_position
-    )
-
-    return BookResponse(
-        id=book.id,
-        book_id=book.id,
-        google_books_id=book.google_books_id,
-        open_library_key=book.open_library_key,
-        isbn_10=book.isbn_10,
-        isbn_13=book.isbn_13,
-        source=book.source,
-        title=book.title,
-        subtitle=book.subtitle,
-        original_title=book.original_title,
-        authors=authors_list,
-        authors_text=authors_text,
-        overview=book.overview,
-        publisher=book.publisher,
-        published_date=book.published_date,
-        italy_release_date=book.italy_release_date,
-        published_year=book.published_year,
-        page_count=book.page_count,
-        effective_page_count=eff_pages,
-        language=book.language,
-        genres=book.genres,
-        cover_url=book.cover_url,
-        poster_path=book.cover_url,
-        average_rating=book.average_rating,
-        series_name=series_name,
-        series_position=series_pos,
-        status=tracking.status if tracking else "untracked",
-        current_page=tracking.current_page if tracking else 0,
-        progress_percent=tracking.progress_percent if tracking else 0.0,
-        progress_unit=tracking.progress_unit if tracking else default_progress_unit(None, eff_pages),
-        total_pages_override=tracking.total_pages_override if tracking else None,
-        preferred_format=tracking.preferred_format if tracking else None,
-        is_rereading=tracking.is_rereading if tracking else False,
-        obtained_at=tracking.obtained_at if tracking else None,
-        is_obtained=bool(tracking and tracking.obtained_at),
-        custom_poster_path=tracking.custom_poster_path if tracking else None,
-        custom_backdrop_path=tracking.custom_backdrop_path if tracking else None,
-        custom_series_name=tracking.custom_series_name if tracking else None,
-        custom_series_position=tracking.custom_series_position if tracking else None,
-        started_at=tracking.started_at if tracking else None,
-        added_at=tracking.added_at if tracking else None,
-        updated_at=tracking.updated_at if tracking else None,
-        read_count=len(logs),
-        my_rating=latest_rated.rating if latest_rated else None,
-        my_last_finished_at=latest_dated.finished_at if latest_dated else None,
-        logs=log_responses,
-        reading_sessions=session_responses,
-        quotes=quote_responses,
-    )
 
 
 def list_user_books(db: Session, current_user: User) -> List[BookResponse]:
@@ -238,12 +129,41 @@ async def search_books(
 
     gb_ids = [r.google_books_id for r in result.results if r.google_books_id]
     isbn13s = [r.isbn_13 for r in result.results if r.isbn_13]
+    ol_keys = [r.open_library_key for r in result.results if r.open_library_key]
+    cover_urls = [r.cover_url for r in result.results if r.cover_url]
+    no_key_titles = [
+        r.title
+        for r in result.results
+        if r.title
+        and not r.google_books_id
+        and not r.isbn_13
+        and not r.isbn_10
+        and not r.open_library_key
+        and not r.cover_url
+    ]
     gb_map, isbn_map = repo.find_catalog_ids_for_external_keys(db, gb_ids, isbn13s)
+    ol_map = repo.find_catalog_ids_by_open_library_keys(db, ol_keys)
+    cover_map = repo.find_catalog_ids_by_covers(db, cover_urls)
+    title_map = repo.find_catalog_ids_by_titles(db, no_key_titles)
     for r in result.results:
         if r.google_books_id and r.google_books_id in gb_map:
             r.existing_book_id = gb_map[r.google_books_id]
         elif r.isbn_13 and r.isbn_13 in isbn_map:
             r.existing_book_id = isbn_map[r.isbn_13]
+        elif r.open_library_key and r.open_library_key in ol_map:
+            r.existing_book_id = ol_map[r.open_library_key]
+        elif r.cover_url and r.cover_url in cover_map:
+            r.existing_book_id = cover_map[r.cover_url]
+        elif (
+            not r.google_books_id
+            and not r.isbn_13
+            and not r.isbn_10
+            and not r.open_library_key
+            and not r.cover_url
+            and r.title
+            and r.title.strip().lower() in title_map
+        ):
+            r.existing_book_id = title_map[r.title.strip().lower()]
     return result
 
 
@@ -255,12 +175,17 @@ async def add_book(db: Session, current_user: User, payload: BookCreate) -> Book
             raise HTTPException(status_code=404, detail="Libro non trovato nel catalogo.")
     elif payload.external_data is not None:
         ext = payload.external_data
+        has_edition_key = bool(
+            ext.google_books_id or ext.open_library_key or ext.isbn_13 or ext.isbn_10 or ext.cover_url
+        )
         book = repo.find_existing_catalog_book(
             db,
             google_books_id=ext.google_books_id,
             open_library_key=ext.open_library_key,
             isbn_13=ext.isbn_13,
             isbn_10=ext.isbn_10,
+            cover_url=ext.cover_url,
+            title=ext.title if not has_edition_key else None,
         )
         if not book:
             enriched = await ext_client.enrich_book_on_save(
@@ -272,6 +197,8 @@ async def add_book(db: Session, current_user: User, payload: BookCreate) -> Book
                 published_date=ext.published_date,
                 publisher=ext.publisher,
                 page_count=ext.page_count,
+                italy_release_date=ext.italy_release_date,
+                genres=ext.genres,
             )
             authors_clean = [a.strip() for a in ext.authors if a.strip()]
             book = BookCatalog(
@@ -292,7 +219,7 @@ async def add_book(db: Session, current_user: User, payload: BookCreate) -> Book
                 published_year=ext.published_year,
                 page_count=ext.page_count or enriched.page_count,
                 language=ext.language,
-                genres=ext.genres,
+                genres=enriched.genres or ext.genres,
                 cover_url=enriched.cover_url,
                 average_rating=ext.average_rating,
                 series_name=ext.series_name,
@@ -396,6 +323,20 @@ def update_book(db: Session, current_user: User, book_id: int, payload: BookUpda
 
     if "total_pages_override" in data and data["total_pages_override"] == 0:
         data["total_pages_override"] = None
+
+    if "custom_title" in data:
+        cleaned_title = (data["custom_title"] or "").strip()
+        data["custom_title"] = (
+            cleaned_title if cleaned_title and cleaned_title != tracking.book.title else None
+        )
+
+    if "custom_authors" in data:
+        raw_list = data["custom_authors"] or []
+        cleaned_authors = [str(a).strip() for a in raw_list if str(a).strip()]
+        catalog_authors = [str(a).strip() for a in (tracking.book.authors or []) if str(a).strip()]
+        data["custom_authors"] = (
+            cleaned_authors if cleaned_authors and cleaned_authors != catalog_authors else None
+        )
 
     for key, val in data.items():
         if hasattr(tracking, key):

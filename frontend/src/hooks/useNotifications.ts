@@ -16,6 +16,8 @@ export const useNotifications = () => {
       const res = await api.get<NotificationResponse[]>('/interactions?unread_only=true');
       return Array.isArray(res) ? res : [];
     },
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const {
@@ -28,6 +30,8 @@ export const useNotifications = () => {
       const res = await api.get<NotificationResponse[]>('/interactions');
       return Array.isArray(res) ? res : [];
     },
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   // Read a single interaction (0ms optimistic update; triggers burn-after-reading on server for ephemeral messages)

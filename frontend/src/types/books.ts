@@ -127,6 +127,8 @@ export interface Book {
   is_obtained?: boolean;
   custom_poster_path?: string | null;
   custom_backdrop_path?: string | null;
+  custom_title?: string | null;
+  custom_authors?: string[] | null;
   custom_series_name?: string | null;
   custom_series_position?: number | null;
   started_at?: string | null;
@@ -155,6 +157,7 @@ export interface BookSearchResult {
   overview?: string | null;
   publisher?: string | null;
   published_date?: string | null;
+  italy_release_date?: string | null;
   published_year?: number | null;
   page_count?: number | null;
   language?: string | null;
@@ -162,6 +165,16 @@ export interface BookSearchResult {
   cover_url?: string | null;
   average_rating?: number | null;
   existing_book_id?: number | null;
+}
+
+export interface BookPreviewEnrichment {
+  cover_url?: string | null;
+  italy_release_date?: string | null;
+  publisher?: string | null;
+  isbn_13?: string | null;
+  isbn_10?: string | null;
+  page_count?: number | null;
+  genres?: string | null;
 }
 
 export interface BookPaginatedSearch {
@@ -191,7 +204,7 @@ export interface BookRecommendationItem {
   genres?: string | null;
   cover_url?: string | null;
   average_rating?: number | null;
-  source: 'big_book_api' | 'google_books' | 'open_library' | string;
+  source: 'big_book_api' | 'apple_books' | 'google_books' | 'open_library' | string;
   existing_book_id?: number | null;
 }
 
@@ -199,6 +212,10 @@ export interface BookRecommendationsResponse {
   book_id: number;
   provider:
     | 'big_book_api'
+    | 'genre_cascade_preview'
+    | 'genre_cascade_fallback'
+    | 'genre_cascade_no_key'
+    | 'genre_cascade_quota_fallback'
     | 'google_books_fallback'
     | 'google_books_no_key'
     | 'google_books_quota_fallback'
@@ -240,6 +257,8 @@ export interface BookUpdatePayload {
   is_obtained?: boolean;
   custom_poster_path?: string | null;
   custom_backdrop_path?: string | null;
+  custom_title?: string | null;
+  custom_authors?: string[] | null;
   custom_series_name?: string | null;
   custom_series_position?: number | null;
   started_at?: string | null;
@@ -389,6 +408,15 @@ export function extractBookId(target: BookDetailTarget): number {
   return 'book_id' in target && target.book_id ? target.book_id : target.id;
 }
 
+function normBookKey(value?: string | null): string {
+  if (!value) return '';
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
 export function findMatchingTrackedBook(
   allBooks: Book[],
   target: BookDetailTarget | null | undefined
@@ -400,13 +428,39 @@ export function findMatchingTrackedBook(
     if (byId) return byId;
   }
   if (isBookSearchResult(target)) {
-    return allBooks.find(
+    const byExtId = allBooks.find(
       (b) =>
         (target.google_books_id && b.google_books_id === target.google_books_id) ||
         (target.open_library_key && b.open_library_key === target.open_library_key) ||
         (target.isbn_13 && b.isbn_13 === target.isbn_13) ||
         (target.isbn_10 && b.isbn_10 === target.isbn_10)
     );
+    if (byExtId) return byExtId;
+
+    if (target.cover_url) {
+      const targetCover = target.cover_url.trim();
+      const byCover = allBooks.find((b) => b.cover_url && b.cover_url.trim() === targetCover);
+      if (byCover) return byCover;
+    }
+
+    // Do NOT collide distinct editions (different ISBN / Google ID / Apple cover) by title alone.
+    const hasEditionIdentifier = Boolean(
+      target.google_books_id ||
+        target.open_library_key ||
+        target.isbn_13 ||
+        target.isbn_10 ||
+        target.cover_url
+    );
+    if (hasEditionIdentifier) return undefined;
+
+    const targetNormTitle = normBookKey(target.title);
+    if (!targetNormTitle) return undefined;
+    const targetFirstAuthor = normBookKey(target.authors?.[0]);
+    return allBooks.find((b) => {
+      if (normBookKey(b.title) !== targetNormTitle) return false;
+      if (!targetFirstAuthor || !b.authors?.length) return true;
+      return b.authors.some((a) => normBookKey(a) === targetFirstAuthor);
+    });
   }
   return undefined;
 }
@@ -428,7 +482,7 @@ export function searchResultToPreviewBook(res: BookSearchResult): Book {
     overview: res.overview ?? null,
     publisher: res.publisher ?? null,
     published_date: res.published_date ?? null,
-    italy_release_date: null,
+    italy_release_date: res.italy_release_date ?? null,
     published_year: res.published_year ?? null,
     page_count: res.page_count ?? null,
     effective_page_count: res.page_count ?? null,
@@ -450,6 +504,8 @@ export function searchResultToPreviewBook(res: BookSearchResult): Book {
     is_obtained: false,
     custom_poster_path: null,
     custom_backdrop_path: null,
+    custom_title: null,
+    custom_authors: null,
     custom_series_name: null,
     custom_series_position: null,
     started_at: null,

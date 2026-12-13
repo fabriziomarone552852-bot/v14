@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ReviewComment } from '@/types/trackers';
+import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 
 export const renderCommentText = (text: string) => {
   const parts = text.split(/(@[\w.-]+)/g);
@@ -27,10 +28,11 @@ interface ReviewCommentItemProps {
 export const ReviewCommentItem: React.FC<ReviewCommentItemProps> = ({ comment, onReply }) => {
   return (
     <div className="flex gap-3 items-start">
-      <img
-        src={comment.author_avatar || '/default_avatar.png'}
-        alt={comment.author_name}
-        className="w-8 h-8 rounded-full border border-gray-200 shrink-0 mt-1 object-cover"
+      <UserAvatar
+        src={comment.author_avatar}
+        username={comment.author_name}
+        className="w-8 h-8 rounded-full border border-gray-200 bg-gray-100 text-gray-500 overflow-hidden flex items-center justify-center shrink-0 mt-1"
+        fallbackClassName="font-bold text-xs uppercase"
       />
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2 mb-1 pl-1">

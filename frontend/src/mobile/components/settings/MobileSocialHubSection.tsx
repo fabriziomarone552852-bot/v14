@@ -4,7 +4,7 @@ import { useSocial } from '@/hooks/useSocial';
 import { useConfirm } from '@/context/ConfirmContext';
 import { LoadingIcon } from '@/components/shared/utils/Icons';
 import { UserProfileModal } from '@/components/social/UserProfileModal';
-import { resolveImageUrl } from '@/utils/imageUtils';
+import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 import type { FriendStatusResponse } from '@/types/social';
 import { Search } from 'lucide-react';
 
@@ -99,13 +99,12 @@ export const MobileSocialHubSection: React.FC = () => {
                   <div key={`req-rec-${req.id}`} className="flex flex-col gap-3 p-3 bg-white rounded-xl border border-gray-200 shadow-sm ring-1 ring-red-100 relative overflow-hidden">
                     <div className="absolute left-0 top-0 bottom-0 w-1 bg-red-400"></div>
                     <div className="flex items-center gap-3 pl-2">
-                      <div className="w-10 h-10 rounded-full bg-gray-100 overflow-hidden flex items-center justify-center border border-gray-200 shrink-0">
-                        {req.requester?.profile_picture_url ? (
-                          <img src={resolveImageUrl(req.requester.profile_picture_url, '/default_avatar.png')} alt="Profile" className="w-full h-full object-cover" />
-                        ) : (
-                          <span className="font-bold text-gray-400 text-sm">{req.requester?.username?.substring(0,2).toUpperCase()}</span>
-                        )}
-                      </div>
+                      <UserAvatar
+                        src={req.requester?.profile_picture_url}
+                        username={req.requester?.username}
+                        className="w-10 h-10 rounded-full bg-gray-100 overflow-hidden flex items-center justify-center border border-gray-200 shrink-0"
+                        fallbackClassName="font-bold text-gray-400 text-sm uppercase"
+                      />
                       <div className="flex-1 min-w-0">
                         <div className="font-bold text-sm text-gray-900 truncate">@{req.requester?.username}</div>
                         <div className="text-[10px] text-gray-500 uppercase tracking-wider font-semibold">Richiesta ricevuta</div>
@@ -134,13 +133,12 @@ export const MobileSocialHubSection: React.FC = () => {
                 {sentRequests.map(req => (
                   <div key={`req-sent-${req.id}`} className="flex items-center justify-between p-3 bg-gray-50 rounded-xl border border-gray-200 opacity-90">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-full bg-white overflow-hidden flex items-center justify-center border border-gray-200 shrink-0">
-                        {req.addressee?.profile_picture_url ? (
-                          <img src={resolveImageUrl(req.addressee.profile_picture_url, '/default_avatar.png')} alt="Profile" className="w-full h-full object-cover" />
-                        ) : (
-                          <span className="font-bold text-gray-400 text-sm">{req.addressee?.username?.substring(0,2).toUpperCase()}</span>
-                        )}
-                      </div>
+                      <UserAvatar
+                        src={req.addressee?.profile_picture_url}
+                        username={req.addressee?.username}
+                        className="w-10 h-10 rounded-full bg-white overflow-hidden flex items-center justify-center border border-gray-200 shrink-0"
+                        fallbackClassName="font-bold text-gray-400 text-sm uppercase"
+                      />
                       <div className="truncate">
                         <div className="font-bold text-sm text-gray-700 truncate">@{req.addressee?.username}</div>
                       </div>
@@ -160,13 +158,12 @@ export const MobileSocialHubSection: React.FC = () => {
                   return (
                     <div key={`friend-${friendRel.id}`} className="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200 shadow-xs">
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-full bg-blue-50 overflow-hidden flex items-center justify-center border border-blue-100 shrink-0">
-                          {friend.profile_picture_url ? (
-                            <img src={resolveImageUrl(friend.profile_picture_url, '/default_avatar.png')} alt="Profile" className="w-full h-full object-cover" />
-                          ) : (
-                            <span className="font-bold text-blue-400 text-sm">{friend.username.substring(0,2).toUpperCase()}</span>
-                          )}
-                        </div>
+                        <UserAvatar
+                          src={friend.profile_picture_url}
+                          username={friend.username}
+                          className="w-10 h-10 rounded-full bg-blue-50 overflow-hidden flex items-center justify-center border border-blue-100 shrink-0"
+                          fallbackClassName="font-bold text-blue-400 text-sm uppercase"
+                        />
                         <div className="truncate">
                           <div className="font-bold text-sm text-gray-900 truncate">@{friend.username}</div>
                         </div>

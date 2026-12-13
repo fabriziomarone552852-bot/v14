@@ -1,14 +1,12 @@
 // src/mobile/components/trackers/books/MobileBookDetailModal.tsx
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, Plus } from 'lucide-react';
 import { EyeIcon, EyePlayIcon, EyeClosedIcon } from '@/components/shared/utils/Icons';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { useBackHandler } from '@/utils/backButtonManager';
-import { resolveTrackerImageUrl } from '@/utils/trackerImageUtils';
-import { resolveImageUrl } from '@/utils/imageUtils';
 import { getMediaStatusConfig } from '@/utils/mediaStatusTheme';
-import { findTrackedBookForRecommendation } from '@/utils/bookRecommendationsUtils';
+import { useBookDetailModalLogic } from '@/hooks/trackers/useBookDetailModalLogic';
 import { MobileTrackerDetailBanner } from '@/mobile/components/trackers/shared/detail/MobileTrackerDetailBanner';
 import {
   MobileTrackerDetailBottomBar,
@@ -19,29 +17,17 @@ import { BookRecommendationPreviewModal } from '@/components/trackers/books/deta
 import { MobileBookOverviewTab } from './detail/MobileBookOverviewTab';
 import { MobileBookReviewTab } from './detail/MobileBookReviewTab';
 import { MobileBookDetailDrawers } from './detail/MobileBookDetailDrawers';
-import { useMediaLists } from '@/hooks/queries/useTrackersQueries';
-import {
-  useBookDetail,
-  useBookFriendsReviews,
-  useBookRecommendations,
-} from '@/hooks/queries/useBookQueries';
-import {
-  extractBookId,
-  findMatchingTrackedBook,
-  isBookSearchResult,
-  searchResultToPreviewBook,
-  type Book,
-  type BookDetailTarget,
-  type BookLogCreatePayload,
-  type BookLogUpdatePayload,
-  type BookProgressPayload,
-  type BookRecommendationItem,
-  type BookSearchResult,
-  type BookStatus,
-  type BookUpdatePayload,
+import type {
+  Book,
+  BookDetailTarget,
+  BookLogCreatePayload,
+  BookLogUpdatePayload,
+  BookProgressPayload,
+  BookSearchResult,
+  BookStatus,
+  BookUpdatePayload,
 } from '@/types/books';
 import type { BookDetailTabType } from '@/hooks/trackers/useBookPageLogic';
-import type { SeriesFriendDisplayItem } from '@/types/trackers';
 
 type MobileBookTab = 'overview' | 'reading' | 'review';
 
@@ -84,76 +70,55 @@ export const MobileBookDetailModal: React.FC<MobileBookDetailModalProps> = ({
   onRemoveBook,
   onSelectBook,
 }) => {
-  const trackedBook = useMemo(
-    () => findMatchingTrackedBook(allBooks, bookTarget),
-    [allBooks, bookTarget]
-  );
-  const targetId = trackedBook?.book_id ?? extractBookId(bookTarget);
-  const { data: fetchedBook } = useBookDetail(targetId, isOpen && !trackedBook && targetId > 0);
-  const previewBook = useMemo(() => {
-    if (trackedBook || fetchedBook) return null;
-    return isBookSearchResult(bookTarget) ? searchResultToPreviewBook(bookTarget) : null;
-  }, [trackedBook, fetchedBook, bookTarget]);
-
-  const book = trackedBook || fetchedBook || previewBook;
-  const isTracked = Boolean(trackedBook || (fetchedBook && fetchedBook.status !== 'untracked'));
-
-  const { data: myLists = [] } = useMediaLists();
-  const { data: friendsLogs = [] } = useBookFriendsReviews(targetId, isOpen && targetId > 0);
-  const { data: recommendationsData, isLoading: isRecommendationsLoading } =
-    useBookRecommendations(targetId, isOpen && targetId > 0);
-
   const [activeTab, setActiveTab] = useState<MobileBookTab>(
     initialTab === 'review' ? 'review' : initialTab === 'reading' ? 'reading' : 'overview'
   );
   const [isWritingReview, setIsWritingReview] = useState(false);
-  const [isAdding, setIsAdding] = useState(false);
-  const [previewRecommendation, setPreviewRecommendation] =
-    useState<BookRecommendationItem | null>(null);
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
-  const [isFormatModalOpen, setIsFormatModalOpen] = useState(false);
+  const [isOwnedModalOpen, setIsOwnedModalOpen] = useState(false);
   const [isOptionsModalOpen, setIsOptionsModalOpen] = useState(false);
   const [isListsDrawerOpen, setIsListsDrawerOpen] = useState(false);
   const [isFriendsDrawerOpen, setIsFriendsDrawerOpen] = useState(false);
   const [isListManagerOpen, setIsListManagerOpen] = useState(false);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
+  const [isEditionModalOpen, setIsEditionModalOpen] = useState(false);
 
-  const listsWithBook = useMemo(
-    () =>
-      targetId > 0
-        ? myLists.filter((l) =>
-            (l.items || []).some((it) => it.book_id === targetId || it.book?.id === targetId)
-          )
-        : [],
-    [myLists, targetId]
-  );
-
-  const friendsDisplay = useMemo<SeriesFriendDisplayItem[]>(() => {
-    const seen = new Set<number>();
-    const out: SeriesFriendDisplayItem[] = [];
-    for (const fl of friendsLogs) {
-      if (seen.has(fl.friend_id)) continue;
-      seen.add(fl.friend_id);
-      out.push({
-        id: fl.friend_id,
-        name: fl.friend_name,
-        avatar: fl.friend_avatar ? resolveImageUrl(fl.friend_avatar) : '/default-avatar.png',
-        status: fl.status || 'read',
-      });
-    }
-    return out;
-  }, [friendsLogs]);
+  const {
+    book,
+    isTracked,
+    isAdding,
+    recommendations,
+    isRecommendationsLoading,
+    listsWithBook,
+    friendsDisplay,
+    backdropUrl,
+    genres,
+    previewRecommendation,
+    setPreviewRecommendation,
+    handleAddCurrentBook,
+    handleToggleLibrary,
+    handleSelectRecommendation,
+  } = useBookDetailModalLogic({
+    isOpen,
+    bookTarget,
+    allBooks,
+    onAddExternalBook,
+    onRemoveBook,
+    onSelectBook,
+    onResetToOverview: () => setActiveTab('overview'),
+  });
 
   useBackHandler(
     isOpen &&
       !previewRecommendation &&
       !isStatusModalOpen &&
-      !isFormatModalOpen &&
+      !isOwnedModalOpen &&
       !isOptionsModalOpen &&
       !isListsDrawerOpen &&
       !isFriendsDrawerOpen &&
       !isListManagerOpen &&
-      !isImageModalOpen,
+      !isImageModalOpen &&
+      !isEditionModalOpen,
     () => {
       onClose();
       return true;
@@ -163,42 +128,6 @@ export const MobileBookDetailModal: React.FC<MobileBookDetailModalProps> = ({
 
   if (!isOpen || !book) return null;
 
-  const handleAddCurrentBook = async () => {
-    if (isTracked || isAdding || !onAddExternalBook || !isBookSearchResult(bookTarget)) return;
-    setIsAdding(true);
-    try {
-      await onAddExternalBook(bookTarget, 'to_read');
-    } finally {
-      setIsAdding(false);
-    }
-  };
-
-  const handleToggleLibrary = () => {
-    if (isTracked) {
-      onRemoveBook(book);
-    } else {
-      void handleAddCurrentBook();
-    }
-  };
-
-  const handleSelectRecommendation = (rec: BookRecommendationItem) => {
-    const existing = findTrackedBookForRecommendation(rec, allBooks);
-    if (existing && onSelectBook) {
-      onSelectBook(existing);
-      setActiveTab('overview');
-      return;
-    }
-    setPreviewRecommendation(rec);
-  };
-
-  const backdropUrl = resolveTrackerImageUrl(
-    book.custom_backdrop_path || book.custom_poster_path || book.cover_url,
-    'w780'
-  );
-  const genres = (book.genres || '')
-    .split(',')
-    .map((g) => g.trim())
-    .filter(Boolean);
   const statusConfig = getMediaStatusConfig(isTracked ? book.status : null);
 
   const statusIconNode = !isTracked ? (
@@ -302,11 +231,10 @@ export const MobileBookDetailModal: React.FC<MobileBookDetailModalProps> = ({
             isTracked={isTracked}
             isAdding={isAdding}
             allBooks={allBooks}
-            recommendations={recommendationsData?.recommendations || []}
+            recommendations={recommendations}
             isLoadingRecommendations={isRecommendationsLoading}
             onSelectRecommendation={handleSelectRecommendation}
             onToggleLibrary={handleToggleLibrary}
-            onUpdateBook={(payload) => onUpdateBook(book.book_id, payload)}
           />
         )}
 
@@ -353,9 +281,9 @@ export const MobileBookDetailModal: React.FC<MobileBookDetailModalProps> = ({
           friendsDisplay={friendsDisplay}
           isStatusModalOpen={isStatusModalOpen}
           onCloseStatusModal={() => setIsStatusModalOpen(false)}
-          isFormatModalOpen={isFormatModalOpen}
-          onOpenFormatModal={() => setIsFormatModalOpen(true)}
-          onCloseFormatModal={() => setIsFormatModalOpen(false)}
+          isOwnedModalOpen={isOwnedModalOpen}
+          onOpenOwnedModal={() => setIsOwnedModalOpen(true)}
+          onCloseOwnedModal={() => setIsOwnedModalOpen(false)}
           isOptionsModalOpen={isOptionsModalOpen}
           onCloseOptionsModal={() => setIsOptionsModalOpen(false)}
           isListsDrawerOpen={isListsDrawerOpen}
@@ -368,6 +296,9 @@ export const MobileBookDetailModal: React.FC<MobileBookDetailModalProps> = ({
           isImageModalOpen={isImageModalOpen}
           onOpenImageModal={() => setIsImageModalOpen(true)}
           onCloseImageModal={() => setIsImageModalOpen(false)}
+          isEditionModalOpen={isEditionModalOpen}
+          onOpenEditionModal={() => setIsEditionModalOpen(true)}
+          onCloseEditionModal={() => setIsEditionModalOpen(false)}
           onUpdateBook={onUpdateBook}
           onMarkBookRead={onMarkBookRead}
         />

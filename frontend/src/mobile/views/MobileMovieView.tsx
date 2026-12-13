@@ -60,6 +60,9 @@ export const MobileMovieView: React.FC = () => {
     fetchMoreResults,
   } = useMoviePageLogic();
 
+  const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
+  const [isPersonalListsModalOpen, setIsPersonalListsModalOpen] = useState(false);
+
   const handleMobileGenreClick = useCallback(
     (genreName: string) => {
       handleFilterChange({
@@ -69,6 +72,8 @@ export const MobileMovieView: React.FC = () => {
       });
       setDebouncedQuery('');
       setDetailModalOpen(false);
+      setIsCatalogModalOpen(false);
+      setIsPersonalListsModalOpen(false);
       setIsFilterModalOpen(true);
     },
     [handleFilterChange, setDebouncedQuery, setDetailModalOpen, setIsFilterModalOpen]
@@ -83,12 +88,16 @@ export const MobileMovieView: React.FC = () => {
       });
       setDebouncedQuery('');
       setDetailModalOpen(false);
+      setIsCatalogModalOpen(false);
+      setIsPersonalListsModalOpen(false);
       setIsFilterModalOpen(true);
     },
     [handleFilterChange, setDebouncedQuery, setDetailModalOpen, setIsFilterModalOpen]
   );
 
   const handleOpenSearch = useCallback(() => {
+    setIsCatalogModalOpen(false);
+    setIsPersonalListsModalOpen(false);
     setIsFilterModalOpen(true);
   }, [setIsFilterModalOpen]);
 
@@ -101,9 +110,6 @@ export const MobileMovieView: React.FC = () => {
     onOpenRandom: handleOpenRandom,
     hasActiveFilters: hasActiveFilters || Boolean(searchQuery) || Boolean(debouncedQuery),
   });
-
-  const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
-  const [isPersonalListsModalOpen, setIsPersonalListsModalOpen] = useState(false);
 
   // Paginazione circolare a 2 slide: 0 = Al Cinema & Prossime Uscite, 1 = Dashboard
   const {

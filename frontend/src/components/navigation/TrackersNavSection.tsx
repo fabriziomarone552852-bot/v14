@@ -7,6 +7,7 @@ import {
   BookIcon,
 } from '@/components/shared/utils/Icons';
 import { SubmenuItem } from './SubmenuItem';
+import { ENABLE_BOOKS_TRACKER } from '@/config/featureFlags';
 
 interface TrackersNavSectionProps {
   isSidebarOpen: boolean;
@@ -58,13 +59,15 @@ export const TrackersNavSection: React.FC<TrackersNavSectionProps> = ({
             isActive={isActive('/trackers/serie-tv')}
             isSidebarOpen={isSidebarOpen}
           />
-          <SubmenuItem
-            to="/trackers/libri"
-            label="Libri"
-            icon={<BookIcon className="w-4 h-4 shrink-0" />}
-            isActive={isActive('/trackers/libri')}
-            isSidebarOpen={isSidebarOpen}
-          />
+          {ENABLE_BOOKS_TRACKER && (
+            <SubmenuItem
+              to="/trackers/libri"
+              label="Libri"
+              icon={<BookIcon className="w-4 h-4 shrink-0" />}
+              isActive={isActive('/trackers/libri')}
+              isSidebarOpen={isSidebarOpen}
+            />
+          )}
         </div>
       )}
     </div>

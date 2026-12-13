@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from sqlalchemy import desc, or_, select
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from backend.domains.notifications.models import Interaction
@@ -34,6 +34,8 @@ def find_existing_catalog_book(
     open_library_key: Optional[str] = None,
     isbn_13: Optional[str] = None,
     isbn_10: Optional[str] = None,
+    cover_url: Optional[str] = None,
+    title: Optional[str] = None,
 ) -> Optional[BookCatalog]:
     if google_books_id:
         found = db.execute(
@@ -59,7 +61,64 @@ def find_existing_catalog_book(
         ).scalars().first()
         if found:
             return found
+    if cover_url and cover_url.strip():
+        found = db.execute(
+            select(BookCatalog).where(BookCatalog.cover_url == cover_url.strip())
+        ).scalars().first()
+        if found:
+            return found
+    if title and title.strip():
+        found = db.execute(
+            select(BookCatalog).where(func.lower(BookCatalog.title) == title.strip().lower())
+        ).scalars().first()
+        if found:
+            return found
     return None
+
+
+def find_catalog_ids_by_covers(
+    db: Session,
+    cover_urls: Sequence[str],
+) -> Dict[str, int]:
+    clean_urls = list({u.strip() for u in cover_urls if u and u.strip()})
+    if not clean_urls:
+        return {}
+    rows = db.execute(
+        select(BookCatalog.cover_url, BookCatalog.id).where(
+            BookCatalog.cover_url.in_(clean_urls)
+        )
+    ).all()
+    return {url: bid for url, bid in rows if url}
+
+
+def find_catalog_ids_by_open_library_keys(
+    db: Session,
+    ol_keys: Sequence[str],
+) -> Dict[str, int]:
+    clean_keys = list({k.strip() for k in ol_keys if k and k.strip()})
+    if not clean_keys:
+        return {}
+    rows = db.execute(
+        select(BookCatalog.open_library_key, BookCatalog.id).where(
+            BookCatalog.open_library_key.in_(clean_keys)
+        )
+    ).all()
+    return {k: bid for k, bid in rows if k}
+
+
+def find_catalog_ids_by_titles(
+    db: Session,
+    titles: Sequence[str],
+) -> Dict[str, int]:
+    lower_titles = list({t.strip().lower() for t in titles if t and t.strip()})
+    if not lower_titles:
+        return {}
+    rows = db.execute(
+        select(func.lower(BookCatalog.title), BookCatalog.id).where(
+            func.lower(BookCatalog.title).in_(lower_titles)
+        )
+    ).all()
+    return {t_low: bid for t_low, bid in rows if t_low}
 
 
 def find_catalog_ids_for_external_keys(

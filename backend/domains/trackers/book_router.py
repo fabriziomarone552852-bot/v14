@@ -21,6 +21,7 @@ from backend.domains.trackers.book_schemas import (
     BookFullStats,
     BookManualCreate,
     BookPaginatedSearch,
+    BookPreviewEnrichmentResponse,
     BookProgressUpdate,
     BookQuoteCreate,
     BookQuoteResponse,
@@ -79,8 +80,56 @@ async def search_books(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Ricerca veloce su Google Books con fallback automatico su Open Library."""
+    """Ricerca ibrida: Apple Books IT primario (copertine HD IT) con supporto Google Books e Open Library (ISBN prima Google)."""
     return await service.search_books(db, query=query, page=page, lang=lang)
+
+
+@router.get("/recommendations/preview", response_model=BookRecommendationsResponse)
+async def get_preview_book_recommendations(
+    title: str = Query(..., min_length=1, description="Titolo del libro in anteprima"),
+    genres: Optional[str] = Query(None, description="Generi separati da virgola"),
+    author: Optional[str] = Query(None),
+    google_books_id: Optional[str] = Query(None),
+    isbn_13: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Consigliati pre-aggiunta ordinati a cascata per combinazioni di generi (zero chiamate Big Book API)."""
+    return await recs_service.get_preview_book_recommendations(
+        db,
+        title=title,
+        genres=genres,
+        author=author,
+        google_books_id=google_books_id,
+        isbn_13=isbn_13,
+    )
+
+
+@router.get("/enrich-preview", response_model=BookPreviewEnrichmentResponse)
+async def enrich_book_preview(
+    title: str = Query(..., min_length=1),
+    author: Optional[str] = Query(None),
+    isbn_13: Optional[str] = Query(None),
+    isbn_10: Optional[str] = Query(None),
+    cover_url: Optional[str] = Query(None),
+    published_date: Optional[str] = Query(None),
+    publisher: Optional[str] = Query(None),
+    page_count: Optional[int] = Query(None),
+    genres: Optional[str] = Query(None),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Arricchimento leggero pre-aggiunta (copertina HD, pagine, editore, ISBN, data uscita IT, generi IT)."""
+    return await recs_service.enrich_book_preview(
+        title=title,
+        author=author,
+        isbn_13=isbn_13,
+        isbn_10=isbn_10,
+        cover_url=cover_url,
+        published_date=published_date,
+        publisher=publisher,
+        page_count=page_count,
+        genres=genres,
+    )
 
 
 @router.get("/resolve-preview", response_model=Optional[BookSearchResult])
@@ -92,7 +141,7 @@ async def resolve_book_preview(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Arricchisce un libro consigliato con trama, autori, pagine e copertina prima dell'aggiunta in libreria."""
+    """Arricchisce un libro consigliato con trama, autori, pagine, editore e copertina HD prima dell'aggiunta."""
     return await recs_service.resolve_book_preview(
         db,
         title=title,

@@ -17,10 +17,12 @@ from sqlalchemy.orm import Session
 
 from backend.core.settings import get_settings
 from backend.domains.trackers import book_external_client as ext_client
+from backend.domains.trackers import book_genre_recs as genre_recs
 from backend.domains.trackers import book_recommendations_client as recs_client
 from backend.domains.trackers import book_repository as repo
 from backend.domains.trackers.book_models import BookCatalog
 from backend.domains.trackers.book_schemas import (
+    BookPreviewEnrichmentResponse,
     BookRecommendationItem,
     BookRecommendationsResponse,
     BookSearchResult,
@@ -85,7 +87,7 @@ def _is_cache_valid(book: BookCatalog, has_big_book_key: bool) -> bool:
     if book.cached_recommendations is None or book.recommendations_updated_at is None:
         return False
     provider = book.recommendations_provider or ""
-    if has_big_book_key and provider == "google_books_no_key":
+    if has_big_book_key and provider in ("google_books_no_key", "genre_cascade_no_key"):
         return False
 
     updated_at = book.recommendations_updated_at
@@ -95,7 +97,7 @@ def _is_cache_valid(book: BookCatalog, has_big_book_key: bool) -> bool:
 
     if provider == "big_book_api":
         return age < CACHE_TTL_PRIMARY
-    if provider == "google_books_quota_fallback":
+    if provider in ("google_books_quota_fallback", "genre_cascade_quota_fallback"):
         return age < CACHE_TTL_QUOTA_FALLBACK
     return age < CACHE_TTL_FALLBACK
 
@@ -149,15 +151,15 @@ async def get_book_recommendations(
             logger.warning("[BookRecs] Big Book API failed for book %s (%s), using fallback.", book.id, exc)
 
     if not items:
-        fallback_items = await recs_client.fetch_google_books_fallback(book, limit=12)
+        fallback_items = await recs_client.fetch_genre_fallback_recommendations(book, limit=12)
         if fallback_items:
             items = fallback_items
             if not has_big_book_key:
-                provider = "google_books_no_key"
+                provider = "genre_cascade_no_key"
             elif quota_hit:
-                provider = "google_books_quota_fallback"
+                provider = "genre_cascade_quota_fallback"
             else:
-                provider = "google_books_fallback"
+                provider = "genre_cascade_fallback"
 
     if items:
         book.cached_recommendations = [i.model_dump(exclude={"existing_book_id"}) for i in items]
@@ -176,6 +178,99 @@ async def get_book_recommendations(
         recommendations=items,
         cached=False,
     )
+
+
+async def get_preview_book_recommendations(
+    db: Session,
+    *,
+    title: str,
+    genres: Optional[str] = None,
+    author: Optional[str] = None,
+    google_books_id: Optional[str] = None,
+    isbn_13: Optional[str] = None,
+) -> BookRecommendationsResponse:
+    """
+    Pre-add recommendations for untracked books opened from search:
+    uses ONLY the genre-overlap cascade (X+Y+Z -> pairs -> singles) with zero Big Book API calls.
+    """
+    authors_list = [author.strip()] if author and author.strip() else []
+    items = await genre_recs.fetch_genre_cascade_recommendations(
+        title=title,
+        genres_raw=genres,
+        authors=authors_list,
+        google_books_id=google_books_id,
+        isbn_13=isbn_13,
+        limit=12,
+    )
+    _attach_existing_book_ids(db, items)
+    return BookRecommendationsResponse(
+        book_id=0,
+        provider="genre_cascade_preview",
+        recommendations=items,
+        cached=False,
+    )
+
+
+async def enrich_book_preview(
+    *,
+    title: str,
+    author: Optional[str] = None,
+    isbn_13: Optional[str] = None,
+    isbn_10: Optional[str] = None,
+    cover_url: Optional[str] = None,
+    published_date: Optional[str] = None,
+    publisher: Optional[str] = None,
+    page_count: Optional[int] = None,
+    genres: Optional[str] = None,
+) -> BookPreviewEnrichmentResponse:
+    """Lightweight pre-add enrichment (HD cover, pages, publisher, ISBN, Italian release date, Italian genres)."""
+    enriched = await ext_client.enrich_book_on_save(
+        title=title,
+        authors=[author.strip()] if author and author.strip() else [],
+        isbn_13=isbn_13,
+        isbn_10=isbn_10,
+        google_cover_url=cover_url,
+        published_date=published_date,
+        publisher=publisher,
+        page_count=page_count,
+        genres=genres,
+    )
+    return BookPreviewEnrichmentResponse(
+        cover_url=enriched.cover_url,
+        italy_release_date=enriched.italy_release_date,
+        publisher=enriched.publisher,
+        isbn_13=enriched.isbn_13,
+        isbn_10=enriched.isbn_10,
+        page_count=enriched.page_count,
+        genres=enriched.genres,
+    )
+
+
+async def _apply_preview_enrichment(cand: BookSearchResult) -> BookSearchResult:
+    try:
+        enriched = await ext_client.enrich_book_on_save(
+            title=cand.title,
+            authors=cand.authors,
+            isbn_13=cand.isbn_13,
+            isbn_10=cand.isbn_10,
+            google_cover_url=cand.cover_url,
+            published_date=cand.published_date,
+            publisher=cand.publisher,
+            page_count=cand.page_count,
+            italy_release_date=cand.italy_release_date,
+            genres=cand.genres,
+        )
+        cand.cover_url = enriched.cover_url or cand.cover_url
+        cand.italy_release_date = enriched.italy_release_date or cand.italy_release_date
+        cand.publisher = cand.publisher or enriched.publisher
+        cand.isbn_13 = cand.isbn_13 or enriched.isbn_13
+        cand.isbn_10 = cand.isbn_10 or enriched.isbn_10
+        cand.page_count = cand.page_count or enriched.page_count
+        if enriched.genres:
+            cand.genres = enriched.genres
+    except Exception as exc:
+        logger.debug("[BookPreview] Enrichment skipped for '%s': %s", cand.title, exc)
+    return cand
 
 
 async def resolve_book_preview(
@@ -211,6 +306,7 @@ async def resolve_book_preview(
             overview=existing.overview,
             publisher=existing.publisher,
             published_date=existing.published_date,
+            italy_release_date=existing.italy_release_date,
             published_year=existing.published_year,
             page_count=existing.page_count,
             language=existing.language,
@@ -231,7 +327,7 @@ async def resolve_book_preview(
                 if resp.status_code == 200:
                     mapped = ext_client._map_google_volume(resp.json())
                     if mapped:
-                        return mapped
+                        return await _apply_preview_enrichment(mapped)
         except Exception as exc:
             logger.warning("[BookPreview] Direct Google Books lookup failed: %s", exc)
 
@@ -261,6 +357,8 @@ async def resolve_book_preview(
         if score > best_score:
             best_score = score
             best = cand
+
+    best = await _apply_preview_enrichment(best)
 
     gb_map, isbn_map = repo.find_catalog_ids_for_external_keys(
         db,

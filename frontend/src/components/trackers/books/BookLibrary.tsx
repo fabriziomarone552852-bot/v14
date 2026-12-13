@@ -14,7 +14,13 @@ import {
   type TrackerLibraryTab,
 } from '@/components/trackers/shared/TrackerLibraryShell';
 import { BookCatalogSections } from './BookCatalogSections';
-import type { Book, BookDetailTarget, BookFilters, BookSearchResult } from '@/types/books';
+import {
+  findMatchingTrackedBook,
+  type Book,
+  type BookDetailTarget,
+  type BookFilters,
+  type BookSearchResult,
+} from '@/types/books';
 import type { BookCatalogTabType } from '@/hooks/trackers/useBookPageLogic';
 
 interface BookLibraryProps {
@@ -74,14 +80,8 @@ export const BookLibrary: React.FC<BookLibraryProps> = ({
     []
   );
 
-  const findExistingLocal = (res: BookSearchResult): Book | undefined => {
-    return books.find(
-      (b) =>
-        (res.existing_book_id && b.book_id === res.existing_book_id) ||
-        (res.google_books_id && b.google_books_id === res.google_books_id) ||
-        (res.isbn_13 && b.isbn_13 === res.isbn_13)
-    );
-  };
+  const findExistingLocal = (res: BookSearchResult): Book | undefined =>
+    findMatchingTrackedBook(books, res);
 
   const centerAction = (
     <button

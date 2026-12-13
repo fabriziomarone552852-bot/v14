@@ -1,5 +1,6 @@
 import React from 'react';
 import type { MentionFriendUser } from './useCommentMentions';
+import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 
 interface ReviewCommentInputProps {
   commentText: string;
@@ -32,10 +33,11 @@ export const ReviewCommentInput: React.FC<ReviewCommentInputProps> = ({
               onClick={() => onSelectMention(f.username)}
               className="w-full text-left px-4 py-2 hover:bg-blue-50 text-sm font-semibold text-gray-800 transition-colors flex items-center gap-2"
             >
-              <img
-                src={f.profile_picture_url || '/default_avatar.png'}
-                alt={f.username}
-                className="w-6 h-6 rounded-full border border-gray-100 object-cover"
+              <UserAvatar
+                src={f.profile_picture_url}
+                username={f.username}
+                className="w-6 h-6 rounded-full border border-gray-100 bg-gray-100 text-gray-500 overflow-hidden flex items-center justify-center shrink-0"
+                fallbackClassName="font-bold text-[10px] uppercase"
               />
               {f.username}
             </button>

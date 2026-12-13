@@ -8,6 +8,7 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-062** | Fix & Ottimizzazioni v15.9.5: Import Bingers Parallelo/Batch (No Crash Outbox), Ricerca Genere da Catalogo Mobile, Diario Serie TV Senza Episodi Futuri/TBA, Cache Immutabile & Compressione Avatar (`UserAvatar`) & Sync Amicizie Mobile | `trackers` & `social` / fullstack | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-061** | Filtro Liste Personali per Gruppo Media nei Filtri & Ricerca Trackers (Film, Serie TV & Libri, Web & Mobile) + Componente Condiviso `DesktopTrackerListsSidePanel` | `trackers` / UI | 🟢 Supportato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-060** | Ordinamento Predefinito "Data ultima recensione" nei Cataloghi Serie TV, Film & Liste Personali (Web & Mobile, con fallback a data di aggiunta e divisione sezioni preservata) | `trackers` / UI | 🟢 Supportato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-059** | Fix Date Recensioni (Mezzanotte & Rimozione Data), "Prossimamente in Uscita" `dal DD/MM/YYYY` & Fix Paginazione Griglie Archivio Mobile (Countdown, Routine, Note) | `trackers` & `archive` / fullstack | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
@@ -135,6 +136,25 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-062] Fix & Ottimizzazioni v15.9.5: Import Bingers, Diario Serie TV, Avatar & Amicizie Mobile (🟢 Completato — v15.9.5)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Importazione Bingers & Letterboxd**:
+  - Introdotto prefetch parallelo TMDB + lookup automatico `tvdb_id -> tmdb_id` (`backend/domains/trackers/bingers_prefetch.py`), pre-caricamento in batch su DB per azzerare le query N+1 su migliaia di visioni, supporto stato `"stopped"` -> `"dropped"` e sincronizzazione stagioni/episodi in `BackgroundTasks`.
+  - Esclusi `FormData` e `/trackers/sync/` dall'intercettazione Outbox Offline (`frontend/src/api/client.ts`), aggiunte guardie difensive (`frontend/src/utils/syncImportErrorUtils.ts`) contro il crash `Cannot read properties of undefined (reading 'join')` e portati i timeout a `300s` (client e `nginx.conf`).
+  - Aggiunto test unitario (`backend/tests/test_bingers_import.py`) e validazione su archivio reale da ~977 titoli e ~11.460 visioni.
+- **Trackers Mobile (Catalogo & Diario Serie TV)**:
+  - Chiusura automatica di Catalogo e Liste Personali al click su genere/piattaforma dal dettaglio Film e Serie TV Mobile, con sincronizzazione dei filtri anche a modale di ricerca già aperto.
+  - Esclusi gli episodi non ancora usciti (`air_date > oggi`) e TBA su serie in corso/pianificate dalle sezioni Diario Mobile (*"I prossimi da guardare"*, *"Da riprendere"*, *"Nuove serie"*), mantenendoli nella slide Prossime Uscite (`diarySortUtils.ts`, `useMobileTVDiaryLogic.ts`).
+- **Avatar, Messaggi Effimeri & Amicizie Mobile**:
+  - Introdotto componente condiviso `UserAvatar` con `resolveImageUrl`, `decoding="async"` e fallback alle iniziali, risolvendo le immagini rotte su Mobile nei messaggi effimeri (`MessagesTab.tsx`) e nei componenti social/recensioni; idratata la risposta di `read_interaction` per messaggi autodistrutti.
+  - Aggiunto `Cache-Control: public, max-age=31536000, immutable` su `/uploads/` (`backend/main.py` e `frontend/nginx.conf`) e compressione WebP dedicata a `320px` per `folder="profiles"` (`backend/domains/media/service.py`).
+  - Corretta la chiave di invalidazione push Android in `useAndroidPushNotifications.ts` (`['friends']` -> `['social']`) e impostati `staleTime: 0` + `refetchOnMount: 'always'` in `useSocial.ts` e `useNotifications.ts` + refresh all'apertura Inbox.
+- **Isolamento Release `v15.9.5`**:
+  - Introdotto feature flag centralizzato `ENABLE_BOOKS_TRACKER = false` (`frontend/src/config/featureFlags.ts`) per nascondere/reindirizzare la sezione Libri su Desktop e Mobile fino alla `v15.10.0`, con bozza changelog parcheggiata in `docs/UPCOMING_V15_10_CHANGELOG.md`.
+
+---
 
 ### [TRACKERS-061] Filtro Liste Personali per Gruppo Media nei Filtri & Ricerca Trackers (🟢 Completato — v15.10.0)
 

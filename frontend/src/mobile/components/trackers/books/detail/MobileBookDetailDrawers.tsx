@@ -1,18 +1,18 @@
 // src/mobile/components/trackers/books/detail/MobileBookDetailDrawers.tsx
 import React from 'react';
-import { History, Image as ImageIcon, Layers, Package, PackageCheck } from 'lucide-react';
+import { History, Image as ImageIcon, Package, PackageCheck, Pencil } from 'lucide-react';
 import { CheckCircleIcon } from '@/components/shared/utils/Icons';
 import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
 import { TrackerImageModal } from '@/components/trackers/shared/detail/TrackerImageModal';
+import { BookEditionEditModal } from '@/components/trackers/books/detail/BookEditionEditModal';
+import { BookOwnedModal } from '@/components/trackers/books/detail/BookOwnedModal';
 import { MobileTrackerListsDrawer } from '@/mobile/components/trackers/shared/detail/MobileTrackerListsDrawer';
 import { MobileTrackerFriendsDrawer } from '@/mobile/components/trackers/shared/detail/MobileTrackerFriendsDrawer';
 import { MobileTrackerListManagerModal } from '@/mobile/components/trackers/shared/detail/MobileTrackerListManagerModal';
 import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
 import {
-  BOOK_FORMAT_OPTIONS,
   getBookFormatLabel,
   type Book,
-  type BookReadingFormat,
   type BookStatus,
   type BookUpdatePayload,
 } from '@/types/books';
@@ -32,9 +32,9 @@ export interface MobileBookDetailDrawersProps {
   friendsDisplay: SeriesFriendDisplayItem[];
   isStatusModalOpen: boolean;
   onCloseStatusModal: () => void;
-  isFormatModalOpen: boolean;
-  onOpenFormatModal: () => void;
-  onCloseFormatModal: () => void;
+  isOwnedModalOpen: boolean;
+  onOpenOwnedModal: () => void;
+  onCloseOwnedModal: () => void;
   isOptionsModalOpen: boolean;
   onCloseOptionsModal: () => void;
   isListsDrawerOpen: boolean;
@@ -47,6 +47,9 @@ export interface MobileBookDetailDrawersProps {
   isImageModalOpen: boolean;
   onOpenImageModal: () => void;
   onCloseImageModal: () => void;
+  isEditionModalOpen: boolean;
+  onOpenEditionModal: () => void;
+  onCloseEditionModal: () => void;
   onUpdateBook: (bookId: number, payload: BookUpdatePayload) => void;
   onMarkBookRead: (bookId: number, isHistoric?: boolean) => void;
 }
@@ -57,9 +60,9 @@ export const MobileBookDetailDrawers: React.FC<MobileBookDetailDrawersProps> = (
   friendsDisplay,
   isStatusModalOpen,
   onCloseStatusModal,
-  isFormatModalOpen,
-  onOpenFormatModal,
-  onCloseFormatModal,
+  isOwnedModalOpen,
+  onOpenOwnedModal,
+  onCloseOwnedModal,
   isOptionsModalOpen,
   onCloseOptionsModal,
   isListsDrawerOpen,
@@ -72,6 +75,9 @@ export const MobileBookDetailDrawers: React.FC<MobileBookDetailDrawersProps> = (
   isImageModalOpen,
   onOpenImageModal,
   onCloseImageModal,
+  isEditionModalOpen,
+  onOpenEditionModal,
+  onCloseEditionModal,
   onUpdateBook,
   onMarkBookRead,
 }) => {
@@ -109,37 +115,6 @@ export const MobileBookDetailDrawers: React.FC<MobileBookDetailDrawersProps> = (
       </SelectModalDialog>
 
       <SelectModalDialog
-        isOpen={isFormatModalOpen}
-        onClose={onCloseFormatModal}
-        title="Formato di lettura"
-        zIndex={10050}
-      >
-        <div className="divide-y divide-gray-100">
-          {BOOK_FORMAT_OPTIONS.map((opt) => {
-            const active = book.preferred_format === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => {
-                  onUpdateBook(book.book_id, {
-                    preferred_format: active ? null : (opt.value as BookReadingFormat),
-                  });
-                  onCloseFormatModal();
-                }}
-                className={`w-full flex items-center justify-between px-4 py-3 text-sm font-bold cursor-pointer ${
-                  active ? 'text-blue-600 bg-blue-50/60' : 'text-gray-700'
-                }`}
-              >
-                <span>{opt.label}</span>
-                {active && <CheckCircleIcon className="w-5 h-5 text-blue-600" />}
-              </button>
-            );
-          })}
-        </div>
-      </SelectModalDialog>
-
-      <SelectModalDialog
         isOpen={isOptionsModalOpen}
         onClose={onCloseOptionsModal}
         title="Opzioni libro"
@@ -149,8 +124,8 @@ export const MobileBookDetailDrawers: React.FC<MobileBookDetailDrawersProps> = (
           <button
             type="button"
             onClick={() => {
-              onUpdateBook(book.book_id, { is_obtained: !isObtained });
               onCloseOptionsModal();
+              onOpenOwnedModal();
             }}
             className="w-full flex items-center gap-3 px-4 py-3.5 text-sm font-bold text-gray-800 cursor-pointer"
           >
@@ -159,7 +134,11 @@ export const MobileBookDetailDrawers: React.FC<MobileBookDetailDrawersProps> = (
             ) : (
               <Package className="w-5 h-5 text-gray-500" />
             )}
-            <span>{isObtained ? 'Rimuovi da posseduti' : 'Segna come posseduto'}</span>
+            <span>
+              {isObtained
+                ? `Posseduto${book.preferred_format ? ` (${getBookFormatLabel(book.preferred_format)})` : ''}`
+                : 'Segna come posseduto'}
+            </span>
           </button>
           <button
             type="button"
@@ -187,12 +166,12 @@ export const MobileBookDetailDrawers: React.FC<MobileBookDetailDrawersProps> = (
             type="button"
             onClick={() => {
               onCloseOptionsModal();
-              onOpenFormatModal();
+              onOpenEditionModal();
             }}
             className="w-full flex items-center gap-3 px-4 py-3.5 text-sm font-bold text-gray-800 cursor-pointer"
           >
-            <Layers className="w-5 h-5 text-indigo-500" />
-            <span>Cambia formato ({getBookFormatLabel(book.preferred_format) || 'Nessuno'})</span>
+            <Pencil className="w-5 h-5 text-blue-500" />
+            <span>Personalizza edizione</span>
           </button>
         </div>
       </SelectModalDialog>
@@ -234,6 +213,26 @@ export const MobileBookDetailDrawers: React.FC<MobileBookDetailDrawersProps> = (
         }}
         zIndexClass="z-[10060]"
       />
+
+      {isEditionModalOpen && (
+        <BookEditionEditModal
+          isOpen={isEditionModalOpen}
+          onClose={onCloseEditionModal}
+          book={book}
+          onSave={(payload) => onUpdateBook(book.book_id, payload)}
+          zIndexClass="z-[10060]"
+        />
+      )}
+
+      {isOwnedModalOpen && (
+        <BookOwnedModal
+          isOpen={isOwnedModalOpen}
+          onClose={onCloseOwnedModal}
+          book={book}
+          onSave={(payload) => onUpdateBook(book.book_id, payload)}
+          zIndexClass="z-[10060]"
+        />
+      )}
     </>
   );
 };
