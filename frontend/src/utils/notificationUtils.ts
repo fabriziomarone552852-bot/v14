@@ -234,6 +234,14 @@ export const getNotificationNavigationTarget = (
         route: `/trackers/film?tmdb_id=${interaction.movie_tmdb_id}&open_review=true&open_review_log_id=${interaction.reference_id}`,
         loadingMessage: 'Apertura recensione...',
       };
+    case 'BOOK_REVIEW_COMMENT':
+    case 'BOOK_REVIEW_COMMENT_THREAD':
+    case 'BOOK_REVIEW_MENTION':
+      if (!interaction.book_id) return null;
+      return {
+        route: `/trackers/libri?book_id=${interaction.book_id}&open_review=true&open_review_log_id=${interaction.reference_id}`,
+        loadingMessage: 'Apertura recensione...',
+      };
     case 'TIME_CAPSULE_UNLOCKED':
       return {
         route: interaction.reference_id

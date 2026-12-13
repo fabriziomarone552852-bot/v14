@@ -8,6 +8,8 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-061** | Filtro Liste Personali per Gruppo Media nei Filtri & Ricerca Trackers (Film, Serie TV & Libri, Web & Mobile) + Componente Condiviso `DesktopTrackerListsSidePanel` | `trackers` / UI | 🟢 Supportato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
+| **TRACKERS-060** | Ordinamento Predefinito "Data ultima recensione" nei Cataloghi Serie TV, Film & Liste Personali (Web & Mobile, con fallback a data di aggiunta e divisione sezioni preservata) | `trackers` / UI | 🟢 Supportato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-059** | Fix Date Recensioni (Mezzanotte & Rimozione Data), "Prossimamente in Uscita" `dal DD/MM/YYYY` & Fix Paginazione Griglie Archivio Mobile (Countdown, Routine, Note) | `trackers` & `archive` / fullstack | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-058** | Ordinamento "Da riprendere" per Data Uscita Episodio, A Capo Badge Generi Banner Mobile, Fix "Inserimento Storico" Film & Drawer Rapido Visioni Film Mobile | `trackers` / fullstack & mobile | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-057** | Statistiche Trackers Standardizzate (Voti 0.5–5★, Proiezioni Future con Durate Reali Episodi & Finestra 365gg, Slider Saghe/Generi `In lista`/`Completate`/`Guardati` & Filtro Periodo Desktop/Mobile) | `trackers` / analytics | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
@@ -133,6 +135,25 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-061] Filtro Liste Personali per Gruppo Media nei Filtri & Ricerca Trackers (🟢 Completato — v15.10.0)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Pannello Condiviso Desktop (`DesktopTrackerListsSidePanel.tsx`, `MovieFilterModal.tsx`, `SeriesFilterModal.tsx`, `BookFilterModal.tsx`)**:
+  - Estratto il pannello laterale *"Le Mie Liste"* in un unico componente condiviso tipizzato (`DesktopTrackerListsSidePanelProps`), eliminando la duplicazione fra Film, Serie TV e Libri.
+  - Filtrate le liste tramite `filterListsByMediaType` e conteggiati gli elementi del gruppo con `filterListItemsByMediaType`, nascondendo le liste con `0` elementi del tracker corrente (mantenendo visibili tutte le liste quando si aggiunge un titolo a una lista dal dettaglio).
+- **Selettore Liste Mobile (`MobilePersonalListsSelectCard.tsx`, `MobileMovieFilterOptions.tsx`, `MobileTVSeriesFilterOptions.tsx`)**:
+  - Aggiunta la prop tipizzata `mediaType?: TrackerMediaType` per filtrare le liste per tipo di tracker sia nella ricerca globale che nei filtri di catalogo (Film e Serie TV) con conteggi unificati e messaggio di stato vuoto dedicato.
+
+### [TRACKERS-060] Ordinamento Predefinito Catalogo & Liste Personali per Data Ultima Recensione (🟢 Completato — v15.10.0)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Comparatore Condiviso Frontend-First (`trackerReviewSortUtils.ts`)**:
+  - Introdotti gli helper tipizzati `getSeriesLatestReviewTimestamp`, `getMovieLatestReviewTimestamp`, `compareByLastReviewOrAddedDesc`, `compareSeriesByLastReviewDesc` e `compareMoviesByLastReviewDesc`.
+  - I titoli con almeno una recensione datata vengono ordinati dalla recensione più recente alla meno recente; i titoli privi di recensione (*In lista*, *In visione*, *Abbandonate* o visioni storiche senza data) vengono ordinati in base alla data di aggiunta in lista (`added_at`), mantenendo invariata la suddivisione in sezioni del catalogo.
+- **Default & Prima Voce su Desktop, Mobile e Liste Personali (`useMediaFilterOptions.ts`, `useMovieFilterOptions.ts`, `useFilteredTVSeries.ts`, `useFilteredMovies.ts`, `TrackerFilterCustomSelect.tsx`, `SeriesFilterModal.tsx`, `MovieFilterModal.tsx`, `MobileTVSeriesFilterOptions.tsx`, `MobileMovieFilterOptions.tsx`, `MobileTrackerSortFilterModal.tsx`, `useMobileTrackerPersonalListsLogic.ts`, `personalListsFilterUtils.ts`, `mobileSearchListUtils.ts`)**:
+  - Aggiunta `"Data ultima recensione"` (`last_review_desc`) come prima opzione del menu *"Ordina per"* e impostata come ordinamento predefinito in Serie TV, Film, Liste Personali e ricerca locale.
+  - Aggiunta prop `showAllOption={false}` in `CustomSelect` per eliminare voci duplicate in cima al selettore Desktop.
 
 ### [TRACKERS-059] Fix Date Recensioni (Mezzanotte & Rimozione), "Prossimamente in Uscita" Mobile & Fix Paginazione Griglie Archivio (🟢 Completato — v15.9.2 / v15.9.3)
 

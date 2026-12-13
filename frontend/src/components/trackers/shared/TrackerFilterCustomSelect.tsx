@@ -13,6 +13,7 @@ export interface CustomSelectProps {
   options: CustomSelectOption[];
   onChange: (val: string) => void;
   allLabel?: string;
+  showAllOption?: boolean;
 }
 
 export const CustomSelect: React.FC<CustomSelectProps> = ({
@@ -21,6 +22,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   options,
   onChange,
   allLabel = 'Tutti',
+  showAllOption = true,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [openUpwards, setOpenUpwards] = useState(false);
@@ -61,15 +63,17 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           <div className={`absolute z-[100] w-full bg-white border border-gray-100 rounded-xl shadow-xl py-1 max-h-60 overflow-y-auto custom-scrollbar animate-fadeIn ${
             openUpwards ? 'bottom-full mb-1' : 'top-full mt-1'
           }`}>
-            <button
-              type="button"
-              onClick={() => { onChange('all'); setIsOpen(false); }}
-              className={`w-full px-3 py-2 text-xs font-bold transition-all flex items-center justify-between cursor-pointer ${
-                value === 'all' ? 'bg-blue-100 text-blue-700' : 'hover:bg-gray-50 text-gray-600'
-              }`}
-            >
-              <span>{allLabel}</span>
-            </button>
+            {showAllOption && (
+              <button
+                type="button"
+                onClick={() => { onChange('all'); setIsOpen(false); }}
+                className={`w-full px-3 py-2 text-xs font-bold transition-all flex items-center justify-between cursor-pointer ${
+                  value === 'all' ? 'bg-blue-100 text-blue-700' : 'hover:bg-gray-50 text-gray-600'
+                }`}
+              >
+                <span>{allLabel}</span>
+              </button>
+            )}
 
             {options.map((opt) => {
               const isSelected = value === opt.value;

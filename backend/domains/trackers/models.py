@@ -432,6 +432,12 @@ class MediaListItem(Base):
         nullable=True,
         index=True,
     )
+    book_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("book_catalog.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
     media_type: Mapped[str] = mapped_column(String(20), default="tv", server_default="tv", nullable=False)
 
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
@@ -445,9 +451,13 @@ class MediaListItem(Base):
     media_list: Mapped["MediaList"] = relationship("MediaList", back_populates="items")
     series: Mapped[Optional["TMDBSeries"]] = relationship("TMDBSeries")
     movie: Mapped[Optional["TMDBMovie"]] = relationship("TMDBMovie")
+    book: Mapped[Optional["BookCatalog"]] = relationship("BookCatalog")
 
     def __repr__(self) -> str:
-        return f"<MediaListItem id={self.id} list_id={self.list_id} type={self.media_type} series={self.series_tmdb_id} movie={self.movie_tmdb_id}>"
+        return (
+            f"<MediaListItem id={self.id} list_id={self.list_id} type={self.media_type} "
+            f"series={self.series_tmdb_id} movie={self.movie_tmdb_id} book={self.book_id}>"
+        )
 
 
 from datetime import timedelta
@@ -774,6 +784,12 @@ class TrackerReviewTag(Base):
         nullable=True,
         index=True,
     )
+    book_log_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("book_user_logs.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -782,8 +798,9 @@ class TrackerReviewTag(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "(series_log_id IS NOT NULL AND movie_log_id IS NULL) OR "
-            "(series_log_id IS NULL AND movie_log_id IS NOT NULL)",
+            "(series_log_id IS NOT NULL AND movie_log_id IS NULL AND book_log_id IS NULL) OR "
+            "(series_log_id IS NULL AND movie_log_id IS NOT NULL AND book_log_id IS NULL) OR "
+            "(series_log_id IS NULL AND movie_log_id IS NULL AND book_log_id IS NOT NULL)",
             name="ck_tracker_review_tag_single_target",
         ),
         UniqueConstraint(
@@ -795,6 +812,11 @@ class TrackerReviewTag(Base):
             "movie_log_id",
             "category_id",
             name="uq_tracker_review_tag_movie",
+        ),
+        UniqueConstraint(
+            "book_log_id",
+            "category_id",
+            name="uq_tracker_review_tag_book",
         ),
     )
 
@@ -808,9 +830,24 @@ class TrackerReviewTag(Base):
         "UserMovieLog",
         back_populates="tag_links",
     )
+    book_log: Mapped[Optional["UserBookLog"]] = relationship(
+        "UserBookLog",
+        back_populates="tag_links",
+    )
 
     def __repr__(self) -> str:
         return (
             f"<TrackerReviewTag id={self.id} category_id={self.category_id} "
-            f"series_log_id={self.series_log_id} movie_log_id={self.movie_log_id}>"
+            f"series_log_id={self.series_log_id} movie_log_id={self.movie_log_id} "
+            f"book_log_id={self.book_log_id}>"
         )
+
+
+# Re-export Book Tracker models so SQLAlchemy metadata & Alembic always load them together
+from backend.domains.trackers.book_models import (  # noqa: E402, F401
+    BookCatalog,
+    BookQuote,
+    UserBookLog,
+    UserBookReadingSession,
+    UserBookTracking,
+)

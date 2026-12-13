@@ -3,12 +3,36 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.10.0',
+    version: '15.10.0',
+    date: 'Dicembre 2026',
+    title: 'Nuova Sezione Libri nei Trackers & Ordinamento Cataloghi',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Introdotta la nuova sezione completa Libri (/trackers/libri) su Desktop e Mobile: ricerca Google Books con fallback Open Library, arricchimento singolo al salvataggio per copertine HD e data di uscita italiana via Apple Books, e inserimento manuale.',
+      'Avanzamento lettura nativo per pagine o percentuale (%) senza obbligo pagine per Audiolibri, sessioni giornaliere per calendario e streak, 4 formati (Brossura, Copertina rigida, eBook, Audiolibro), diario recensioni con tag media, citazioni con pagina, liste miste e statistiche dedicate.',
+      'Impostato "Data ultima recensione" come ordinamento predefinito (e prima voce nel selettore) nei cataloghi Serie TV, Film, Libri e Liste Personali su Web e Mobile.',
+    ],
+    features: [
+      'Trackers — Sezione Libri (Desktop & Mobile): catalogo personale con 5 stati (Da leggere, In lettura, Letto, In pausa, Abbandonato), ricerca esterna Google Books + fallback Open Library, inserimento manuale, arricchimento singolo al salvataggio (Open Library HD → Apple Books IT → Google Books) e vista Mobile a 3 slide circolari (Uscite & Timeline, In Lettura, Dashboard).',
+      'Trackers — Libri Consigliati (Desktop & Mobile): nuova colonna destra "Consigliati" nella Panoramica Desktop (con spostamento di Avanzamento Lettura & Sessioni nella scheda dedicata in sidebar) e carosello orizzontale su Mobile, alimentati da Big Book API con cache persistente su DB, fallback automatico Google Books e modale di anteprima per aggiungere subito i titoli suggeriti.',
+      'Trackers — Progresso & Statistiche Libri: tracciamento avanzamento in pagine o percentuale (%) con sessioni giornaliere leggere, 4 formati di lettura, diario letture/riletture (incluso Inserimento Storico), tag recensioni, citazioni con numero pagina, liste miste, estrazione casuale "Cosa leggere oggi?" e statistiche filtrate per periodo.',
+      'Trackers (Web & Mobile): nuovo ordinamento predefinito "Data ultima recensione" (prima voce del menu "Ordina per") nei cataloghi Serie TV, Film, Libri e Liste Personali, con fallback automatico alla data di aggiunta in lista per i titoli privi di recensione.',
+    ],
+    improvements: [
+      'Trackers Condivisi: centralizzata la risoluzione URL copertine (trackerImageUtils.ts) per supportare trasparentemente URL esterni HD, upload locali e percorsi TMDB in tutti i componenti condivisi.',
+      'Trackers (Web & Mobile): nei filtri e nella ricerca di Film, Serie TV e Libri compaiono ora esclusivamente le liste personali che contengono almeno un elemento del relativo gruppo, nascondendo le liste con 0 elementi di quel tipo.',
+    ],
+    fixes: [],
+  },
+  {
     id: 'v15.9.4',
     version: '15.9.4',
     date: 'Dicembre 2026',
     title: 'Sliding Circolare Mobile & Navigazione Saghe Film',
-    isLatest: true,
-    published: false,
+    isLatest: false,
+    published: true,
     highlights: [
       'Esteso lo scorrimento orizzontale circolare infinito su Mobile a tutte le pagine con carosello (Giorno, Settimana, Mese, Anno e Film), come già presente in Serie TV.',
       'Ripristinata automaticamente la scheda "Saga" (e la posizione di scorrimento) quando si torna indietro dopo aver aperto un film dalla vista Saghe.',

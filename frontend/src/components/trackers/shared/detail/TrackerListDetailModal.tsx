@@ -3,6 +3,7 @@ import BaseModal from '@/components/shared/dialog/BaseModal';
 import { useMediaLists } from '@/hooks/queries/useTrackersQueries';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
 import type { MediaList, MediaListItem } from '@/types/trackers';
+import { resolveTrackerImageUrl } from '@/utils/trackerImageUtils';
 
 interface TrackerListDetailModalProps {
   isOpen: boolean;
@@ -70,12 +71,24 @@ export const TrackerListDetailModal: React.FC<TrackerListDetailModalProps> = ({
             </div>
           ) : (
             list.items.map((item: MediaListItem) => {
-              const title = item.series?.title || 'Sconosciuto';
-              const posterPath = item.series?.poster_path;
+              const isBook = item.media_type === 'book' || Boolean(item.book_id);
+              const isMovie = !isBook && (item.media_type === 'movie' || Boolean(item.movie_tmdb_id));
+              const title = isBook
+                ? item.book?.title || 'Libro'
+                : isMovie
+                ? item.movie?.title || 'Film'
+                : item.series?.title || 'Sconosciuto';
+              const rawPoster = isBook
+                ? item.book?.cover_url || item.book?.poster_path
+                : isMovie
+                ? item.movie?.poster_path
+                : item.series?.poster_path;
+              const resolvedPoster = resolveTrackerImageUrl(rawPoster, 'w200');
+              const typeBadge = isBook ? 'Libro' : isMovie ? 'Film' : 'Serie TV';
               return (
                 <div key={item.id} className="flex items-center gap-4 p-3 bg-white hover:bg-gray-50 border border-gray-100 rounded-2xl transition-colors group">
-                  {posterPath ? (
-                    <img src={`https://image.tmdb.org/t/p/w200${posterPath}`} alt={title} className="w-12 h-16 object-cover rounded-xl shrink-0 shadow-sm" />
+                  {resolvedPoster ? (
+                    <img src={resolvedPoster} alt={title} className="w-12 h-16 object-cover rounded-xl shrink-0 shadow-sm" />
                   ) : (
                     <div className="w-12 h-16 bg-gray-100 rounded-xl flex items-center justify-center shrink-0 text-gray-400 text-xs font-bold shadow-sm">
                       IMG
@@ -83,7 +96,7 @@ export const TrackerListDetailModal: React.FC<TrackerListDetailModalProps> = ({
                   )}
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-gray-900 truncate text-base">{title}</p>
-                    <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mt-0.5">{item.series?.status === 'watching' ? 'In visione' : 'In lista'}</p>
+                    <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mt-0.5">{typeBadge}</p>
                   </div>
                   <button 
                     onClick={() => handleRemove(item.id)}

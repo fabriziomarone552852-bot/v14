@@ -24,6 +24,7 @@ const AdminPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/AdminPage'
 const NotFoundPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/NotFoundPage')) : () => null;
 const TVSeriesPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/TVSeriesPage')) : () => null;
 const MoviePage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/MoviePage')) : () => null;
+const BookPage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/BookPage')) : () => null;
 const TimeCapsulePage = !IS_MOBILE_BUILD ? React.lazy(() => import('@/views/TimeCapsulePage')) : () => null;
 
 
@@ -135,6 +136,7 @@ const AppRouter: React.FC = () => {
           <Route path="/trackers" element={<Navigate to="/trackers/serie-tv" replace />} />
           <Route path="/trackers/serie-tv" element={<TVSeriesPage />} />
           <Route path="/trackers/film" element={<MoviePage />} />
+          <Route path="/trackers/libri" element={<BookPage />} />
 
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/settings" element={<UserSettingsPage />} />

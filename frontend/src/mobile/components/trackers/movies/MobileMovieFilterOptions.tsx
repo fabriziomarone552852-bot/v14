@@ -78,14 +78,11 @@ export const MobileMovieFilterOptions: React.FC<MobileMovieFilterOptionsProps> =
         {/* 1. SELETTORE LISTE PERSONALI (Multi-selezione O) */}
         <MobilePersonalListsSelectCard
           myLists={myLists}
+          mediaType="movie"
           selectedListIds={filters.listIds || []}
           onChange={(nextIds) => handleFieldChange('listIds', nextIds)}
           allLabel="Tutti i Film"
           itemUnitLabel="film"
-          countItemFilter={(list) =>
-            list.items?.filter((i) => i.media_type === 'movie' || Boolean(i.movie_tmdb_id))
-              .length ?? 0
-          }
         />
 
         {/* 2. CARD FILTRI APPROFONDITI (TUTTI CON MODALI CENTRALI) */}
@@ -214,7 +211,7 @@ export const MobileMovieFilterOptions: React.FC<MobileMovieFilterOptionsProps> =
             <MobileModalSelect
               label="Ordina per"
               title="Ordina per"
-              value={filters.sortBy || 'date_added_desc'}
+              value={filters.sortBy || 'last_review_desc'}
               options={sortOptions}
               onChange={(val: string) => handleFieldChange('sortBy', val)}
               showAllOption={false}

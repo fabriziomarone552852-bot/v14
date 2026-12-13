@@ -120,10 +120,10 @@ export const MovieDetailHeader: React.FC<MovieDetailHeaderProps> = ({
                       <Package className="w-4 h-4 text-gray-400 shrink-0" />
                     )}
                     <div className="flex flex-col">
-                      <span>{isObtained ? 'Rimuovi da ottenuti' : 'Segna come ottenuto'}</span>
+                      <span>{isObtained ? 'Rimuovi da posseduti' : 'Segna come posseduto'}</span>
                       <span className="text-[10px] font-normal text-gray-400">
                         {isObtained
-                          ? `Ottenuto il ${formattedObtainedDate || 'recente'}`
+                          ? `Posseduto dal ${formattedObtainedDate || 'recente'}`
                           : 'Film comprato, scaricato o archiviato'}
                       </span>
                     </div>

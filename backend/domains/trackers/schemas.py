@@ -328,9 +328,19 @@ class TMDBMovieSimpleResponse(ORMBaseModel):
     release_date: Optional[date] = None
     genres: Optional[str] = None
 
+class BookSimpleResponse(ORMBaseModel):
+    id: int
+    title: str
+    poster_path: Optional[str] = None
+    cover_url: Optional[str] = None
+    authors_text: Optional[str] = None
+    published_year: Optional[int] = None
+    genres: Optional[str] = None
+
 class MediaListItemCreate(BaseModel):
     series_tmdb_id: Optional[int] = None
     movie_tmdb_id: Optional[int] = None
+    book_id: Optional[int] = None
     media_type: Optional[str] = "tv"
     sort_order: Optional[int] = 0
 
@@ -342,11 +352,13 @@ class MediaListItemResponse(ORMBaseModel):
     list_id: int
     series_tmdb_id: Optional[int] = None
     movie_tmdb_id: Optional[int] = None
+    book_id: Optional[int] = None
     media_type: str = "tv"
     sort_order: int
     added_at: datetime
     series: Optional[TMDBSeriesSimpleResponse] = None
     movie: Optional[TMDBMovieSimpleResponse] = None
+    book: Optional[BookSimpleResponse] = None
 
 class MediaListResponse(ORMBaseModel):
     id: int

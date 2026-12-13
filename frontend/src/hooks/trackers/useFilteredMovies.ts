@@ -12,6 +12,10 @@ import {
   calculateMovieRating,
   matchesStarRatingBuckets,
 } from '@/utils/ratingUtils';
+import {
+  compareMoviesByLastReviewDesc,
+  getMovieAddedTimestamp,
+} from '@/utils/trackerReviewSortUtils';
 import { collectLogTagIds } from './useMediaTagGroupedReviews';
 
 export const useFilteredMovies = (
@@ -106,10 +110,11 @@ export const useFilteredMovies = (
 
     // Ordinamento
     filtered.sort((a, b) => {
+      if (!filters.sortBy || filters.sortBy === 'last_review_desc') {
+        return compareMoviesByLastReviewDesc(a, b);
+      }
       if (filters.sortBy === 'date_added_desc') {
-        const dateA = new Date(a.added_at || a.updated_at || 0).getTime();
-        const dateB = new Date(b.added_at || b.updated_at || 0).getTime();
-        return dateB - dateA;
+        return getMovieAddedTimestamp(b) - getMovieAddedTimestamp(a);
       }
       if (filters.sortBy === 'obtained_desc') {
         const dateA = new Date(a.obtained_at || 0).getTime();

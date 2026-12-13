@@ -60,6 +60,7 @@ export const MobileTrackerSortFilterModal: React.FC<MobileTrackerSortFilterModal
   ];
 
   const itemSortOptions: { id: string; label: string }[] = [
+    { id: 'last_review_desc', label: 'Data ultima recensione' },
     {
       id: 'added_desc',
       label: isMovie ? 'Ultimi film aggiunti' : 'Ultime serie aggiunte',

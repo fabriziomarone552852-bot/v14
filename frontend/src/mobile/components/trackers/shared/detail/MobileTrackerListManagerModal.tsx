@@ -19,6 +19,7 @@ export interface MobileTrackerListManagerModalProps {
   onClose: () => void;
   seriesId?: number;
   movieId?: number;
+  bookId?: number;
 }
 
 const PRIVACY_OPTIONS: { id: TrackerListPrivacy; label: string }[] = [
@@ -55,6 +56,7 @@ export const MobileTrackerListManagerModal: React.FC<MobileTrackerListManagerMod
   onClose,
   seriesId,
   movieId,
+  bookId,
 }) => {
   const { handleScroll, scrollbarClass } = useFadeScrollbar();
   const {
@@ -76,6 +78,7 @@ export const MobileTrackerListManagerModal: React.FC<MobileTrackerListManagerMod
     onClose,
     seriesId,
     movieId,
+    bookId,
   });
 
   if (!isOpen) return null;

@@ -36,6 +36,10 @@ export interface TrackerLibraryShellProps<T extends string = string> {
   isFetchingMore?: boolean;
   onFetchMore?: () => void;
 
+  // Azione centrale opzionale (default: tasto Piattaforme Streaming)
+  centerAction?: React.ReactNode;
+  searchLoadingMessage?: string;
+
   // Modalità Catalogo Libreria Personale
   isLibraryEmpty: boolean;
   emptyLibraryMessage?: string;
@@ -61,6 +65,8 @@ export function TrackerLibraryShell<T extends string = string>({
   hasMoreResults = false,
   isFetchingMore = false,
   onFetchMore,
+  centerAction,
+  searchLoadingMessage = 'Ricerca in corso su TMDB...',
   isLibraryEmpty,
   emptyLibraryMessage = 'Nessun elemento presente nella libreria.',
   emptyLibraryIcon,
@@ -96,10 +102,10 @@ export function TrackerLibraryShell<T extends string = string>({
           />
         </div>
 
-        {/* Tasto Piattaforme (Centrato tra la Barra di Ricerca e l'Occhio Status) */}
+        {/* Azione Centrale (Piattaforme Streaming o azione custom es. "+ Libro manuale") */}
         <div className="flex-1 flex items-center justify-center pointer-events-none">
           <div className="pointer-events-auto">
-            <UserPlatformsButton />
+            {centerAction !== undefined ? centerAction : <UserPlatformsButton />}
           </div>
         </div>
 
@@ -143,7 +149,7 @@ export function TrackerLibraryShell<T extends string = string>({
             isSearchLoading ? (
               <div className="h-40 flex flex-col items-center justify-center gap-3 text-blue-500">
                 <LoadingIcon className="w-8 h-8 animate-spin" />
-                <p className="text-sm font-medium">Ricerca in corso su TMDB...</p>
+                <p className="text-sm font-medium">{searchLoadingMessage}</p>
               </div>
             ) : hasNoSearchResults ? (
               <div className="h-40 flex items-center justify-center">

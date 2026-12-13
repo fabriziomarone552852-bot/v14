@@ -1,8 +1,9 @@
 import React from 'react';
 import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
+import { resolveTrackerImageUrl } from '@/utils/trackerImageUtils';
 
 export interface TMDBMediaCardProps {
-  id: number;
+  id: number | string;
   title: string;
   posterPath?: string | null;
   isTracked: boolean;
@@ -22,6 +23,7 @@ export const TMDBMediaCard: React.FC<TMDBMediaCardProps> = ({
   onAddClick,
 }) => {
   const borderColor = getMediaBorderClass(isTracked ? status : undefined, externalStatus);
+  const resolvedPoster = resolveTrackerImageUrl(posterPath, 'w500');
 
   return (
     <div
@@ -31,9 +33,9 @@ export const TMDBMediaCard: React.FC<TMDBMediaCardProps> = ({
       <div
         className={`relative aspect-[2/3] w-full rounded-lg overflow-hidden bg-gray-100 shadow-sm border-[3px] transition-all duration-300 group-hover:scale-105 ${borderColor}`}
       >
-        {posterPath ? (
+        {resolvedPoster ? (
           <img
-            src={`https://image.tmdb.org/t/p/w500${posterPath}`}
+            src={resolvedPoster}
             alt={title}
             className="w-full h-full object-cover"
           />

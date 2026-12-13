@@ -74,15 +74,11 @@ export const MobileTVSeriesFilterOptions: React.FC<MobileTVSeriesFilterOptionsPr
         {/* 1. SELETTORE LISTE PERSONALI (Multi-selezione O) */}
         <MobilePersonalListsSelectCard
           myLists={myLists}
+          mediaType="tv"
           selectedListIds={filters.listIds || []}
           onChange={(nextIds) => handleFieldChange('listIds', nextIds)}
           allLabel="Tutte le Serie"
           itemUnitLabel="serie"
-          countItemFilter={(list) =>
-            list.items?.filter(
-              (i) => !i.media_type || i.media_type === 'tv' || Boolean(i.series_tmdb_id)
-            ).length ?? 0
-          }
         />
 
         {/* 2. CARD FILTRI APPROFONDITI (TUTTI CON MODALI CENTRALI) */}
@@ -192,7 +188,7 @@ export const MobileTVSeriesFilterOptions: React.FC<MobileTVSeriesFilterOptionsPr
             <MobileModalSelect
               label="Ordina per"
               title="Ordina per"
-              value={filters.sortBy || 'date_added_desc'}
+              value={filters.sortBy || 'last_review_desc'}
               options={sortOptions}
               onChange={(val: string) => handleFieldChange('sortBy', val)}
               showAllOption={false}

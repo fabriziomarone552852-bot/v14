@@ -5,6 +5,7 @@ import { formatRatingHalfStep, formatRatingOneDecimal } from '@/utils/ratingUtil
 
 export interface MobileTrackerRatingsBarProps {
   tmdbValue: number | null;
+  sourceLabel?: string;
   myAverage?: number | null;
   friendsAverage: number | null;
   ratedLogsCount?: number;
@@ -16,13 +17,14 @@ export interface MobileTrackerRatingsBarProps {
 }
 
 /**
- * Barra voti Mobile unificata su riga singola per Episodi, Stagioni, Serie TV e Film:
- * - Sinistra: TMDB (numero arrotondato al primo decimale 1..9 + stella simbolica)
+ * Barra voti Mobile unificata su riga singola per Episodi, Stagioni, Serie TV, Film e Libri:
+ * - Sinistra: TMDB / Catalogo (numero arrotondato al primo decimale 1..9 + stella simbolica)
  * - Centro: Il Tuo Voto (media personale a 5 stelle o contenuto centrale personalizzato)
  * - Destra: Amici (media arrotondata per 0.5 + stella simbolica, cliccabile)
  */
 export const MobileTrackerRatingsBar: React.FC<MobileTrackerRatingsBarProps> = ({
   tmdbValue,
+  sourceLabel = 'TMDB',
   myAverage = null,
   friendsAverage,
   ratedLogsCount = 0,
@@ -36,10 +38,10 @@ export const MobileTrackerRatingsBar: React.FC<MobileTrackerRatingsBarProps> = (
 
   return (
     <div className="w-full bg-white border border-gray-200/90 rounded-2xl px-2 py-3 shadow-2xs flex items-center justify-between gap-1 shrink-0">
-      {/* SINISTRA: TMDB (numero 1 decimale + stella simbolica) */}
+      {/* SINISTRA: TMDB / Catalogo (numero 1 decimale + stella simbolica) */}
       <div className="flex-[0.9] min-w-0 flex flex-col items-center justify-center gap-1 px-1">
         <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-          TMDB
+          {sourceLabel}
         </span>
         {formattedTmdb ? (
           <div className="inline-flex items-center gap-1">

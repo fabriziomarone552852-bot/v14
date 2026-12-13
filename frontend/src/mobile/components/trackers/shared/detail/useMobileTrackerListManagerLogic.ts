@@ -13,6 +13,7 @@ interface UseMobileTrackerListManagerLogicProps {
   onClose: () => void;
   seriesId?: number;
   movieId?: number;
+  bookId?: number;
 }
 
 export function useMobileTrackerListManagerLogic({
@@ -20,6 +21,7 @@ export function useMobileTrackerListManagerLogic({
   onClose,
   seriesId,
   movieId,
+  bookId,
 }: UseMobileTrackerListManagerLogicProps) {
   const [newListName, setNewListName] = useState('');
   const [listPrivacy, setListPrivacy] = useState<TrackerListPrivacy>('private');
@@ -45,13 +47,17 @@ export function useMobileTrackerListManagerLogic({
     10
   );
 
-  const isMatch = (it: { series_tmdb_id?: number | null; movie_tmdb_id?: number | null }) =>
+  const isMatch = (it: { series_tmdb_id?: number | null; movie_tmdb_id?: number | null; book_id?: number | null }) =>
     Boolean(
       (seriesId && it.series_tmdb_id === seriesId) ||
-        (movieId && it.movie_tmdb_id === movieId)
+        (movieId && it.movie_tmdb_id === movieId) ||
+        (bookId && it.book_id === bookId)
     );
 
   const getItemPayload = () => {
+    if (bookId) {
+      return { book_id: bookId, media_type: 'book' as const };
+    }
     if (movieId) {
       return { movie_tmdb_id: movieId, media_type: 'movie' as const };
     }
@@ -59,13 +65,13 @@ export function useMobileTrackerListManagerLogic({
   };
 
   useEffect(() => {
-    if (isOpen && (seriesId || movieId) && mediaLists.length > 0) {
+    if (isOpen && (seriesId || movieId || bookId) && mediaLists.length > 0) {
       const initialIds = mediaLists
         .filter((l) => l.items?.some(isMatch))
         .map((l) => l.id);
       setSelectedListIds(initialIds);
     }
-  }, [isOpen, seriesId, movieId, mediaLists]);
+  }, [isOpen, seriesId, movieId, bookId, mediaLists]);
 
   const handleToggleList = (listId: number) => {
     setSelectedListIds((prev) =>
@@ -74,7 +80,7 @@ export function useMobileTrackerListManagerLogic({
   };
 
   const handleSaveAll = async () => {
-    if (!seriesId && !movieId) {
+    if (!seriesId && !movieId && !bookId) {
       onClose();
       return;
     }

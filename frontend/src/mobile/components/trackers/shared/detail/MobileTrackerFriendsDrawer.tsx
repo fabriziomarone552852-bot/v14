@@ -3,7 +3,7 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { SeriesFriendDisplayItem } from '@/types/trackers';
 import { CloseIcon } from '@/components/shared/utils/Icons';
-import { getMediaStatusLabel } from '@/utils/mediaStatusTheme';
+import { getMediaStatusLabel, type MediaType } from '@/utils/mediaStatusTheme';
 import { useBackHandler } from '@/utils/backButtonManager';
 
 export interface MobileTrackerFriendsDrawerProps {
@@ -11,7 +11,7 @@ export interface MobileTrackerFriendsDrawerProps {
   onClose: () => void;
   friends: SeriesFriendDisplayItem[];
   getStatusBorderColor: (status: string) => string;
-  mediaType?: 'series' | 'movies';
+  mediaType?: MediaType;
   emptyMessage?: string;
 }
 

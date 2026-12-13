@@ -1,7 +1,7 @@
 // src/components/trackers/shared/useRandomTrackerModalLogic.ts
 import { useState, useEffect } from 'react';
 import { useConfirm } from '@/context/ConfirmContext';
-import { resolveImageUrl } from '@/utils/imageUtils';
+import { resolveTrackerImageUrl } from '@/utils/trackerImageUtils';
 import { useBackHandler } from '@/utils/backButtonManager';
 import type { RandomMediaItem } from './RandomTrackerModal';
 
@@ -121,8 +121,8 @@ export function useRandomTrackerModalLogic<T extends RandomMediaItem>({
 
   const getPoster = (item: T | null): string | null => {
     if (!item) return null;
-    if (item.custom_poster_path) return resolveImageUrl(item.custom_poster_path);
-    return item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : null;
+    if (item.custom_poster_path) return resolveTrackerImageUrl(item.custom_poster_path, 'w500');
+    return resolveTrackerImageUrl(item.poster_path, 'w500');
   };
 
   const activeItem = phase === 'RESULT' ? targetItem : currentDisplay;

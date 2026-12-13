@@ -14,7 +14,8 @@ interface AddToListVariables {
   payload: {
     series_tmdb_id?: number;
     movie_tmdb_id?: number;
-    media_type?: 'tv' | 'movie';
+    book_id?: number;
+    media_type?: 'tv' | 'movie' | 'book';
   };
 }
 
@@ -79,7 +80,8 @@ export const useMediaListAndPlatformMutations = () => {
         list_id,
         series_tmdb_id: payload.series_tmdb_id ?? null,
         movie_tmdb_id: payload.movie_tmdb_id ?? null,
-        media_type: payload.media_type ?? (payload.movie_tmdb_id ? 'movie' : 'tv'),
+        book_id: payload.book_id ?? null,
+        media_type: payload.media_type ?? (payload.book_id ? 'book' : payload.movie_tmdb_id ? 'movie' : 'tv'),
         sort_order: 0,
         added_at: new Date().toISOString(),
       };
@@ -92,7 +94,8 @@ export const useMediaListAndPlatformMutations = () => {
           const alreadyExists = (list.items || []).some(
             (it) =>
               (payload.series_tmdb_id && it.series_tmdb_id === payload.series_tmdb_id) ||
-              (payload.movie_tmdb_id && it.movie_tmdb_id === payload.movie_tmdb_id)
+              (payload.movie_tmdb_id && it.movie_tmdb_id === payload.movie_tmdb_id) ||
+              (payload.book_id && it.book_id === payload.book_id)
           );
           if (alreadyExists) return list;
           addedOptimistically = true;

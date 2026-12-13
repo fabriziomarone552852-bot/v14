@@ -1,5 +1,5 @@
 {
-    "version": "15.9.4",
+    "version": "15.10.0",
     "driveUrl": "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
-    "notes": "Rimozione dei toast di conferma nelle azioni Film e recensioni."
+    "notes": "Nuova sezione Libri nei Trackers (Desktop e Mobile), ordinamento predefinito per data ultima recensione nei cataloghi e filtro liste personali per tipo di media."
 }

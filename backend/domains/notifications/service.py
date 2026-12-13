@@ -67,6 +67,15 @@ def _hydrate_interaction(db: Session, int_obj: Interaction) -> schemas.Interacti
             if movie:
                 int_dict["context_title"] = movie.title
                 int_dict["movie_tmdb_id"] = movie.tmdb_id
+
+    elif int_obj.interaction_type in ["BOOK_REVIEW_COMMENT", "BOOK_REVIEW_COMMENT_THREAD", "BOOK_REVIEW_MENTION"]:
+        from backend.domains.trackers.book_models import UserBookLog, BookCatalog
+        log = db.query(UserBookLog).filter(UserBookLog.id == int_obj.reference_id).first()
+        if log:
+            book = db.query(BookCatalog).filter(BookCatalog.id == log.book_id).first()
+            if book:
+                int_dict["context_title"] = book.title
+                int_dict["book_id"] = book.id
                     
     elif int_obj.interaction_type == "SHOPPING_GROUP_NEW_LIST":
         from backend.domains.shopping.models.lists import ShoppingList
@@ -137,7 +146,7 @@ def create_interaction(
     except Exception:
         pass
 
-    if payload.interaction_type in ["SERIES_REVIEW_COMMENT", "EPISODE_REVIEW_COMMENT", "SEASON_REVIEW_COMMENT", "MOVIE_REVIEW_COMMENT"]:
+    if payload.interaction_type in ["SERIES_REVIEW_COMMENT", "EPISODE_REVIEW_COMMENT", "SEASON_REVIEW_COMMENT", "MOVIE_REVIEW_COMMENT", "BOOK_REVIEW_COMMENT"]:
         import re
         # Extract @username mentions
         mentioned_usernames = re.findall(r'@([\w.-]+)', payload.content)

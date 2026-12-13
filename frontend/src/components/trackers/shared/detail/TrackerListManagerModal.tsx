@@ -6,12 +6,14 @@ import { useMediaLists } from '@/hooks/queries/useTrackersQueries';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
 import type { MediaList, MediaListItem } from '@/types/trackers';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
+import { resolveTrackerImageUrl } from '@/utils/trackerImageUtils';
 
 interface TrackerListManagerModalProps {
   isOpen: boolean;
   onClose: () => void;
   seriesId?: number; // L'ID della serie che stiamo cercando di aggiungere
   movieId?: number; // L'ID del film che stiamo cercando di aggiungere
+  bookId?: number; // L'ID del libro che stiamo cercando di aggiungere
   zIndexClass?: string;
 }
 
@@ -20,6 +22,7 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
   onClose,
   seriesId,
   movieId,
+  bookId,
   zIndexClass = 'z-[10050]'
 }) => {
   const [selectedListId, setSelectedListId] = useState<number | 'new' | null>(null);
@@ -38,11 +41,15 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
     selectedListId !== 'new' &&
       selectedList?.items?.some((it: MediaListItem) =>
         (seriesId && it.series_tmdb_id === seriesId) ||
-        (movieId && it.movie_tmdb_id === movieId)
+        (movieId && it.movie_tmdb_id === movieId) ||
+        (bookId && it.book_id === bookId)
       )
   );
 
   const getItemPayload = () => {
+    if (bookId) {
+      return { book_id: bookId, media_type: 'book' as const };
+    }
     if (movieId) {
       return { movie_tmdb_id: movieId, media_type: 'movie' as const };
     }
@@ -50,7 +57,7 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
   };
 
   const handleSave = () => {
-    const hasTarget = Boolean(seriesId || movieId);
+    const hasTarget = Boolean(seriesId || movieId || bookId);
     if (selectedListId === 'new') {
       if (!newListName.trim()) {
         showTrackerToast("Inserisci un nome per la lista", "warning");
@@ -106,7 +113,13 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
             <svg className="w-4 h-4 text-blue-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            <span>{movieId ? 'Questo film è già presente in questa lista.' : 'Questa serie è già presente in questa lista.'}</span>
+            <span>
+              {bookId
+                ? 'Questo libro è già presente in questa lista.'
+                : movieId
+                ? 'Questo film è già presente in questa lista.'
+                : 'Questa serie è già presente in questa lista.'}
+            </span>
           </div>
         )}
 
@@ -114,22 +127,34 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
           <label className="block text-sm font-semibold text-gray-700 mb-2">Contenuto attuale della lista</label>
           {selectedList.items.length === 0 ? (
             <div className="p-4 bg-gray-50 border border-dashed border-gray-300 rounded-xl text-center text-sm text-gray-500">
-              La lista è vuota. {selectedListId !== 'new' && (movieId ? 'Il film verrà aggiunto salvando.' : 'La serie verrà aggiunta salvando.')}
+              La lista è vuota.{' '}
+              {selectedListId !== 'new' &&
+                (bookId
+                  ? 'Il libro verrà aggiunto salvando.'
+                  : movieId
+                  ? 'Il film verrà aggiunto salvando.'
+                  : 'La serie verrà aggiunta salvando.')}
             </div>
           ) : (
             <div className="space-y-2">
               {selectedList.items.map((item: MediaListItem) => {
-                const isMovieItem = item.media_type === 'movie' || Boolean(item.movie_tmdb_id);
-                const title = isMovieItem
+                const isBookItem = item.media_type === 'book' || Boolean(item.book_id);
+                const isMovieItem = !isBookItem && (item.media_type === 'movie' || Boolean(item.movie_tmdb_id));
+                const title = isBookItem
+                  ? item.book?.title || 'Libro'
+                  : isMovieItem
                   ? item.movie?.title || 'Film'
                   : item.series?.title || 'Sconosciuto';
-                const posterPath = isMovieItem
+                const rawPoster = isBookItem
+                  ? item.book?.cover_url || item.book?.poster_path
+                  : isMovieItem
                   ? item.movie?.poster_path
                   : item.series?.poster_path;
+                const resolvedPoster = resolveTrackerImageUrl(rawPoster, 'w200');
                 return (
                   <div key={item.id} className="flex items-center gap-3 p-3 bg-gray-50 border border-gray-100 rounded-xl">
-                    {posterPath ? (
-                      <img src={`https://image.tmdb.org/t/p/w200${posterPath}`} alt={title} className="w-10 h-10 object-cover rounded-lg shrink-0 shadow-sm" />
+                    {resolvedPoster ? (
+                      <img src={resolvedPoster} alt={title} className="w-10 h-10 object-cover rounded-lg shrink-0 shadow-sm" />
                     ) : (
                       <div className="w-10 h-10 bg-gray-200 rounded-lg flex items-center justify-center shrink-0 text-gray-500 text-xs font-bold">
                         IMG
@@ -137,7 +162,9 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
                     )}
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-gray-900 truncate">{title}</p>
-                      <p className="text-xs text-gray-500 uppercase">{isMovieItem ? 'FILM' : 'SERIE TV'}</p>
+                      <p className="text-xs text-gray-500 uppercase">
+                        {isBookItem ? 'LIBRO' : isMovieItem ? 'FILM' : 'SERIE TV'}
+                      </p>
                     </div>
                   </div>
                 );

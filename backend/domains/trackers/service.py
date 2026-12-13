@@ -1368,7 +1368,7 @@ def get_dashboard_stats(db: Session, current_user: User) -> TVDashboardStats:
         last_completed_series=stats["last_completed"]
     )
 
-from backend.domains.trackers.schemas import MediaListCreate, MediaListUpdate, MediaListResponse, MediaListItemCreate, MediaListItemResponse, MediaListItemUpdate, TMDBSeriesSimpleResponse, TMDBMovieSimpleResponse
+from backend.domains.trackers.schemas import MediaListCreate, MediaListUpdate, MediaListResponse, MediaListItemCreate, MediaListItemResponse, MediaListItemUpdate, TMDBSeriesSimpleResponse, TMDBMovieSimpleResponse, BookSimpleResponse
 from backend.domains.trackers.models import MediaList, MediaListItem
 
 def get_user_media_lists(db: Session, current_user: User) -> List[MediaListResponse]:
@@ -1415,7 +1415,9 @@ async def add_item_to_media_list(db: Session, current_user: User, list_id: int, 
     if not lst:
         raise HTTPException(status_code=404, detail="Lista non trovata")
 
-    media_type = payload.media_type or ("movie" if payload.movie_tmdb_id else "tv")
+    media_type = payload.media_type or (
+        "book" if payload.book_id else ("movie" if payload.movie_tmdb_id else "tv")
+    )
 
     # Se aggiungiamo una Serie TV, assicurati che esista nel catalogo locale
     if payload.series_tmdb_id and media_type == "tv":
@@ -1441,10 +1443,21 @@ async def add_item_to_media_list(db: Session, current_user: User, list_id: int, 
         if existing:
             return _build_media_list_item_response(existing)
 
+    # Se aggiungiamo un Libro, verifica esistenza nel catalogo locale ed evita duplicati
+    if payload.book_id and media_type == "book":
+        from backend.domains.trackers.book_repository import get_book_catalog
+        book = get_book_catalog(db, payload.book_id)
+        if not book:
+            raise HTTPException(status_code=404, detail="Libro non trovato nel catalogo")
+        existing = next((x for x in lst.items if x.book_id == payload.book_id and x.media_type == "book"), None)
+        if existing:
+            return _build_media_list_item_response(existing)
+
     item = MediaListItem(
         list_id=list_id,
         series_tmdb_id=payload.series_tmdb_id if media_type == "tv" else None,
         movie_tmdb_id=payload.movie_tmdb_id if media_type == "movie" else None,
+        book_id=payload.book_id if media_type == "book" else None,
         media_type=media_type,
         sort_order=payload.sort_order or 0,
     )
@@ -1484,16 +1497,30 @@ def _build_media_list_item_response(item: MediaListItem) -> MediaListItemRespons
             genres=item.movie.genres
         )
 
+    book_resp = None
+    if item.book:
+        book_resp = BookSimpleResponse(
+            id=item.book.id,
+            title=item.book.title,
+            poster_path=item.book.cover_url,
+            cover_url=item.book.cover_url,
+            authors_text=item.book.authors_text,
+            published_year=item.book.published_year,
+            genres=item.book.genres,
+        )
+
     return MediaListItemResponse(
         id=item.id,
         list_id=item.list_id,
         series_tmdb_id=item.series_tmdb_id,
         movie_tmdb_id=item.movie_tmdb_id,
-        media_type=item.media_type or ("movie" if item.movie_tmdb_id else "tv"),
+        book_id=item.book_id,
+        media_type=item.media_type or ("book" if item.book_id else ("movie" if item.movie_tmdb_id else "tv")),
         sort_order=item.sort_order,
         added_at=item.added_at,
         series=series_resp,
-        movie=movie_resp
+        movie=movie_resp,
+        book=book_resp,
     )
 
 def _build_media_list_response(lst: MediaList) -> MediaListResponse:

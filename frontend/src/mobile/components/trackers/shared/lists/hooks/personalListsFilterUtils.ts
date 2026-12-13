@@ -8,6 +8,10 @@ import {
   matchesListStatusTab,
 } from '@/utils/trackerListUtils';
 import { calculateMovieRating, calculateSeriesRating } from '@/utils/ratingUtils';
+import {
+  compareMoviesByLastReviewDesc,
+  compareSeriesByLastReviewDesc,
+} from '@/utils/trackerReviewSortUtils';
 
 export const filterListsForTracker = (
   myLists: MediaList[],
@@ -156,10 +160,20 @@ export const buildSelectedListSeries = ({
       );
       break;
     case 'added_desc':
-    default:
       listSeries.sort(
         (a, b) =>
           new Date(b.listAddedAt).getTime() - new Date(a.listAddedAt).getTime()
+      );
+      break;
+    case 'last_review_desc':
+    default:
+      listSeries.sort((a, b) =>
+        compareSeriesByLastReviewDesc(
+          a.seriesItem,
+          b.seriesItem,
+          new Date(a.listAddedAt).getTime(),
+          new Date(b.listAddedAt).getTime()
+        )
       );
       break;
   }
@@ -241,10 +255,20 @@ export const buildSelectedListMovies = ({
       );
       break;
     case 'added_desc':
-    default:
       listMovies.sort(
         (a, b) =>
           new Date(b.listAddedAt).getTime() - new Date(a.listAddedAt).getTime()
+      );
+      break;
+    case 'last_review_desc':
+    default:
+      listMovies.sort((a, b) =>
+        compareMoviesByLastReviewDesc(
+          a.movieItem,
+          b.movieItem,
+          new Date(a.listAddedAt).getTime(),
+          new Date(b.listAddedAt).getTime()
+        )
       );
       break;
   }

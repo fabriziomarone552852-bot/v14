@@ -331,6 +331,16 @@ def _build_interaction_push_payload(
         body = f"{ctx}: {_truncate(hydrated.content, 120)}" if ctx else _truncate(hydrated.content)
         return (title, body, CHANNEL_SOCIAL, data)
 
+    if itype in ("BOOK_REVIEW_COMMENT", "BOOK_REVIEW_COMMENT_THREAD", "BOOK_REVIEW_MENTION"):
+        if hydrated.book_id:
+            data["route"] = (
+                f"/trackers/libri?book_id={hydrated.book_id}"
+                f"&open_review=true&open_review_log_id={hydrated.reference_id or ''}"
+            )
+        title = f"📚 {author} ti ha menzionato" if itype.endswith("_MENTION") else f"📚 Commento libro da {author}"
+        body = f"{ctx}: {_truncate(hydrated.content, 120)}" if ctx else _truncate(hydrated.content)
+        return (title, body, CHANNEL_SOCIAL, data)
+
     if itype == "TIME_CAPSULE_UNLOCKED":
         if hydrated.reference_id:
             data["route"] = f"/time-capsule?capsuleId={hydrated.reference_id}"

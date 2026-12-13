@@ -13,6 +13,8 @@ services:
       - APP_ENV=prod
       - SECRET_KEY=prod-secret-key-change-me-qnap-nas-2026-secure
       - FIREBASE_CREDENTIALS_PATH=/app/firebase-service-account.json
+      - BIG_BOOK_API_KEY=277966a90ba14aa9acfb031a582bf407
+      - GOOGLE_BOOKS_API_KEY=AIzaSyCOynKlcfKQzxXhpt8p9Q3cJRdzEdwCr0Y
     ports:
       - "8000:8000"
     volumes:

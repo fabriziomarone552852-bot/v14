@@ -15,9 +15,9 @@ export interface MobileTrackerDetailBannerProps {
   statusColor: string;
   onStatusClick?: () => void;
   onClose: () => void;
-  onOpenOptions: () => void;
+  onOpenOptions?: () => void;
   onOpenFriendsDrawer: () => void;
-  onOpenListsDrawer: () => void;
+  onOpenListsDrawer?: () => void;
   optionsTitle?: string;
   closeAriaLabel?: string;
 }
@@ -77,17 +77,19 @@ export const MobileTrackerDetailBanner: React.FC<MobileTrackerDetailBannerProps>
 
       {/* 3. PULSANTI IN ALTO A DESTRA: TRE PUNTINI (...) E "X" PER CHIUDERE */}
       <div className="absolute top-3 right-3 flex items-center gap-2 z-30">
-        <button
-          type="button"
-          onClick={onOpenOptions}
-          className="w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center cursor-pointer transition-colors active:scale-90 shadow-lg"
-          title={optionsTitle}
-          aria-label={optionsTitle}
-        >
-          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-            <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
-          </svg>
-        </button>
+        {onOpenOptions && (
+          <button
+            type="button"
+            onClick={onOpenOptions}
+            className="w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center cursor-pointer transition-colors active:scale-90 shadow-lg"
+            title={optionsTitle}
+            aria-label={optionsTitle}
+          >
+            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
+            </svg>
+          </button>
+        )}
 
         <button
           type="button"
@@ -103,17 +105,19 @@ export const MobileTrackerDetailBanner: React.FC<MobileTrackerDetailBannerProps>
       {/* 4. COLONNA VERTICALE SOTTO LA "X": LISTE E AMICI */}
       <div className="absolute top-13 right-3 flex flex-col items-center gap-2 z-30">
         {/* Pallino Liste: sempre riassunto, stile webpage */}
-        <button
-          type="button"
-          onClick={onOpenListsDrawer}
-          className="w-8 h-8 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center text-white border border-white/30 shadow-lg cursor-pointer hover:bg-white/40 active:scale-90 transition-all"
-          title={`Vedi liste (${activeLists.length})`}
-          aria-label={`Liste (${activeLists.length})`}
-        >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-        </button>
+        {onOpenListsDrawer && (
+          <button
+            type="button"
+            onClick={onOpenListsDrawer}
+            className="w-8 h-8 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center text-white border border-white/30 shadow-lg cursor-pointer hover:bg-white/40 active:scale-90 transition-all"
+            title={`Vedi liste (${activeLists.length})`}
+            aria-label={`Liste (${activeLists.length})`}
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+        )}
 
         {/* Pallino Amici: compare solo se almeno un amico ha il media a catalogo */}
         {friends.length > 0 && (

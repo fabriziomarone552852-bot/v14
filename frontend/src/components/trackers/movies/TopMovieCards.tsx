@@ -53,7 +53,7 @@ export const TopMovieCards: React.FC<TopMovieCardsProps> = ({ movies, openMovieD
     if (!m) return '';
     if (m.obtained_at) {
       try {
-        return `Ottenuto il ${new Date(m.obtained_at).toLocaleDateString('it-IT')}`;
+        return `Posseduto dal ${new Date(m.obtained_at).toLocaleDateString('it-IT')}`;
       } catch {
         return 'Disponibile';
       }
@@ -70,11 +70,11 @@ export const TopMovieCards: React.FC<TopMovieCardsProps> = ({ movies, openMovieD
       onClick: () => lastAdded && openMovieDetail(lastAdded),
     },
     {
-      label: 'Ultimo ottenuto',
+      label: 'Ultimo posseduto',
       title: lastObtained?.title || null,
-      subtitle: lastObtained ? formatObtainedSubtitle(lastObtained) : 'Non ancora ottenuto',
+      subtitle: lastObtained ? formatObtainedSubtitle(lastObtained) : 'Non ancora posseduto',
       posterPath: lastObtained?.custom_poster_path || lastObtained?.poster_path || null,
-      emptyTitle: 'Nessun film ottenuto',
+      emptyTitle: 'Nessun film posseduto',
       onClick: () => lastObtained && openMovieDetail(lastObtained),
     },
     {

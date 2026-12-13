@@ -12,7 +12,7 @@ import MobileYearView from '../views/MobileYearView';
 import MobileShoppingView from '../views/MobileShoppingView';
 import MobileTVSeriesView from '../views/MobileTVSeriesView';
 import MobileMovieView from '../views/MobileMovieView';
-import MobileTrackersPlaceholderView from '../views/MobileTrackersPlaceholderView';
+import MobileBookView from '../views/MobileBookView';
 import MobileAdminPlaceholderView from '../views/MobileAdminPlaceholderView';
 
 const NotFoundPage = React.lazy(() => import('@/views/NotFoundPage'));
@@ -60,7 +60,7 @@ export const MobileRoutes: React.FC = () => {
         <Route path="/trackers" element={<Navigate to="/trackers/serie-tv" replace />} />
         <Route path="/trackers/serie-tv" element={<MobileTVSeriesView />} />
         <Route path="/trackers/film" element={<MobileMovieView />} />
-        <Route path="/trackers/libri" element={<MobileTrackersPlaceholderView />} />
+        <Route path="/trackers/libri" element={<MobileBookView />} />
 
         {/* Sezione 4: Impostazioni & Hub Altro */}
         <Route path="/settings" element={<MobileSettingsView />} />

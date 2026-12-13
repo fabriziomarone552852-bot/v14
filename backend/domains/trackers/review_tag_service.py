@@ -65,22 +65,27 @@ def sync_review_tags(
     *,
     series_log_id: Optional[int] = None,
     movie_log_id: Optional[int] = None,
+    book_log_id: Optional[int] = None,
 ) -> None:
     """
-    Sincronizza i tag associati a una recensione Serie TV o Film.
+    Sincronizza i tag associati a una recensione Serie TV, Film o Libro.
     Valida proprietà e genre=MEDIA_TAG (6) prima di salvare.
     """
-    if (series_log_id is None) == (movie_log_id is None):
-        raise ValueError("Specificare esattamente uno tra series_log_id e movie_log_id.")
+    provided = [x is not None for x in (series_log_id, movie_log_id, book_log_id)]
+    if sum(provided) != 1:
+        raise ValueError("Specificare esattamente uno tra series_log_id, movie_log_id e book_log_id.")
 
     unique_ids = validate_media_tag_ids(db, user_id, tag_ids)
 
-    target_col = (
-        TrackerReviewTag.series_log_id
-        if series_log_id is not None
-        else TrackerReviewTag.movie_log_id
-    )
-    target_val = series_log_id if series_log_id is not None else movie_log_id
+    if series_log_id is not None:
+        target_col = TrackerReviewTag.series_log_id
+        target_val = series_log_id
+    elif movie_log_id is not None:
+        target_col = TrackerReviewTag.movie_log_id
+        target_val = movie_log_id
+    else:
+        target_col = TrackerReviewTag.book_log_id
+        target_val = book_log_id
 
     existing_links = list(
         db.execute(select(TrackerReviewTag).where(target_col == target_val))
@@ -102,6 +107,7 @@ def sync_review_tags(
                     category_id=cat_id,
                     series_log_id=series_log_id,
                     movie_log_id=movie_log_id,
+                    book_log_id=book_log_id,
                 )
             )
 
@@ -156,3 +162,11 @@ def get_tags_map_for_movie_logs(
 ) -> Dict[int, List[Dict[str, Any]]]:
     """Carica in batch i tag media per una lista di log Film."""
     return _get_tags_map(db, TrackerReviewTag.movie_log_id, movie_log_ids)
+
+
+def get_tags_map_for_book_logs(
+    db: Session,
+    book_log_ids: Sequence[int],
+) -> Dict[int, List[Dict[str, Any]]]:
+    """Carica in batch i tag media per una lista di log Libri."""
+    return _get_tags_map(db, TrackerReviewTag.book_log_id, book_log_ids)

@@ -37,7 +37,7 @@ export const DEFAULT_SERIES_FILTERS: MediaFilterState = {
   ratings: [],
   tmdbStatuses: [],
   years: [],
-  sortBy: 'date_added_desc',
+  sortBy: 'last_review_desc',
   listIds: [],
   globalSearch: false,
 };
@@ -56,7 +56,7 @@ export const hasActiveSeriesFilters = (
     (filters.tmdbStatuses?.length ?? 0) > 0 ||
     (filters.years?.length ?? 0) > 0 ||
     (filters.listIds?.length ?? 0) > 0 ||
-    (Boolean(filters.sortBy) && filters.sortBy !== 'date_added_desc') ||
+    (Boolean(filters.sortBy) && filters.sortBy !== 'last_review_desc') ||
     (!options?.ignoreGlobalSearch && Boolean(filters.globalSearch))
   );
 };
@@ -81,6 +81,7 @@ export const TMDB_STATUS_OPTIONS = [
 ];
 
 export const SORT_OPTIONS = [
+  { value: 'last_review_desc', label: 'Data ultima recensione' },
   { value: 'date_added_desc', label: 'Aggiunte di recente' },
   { value: 'rating_desc', label: 'Voto migliore' },
   { value: 'name_asc', label: 'Nome (A-Z)' },

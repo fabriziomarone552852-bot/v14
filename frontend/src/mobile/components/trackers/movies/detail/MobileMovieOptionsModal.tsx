@@ -147,11 +147,11 @@ export const MobileMovieOptionsModal: React.FC<MobileMovieOptionsModalProps> = (
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-bold text-gray-900 text-sm group-hover:text-blue-600 transition-colors">
-                  {isObtained ? 'Rimuovi da ottenuti' : 'Segna come ottenuto'}
+                  {isObtained ? 'Rimuovi da posseduti' : 'Segna come posseduto'}
                 </p>
                 <p className="text-[11px] text-gray-500 font-medium">
                   {isObtained
-                    ? `Ottenuto il ${formattedObtainedDate || 'recente'}`
+                    ? `Posseduto dal ${formattedObtainedDate || 'recente'}`
                     : 'Film comprato, scaricato o archiviato'}
                 </p>
               </div>

@@ -6,6 +6,7 @@ import {
   matchesStarRatingBuckets,
 } from '@/utils/ratingUtils';
 import { getSeriesAddedTimestamp } from '@/utils/seriesStatusUtils';
+import { compareSeriesByLastReviewDesc } from '@/utils/trackerReviewSortUtils';
 import { normalizeMediaStatus } from '@/utils/mediaStatusTheme';
 import { matchesSeriesPlatformFilter } from '@/utils/platformFilterUtils';
 import {
@@ -114,6 +115,9 @@ export const useFilteredTVSeries = (
     });
 
     displaySeries.sort((a, b) => {
+      if (!filters.sortBy || filters.sortBy === 'last_review_desc') {
+        return compareSeriesByLastReviewDesc(a, b);
+      }
       if (filters.sortBy === 'date_added_desc') {
         return getSeriesAddedTimestamp(b) - getSeriesAddedTimestamp(a);
       }

@@ -1,9 +1,10 @@
 // src/mobile/components/trackers/shared/MobilePersonalListsSelectCard.tsx
-import React, { useState } from 'react';
-import type { MediaList } from '@/types/trackers';
+import React, { useMemo, useState } from 'react';
+import type { MediaList, TrackerMediaType } from '@/types/trackers';
 import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
 import { DropdownIcon, CheckCircleIcon } from '@/components/shared/utils/Icons';
 import { toggleMultiOrValue } from '@/utils/trackerFilterUtils';
+import { filterListItemsByMediaType, filterListsByMediaType } from '@/utils/trackerListUtils';
 
 const BookmarkIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
   <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -17,6 +18,7 @@ const BookmarkIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' 
 
 export interface MobilePersonalListsSelectCardProps {
   myLists?: MediaList[];
+  mediaType?: TrackerMediaType;
   selectedListIds: readonly number[];
   onChange: (nextListIds: number[]) => void;
   allLabel: string;
@@ -28,6 +30,7 @@ export const MobilePersonalListsSelectCard: React.FC<
   MobilePersonalListsSelectCardProps
 > = ({
   myLists,
+  mediaType,
   selectedListIds,
   onChange,
   allLabel,
@@ -36,12 +39,18 @@ export const MobilePersonalListsSelectCard: React.FC<
 }) => {
   const [isListModalOpen, setIsListModalOpen] = useState(false);
 
+  const visibleLists = useMemo(() => {
+    if (!myLists || myLists.length === 0) return [];
+    return mediaType ? filterListsByMediaType(myLists, mediaType) : myLists;
+  }, [myLists, mediaType]);
+
   const getCount = (list: MediaList): number => {
     if (countItemFilter) return countItemFilter(list);
+    if (mediaType) return filterListItemsByMediaType(list, mediaType).length;
     return list.items?.length ?? 0;
   };
 
-  const selectedLists = (myLists || []).filter((l) => selectedListIds.includes(l.id));
+  const selectedLists = visibleLists.filter((l) => selectedListIds.includes(l.id));
   const hasSelection = selectedLists.length > 0;
 
   const summaryName = !hasSelection
@@ -97,7 +106,7 @@ export const MobilePersonalListsSelectCard: React.FC<
         zIndex={10040}
         footerSlot={
           <div className="flex items-center gap-2">
-            {hasSelection && (
+            {(hasSelection || selectedListIds.length > 0) && (
               <button
                 type="button"
                 onClick={() => onChange([])}
@@ -135,8 +144,8 @@ export const MobilePersonalListsSelectCard: React.FC<
             )}
           </button>
 
-          {myLists && myLists.length > 0 ? (
-            myLists.map((list) => {
+          {visibleLists.length > 0 ? (
+            visibleLists.map((list) => {
               const isSelected = selectedListIds.includes(list.id);
               const count = getCount(list);
               return (
@@ -170,7 +179,9 @@ export const MobilePersonalListsSelectCard: React.FC<
             })
           ) : (
             <div className="text-center py-4 text-xs text-gray-400">
-              Nessuna lista creata.
+              {!myLists || myLists.length === 0
+                ? 'Nessuna lista creata.'
+                : `Nessuna lista con ${itemUnitLabel}.`}
             </div>
           )}
         </div>

@@ -1,4 +1,5 @@
 import type { UserMovieLog, FriendMovieLog } from './movies';
+import type { UserBookLog, FriendBookLog } from './books';
 import type { MediaCreditMember, ResolvedPersonRef } from './people';
 
 export interface TMDBEpisode {
@@ -299,18 +300,30 @@ export interface TMDBMovieSimple {
   genres?: string | null;
 }
 
-export type TrackerMediaType = 'tv' | 'movie' | (string & {});
+export interface BookSimple {
+  id: number;
+  title: string;
+  poster_path?: string | null;
+  cover_url?: string | null;
+  authors_text?: string | null;
+  published_year?: number | null;
+  genres?: string | null;
+}
+
+export type TrackerMediaType = 'tv' | 'movie' | 'book' | (string & {});
 
 export interface MediaListItem {
   id: number;
   list_id: number;
   series_tmdb_id?: number | null;
   movie_tmdb_id?: number | null;
+  book_id?: number | null;
   media_type: TrackerMediaType;
   sort_order: number;
   added_at: string;
   series?: TMDBSeriesSimple | null;
   movie?: TMDBMovieSimple | null;
+  book?: BookSimple | null;
 }
 
 export interface MediaList {
@@ -443,7 +456,9 @@ export type AnyReviewLog =
   | FriendSeasonLog
   | FriendEpisodeLog
   | UserMovieLog
-  | FriendMovieLog;
+  | FriendMovieLog
+  | UserBookLog
+  | FriendBookLog;
 
 export interface UnifiedReviewData<TLog extends AnyReviewLog = AnyReviewLog> {
   id: string | number;

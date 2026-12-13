@@ -9,6 +9,9 @@ import { normalizeMediaStatus } from './mediaStatusTheme';
  * Supporta nativamente 'movie', 'tv' e qualsiasi futuro tracker (es. 'book', 'game', 'anime').
  */
 export function getMediaListItemType(item: MediaListItem): TrackerMediaType {
+  if (item.media_type === 'book' || Boolean(item.book_id)) {
+    return 'book';
+  }
   if (item.media_type === 'movie' || Boolean(item.movie_tmdb_id)) {
     return 'movie';
   }
@@ -26,6 +29,9 @@ export function getMediaListItemTargetId(
   mediaType?: TrackerMediaType
 ): number | null {
   const effectiveType = mediaType ?? getMediaListItemType(item);
+  if (effectiveType === 'book') {
+    return item.book_id ?? item.book?.id ?? null;
+  }
   if (effectiveType === 'movie') {
     return item.movie_tmdb_id ?? item.movie?.tmdb_id ?? null;
   }
@@ -56,6 +62,9 @@ export function getMediaListItemFallbackTitle(
   mediaType?: TrackerMediaType
 ): string {
   const effectiveType = mediaType ?? getMediaListItemType(item);
+  if (effectiveType === 'book') {
+    return item.book?.title || 'Libro';
+  }
   if (effectiveType === 'movie') {
     return item.movie?.title || 'Film';
   }
@@ -88,6 +97,9 @@ export function getMediaListItemFallbackPoster(
   mediaType?: TrackerMediaType
 ): string | null {
   const effectiveType = mediaType ?? getMediaListItemType(item);
+  if (effectiveType === 'book') {
+    return item.book?.cover_url ?? item.book?.poster_path ?? null;
+  }
   if (effectiveType === 'movie') {
     return item.movie?.poster_path ?? null;
   }

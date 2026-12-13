@@ -20,7 +20,7 @@ export const DEFAULT_MOVIE_FILTERS: MovieFilters = {
   years: [],
   sagas: [],
   ratings: [],
-  sortBy: 'date_added_desc',
+  sortBy: 'last_review_desc',
   listIds: [],
   obtainedFilter: 'all',
   globalSearch: false,
@@ -41,7 +41,7 @@ export const hasActiveMovieFilters = (
     (filters.ratings?.length ?? 0) > 0 ||
     (filters.listIds?.length ?? 0) > 0 ||
     (Boolean(filters.obtainedFilter) && filters.obtainedFilter !== 'all') ||
-    (Boolean(filters.sortBy) && filters.sortBy !== 'date_added_desc') ||
+    (Boolean(filters.sortBy) && filters.sortBy !== 'last_review_desc') ||
     (!options?.ignoreGlobalSearch && Boolean(filters.globalSearch))
   );
 };
@@ -58,8 +58,9 @@ export const hasMovieTMDBFilterCriteria = (filters: MovieFilters): boolean => {
 export const MOVIE_RATING_OPTIONS = TRACKER_STAR_FILTER_OPTIONS;
 
 export const MOVIE_SORT_OPTIONS = [
+  { value: 'last_review_desc', label: 'Data ultima recensione' },
   { value: 'date_added_desc', label: 'Aggiunti di recente' },
-  { value: 'obtained_desc', label: 'Ottenuti di recente' },
+  { value: 'obtained_desc', label: 'Posseduti di recente' },
   { value: 'rating_desc', label: 'Voto migliore' },
   { value: 'name_asc', label: 'Titolo (A-Z)' },
   { value: 'name_desc', label: 'Titolo (Z-A)' },
@@ -68,9 +69,9 @@ export const MOVIE_SORT_OPTIONS = [
 ];
 
 export const MOVIE_OBTAINED_OPTIONS = [
-  { value: 'all', label: 'Tutti (Ottenuti e non)' },
-  { value: 'obtained', label: 'Solo ottenuti (Disponibili)' },
-  { value: 'not_obtained', label: 'Da ottenere' },
+  { value: 'all', label: 'Tutti (Posseduti e non)' },
+  { value: 'obtained', label: 'Solo posseduti (Disponibili)' },
+  { value: 'not_obtained', label: 'Non posseduti' },
 ];
 
 interface UseMovieFilterOptionsProps {

@@ -3,11 +3,11 @@ import { RotateCcw } from 'lucide-react';
 import { ArchiveFilterSearchInput } from '@/components/archive/common';
 import { PeopleAutocompleteInput } from '@/components/trackers/shared/PeopleAutocompleteInput';
 import type { TVSeries, MediaList } from '@/types/trackers';
-import { CheckCircleIcon } from '@/components/shared/utils/Icons';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import { CustomSelect } from '../shared/TrackerFilterCustomSelect';
 import { DesktopMultiSelect } from '../shared/DesktopMultiSelect';
 import { DesktopGenreTriStateSelect } from '../shared/DesktopGenreTriStateSelect';
+import { DesktopTrackerListsSidePanel } from '../shared/DesktopTrackerListsSidePanel';
 import { TrackerMultiYearSelect } from '../shared/TrackerMultiYearSelect';
 import { MobileMyPlatformsQuickChip } from '@/mobile/components/trackers/shared/MobileMyPlatformsQuickChip';
 import { useAuth } from '@/context/AuthContext';
@@ -64,75 +64,17 @@ export const SeriesFilterModal: React.FC<SeriesFilterModalProps> = ({
   const selectedListIds = filters.listIds || [];
 
   const SidePanel = (
-    <div className="bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col h-full">
-      <div className="px-4 py-3 border-b border-gray-100 flex justify-between items-center bg-gray-50 shrink-0">
-        <h4 className="text-sm font-extrabold text-gray-800 uppercase tracking-wider">
-          Le Mie Liste
-        </h4>
-        {selectedListIds.length > 0 && (
-          <button
-            type="button"
-            onClick={() => handleFieldChange('listIds', [])}
-            className="text-[11px] font-extrabold text-red-500 hover:text-red-700 cursor-pointer"
-          >
-            Azzera
-          </button>
-        )}
-      </div>
-      <div className="flex-1 overflow-y-auto custom-scrollbar p-3 flex flex-col gap-2 max-h-[60vh]">
-        {!myLists || myLists.length === 0 ? (
-          <div className="text-center py-4 text-xs text-gray-400">Nessuna lista creata.</div>
-        ) : (
-          <>
-            <button
-              type="button"
-              onClick={() => handleFieldChange('listIds', [])}
-              className={`text-left px-3 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer flex items-center justify-between ${
-                selectedListIds.length === 0
-                  ? 'bg-blue-50 text-blue-700'
-                  : 'text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              <span>Tutte le Serie</span>
-              {selectedListIds.length === 0 && (
-                <CheckCircleIcon className="w-4 h-4 text-blue-600 shrink-0" />
-              )}
-            </button>
-            {myLists.map((list) => {
-              const isSelected = selectedListIds.includes(list.id);
-              const tvCount =
-                list.items?.filter(
-                  (item) => !item.media_type || item.media_type === 'tv' || Boolean(item.series_tmdb_id)
-                ).length ?? 0;
-              return (
-                <button
-                  key={list.id}
-                  type="button"
-                  onClick={() =>
-                    handleFieldChange('listIds', toggleMultiOrValue(selectedListIds, list.id))
-                  }
-                  className={`text-left flex items-center justify-between px-3 py-2 rounded-xl text-sm transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-blue-50 text-blue-700 font-bold border border-blue-100 shadow-xs'
-                      : 'text-gray-600 hover:bg-gray-50 font-medium border border-transparent'
-                  }`}
-                >
-                  <span className="truncate">{list.name}</span>
-                  <div className="flex items-center gap-1.5 ml-2 shrink-0">
-                    <span className="text-[10px] bg-white border border-gray-200 text-gray-500 px-1.5 py-0.5 rounded-full shadow-sm">
-                      {tvCount}
-                    </span>
-                    {isSelected && (
-                      <CheckCircleIcon className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </>
-        )}
-      </div>
-    </div>
+    <DesktopTrackerListsSidePanel
+      myLists={myLists}
+      mediaType="tv"
+      selectedListIds={selectedListIds}
+      onToggleList={(listId) =>
+        handleFieldChange('listIds', toggleMultiOrValue(selectedListIds, listId))
+      }
+      onClearSelection={() => handleFieldChange('listIds', [])}
+      allLabel="Tutte le Serie"
+      emptyForTypeLabel="Nessuna lista con serie TV."
+    />
   );
 
   const headerActions = hasActiveFilters ? (
@@ -279,10 +221,11 @@ export const SeriesFilterModal: React.FC<SeriesFilterModalProps> = ({
         <div className="pt-2 border-t border-gray-100">
           <CustomSelect
             label="Ordina per"
-            value={filters.sortBy || 'date_added_desc'}
+            value={filters.sortBy || 'last_review_desc'}
             options={sortOptions}
             onChange={(val: string) => handleFieldChange('sortBy', val)}
-            allLabel="Aggiunte di recente"
+            allLabel="Data ultima recensione"
+            showAllOption={false}
           />
         </div>
       </div>

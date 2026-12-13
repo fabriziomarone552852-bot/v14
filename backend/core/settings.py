@@ -68,6 +68,8 @@ class Settings(BaseSettings):
 
     tmdb_api_key: str | None = None
     tmdb_read_access_token: SecretStr | None = None
+    google_books_api_key: SecretStr | None = None
+    big_book_api_key: SecretStr | None = None
 
     firebase_credentials_path: str = "firebase-service-account.json"
 

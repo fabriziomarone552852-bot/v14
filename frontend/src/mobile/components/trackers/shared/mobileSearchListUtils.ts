@@ -25,6 +25,11 @@ import {
   matchesYearMultiFilter,
 } from '@/utils/trackerFilterUtils';
 import { matchesPeopleCreditsFilter } from '@/utils/trackerPeopleUtils';
+import {
+  compareByLastReviewOrAddedDesc,
+  getMovieLatestReviewTimestamp,
+  getSeriesLatestReviewTimestamp,
+} from '@/utils/trackerReviewSortUtils';
 
 export const filterSeriesListForSearchModal = (params: {
   isOpen: boolean;
@@ -144,9 +149,19 @@ export const filterSeriesListForSearchModal = (params: {
     if (filters.sortBy === 'release_date_asc') {
       return (a.result.first_air_date || '').localeCompare(b.result.first_air_date || '');
     }
-    const dateA = new Date(a.item.added_at || a.existing?.created_at || 0).getTime();
-    const dateB = new Date(b.item.added_at || b.existing?.created_at || 0).getTime();
-    return dateB - dateA;
+    if (filters.sortBy === 'date_added_desc') {
+      const dateA = new Date(a.item.added_at || a.existing?.created_at || 0).getTime();
+      const dateB = new Date(b.item.added_at || b.existing?.created_at || 0).getTime();
+      return dateB - dateA;
+    }
+    const addedA = new Date(a.item.added_at || a.existing?.added_at || a.existing?.created_at || 0).getTime();
+    const addedB = new Date(b.item.added_at || b.existing?.added_at || b.existing?.created_at || 0).getTime();
+    return compareByLastReviewOrAddedDesc(
+      getSeriesLatestReviewTimestamp(a.existing),
+      getSeriesLatestReviewTimestamp(b.existing),
+      addedA,
+      addedB
+    );
   });
 
   return items.map((i) => i.result);
@@ -287,9 +302,19 @@ export const filterMoviesListForSearchModal = (params: {
     if (filters.sortBy === 'release_date_asc') {
       return (a.result.release_date || '').localeCompare(b.result.release_date || '');
     }
-    const dateA = new Date(a.item.added_at || a.existing?.added_at || 0).getTime();
-    const dateB = new Date(b.item.added_at || b.existing?.added_at || 0).getTime();
-    return dateB - dateA;
+    if (filters.sortBy === 'date_added_desc') {
+      const dateA = new Date(a.item.added_at || a.existing?.added_at || 0).getTime();
+      const dateB = new Date(b.item.added_at || b.existing?.added_at || 0).getTime();
+      return dateB - dateA;
+    }
+    const addedA = new Date(a.item.added_at || a.existing?.added_at || 0).getTime();
+    const addedB = new Date(b.item.added_at || b.existing?.added_at || 0).getTime();
+    return compareByLastReviewOrAddedDesc(
+      getMovieLatestReviewTimestamp(a.existing),
+      getMovieLatestReviewTimestamp(b.existing),
+      addedA,
+      addedB
+    );
   });
 
   return items.map((i) => i.result);

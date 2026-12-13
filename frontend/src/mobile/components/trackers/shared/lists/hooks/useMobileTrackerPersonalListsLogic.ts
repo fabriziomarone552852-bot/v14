@@ -39,7 +39,7 @@ export function useMobileTrackerPersonalListsLogic({
   );
   const [statusFilter, setStatusFilter] = useState<CatalogStatusTab>('all');
   const [listSort, setListSort] = useState<string>('recent');
-  const [itemSort, setItemSort] = useState<string>('added_desc');
+  const [itemSort, setItemSort] = useState<string>('last_review_desc');
   const [isSortModalOpen, setIsSortModalOpen] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [listToEdit, setListToEdit] = useState<MediaList | null>(null);
@@ -239,7 +239,7 @@ export function useMobileTrackerPersonalListsLogic({
 
   const hasActiveSortOrFilter =
     statusFilter !== 'all' ||
-    (activeSelectedList ? itemSort !== 'added_desc' : listSort !== 'recent');
+    (activeSelectedList ? itemSort !== 'last_review_desc' : listSort !== 'recent');
 
   return {
     selectedList: activeSelectedList,
