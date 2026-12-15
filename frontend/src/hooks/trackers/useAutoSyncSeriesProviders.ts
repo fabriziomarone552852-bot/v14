@@ -4,13 +4,38 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
 import type { TVSeries } from '@/types/trackers';
 
+interface SyncSeriesProvidersUpdatedItem {
+  watch_providers: TVSeries['watch_providers'];
+  providers_synced_at: string;
+}
+
 interface SyncSeriesProvidersResponse {
   synced_count: number;
   remaining_count: number;
+  updated_items?: Record<string, SyncSeriesProvidersUpdatedItem>;
 }
 
+const SERIES_QUERY_KEY = ['trackers', 'series'] as const;
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
-const MAX_BATCHES_PER_MOUNT = 8;
+const MAX_BATCHES_PER_MOUNT = 1;
+const INITIAL_DELAY_MS = 3000;
+const SESSION_COOLDOWN_KEY = 'vita_sync_series_providers_cooldown';
+
+function isCooldownActive(): boolean {
+  try {
+    return sessionStorage.getItem(SESSION_COOLDOWN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setSessionCooldown(): void {
+  try {
+    sessionStorage.setItem(SESSION_COOLDOWN_KEY, '1');
+  } catch {
+    // Ignora errori storage in contesti ristretti
+  }
+}
 
 export const useAutoSyncSeriesProviders = (series: TVSeries[] | undefined): void => {
   const queryClient = useQueryClient();
@@ -20,6 +45,7 @@ export const useAutoSyncSeriesProviders = (series: TVSeries[] | undefined): void
   useEffect(() => {
     if (!series || series.length === 0) return;
     if (syncInFlightRef.current || syncBatchesCountRef.current >= MAX_BATCHES_PER_MOUNT) return;
+    if (isCooldownActive()) return;
 
     const nowMs = Date.now();
     const needsSync = series.some((s) => {
@@ -32,21 +58,53 @@ export const useAutoSyncSeriesProviders = (series: TVSeries[] | undefined): void
 
     if (!needsSync) return;
 
-    syncInFlightRef.current = true;
-    syncBatchesCountRef.current += 1;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled || syncInFlightRef.current || syncBatchesCountRef.current >= MAX_BATCHES_PER_MOUNT) {
+        return;
+      }
+      syncInFlightRef.current = true;
+      syncBatchesCountRef.current += 1;
 
-    api
-      .post<SyncSeriesProvidersResponse>('/trackers/series/sync-providers', {})
-      .then((res) => {
-        if (res && res.synced_count > 0) {
-          void queryClient.invalidateQueries({ queryKey: ['trackers', 'series'] });
-        }
-      })
-      .catch(() => {
-        // Silenzioso in background: riproverà alla prossima sessione in caso di assenza rete
-      })
-      .finally(() => {
-        syncInFlightRef.current = false;
-      });
+      api
+        .post<SyncSeriesProvidersResponse>('/trackers/series/sync-providers', {})
+        .then((res) => {
+          if (cancelled || !res) return;
+          const updatedItems = res.updated_items;
+          if (updatedItems && Object.keys(updatedItems).length > 0) {
+            queryClient.setQueryData<TVSeries[]>(SERIES_QUERY_KEY, (old) => {
+              if (!old) return old;
+              let changed = false;
+              const next = old.map((item) => {
+                const patch = updatedItems[String(item.tmdb_id)];
+                if (!patch) return item;
+                changed = true;
+                return {
+                  ...item,
+                  watch_providers: patch.watch_providers,
+                  providers_synced_at: patch.providers_synced_at,
+                };
+              });
+              return changed ? next : old;
+            });
+          } else if (res.synced_count > 0) {
+            // Fallback sicuro per deploy sfalsati (backend precedente senza updated_items)
+            void queryClient.invalidateQueries({ queryKey: SERIES_QUERY_KEY });
+          } else {
+            setSessionCooldown();
+          }
+        })
+        .catch(() => {
+          setSessionCooldown();
+        })
+        .finally(() => {
+          syncInFlightRef.current = false;
+        });
+    }, INITIAL_DELAY_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [series, queryClient]);
 };

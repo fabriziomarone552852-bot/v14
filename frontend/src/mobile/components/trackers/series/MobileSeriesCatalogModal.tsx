@@ -1,5 +1,5 @@
 // src/mobile/components/trackers/MobileSeriesCatalogModal.tsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import type { TVSeries, MediaList } from '@/types/trackers';
 import { useBackHandler } from '@/utils/backButtonManager';
@@ -60,8 +60,15 @@ export const MobileSeriesCatalogModal: React.FC<MobileSeriesCatalogModalProps> =
     10
   );
 
-  // Condivide al 100% la logica unificata di filtro, rating calcolato dai log e ordinamento
-  const filteredSeries = useFilteredTVSeries(series, filters, activeTab, myLists);
+  const handleSelectSeries = useCallback(
+    (item: TVSeries) => {
+      onOpenSeriesDetail(item);
+    },
+    [onOpenSeriesDetail]
+  );
+
+  // Calcola filtri/sort solo quando il modale è aperto (0ms da chiuso, preservando lo stato dei filtri)
+  const filteredSeries = useFilteredTVSeries(series, filters, activeTab, myLists, isOpen);
 
   if (!isOpen) return null;
 
@@ -89,9 +96,7 @@ export const MobileSeriesCatalogModal: React.FC<MobileSeriesCatalogModalProps> =
       {/* 3. GRIGLIA A 4 AREE (IN VISIONE, IN LISTA, IN ATTESA, COMPLETATE) */}
       <MobileSeriesCatalogGrid
         series={filteredSeries}
-        onSelectSeries={(item) => {
-          onOpenSeriesDetail(item);
-        }}
+        onSelectSeries={handleSelectSeries}
         hasActiveFilters={hasActiveFilters || activeTab !== 'all'}
         onResetFilters={handleResetFilters}
       />

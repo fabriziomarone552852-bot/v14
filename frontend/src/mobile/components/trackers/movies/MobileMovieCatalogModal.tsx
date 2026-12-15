@@ -1,5 +1,5 @@
 // src/mobile/components/trackers/movies/MobileMovieCatalogModal.tsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import type { Movie, MovieFilters, MovieDetailTarget } from '@/types/movies';
 import type { MediaList } from '@/types/trackers';
@@ -67,7 +67,15 @@ export const MobileMovieCatalogModal: React.FC<MobileMovieCatalogModalProps> = (
       ? 'to_watch'
       : 'all';
 
-  const filteredMovies = useFilteredMovies(movies, filters, mappedMovieTab, myLists);
+  const handleSelectMovie = useCallback(
+    (item: Movie) => {
+      onOpenMovieDetail(item);
+    },
+    [onOpenMovieDetail]
+  );
+
+  // Calcola filtri/sort solo quando il modale è aperto (0ms da chiuso, preservando lo stato dei filtri)
+  const filteredMovies = useFilteredMovies(movies, filters, mappedMovieTab, myLists, isOpen);
 
   if (!isOpen) return null;
 
@@ -98,7 +106,7 @@ export const MobileMovieCatalogModal: React.FC<MobileMovieCatalogModalProps> = (
       {/* 3. GRIGLIA A 3 COLONNE (IN LISTA / GUARDATI) */}
       <MobileMovieCatalogGrid
         movies={filteredMovies}
-        onSelectMovie={(item) => onOpenMovieDetail(item)}
+        onSelectMovie={handleSelectMovie}
         hasActiveFilters={hasActiveFilters || activeTab !== 'all'}
         onResetFilters={handleResetFilters}
       />

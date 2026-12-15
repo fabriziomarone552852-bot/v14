@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { resolveImageUrl } from '@/utils/imageUtils';
 import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
 import { useLongPress } from '@/mobile/hooks/useLongPress';
+import { useProgressiveRenderCount } from '@/mobile/hooks/useProgressiveRenderCount';
 
 export interface MobileMovieCatalogGridProps {
   movies: Movie[];
@@ -32,17 +33,24 @@ interface MovieCatalogGridItemProps {
   onToggleSelectMovie?: (tmdbId: number) => void;
 }
 
-const getMoviePoster = (m: Movie): string | null => {
+const isTmdbPath = (raw: string): boolean =>
+  !raw.startsWith('http') && !raw.startsWith('data:') && !raw.startsWith('/uploads');
+
+const getMoviePosterInfo = (m: Movie): { src: string | null; srcSet?: string } => {
   const raw = m.custom_poster_path || m.poster_path;
-  if (!raw) return null;
-  return raw.startsWith('http') || raw.startsWith('data:')
-    ? raw
-    : raw.startsWith('/uploads')
-    ? resolveImageUrl(raw)
-    : `https://image.tmdb.org/t/p/w300${raw}`;
+  if (!raw) return { src: null };
+  if (isTmdbPath(raw)) {
+    return {
+      src: `https://image.tmdb.org/t/p/w342${raw}`,
+      srcSet: `https://image.tmdb.org/t/p/w185${raw} 185w, https://image.tmdb.org/t/p/w342${raw} 342w`,
+    };
+  }
+  return {
+    src: raw.startsWith('/uploads') ? resolveImageUrl(raw) : raw,
+  };
 };
 
-const MovieCatalogGridItem: React.FC<MovieCatalogGridItemProps> = ({
+const MovieCatalogGridItemComponent: React.FC<MovieCatalogGridItemProps> = ({
   item,
   onSelectMovie,
   isSelected = false,
@@ -63,7 +71,7 @@ const MovieCatalogGridItem: React.FC<MovieCatalogGridItemProps> = ({
     },
   });
 
-  const poster = getMoviePoster(item);
+  const { src: poster, srcSet } = getMoviePosterInfo(item);
   const borderClass = getMediaBorderClass(item.status, null, {
     isThick: true,
   });
@@ -79,9 +87,12 @@ const MovieCatalogGridItem: React.FC<MovieCatalogGridItemProps> = ({
       {poster ? (
         <img
           src={poster}
+          srcSet={srcSet}
+          sizes="(max-width: 640px) 33vw, 185px"
           alt={item.title}
           className="w-full h-full object-cover"
           loading="lazy"
+          decoding="async"
         />
       ) : (
         <div className="w-full h-full p-2 flex flex-col items-center justify-center text-center bg-linear-to-b from-gray-800 to-gray-950 text-gray-300">
@@ -109,6 +120,32 @@ const MovieCatalogGridItem: React.FC<MovieCatalogGridItemProps> = ({
   );
 };
 
+/**
+ * ATTENZIONE MANUTENZIONE: se aggiungi nuove prop visive a `MovieCatalogGridItemProps`,
+ * aggiornale anche qui per evitare che React.memo mostri dati obsoleti.
+ */
+function areMovieGridItemPropsEqual(
+  prev: MovieCatalogGridItemProps,
+  next: MovieCatalogGridItemProps
+): boolean {
+  return (
+    prev.item.tmdb_id === next.item.tmdb_id &&
+    prev.item.title === next.item.title &&
+    prev.item.status === next.item.status &&
+    prev.item.poster_path === next.item.poster_path &&
+    prev.item.custom_poster_path === next.item.custom_poster_path &&
+    prev.isSelected === next.isSelected &&
+    prev.isSelectionActive === next.isSelectionActive &&
+    prev.onSelectMovie === next.onSelectMovie &&
+    prev.onToggleSelectMovie === next.onToggleSelectMovie
+  );
+}
+
+const MovieCatalogGridItem = React.memo(
+  MovieCatalogGridItemComponent,
+  areMovieGridItemPropsEqual
+);
+
 export const MobileMovieCatalogGrid: React.FC<MobileMovieCatalogGridProps> = ({
   movies,
   onSelectMovie,
@@ -119,6 +156,12 @@ export const MobileMovieCatalogGrid: React.FC<MobileMovieCatalogGridProps> = ({
   selectedMovieTmdbIds = [],
   onToggleSelectMovie,
 }) => {
+  const selectedIdSet = useMemo(
+    () => new Set<number>(selectedMovieTmdbIds),
+    [selectedMovieTmdbIds]
+  );
+  const isSelectionActive = selectedIdSet.size > 0;
+
   const sections: MovieCatalogSection[] = useMemo(() => {
     const inLista: Movie[] = [];
     const guardati: Movie[] = [];
@@ -136,6 +179,27 @@ export const MobileMovieCatalogGrid: React.FC<MobileMovieCatalogGridProps> = ({
       { id: 'guardati', title: 'Guardati', items: guardati },
     ];
   }, [movies]);
+
+  const { visibleCount, hasMore, sentinelRef } = useProgressiveRenderCount({
+    totalCount: movies.length,
+    initialCount: 60,
+    step: 60,
+    resetKey: `${movies.length}-${hasActiveFilters ? 'f' : 'a'}`,
+  });
+
+  const visibleSections = useMemo(() => {
+    let remaining = visibleCount;
+    return sections
+      .map((sec) => {
+        if (remaining <= 0 || sec.items.length === 0) {
+          return { ...sec, items: [] as Movie[] };
+        }
+        const slice = sec.items.slice(0, remaining);
+        remaining -= slice.length;
+        return { ...sec, items: slice };
+      })
+      .filter((sec) => sec.items.length > 0);
+  }, [sections, visibleCount]);
 
   if (movies.length === 0) {
     return (
@@ -164,38 +228,31 @@ export const MobileMovieCatalogGrid: React.FC<MobileMovieCatalogGridProps> = ({
   return (
     <div className="flex-1 min-h-0 w-full overflow-y-auto no-scrollbar [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] pt-1 pb-16 animate-fadeIn">
       <div className="w-full max-w-lg mx-auto px-3">
-        {sections.map((sec) => {
-          if (sec.items.length === 0) return null;
-
-          return (
-            <div key={sec.id} className="mb-6 last:mb-2 w-full">
-              {/* PILLOLA CENTRALE GRIGIA CON NOME SEZIONE */}
-              <div className="w-full flex items-center justify-center my-3.5">
-                <span className="px-4 py-1 rounded-full text-[11px] font-black tracking-wide text-gray-700 bg-gray-200 border border-gray-300/70 shadow-2xs uppercase text-center select-none">
-                  {sec.title}
-                </span>
-              </div>
-
-              {/* GRIGLIA A 3 COLONNE CENTRATA NELLA PAGINA */}
-              <div className="w-full grid grid-cols-3 gap-2.5 sm:gap-3 content-start">
-                {sec.items.map((item) => {
-                  const isSelected = selectedMovieTmdbIds.includes(item.tmdb_id);
-                  const isSelectionActive = selectedMovieTmdbIds.length > 0;
-                  return (
-                    <MovieCatalogGridItem
-                      key={item.id || item.tmdb_id}
-                      item={item}
-                      onSelectMovie={onSelectMovie}
-                      isSelected={isSelected}
-                      isSelectionActive={isSelectionActive}
-                      onToggleSelectMovie={onToggleSelectMovie}
-                    />
-                  );
-                })}
-              </div>
+        {visibleSections.map((sec) => (
+          <div key={sec.id} className="mb-6 last:mb-2 w-full">
+            {/* PILLOLA CENTRALE GRIGIA CON NOME SEZIONE */}
+            <div className="w-full flex items-center justify-center my-3.5">
+              <span className="px-4 py-1 rounded-full text-[11px] font-black tracking-wide text-gray-700 bg-gray-200 border border-gray-300/70 shadow-2xs uppercase text-center select-none">
+                {sec.title}
+              </span>
             </div>
-          );
-        })}
+
+            {/* GRIGLIA A 3 COLONNE CENTRATA NELLA PAGINA */}
+            <div className="w-full grid grid-cols-3 gap-2.5 sm:gap-3 content-start">
+              {sec.items.map((item) => (
+                <MovieCatalogGridItem
+                  key={item.id || item.tmdb_id}
+                  item={item}
+                  onSelectMovie={onSelectMovie}
+                  isSelected={selectedIdSet.has(item.tmdb_id)}
+                  isSelectionActive={isSelectionActive}
+                  onToggleSelectMovie={onToggleSelectMovie}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+        {hasMore && <div ref={sentinelRef} className="h-8 w-full" aria-hidden="true" />}
       </div>
     </div>
   );

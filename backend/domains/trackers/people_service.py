@@ -737,7 +737,7 @@ async def search_or_discover_media_by_people(
 # ==========================================
 
 
-async def sync_missing_user_movie_credits(db: Session, current_user: User) -> Dict[str, int]:
+async def sync_missing_user_movie_credits(db: Session, current_user: User) -> Dict[str, Any]:
     """Populates `credits_summary` in batches of 50 for existing user movies."""
     trackings = movie_repo.list_user_movie_trackings(db, current_user.id)
     sorted_trackings = sorted(
@@ -756,7 +756,7 @@ async def sync_missing_user_movie_credits(db: Session, current_user: User) -> Di
             to_sync.append(m)
 
     if not to_sync:
-        return {"synced_count": 0, "remaining_count": 0}
+        return {"synced_count": 0, "remaining_count": 0, "updated_items": {}}
 
     batch = to_sync[:50]
     remaining = max(0, len(to_sync) - len(batch))
@@ -775,6 +775,8 @@ async def sync_missing_user_movie_credits(db: Session, current_user: User) -> Di
                 )
                 if resp.status_code == 200:
                     return tmdb_id, extract_movie_credits_summary(resp.json())
+                if resp.status_code == 404:
+                    return tmdb_id, []
             except Exception:
                 pass
             return tmdb_id, None
@@ -784,18 +786,24 @@ async def sync_missing_user_movie_credits(db: Session, current_user: User) -> Di
 
     movie_map = {m.tmdb_id: m for m in batch}
     synced_count = 0
+    updated_items: Dict[str, Dict[str, Any]] = {}
     for tmdb_id, summary in results:
         if summary is not None and tmdb_id in movie_map:
             movie_map[tmdb_id].credits_summary = summary
             synced_count += 1
+            updated_items[str(tmdb_id)] = {"credits_summary": summary}
 
     if synced_count > 0:
         db.commit()
 
-    return {"synced_count": synced_count, "remaining_count": remaining}
+    return {
+        "synced_count": synced_count,
+        "remaining_count": remaining,
+        "updated_items": updated_items,
+    }
 
 
-async def sync_missing_user_series_credits(db: Session, current_user: User) -> Dict[str, int]:
+async def sync_missing_user_series_credits(db: Session, current_user: User) -> Dict[str, Any]:
     """Populates `credits_summary` in batches of 50 for existing user TV series."""
     trackings = series_repo.list_user_series(db, current_user.id)
     sorted_trackings = sorted(
@@ -814,7 +822,7 @@ async def sync_missing_user_series_credits(db: Session, current_user: User) -> D
             to_sync.append(s)
 
     if not to_sync:
-        return {"synced_count": 0, "remaining_count": 0}
+        return {"synced_count": 0, "remaining_count": 0, "updated_items": {}}
 
     batch = to_sync[:50]
     remaining = max(0, len(to_sync) - len(batch))
@@ -837,6 +845,8 @@ async def sync_missing_user_series_credits(db: Session, current_user: User) -> D
                         [c["name"] for c in (payload.get("created_by") or []) if c.get("name")]
                     )
                     return tmdb_id, extract_series_credits_summary(payload), creators_str or None
+                if resp.status_code == 404:
+                    return tmdb_id, [], None
             except Exception:
                 pass
             return tmdb_id, None, None
@@ -846,6 +856,7 @@ async def sync_missing_user_series_credits(db: Session, current_user: User) -> D
 
     series_map = {s.tmdb_id: s for s in batch}
     synced_count = 0
+    updated_items: Dict[str, Dict[str, Any]] = {}
     for tmdb_id, summary, creators_str in results:
         if summary is not None and tmdb_id in series_map:
             target = series_map[tmdb_id]
@@ -853,8 +864,16 @@ async def sync_missing_user_series_credits(db: Session, current_user: User) -> D
             if not target.creators and creators_str:
                 target.creators = creators_str
             synced_count += 1
+            item_patch: Dict[str, Any] = {"credits_summary": summary}
+            if target.creators:
+                item_patch["creators"] = target.creators
+            updated_items[str(tmdb_id)] = item_patch
 
     if synced_count > 0:
         db.commit()
 
-    return {"synced_count": synced_count, "remaining_count": remaining}
+    return {
+        "synced_count": synced_count,
+        "remaining_count": remaining,
+        "updated_items": updated_items,
+    }

@@ -25,13 +25,17 @@ export type FilteredTVSeriesTab =
   | 'waiting'
   | 'completed';
 
+const EMPTY_SERIES: TVSeries[] = [];
+
 export const useFilteredTVSeries = (
   series: TVSeries[] | undefined,
   filters: MediaFilterState,
   activeTab: FilteredTVSeriesTab,
-  myLists: MediaList[] | undefined
+  myLists: MediaList[] | undefined,
+  enabled: boolean = true
 ): TVSeries[] => {
   return useMemo(() => {
+    if (!enabled) return EMPTY_SERIES;
     const displaySeries = (series || []).filter((s) => {
       // 1. Tab Attiva (Stato Personale Normalizzato)
       if (activeTab !== 'all') {
@@ -146,5 +150,5 @@ export const useFilteredTVSeries = (
     });
 
     return displaySeries;
-  }, [series, filters, activeTab, myLists]);
+  }, [series, filters, activeTab, myLists, enabled]);
 };
