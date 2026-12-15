@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { seriesKeys } from '@/hooks/queries/seriesKeys';
 import type {
   TMDBSeries,
   UserSeriesTracking,
@@ -358,10 +359,20 @@ export const useSeriesReviewTabLogic = ({
                 }
               : null
           );
-          queryClient.invalidateQueries({ queryKey: ['trackers'] });
+          void queryClient.invalidateQueries({
+            queryKey: seriesKeys.detail(tmdbSeries.tmdb_id),
+          });
+          void queryClient.invalidateQueries({
+            queryKey: seriesKeys.friendsSeriesReviews(tmdbSeries.tmdb_id),
+          });
         },
         onSettled: () => {
-          queryClient.invalidateQueries({ queryKey: ['trackers'] });
+          void queryClient.invalidateQueries({
+            queryKey: seriesKeys.detail(tmdbSeries.tmdb_id),
+          });
+          void queryClient.invalidateQueries({
+            queryKey: seriesKeys.friendsSeriesReviews(tmdbSeries.tmdb_id),
+          });
         },
       }
     );
@@ -370,6 +381,7 @@ export const useSeriesReviewTabLogic = ({
     createInteraction,
     queryClient,
     selectedReview,
+    tmdbSeries.tmdb_id,
     user?.id,
     user?.profile_picture_url,
     user?.username,

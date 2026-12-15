@@ -5,7 +5,7 @@ import { useUpcomingEpisodes, fetchUpcomingEpisodes } from '@/hooks/queries/useT
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
 import type { EpisodeLogMutationPayload } from '@/hooks/mutations/useEpisodeLogMutations';
 import type { QuickWatchEpisodeTarget } from '../components/trackers/series/MobileQuickWatchEpisodeModal';
-import type { UpcomingEpisode, TVSeries } from '@/types/trackers';
+import type { UpcomingEpisode, SeriesSummary, TVSeries } from '@/types/trackers';
 import {
   getCleanAirDate,
   formatLocalDateISO,
@@ -17,7 +17,7 @@ import {
 const MIN_INITIAL_PAST_EPISODES = 15;
 const MIN_PREFETCH_FUTURE_EPISODES = 7;
 
-export function useMobileTVTimelineData(series?: TVSeries[]) {
+export function useMobileTVTimelineData(series?: ReadonlyArray<SeriesSummary | TVSeries>) {
   const queryClient = useQueryClient();
   const { toggleEpisodeWatched, addEpisodeLog } = useTrackersMutations();
 

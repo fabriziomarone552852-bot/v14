@@ -1,6 +1,7 @@
 // src/components/trackers/series/detail/useEpisodeReviewComments.ts
 import React, { useEffect, useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { seriesKeys } from '@/hooks/queries/seriesKeys';
 import type {
   UserEpisodeLog,
   FriendEpisodeLog,
@@ -135,10 +136,18 @@ export const useEpisodeReviewComments = ({
               ? { ...prev, comments: (prev.comments || []).filter((c) => c.id !== tempId) }
               : null
           );
-          queryClient.invalidateQueries({ queryKey: ['trackers'] });
+          void queryClient.invalidateQueries({
+            queryKey: seriesKeys.detailsRoot,
+            refetchType: 'active',
+          });
+          void queryClient.invalidateQueries({ queryKey: ['trackers', 'episodes'] });
         },
         onSettled: () => {
-          queryClient.invalidateQueries({ queryKey: ['trackers'] });
+          void queryClient.invalidateQueries({
+            queryKey: seriesKeys.detailsRoot,
+            refetchType: 'active',
+          });
+          void queryClient.invalidateQueries({ queryKey: ['trackers', 'episodes'] });
         },
       }
     );

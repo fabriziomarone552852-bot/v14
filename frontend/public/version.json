@@ -1,5 +1,5 @@
 {
-  "version": "15.9.8",
+  "version": "15.9.9",
   "driveUrl": "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
-  "notes": "Avvio piu rapido su smartphone, Diario Serie TV e cataloghi molto piu fluidi con librerie grandi e bug fix"
+  "notes": "Apertura istantanea del catalogo e del Diario Serie TV anche con oltre 10.000 episodi visti, caricamento episodi su richiesta e cache offline leggera"
 }

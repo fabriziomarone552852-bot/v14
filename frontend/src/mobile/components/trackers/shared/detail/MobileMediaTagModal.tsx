@@ -5,7 +5,7 @@ import { Hash, Search, X } from 'lucide-react';
 import type { TrackerReviewTagItem } from '@/types/trackers';
 import type { MediaTagModalUiSnapshot } from '@/context/TrackerModalStackContext';
 import { useMyMovies } from '@/hooks/queries/useMovieQueries';
-import { useMySeries } from '@/hooks/queries/useTrackersQueries';
+import { useSeriesSummary } from '@/hooks/queries/useTrackersQueries';
 import { useMediaTagGroupedReviews } from '@/hooks/trackers/useMediaTagGroupedReviews';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { MobileMediaTagSection } from './MobileMediaTagSection';
@@ -51,7 +51,7 @@ const MobileMediaTagModalContent: React.FC<MobileMediaTagModalContentProps> = ({
   const hasRestoredScrollRef = useRef(false);
 
   const { data: myMovies = [] } = useMyMovies();
-  const { data: mySeries = [] } = useMySeries();
+  const { data: mySeries = [] } = useSeriesSummary();
 
   const { movieGroups, seriesGroups, totalReviewsCount } = useMediaTagGroupedReviews(
     tag.id,

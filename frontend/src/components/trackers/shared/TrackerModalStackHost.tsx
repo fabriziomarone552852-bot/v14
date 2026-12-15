@@ -4,7 +4,7 @@ import {
   type TrackerModalStackEntry,
 } from '@/context/TrackerModalStackContext';
 import { useMyMovies } from '@/hooks/queries/useMovieQueries';
-import { useMySeries } from '@/hooks/queries/useTrackersQueries';
+import { useSeriesSummary } from '@/hooks/queries/useTrackersQueries';
 import { useMovieMutations } from '@/hooks/mutations/useMovieMutations';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
 import { useConfirm } from '@/context/ConfirmContext';
@@ -87,7 +87,7 @@ const ActiveTrackerStackRenderer: React.FC<ActiveTrackerStackRendererProps> = ({
   } = useTrackerModalStack();
   const { confirm } = useConfirm();
   const { data: myMovies = [] } = useMyMovies();
-  const { data: mySeries = [] } = useMySeries();
+  const { data: mySeries = [] } = useSeriesSummary();
   const { addMovieMutation, deleteMovieMutation } = useMovieMutations();
   const { addSeries, deleteSeries } = useTrackersMutations();
 

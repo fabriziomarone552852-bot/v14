@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  type TVSeries,
+  type SeriesSummary,
   type TMDBEpisode,
   type SeriesDetailTarget,
   extractSeriesTmdbId,
@@ -14,7 +14,7 @@ import { useSeriesUrlParams } from './useSeriesUrlParams';
  * Gestisce lo stato di apertura/navigazione della modale dettaglio Serie TV,
  * i parametri URL deep-link (notifiche/condivisioni) e l'allineamento live con la cache `series`.
  */
-export const useSeriesDetailNavigationState = (series: TVSeries[] | undefined) => {
+export const useSeriesDetailNavigationState = (series: SeriesSummary[] | undefined) => {
   const [searchParams] = useSearchParams();
 
   const tmdbIdParam = searchParams.get('tmdb_id');

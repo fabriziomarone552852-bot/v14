@@ -1,7 +1,7 @@
 // src/mobile/components/trackers/MobileSeriesCatalogModal.tsx
 import React, { useState, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import type { TVSeries, MediaList } from '@/types/trackers';
+import type { SeriesSummary, SeriesDetailTarget, MediaList } from '@/types/trackers';
 import { useBackHandler } from '@/utils/backButtonManager';
 import {
   DEFAULT_SERIES_FILTERS,
@@ -20,9 +20,9 @@ import { MobileSeriesCatalogSearchModal } from './MobileSeriesCatalogSearchModal
 export interface MobileSeriesCatalogModalProps {
   isOpen: boolean;
   onClose: () => void;
-  series: TVSeries[];
+  series: SeriesSummary[];
   myLists?: MediaList[];
-  onOpenSeriesDetail: (series: TVSeries) => void;
+  onOpenSeriesDetail: (series: SeriesDetailTarget) => void;
 }
 
 export const MobileSeriesCatalogModal: React.FC<MobileSeriesCatalogModalProps> = ({
@@ -61,7 +61,7 @@ export const MobileSeriesCatalogModal: React.FC<MobileSeriesCatalogModalProps> =
   );
 
   const handleSelectSeries = useCallback(
-    (item: TVSeries) => {
+    (item: SeriesSummary) => {
       onOpenSeriesDetail(item);
     },
     [onOpenSeriesDetail]

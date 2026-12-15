@@ -8,10 +8,10 @@ import type {
   UserSeasonLog,
   SeasonLogMutationPayload,
 } from '@/types/trackers';
+import { seriesKeys } from '@/hooks/queries/seriesKeys';
 
-type SeriesCacheSnapshot = {
-  previousSeriesQueries: [readonly unknown[], TVSeries[] | undefined][];
-  previousDetailQueries: [readonly unknown[], TMDBSeries | undefined][];
+type SeasonCacheSnapshot = {
+  previousDetailQueries: [readonly unknown[], TMDBSeries | null | undefined][];
 };
 
 const extractSeriesPayload = (
@@ -26,28 +26,24 @@ const extractSeriesPayload = (
 export const useSeasonLogMutations = () => {
   const queryClient = useQueryClient();
 
-  const snapshotSeriesCaches = async (): Promise<SeriesCacheSnapshot> => {
-    await queryClient.cancelQueries({ queryKey: ['trackers', 'series'] });
-    const previousSeriesQueries = queryClient.getQueriesData<TVSeries[]>({
-      queryKey: ['trackers', 'series'],
+  const snapshotDetailCaches = async (): Promise<SeasonCacheSnapshot> => {
+    await queryClient.cancelQueries({ queryKey: seriesKeys.detailsRoot });
+    const previousDetailQueries = queryClient.getQueriesData<TMDBSeries | null>({
+      queryKey: seriesKeys.detailsRoot,
     });
-    const previousDetailQueries = queryClient.getQueriesData<TMDBSeries>({
-      queryKey: ['trackers', 'series', 'detail'],
-    });
-    return { previousSeriesQueries, previousDetailQueries };
+    return { previousDetailQueries };
   };
 
-  const restoreSeriesCaches = (context?: SeriesCacheSnapshot) => {
+  const restoreDetailCaches = (context?: SeasonCacheSnapshot) => {
     if (!context) return;
-    context.previousSeriesQueries.forEach(([key, data]) => queryClient.setQueryData(key, data));
     context.previousDetailQueries.forEach(([key, data]) => queryClient.setQueryData(key, data));
   };
 
-  const patchSeasonLogsInCaches = (
+  const patchSeasonLogsInDetail = (
     updater: (logs: UserSeasonLog[], tmdbId?: number) => UserSeasonLog[],
     targetTmdbId?: number
   ) => {
-    queryClient.setQueriesData<TMDBSeries>({ queryKey: ['trackers', 'series', 'detail'] }, (old) => {
+    queryClient.setQueriesData<TMDBSeries | null>({ queryKey: seriesKeys.detailsRoot }, (old) => {
       if (!old) return old;
       if (targetTmdbId !== undefined && old.tmdb_id !== targetTmdbId) return old;
       return {
@@ -55,34 +51,15 @@ export const useSeasonLogMutations = () => {
         season_logs: updater(old.season_logs || [], old.tmdb_id),
       };
     });
-
-    queryClient.setQueriesData<TVSeries[]>({ queryKey: ['trackers', 'series'] }, (old) => {
-      if (!Array.isArray(old)) return old;
-      return old.map((s) => {
-        if (targetTmdbId !== undefined && s.tmdb_id !== targetTmdbId) return s;
-        return {
-          ...s,
-          season_logs: updater(s.season_logs || [], s.tmdb_id),
-        };
-      });
-    });
   };
 
   const applyServerSeriesResponse = (response: { data?: TVSeries } | TVSeries | null | undefined) => {
     const seriesData = extractSeriesPayload(response);
     if (!seriesData) return;
 
-    queryClient.setQueryData<TMDBSeries | null>(
-      ['trackers', 'series', 'detail', seriesData.tmdb_id],
-      (old) => (old ? { ...old, ...seriesData } : seriesData)
+    queryClient.setQueryData<TMDBSeries | null>(seriesKeys.detail(seriesData.tmdb_id), (old) =>
+      old ? { ...old, ...seriesData } : seriesData
     );
-    queryClient.setQueriesData<TVSeries[]>({ queryKey: ['trackers', 'series'] }, (old) => {
-      if (!Array.isArray(old)) return old;
-      if (!old.find((s) => s.tmdb_id === seriesData.tmdb_id)) {
-        return [seriesData, ...old];
-      }
-      return old.map((s) => (s.tmdb_id === seriesData.tmdb_id ? seriesData : s));
-    });
   };
 
   const addSeasonLogMutation = useMutation({
@@ -101,7 +78,7 @@ export const useSeasonLogMutations = () => {
       );
     },
     onMutate: async ({ tmdb_id, season_number, payload }) => {
-      const snapshot = await snapshotSeriesCaches();
+      const snapshot = await snapshotDetailCaches();
       const nowIso = new Date().toISOString();
       const optimisticLog: UserSeasonLog = {
         id: -Date.now(),
@@ -116,19 +93,18 @@ export const useSeasonLogMutations = () => {
         updated_at: nowIso,
         comments: [],
       };
-      patchSeasonLogsInCaches((logs) => [optimisticLog, ...logs], tmdb_id);
+      patchSeasonLogsInDetail((logs) => [optimisticLog, ...logs], tmdb_id);
       return snapshot;
     },
     onError: (_err, _vars, context) => {
-      restoreSeriesCaches(context);
+      restoreDetailCaches(context);
       showTrackerToast('Impossibile salvare la recensione della stagione. Riprova.', 'warning');
     },
     onSuccess: (response) => {
       applyServerSeriesResponse(response);
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'series'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'series', 'detail'] });
+    onSettled: (_res, _err, vars) => {
+      void queryClient.invalidateQueries({ queryKey: seriesKeys.detail(vars.tmdb_id) });
     },
   });
 
@@ -146,9 +122,9 @@ export const useSeasonLogMutations = () => {
       );
     },
     onMutate: async ({ log_id, payload }) => {
-      const snapshot = await snapshotSeriesCaches();
+      const snapshot = await snapshotDetailCaches();
       const nowIso = new Date().toISOString();
-      patchSeasonLogsInCaches((logs) =>
+      patchSeasonLogsInDetail((logs) =>
         logs.map((l) =>
           l.id === log_id
             ? {
@@ -165,15 +141,22 @@ export const useSeasonLogMutations = () => {
       return snapshot;
     },
     onError: (_err, _vars, context) => {
-      restoreSeriesCaches(context);
+      restoreDetailCaches(context);
       showTrackerToast('Impossibile aggiornare la recensione della stagione. Riprova.', 'warning');
     },
     onSuccess: (response) => {
       applyServerSeriesResponse(response);
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'series'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'series', 'detail'] });
+    onSettled: (response) => {
+      const seriesData = extractSeriesPayload(response);
+      if (seriesData) {
+        void queryClient.invalidateQueries({ queryKey: seriesKeys.detail(seriesData.tmdb_id) });
+      } else {
+        void queryClient.invalidateQueries({
+          queryKey: seriesKeys.detailsRoot,
+          refetchType: 'active',
+        });
+      }
     },
   });
 
@@ -184,20 +167,27 @@ export const useSeasonLogMutations = () => {
       );
     },
     onMutate: async (log_id) => {
-      const snapshot = await snapshotSeriesCaches();
-      patchSeasonLogsInCaches((logs) => logs.filter((l) => l.id !== log_id));
+      const snapshot = await snapshotDetailCaches();
+      patchSeasonLogsInDetail((logs) => logs.filter((l) => l.id !== log_id));
       return snapshot;
     },
     onError: (_err, _vars, context) => {
-      restoreSeriesCaches(context);
+      restoreDetailCaches(context);
       showTrackerToast('Impossibile eliminare la recensione della stagione. Riprova.', 'warning');
     },
     onSuccess: (response) => {
       applyServerSeriesResponse(response);
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'series'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'series', 'detail'] });
+    onSettled: (response) => {
+      const seriesData = extractSeriesPayload(response);
+      if (seriesData) {
+        void queryClient.invalidateQueries({ queryKey: seriesKeys.detail(seriesData.tmdb_id) });
+      } else {
+        void queryClient.invalidateQueries({
+          queryKey: seriesKeys.detailsRoot,
+          refetchType: 'active',
+        });
+      }
     },
   });
 

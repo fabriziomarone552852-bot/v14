@@ -9,7 +9,11 @@ import {
 
 export const LEGACY_IDB_QUERY_CACHE_KEY = 'SMART_AGENDA_QUERY_CACHE_V14';
 export const PER_QUERY_IDB_PREFIX = 'vita_rq_v15';
-export const QUERY_CACHE_BUSTER = 'v15.9.8';
+export const QUERY_CACHE_BUSTER = 'v15.9.9';
+
+const LEGACY_FULL_SERIES_PER_QUERY_KEY = `${PER_QUERY_IDB_PREFIX}-["trackers","series"]`;
+const SERIES_DETAIL_KEY_SUBSTRING = '"series-detail"';
+const MAX_PERSISTED_SERIES_DETAILS = 25;
 
 const PERSIST_DEBOUNCE_MS = 2500;
 const SEVEN_DAYS_MS = 1000 * 60 * 60 * 24 * 7;
@@ -99,6 +103,11 @@ function createDebouncedPerKeyIdbStorage(): AsyncStorage<PersistedQuery> {
         await set(key, value);
         if (nextUpdatedAt > 0) {
           lastStoredUpdatedAt.set(key, nextUpdatedAt);
+        }
+        if (key.includes(SERIES_DETAIL_KEY_SUBSTRING)) {
+          scheduleIdleWrite(() => {
+            void pruneSeriesDetailLru();
+          });
         }
       } catch (err) {
         console.warn('[OfflinePersister] Impossibile salvare la chiave su IndexedDB:', key, err);
@@ -204,6 +213,59 @@ export type PerQueryIndexedDBPersister = ReturnType<
  * Ogni pagina carica da IndexedDB solo le proprie query, evitando di deserializzare
  * i cataloghi media all'avvio su Home o Spesa.
  */
+export function trimDiaryHistoryToFirstPage(persistedQuery: PersistedQuery): PersistedQuery {
+  const key = persistedQuery.queryKey;
+  if (
+    Array.isArray(key) &&
+    key[0] === 'trackers' &&
+    key[1] === 'diary' &&
+    key[2] === 'history'
+  ) {
+    const rawData = persistedQuery.state?.data as
+      | { pages?: unknown[]; pageParams?: unknown[] }
+      | undefined;
+    if (rawData && Array.isArray(rawData.pages) && rawData.pages.length > 1) {
+      return {
+        ...persistedQuery,
+        state: {
+          ...persistedQuery.state,
+          data: {
+            ...rawData,
+            pages: rawData.pages.slice(0, 1),
+            pageParams: Array.isArray(rawData.pageParams)
+              ? rawData.pageParams.slice(0, 1)
+              : [''],
+          },
+        },
+      };
+    }
+  }
+  return persistedQuery;
+}
+
+async function pruneSeriesDetailLru(): Promise<void> {
+  try {
+    const stored = await idbEntries<string, PersistedQuery>();
+    const detailEntries = stored.filter(
+      ([k]) =>
+        typeof k === 'string' &&
+        k.startsWith(`${PER_QUERY_IDB_PREFIX}-`) &&
+        k.includes(SERIES_DETAIL_KEY_SUBSTRING)
+    );
+    if (detailEntries.length <= MAX_PERSISTED_SERIES_DETAILS) return;
+
+    detailEntries.sort(
+      (a, b) => (b[1]?.state?.dataUpdatedAt ?? 0) - (a[1]?.state?.dataUpdatedAt ?? 0)
+    );
+    const toEvict = detailEntries.slice(MAX_PERSISTED_SERIES_DETAILS);
+    for (const [evictKey] of toEvict) {
+      await del(evictKey);
+    }
+  } catch {
+    // Best-effort LRU pruning
+  }
+}
+
 export function createPerQueryIndexedDBPersister(
   buster = QUERY_CACHE_BUSTER
 ): PerQueryIndexedDBPersister {
@@ -213,7 +275,7 @@ export function createPerQueryIndexedDBPersister(
     buster,
     maxAge: SEVEN_DAYS_MS,
     prefix: PER_QUERY_IDB_PREFIX,
-    serialize: (persistedQuery) => persistedQuery,
+    serialize: (persistedQuery) => trimDiaryHistoryToFirstPage(persistedQuery),
     deserialize: (cached) => cached,
     filters: {
       predicate: shouldPersistQuery,
@@ -260,6 +322,8 @@ export function attachOptimisticQueryPersistence(
 export async function cleanupLegacyMonolithicCache(): Promise<void> {
   try {
     await del(LEGACY_IDB_QUERY_CACHE_KEY);
+    await del(LEGACY_FULL_SERIES_PER_QUERY_KEY);
+    await pruneSeriesDetailLru();
   } catch {
     // Best-effort cleanup
   }

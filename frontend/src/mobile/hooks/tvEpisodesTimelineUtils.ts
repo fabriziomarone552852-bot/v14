@@ -1,5 +1,5 @@
 // src/mobile/hooks/tvEpisodesTimelineUtils.ts
-import type { UpcomingEpisode, TVSeries } from '@/types/trackers';
+import type { UpcomingEpisode, SeriesSummary, TVSeries } from '@/types/trackers';
 
 /**
  * Estrae la porzione data YYYY-MM-DD da una stringa data/ISO.
@@ -81,7 +81,9 @@ export const sortUpcomingEpisodesAsc = (
 /**
  * Costruisce la mappa delle locandine personalizzate indicizzata per `tmdb_id`.
  */
-export const buildCustomPosterMap = (series?: TVSeries[]): Map<number, string> => {
+export const buildCustomPosterMap = (
+  series?: ReadonlyArray<SeriesSummary | TVSeries>
+): Map<number, string> => {
   const map = new Map<number, string>();
   if (!series) return map;
   for (const s of series) {

@@ -1,11 +1,11 @@
 import React, { useMemo } from 'react';
 import { TrackerTopCards, type TrackerTopCardItem } from '../shared/TrackerTopCards';
-import type { TVSeries } from '@/types/trackers';
+import type { SeriesDetailTarget, SeriesSummary } from '@/types/trackers';
 import { getTopSeriesHighlights } from '@/utils/seriesStatusUtils';
 
 interface TopSeriesCardsProps {
-  series: TVSeries[] | undefined;
-  openSeriesDetail: (series: TVSeries | Partial<TVSeries>) => void;
+  series: SeriesSummary[] | undefined;
+  openSeriesDetail: (series: SeriesDetailTarget) => void;
 }
 
 export const TopSeriesCards: React.FC<TopSeriesCardsProps> = ({ series, openSeriesDetail }) => {
@@ -14,7 +14,7 @@ export const TopSeriesCards: React.FC<TopSeriesCardsProps> = ({ series, openSeri
     [series]
   );
 
-  const getContinueSubtitle = (s: TVSeries | null) => {
+  const getContinueSubtitle = (s: SeriesSummary | null) => {
     if (!s) return '';
     if (s.next_episode_to_watch) {
       const ep = s.next_episode_to_watch;

@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import { CategoryGenre, type Category } from '@/types/categories';
 import type { Movie } from '@/types/movies';
-import type { TVSeries } from '@/types/trackers';
+import type { SeriesSummary, TVSeries } from '@/types/trackers';
 import { paginate } from '@/utils/paginationUtils';
 import type {
   EnrichedTagItem,
@@ -14,7 +14,7 @@ import type {
 interface UseMediaTagArchiveDataOptions {
   categories: Category[];
   movies: Movie[];
-  series: TVSeries[];
+  series: ReadonlyArray<SeriesSummary | TVSeries>;
   searchQuery: string;
   currentPage: number;
   pageSize?: number;

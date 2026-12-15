@@ -3,7 +3,7 @@ Schemas for Trackers domain (TV Series).
 """
 
 from datetime import date, datetime
-from typing import List, Optional, Dict, Union
+from typing import List, Optional, Dict, Union, Literal
 from pydantic import Field, field_validator, BaseModel
 
 from backend.core.schemas import ORMBaseModel, StrictBaseModel
@@ -237,6 +237,147 @@ class TVSeriesResponse(ORMBaseModel):
     next_episode_to_watch: Optional[TVEpisodeResponse] = None
     
     episodes: List[TVEpisodeResponse] = Field(default_factory=list)
+
+
+class SeriesSummaryCreditItem(BaseModel):
+    id: int
+    name: str
+
+
+class SeriesSummaryLogItem(ORMBaseModel):
+    id: int
+    user_id: int
+    series_tmdb_id: int
+    rating: Optional[float] = None
+    notes: Optional[str] = None
+    review_visibility: str
+    watched_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    tags: List[TrackerReviewTagItem] = Field(default_factory=list)
+
+
+class TVEpisodeLiteResponse(ORMBaseModel):
+    id: int
+    series_tmdb_id: int
+    season_number: int
+    episode_number: int
+    title: Optional[str] = None
+    air_date: Optional[date] = None
+    still_path: Optional[str] = None
+    vote_average: Optional[float] = None
+    is_watched: bool = False
+    watch_count: int = 0
+
+
+class SeriesSummaryResponse(ORMBaseModel):
+    """Lightweight catalog row for a tracked TV Series (zero episodes array)."""
+    tmdb_id: int
+    title: str
+    original_title: Optional[str] = None
+    poster_path: Optional[str] = None
+    backdrop_path: Optional[str] = None
+    tmdb_status: Optional[str] = None
+    genres: Optional[str] = None
+    networks: Optional[str] = None
+    creators: Optional[str] = None
+    total_seasons: Optional[int] = None
+    total_episodes: Optional[int] = None
+    first_air_date: Optional[date] = None
+    last_air_date: Optional[date] = None
+    vote_average: Optional[float] = None
+    watch_providers: Optional[List[SeriesWatchProvider]] = None
+    providers_synced_at: Optional[datetime] = None
+    credits_summary: Optional[List[SeriesSummaryCreditItem]] = None
+    last_sync_at: datetime
+
+    id: int
+    status: str
+    is_rewatching: bool = False
+    custom_poster_path: Optional[str] = None
+    custom_backdrop_path: Optional[str] = None
+    added_at: datetime
+    updated_at: Optional[datetime] = None
+    logs: List[SeriesSummaryLogItem] = Field(default_factory=list)
+
+    episodes_total: int = 0
+    episodes_aired: int = 0
+    episodes_watched: int = 0
+    watched_minutes: int = 0
+    last_watched_at: Optional[datetime] = None
+    episode_platforms: List[str] = Field(default_factory=list)
+    next_episode_to_watch: Optional[TVEpisodeLiteResponse] = None
+
+
+class DiarySeriesLite(BaseModel):
+    id: int
+    tmdb_id: int
+    title: str
+    poster_path: Optional[str] = None
+    custom_poster_path: Optional[str] = None
+    backdrop_path: Optional[str] = None
+    tmdb_status: Optional[str] = None
+    status: str
+    is_rewatching: bool = False
+    added_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+class DiaryEpisodeLite(BaseModel):
+    id: int
+    series_tmdb_id: int
+    season_number: int
+    episode_number: int
+    title: Optional[str] = None
+    air_date: Optional[date] = None
+    still_path: Optional[str] = None
+    watch_count: int = 0
+    is_watched: bool = False
+
+
+class DiaryEpisodeCard(BaseModel):
+    section: Literal["next", "on_hold", "unstarted"]
+    series: DiarySeriesLite
+    episode: DiaryEpisodeLite
+    remaining_after: int
+    last_activity_at: Optional[datetime] = None
+    is_new_release: bool = False
+
+
+class DiaryHistoryItem(BaseModel):
+    log_id: int
+    watched_at: datetime
+    rating: Optional[float] = None
+    has_notes: bool = False
+    series: DiarySeriesLite
+    episode: DiaryEpisodeLite
+
+
+class DiaryHistoryPage(BaseModel):
+    items: List[DiaryHistoryItem] = Field(default_factory=list)
+    next_cursor: Optional[str] = None
+
+
+class WatchCalendarItemResponse(BaseModel):
+    date_str: str
+    series_id: int
+    series_tmdb_id: int
+    series_title: str
+    poster_path: Optional[str] = None
+    episode_id: int
+    season_number: int
+    episode_number: int
+    episode_title: Optional[str] = None
+    watched_at: datetime
+    rating: Optional[float] = None
+    notes: Optional[str] = None
+
+
+class TVEpisodeMutationResponse(TVEpisodeResponse):
+    """Canonical episode mutation response (backward-compatible superset of TVEpisodeResponse)."""
+    series_summary: Optional[SeriesSummaryResponse] = None
+    diary_entry: Optional[DiaryEpisodeCard] = None
+    history_entry: Optional[DiaryHistoryItem] = None
+    removed_log_id: Optional[int] = None
 
 
 class UpcomingEpisodeResponse(BaseModel):

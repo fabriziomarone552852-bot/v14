@@ -1,7 +1,7 @@
 // src/mobile/components/trackers/shared/lists/MobileTrackerCreateListModal.tsx
 import React from 'react';
 import { createPortal } from 'react-dom';
-import type { TVSeries, MediaList, TrackerMediaType } from '@/types/trackers';
+import type { SeriesSummary, TVSeries, MediaList, TrackerMediaType } from '@/types/trackers';
 import type { Movie } from '@/types/movies';
 import {
   CloseIcon,
@@ -24,7 +24,7 @@ export interface MobileTrackerCreateListModalProps {
   isOpen: boolean;
   onClose: () => void;
   mediaType: TrackerMediaType;
-  series?: TVSeries[];
+  series?: ReadonlyArray<SeriesSummary | TVSeries>;
   movies?: Movie[];
   listToEdit?: MediaList | null;
 }

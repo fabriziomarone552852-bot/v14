@@ -1,26 +1,21 @@
 // src/mobile/components/trackers/series/MobileTVSeriesDiarySlide.tsx
-import React, { useRef, useLayoutEffect, useState, useMemo, useCallback } from 'react';
-import type { TVSeries, TMDBEpisode } from '@/types/trackers';
-import {
-  useMobileTVDiaryLogic,
-  formatDiaryWatchedDate,
-} from './diary/hooks/useMobileTVDiaryLogic';
+import React, { useRef, useLayoutEffect, useState, useCallback, useMemo } from 'react';
+import type { SeriesDetailTarget, SeriesSummary, TMDBEpisode } from '@/types/trackers';
+import { useMobileTVDiaryLogic } from './diary/hooks/useMobileTVDiaryLogic';
+import type { DiaryEpisodeItemRef, DiarySeriesItemRef } from './diary/diarySortUtils';
 import MobileTVEpisodeDiaryCard from './diary/MobileTVEpisodeDiaryCard';
 import MobileTVDiarySectionPill from './diary/MobileTVDiarySectionPill';
 import MobileRewatchConfirmModal from './diary/MobileRewatchConfirmModal';
 import MobileQuickWatchEpisodeModal from './MobileQuickWatchEpisodeModal';
 import TimelineBackToTodayButton from './TimelineBackToTodayButton';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
-import { TvIcon } from '@/components/shared/utils/Icons';
-
-const INITIAL_VISIBLE_HISTORY = 30;
-const HISTORY_LOAD_STEP = 50;
+import { LoadingIcon, TvIcon } from '@/components/shared/utils/Icons';
 
 export interface MobileTVSeriesDiarySlideProps {
-  series: TVSeries[] | undefined;
+  series: SeriesSummary[] | undefined;
   activePageIndex: number;
-  onOpenEpisode: (series: TVSeries, episode: TMDBEpisode) => void;
-  onOpenSeriesDetail: (series: TVSeries) => void;
+  onOpenEpisode: (series: SeriesDetailTarget, episode: TMDBEpisode) => void;
+  onOpenSeriesDetail: (series: SeriesDetailTarget) => void;
 }
 
 export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> = ({
@@ -34,6 +29,12 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
     onHold,
     unstarted,
     watchedHistory,
+    isInitialLoading,
+    isDataReady,
+    hasOlderHistory,
+    isFetchingOlderHistory,
+    isFetchOlderHistoryError,
+    handleLoadOlderHistory,
     handleToggleWatch,
     rewatchConfirmTarget,
     setRewatchConfirmTarget,
@@ -42,42 +43,27 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
     quickWatchTarget,
     handleCloseQuickWatch,
     handleConfirmQuickWatch,
-  } = useMobileTVDiaryLogic(series);
+  } = useMobileTVDiaryLogic();
+
+  const summaryByTmdbId = useMemo(() => {
+    const map = new Map<number, SeriesSummary>();
+    for (const s of series || []) {
+      map.set(s.tmdb_id, s);
+    }
+    return map;
+  }, [series]);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
 
   const [showBackToAnchor, setShowBackToAnchor] = useState<boolean>(false);
   const [isAnchorBelow, setIsAnchorBelow] = useState<boolean>(true);
-  const [visibleHistoryCount, setVisibleHistoryCount] = useState<number>(INITIAL_VISIBLE_HISTORY);
-
-  // Renderizza solo gli ultimi N episodi visti (es. 30 iniziali) evitando di montare 10.000+ card DOM
-  const visibleWatchedHistory = useMemo(() => {
-    if (watchedHistory.length === 0) return [];
-    const slice =
-      watchedHistory.length > visibleHistoryCount
-        ? watchedHistory.slice(-visibleHistoryCount)
-        : watchedHistory;
-    return slice.map((item) => ({
-      ...item,
-      watchedDateStr: item.watchedDateStr || formatDiaryWatchedDate(item.watchedAt),
-    }));
-  }, [watchedHistory, visibleHistoryCount]);
-
-  const hiddenHistoryCount = Math.max(0, watchedHistory.length - visibleWatchedHistory.length);
-  const nextLoadBatchSize = Math.min(HISTORY_LOAD_STEP, hiddenHistoryCount);
-
-  const handleLoadMoreHistory = useCallback(() => {
-    setVisibleHistoryCount((prev) => prev + HISTORY_LOAD_STEP);
-  }, []);
 
   const hasAnyToWatch = nextToWatch.length > 0 || onHold.length > 0 || unstarted.length > 0;
 
-  // Riferimenti per preservare la posizione esatta al pixel quando l'altezza dello storico sopra cambia
   const prevAnchorTopRef = useRef<number | null>(null);
   const isInitialAlignDone = useRef<boolean>(false);
 
-  // Allineamento dell'ancora a filo dell'header
   const alignToAnchor = useCallback(() => {
     if (anchorRef.current && scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = anchorRef.current.offsetTop;
@@ -85,11 +71,10 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
     }
   }, []);
 
-  // Ancoraggio iniziale all'area principale da guardare all'apertura della slide
   useLayoutEffect(() => {
     if (activePageIndex !== 1) return;
     if (isInitialAlignDone.current) return;
-    if (!series) return;
+    if (!isDataReady) return;
 
     alignToAnchor();
 
@@ -103,10 +88,8 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
       cancelAnimationFrame(frameId);
       clearTimeout(t);
     };
-  }, [activePageIndex, series, alignToAnchor]);
+  }, [activePageIndex, isDataReady, alignToAnchor]);
 
-  // Compensazione matematica immediata (0ms, pre-paint) solo quando cambia il numero di card:
-  // preserva la posizione di scroll sia quando si segna visto un episodio sia quando si caricano precedenti.
   useLayoutEffect(() => {
     if (!anchorRef.current || !scrollContainerRef.current) return;
     const currentAnchorTop = anchorRef.current.offsetTop;
@@ -119,9 +102,8 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
     }
 
     prevAnchorTopRef.current = currentAnchorTop;
-  }, [visibleWatchedHistory.length, nextToWatch.length, onHold.length, unstarted.length]);
+  }, [watchedHistory.length, nextToWatch.length, onHold.length, unstarted.length]);
 
-  // Monitoraggio dello scroll per mostrare il pulsante "Torna ai prossimi" se si è saliti nello storico o troppo in basso
   const handleScroll = useCallback(() => {
     if (!anchorRef.current || !scrollContainerRef.current) return;
     const anchorTop = anchorRef.current.offsetTop;
@@ -147,13 +129,41 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
     }
   }, []);
 
-  // Apertura modale solo episodio a tutto schermo (callback stabile per React.memo)
   const handleEpisodeCardClick = useCallback(
-    (targetSeries: TVSeries, targetEpisode: TMDBEpisode) => {
-      onOpenEpisode(targetSeries, targetEpisode);
+    (targetSeries: DiarySeriesItemRef, targetEpisode: DiaryEpisodeItemRef) => {
+      const fullSummary = summaryByTmdbId.get(targetSeries.tmdb_id) ?? targetSeries;
+      onOpenEpisode(fullSummary, targetEpisode as TMDBEpisode);
     },
-    [onOpenEpisode]
+    [onOpenEpisode, summaryByTmdbId]
   );
+
+  const handleSeriesPosterClick = useCallback(
+    (targetSeries: DiarySeriesItemRef) => {
+      const fullSummary = summaryByTmdbId.get(targetSeries.tmdb_id) ?? targetSeries;
+      onOpenSeriesDetail(fullSummary);
+    },
+    [onOpenSeriesDetail, summaryByTmdbId]
+  );
+
+  if (isInitialLoading) {
+    return (
+      <div className="h-full w-full flex flex-col gap-3 px-3.5 pt-3 overflow-hidden select-none">
+        {[1, 2, 3, 4].map((idx) => (
+          <div
+            key={idx}
+            className="min-h-[102px] rounded-2xl bg-white/90 border border-gray-200/80 p-3 flex items-center gap-3 animate-pulse"
+          >
+            <div className="w-14 h-[84px] rounded-xl bg-gray-200 shrink-0" />
+            <div className="flex-1 flex flex-col gap-2">
+              <div className="h-3.5 w-2/3 bg-gray-200 rounded" />
+              <div className="h-3 w-1/2 bg-gray-100 rounded" />
+              <div className="h-2.5 w-1/3 bg-gray-100 rounded" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="relative h-full w-full flex flex-col min-h-0">
@@ -165,25 +175,35 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
           hasAnyToWatch ? 'pt-2 pb-24' : ''
         }`}
       >
-        {/* ================================================================= */}
-        {/* 1. SEZIONE STORICO: EPISODI GUARDATI (Sopra, scorrendo in alto)   */}
-        {/* ================================================================= */}
-        {visibleWatchedHistory.length > 0 && (
+        {/* 1. SEZIONE STORICO: EPISODI GUARDATI (Sopra l'ancora, paginato dal server) */}
+        {watchedHistory.length > 0 && (
           <div className={`flex flex-col gap-2.5 pb-4 shrink-0 ${!hasAnyToWatch ? 'pt-2' : ''}`}>
             <MobileTVDiarySectionPill title="Storico puntate viste" />
-            {hiddenHistoryCount > 0 && (
+            {(hasOlderHistory || isFetchOlderHistoryError) && (
               <div className="flex justify-center pt-0.5 pb-1">
                 <button
                   type="button"
-                  onClick={handleLoadMoreHistory}
-                  className="px-4 py-2 rounded-full text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200/80 hover:bg-blue-100 active:scale-95 transition-all shadow-2xs cursor-pointer"
+                  onClick={handleLoadOlderHistory}
+                  disabled={isFetchingOlderHistory}
+                  className={`px-4 py-2 rounded-full text-xs font-bold border transition-all shadow-2xs flex items-center gap-2 cursor-pointer disabled:opacity-70 ${
+                    isFetchOlderHistoryError
+                      ? 'text-amber-800 bg-amber-50 border-amber-300 hover:bg-amber-100'
+                      : 'text-blue-700 bg-blue-50 border-blue-200/80 hover:bg-blue-100 active:scale-95'
+                  }`}
                 >
-                  Mostra altri {nextLoadBatchSize} episodi precedenti ({hiddenHistoryCount} rimanenti)
+                  {isFetchingOlderHistory && (
+                    <LoadingIcon className="w-3.5 h-3.5 text-blue-600 animate-spin -ml-0 mr-0" />
+                  )}
+                  {isFetchOlderHistoryError
+                    ? 'Errore di rete — Riprova a caricare i precedenti'
+                    : isFetchingOlderHistory
+                    ? 'Caricamento episodi precedenti...'
+                    : 'Mostra altri 50 episodi precedenti'}
                 </button>
               </div>
             )}
             <div className="flex flex-col gap-2">
-              {visibleWatchedHistory.map((item) => (
+              {watchedHistory.map((item) => (
                 <MobileTVEpisodeDiaryCard
                   key={`history-${item.logId}-${item.episode.id}`}
                   series={item.series}
@@ -191,7 +211,7 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
                   isWatched={true}
                   watchedDateStr={item.watchedDateStr}
                   onClick={handleEpisodeCardClick}
-                  onOpenSeriesDetail={onOpenSeriesDetail}
+                  onOpenSeriesDetail={handleSeriesPosterClick}
                   onToggleWatch={handleToggleWatch}
                 />
               ))}
@@ -199,9 +219,7 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
           </div>
         )}
 
-        {/* ================================================================= */}
-        {/* 2. AREA PRINCIPALE: ANCORA E SEZIONI DA GUARDARE                  */}
-        {/* ================================================================= */}
+        {/* 2. AREA PRINCIPALE: ANCORA E SEZIONI DA GUARDARE */}
         {!hasAnyToWatch ? (
           <div
             ref={anchorRef}
@@ -215,19 +233,18 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
           </div>
         ) : (
           <div ref={anchorRef} className="min-h-full shrink-0 flex flex-col pt-1">
-            {/* I PROSSIMI DA GUARDARE (visibile solo se ha elementi) */}
             {nextToWatch.length > 0 && (
               <div>
                 <MobileTVDiarySectionPill title="I prossimi da guardare" />
                 <div className="flex flex-col gap-2">
                   {nextToWatch.map((item) => (
                     <MobileTVEpisodeDiaryCard
-                      key={`next-${item.series.id}-${item.episode.id}`}
+                      key={`next-${item.series.tmdb_id}-${item.episode.id}`}
                       series={item.series}
                       episode={item.episode}
                       remainingCount={item.remainingAfter}
                       onClick={handleEpisodeCardClick}
-                      onOpenSeriesDetail={onOpenSeriesDetail}
+                      onOpenSeriesDetail={handleSeriesPosterClick}
                       onToggleWatch={handleToggleWatch}
                     />
                   ))}
@@ -235,19 +252,18 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
               </div>
             )}
 
-            {/* DA RIPRENDERE (Ferme da oltre 30 giorni; visibile solo se ha elementi) */}
             {onHold.length > 0 && (
               <div className={nextToWatch.length > 0 ? 'pt-4' : ''}>
                 <MobileTVDiarySectionPill title="Da riprendere" />
                 <div className="flex flex-col gap-2">
                   {onHold.map((item) => (
                     <MobileTVEpisodeDiaryCard
-                      key={`onhold-${item.series.id}-${item.episode.id}`}
+                      key={`onhold-${item.series.tmdb_id}-${item.episode.id}`}
                       series={item.series}
                       episode={item.episode}
                       remainingCount={item.remainingAfter}
                       onClick={handleEpisodeCardClick}
-                      onOpenSeriesDetail={onOpenSeriesDetail}
+                      onOpenSeriesDetail={handleSeriesPosterClick}
                       onToggleWatch={handleToggleWatch}
                     />
                   ))}
@@ -255,19 +271,18 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
               </div>
             )}
 
-            {/* NUOVE SERIE (Non ancora iniziate; visibile solo se ha elementi) */}
             {unstarted.length > 0 && (
               <div className={nextToWatch.length > 0 || onHold.length > 0 ? 'pt-4' : ''}>
                 <MobileTVDiarySectionPill title="Nuove serie" />
                 <div className="flex flex-col gap-2">
                   {unstarted.map((item) => (
                     <MobileTVEpisodeDiaryCard
-                      key={`unstarted-${item.series.id}-${item.episode.id}`}
+                      key={`unstarted-${item.series.tmdb_id}-${item.episode.id}`}
                       series={item.series}
                       episode={item.episode}
                       remainingCount={item.remainingAfter}
                       onClick={handleEpisodeCardClick}
-                      onOpenSeriesDetail={onOpenSeriesDetail}
+                      onOpenSeriesDetail={handleSeriesPosterClick}
                       onToggleWatch={handleToggleWatch}
                     />
                   ))}
@@ -278,14 +293,12 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
         )}
       </div>
 
-      {/* Tasto tondo blu con freccia "Torna ai prossimi" */}
       <TimelineBackToTodayButton
         visible={showBackToAnchor}
         isAnchorBelow={isAnchorBelow}
         onClick={scrollToAnchor}
       />
 
-      {/* Modale Dialog di conferma Rewatch */}
       {rewatchConfirmTarget && (
         <MobileRewatchConfirmModal
           isOpen={true}
@@ -300,7 +313,6 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
         />
       )}
 
-      {/* Finestra centrale rapida per segnare visto + voto/commento/data/piattaforma/privacy */}
       <MobileQuickWatchEpisodeModal
         target={quickWatchTarget}
         onClose={handleCloseQuickWatch}

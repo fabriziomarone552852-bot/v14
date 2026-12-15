@@ -2,6 +2,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
+import { seriesKeys } from '@/hooks/queries/seriesKeys';
 import type { MediaList, MediaListItem, GenericSuccessResponse } from '@/types/trackers';
 
 interface PlatformItem {
@@ -304,8 +305,8 @@ export const useMediaListAndPlatformMutations = () => {
       showTrackerToast('Impossibile salvare la nuova piattaforma', 'warning');
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'platforms'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'series'] });
+      void queryClient.invalidateQueries({ queryKey: ['trackers', 'platforms'] });
+      void queryClient.invalidateQueries({ queryKey: seriesKeys.summary() });
     },
   });
 
@@ -316,8 +317,12 @@ export const useMediaListAndPlatformMutations = () => {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'platforms'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'series'] });
+      void queryClient.invalidateQueries({ queryKey: ['trackers', 'platforms'] });
+      void queryClient.invalidateQueries({ queryKey: seriesKeys.summary() });
+      void queryClient.invalidateQueries({
+        queryKey: seriesKeys.detailsRoot,
+        refetchType: 'active',
+      });
     },
   });
 
@@ -326,8 +331,12 @@ export const useMediaListAndPlatformMutations = () => {
       return await api.delete<GenericSuccessResponse | void>(`/trackers/platforms/${platform_id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'platforms'] });
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'series'] });
+      void queryClient.invalidateQueries({ queryKey: ['trackers', 'platforms'] });
+      void queryClient.invalidateQueries({ queryKey: seriesKeys.summary() });
+      void queryClient.invalidateQueries({
+        queryKey: seriesKeys.detailsRoot,
+        refetchType: 'active',
+      });
     },
   });
 

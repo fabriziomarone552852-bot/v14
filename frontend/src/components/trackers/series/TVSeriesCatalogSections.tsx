@@ -1,16 +1,16 @@
 import React, { useMemo } from 'react';
-import type { TVSeries } from '@/types/trackers';
+import type { SeriesDetailTarget, SeriesSummary } from '@/types/trackers';
 import { TrackerCard } from '../shared/TrackerCard';
 import { normalizeMediaStatus } from '@/utils/mediaStatusTheme';
 
 export interface TVSeriesCatalogSectionsProps {
-  series: TVSeries[];
-  openSeriesDetail: (series: TVSeries) => void;
+  series: SeriesSummary[];
+  openSeriesDetail: (series: SeriesDetailTarget) => void;
 }
 
 interface CatalogSection {
   id: string;
-  items: TVSeries[];
+  items: SeriesSummary[];
 }
 
 export const TVSeriesCatalogSections: React.FC<TVSeriesCatalogSectionsProps> = ({
@@ -24,11 +24,11 @@ export const TVSeriesCatalogSections: React.FC<TVSeriesCatalogSectionsProps> = (
   // 4. Completate
   // 5. Abbandonate (in coda dopo i completati, senza pillola)
   const sections: CatalogSection[] = useMemo(() => {
-    const inVisione: TVSeries[] = [];
-    const inLista: TVSeries[] = [];
-    const inAttesa: TVSeries[] = [];
-    const completate: TVSeries[] = [];
-    const abbandonate: TVSeries[] = [];
+    const inVisione: SeriesSummary[] = [];
+    const inLista: SeriesSummary[] = [];
+    const inAttesa: SeriesSummary[] = [];
+    const completate: SeriesSummary[] = [];
+    const abbandonate: SeriesSummary[] = [];
 
     series.forEach((item) => {
       const st = normalizeMediaStatus(item.status, item.tmdb_status);

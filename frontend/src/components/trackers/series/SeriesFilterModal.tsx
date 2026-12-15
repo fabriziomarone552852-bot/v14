@@ -2,7 +2,7 @@ import React from 'react';
 import { RotateCcw } from 'lucide-react';
 import { ArchiveFilterSearchInput } from '@/components/archive/common';
 import { PeopleAutocompleteInput } from '@/components/trackers/shared/PeopleAutocompleteInput';
-import type { TVSeries, MediaList } from '@/types/trackers';
+import type { SeriesSummary, MediaList } from '@/types/trackers';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import { CustomSelect } from '../shared/TrackerFilterCustomSelect';
 import { DesktopMultiSelect } from '../shared/DesktopMultiSelect';
@@ -27,7 +27,7 @@ interface SeriesFilterModalProps {
   onFilterChange: (newFilters: MediaFilterState) => void;
   onReset: () => void;
   hasActiveFilters: boolean;
-  series: TVSeries[];
+  series: SeriesSummary[];
   myLists?: MediaList[];
 }
 

@@ -1,6 +1,7 @@
 // src/hooks/useBingersSync.ts
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { resetAndInvalidateSeriesBulk } from '@/hooks/mutations/seriesCacheUpdates';
 import { apiClient } from '@/api/client';
 import {
   extractSyncReportError,
@@ -80,8 +81,11 @@ export const useBingersSync = () => {
           type: 'success',
           text: `Sincronizzazione completata! ${typedReport.series_imported} serie, ${typedReport.movies_imported || 0} film, ${totalWatches} visioni e ${typedReport.lists_created} liste importate.`,
         });
-        // Invalida cache per aggiornare istantaneamente tutte le viste Serie TV, Film e Liste
-        queryClient.invalidateQueries({ queryKey: ['trackers'] });
+        // Resetta lo storico infinito alla prima pagina e invalida Serie TV, Film e Liste
+        resetAndInvalidateSeriesBulk(queryClient);
+        void queryClient.invalidateQueries({ queryKey: ['trackers', 'movies'] });
+        void queryClient.invalidateQueries({ queryKey: ['trackers', 'lists'] });
+        void queryClient.invalidateQueries({ queryKey: ['trackers', 'quotes'] });
       } else {
         setMessage({
           type: 'error',

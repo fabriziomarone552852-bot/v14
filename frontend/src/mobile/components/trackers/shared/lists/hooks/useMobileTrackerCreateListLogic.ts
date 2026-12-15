@@ -1,6 +1,6 @@
 // src/mobile/components/trackers/shared/lists/hooks/useMobileTrackerCreateListLogic.ts
 import { useState, useEffect, useMemo } from 'react';
-import type { TVSeries, MediaList, TrackerMediaType } from '@/types/trackers';
+import type { SeriesSummary, TVSeries, MediaList, TrackerMediaType } from '@/types/trackers';
 import type { Movie } from '@/types/movies';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
 import { useSearchTMDBSeries } from '@/hooks/queries/useTrackersQueries';
@@ -28,7 +28,7 @@ export interface UseMobileTrackerCreateListLogicProps {
   isOpen: boolean;
   onClose: () => void;
   mediaType: TrackerMediaType;
-  series?: TVSeries[];
+  series?: ReadonlyArray<SeriesSummary | TVSeries>;
   movies?: Movie[];
   listToEdit?: MediaList | null;
 }

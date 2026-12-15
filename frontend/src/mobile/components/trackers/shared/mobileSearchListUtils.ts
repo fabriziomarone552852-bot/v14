@@ -2,7 +2,7 @@
 import type {
   MediaList,
   MediaListItem,
-  TVSeries,
+  SeriesSummary,
   TMDBSeriesSearchResult,
 } from '@/types/trackers';
 import type {
@@ -35,7 +35,7 @@ export const filterSeriesListForSearchModal = (params: {
   isOpen: boolean;
   filters: MediaFilterState;
   myLists?: MediaList[];
-  series: TVSeries[];
+  series: SeriesSummary[];
   debouncedQuery: string;
 }): TMDBSeriesSearchResult[] | null => {
   const { isOpen, filters, myLists, series, debouncedQuery } = params;
@@ -66,7 +66,7 @@ export const filterSeriesListForSearchModal = (params: {
     const backdropPath = existing?.backdrop_path || null;
     const firstAirDate =
       existing?.first_air_date || item.series?.first_air_date || null;
-    const overview = existing?.overview || null;
+    const overview = null;
     const tmdbId = item.series_tmdb_id || existing?.tmdb_id || 0;
 
     const result: TMDBSeriesSearchResult = {

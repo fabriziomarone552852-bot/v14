@@ -16,13 +16,18 @@ from backend.core.deps import get_db, get_current_app_user
 from backend.domains.trackers import repository
 from backend.domains.trackers.service import sync_tmdb_series_lazy, _build_series_response_with_next
 from backend.domains.trackers.models import UserSeriesTracking
-from backend.domains.trackers import service, season_service
+from backend.domains.trackers import service, season_service, diary_service, series_summary_loader
 from backend.domains.trackers.schemas import (
     TMDBPaginatedSearch,
     TVSeriesCreate,
     TVSeriesResponse,
     TVSeriesUpdate,
     TVEpisodeResponse,
+    TVEpisodeMutationResponse,
+    SeriesSummaryResponse,
+    DiaryEpisodeCard,
+    DiaryHistoryPage,
+    WatchCalendarItemResponse,
     TVQuoteResponse,
     UpcomingEpisodeResponse,
     TVDashboardStats,
@@ -78,6 +83,42 @@ async def search_series(
         people_mode=people_mode,
         db=db,
     )
+
+
+@router.get("/series/summary", response_model=List[SeriesSummaryResponse])
+def get_my_series_summary(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    return series_summary_loader.load_user_series_summary_batch(db, current_user)
+
+
+@router.get("/series/watch-calendar", response_model=List[WatchCalendarItemResponse])
+def get_series_watch_calendar_endpoint(
+    start_date: date = Query(...),
+    end_date: date = Query(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    return diary_service.get_series_watch_calendar(db, current_user, start_date, end_date)
+
+
+@router.get("/diary/next", response_model=List[DiaryEpisodeCard])
+def get_diary_next_endpoint(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    return diary_service.get_diary_next(db, current_user)
+
+
+@router.get("/diary/history", response_model=DiaryHistoryPage)
+def get_diary_history_endpoint(
+    cursor: Optional[str] = Query(default=None),
+    limit: int = Query(default=30, ge=1, le=120),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    return diary_service.get_diary_history(db, current_user, cursor=cursor, limit=limit)
 
 
 @router.get("/series", response_model=List[TVSeriesResponse])
@@ -290,7 +331,7 @@ class EpisodeNotesUpdate(BaseModel):
     review_visibility: str | None = None
     watched_at: str | None = None
 
-@router.post("/episodes/{episode_id}/watched", response_model=TVEpisodeResponse)
+@router.post("/episodes/{episode_id}/watched", response_model=TVEpisodeMutationResponse)
 def mark_episode_watched(
     episode_id: int,
     is_historic: bool = False,
@@ -300,7 +341,7 @@ def mark_episode_watched(
     return service.toggle_episode_watched(db, current_user, episode_id, watched=True, is_historic=is_historic)
 
 
-@router.delete("/episodes/{episode_id}/watched", response_model=TVEpisodeResponse)
+@router.delete("/episodes/{episode_id}/watched", response_model=TVEpisodeMutationResponse)
 def mark_episode_unwatched(
     episode_id: int,
     db: Session = Depends(get_db),
@@ -309,7 +350,7 @@ def mark_episode_unwatched(
     return service.toggle_episode_watched(db, current_user, episode_id, watched=False)
 
 
-@router.patch("/episodes/{episode_id}", response_model=TVEpisodeResponse)
+@router.patch("/episodes/{episode_id}", response_model=TVEpisodeMutationResponse)
 def update_episode_notes(
     episode_id: int,
     payload: EpisodeNotesUpdate,
@@ -330,7 +371,7 @@ class EpisodeLogCreate(BaseModel):
     watched_at: date | datetime | None = None
     viewing_platform_name: str | None = None
 
-@router.post("/episodes/{episode_id}/logs", response_model=TVEpisodeResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/episodes/{episode_id}/logs", response_model=TVEpisodeMutationResponse, status_code=status.HTTP_201_CREATED)
 def add_episode_log(
     episode_id: int,
     payload: EpisodeLogCreate,
@@ -339,7 +380,7 @@ def add_episode_log(
 ):
     return service.add_episode_log(db, current_user, episode_id, payload.notes, payload.review_visibility, payload.rating, payload.watched_at, payload.viewing_platform_name)
 
-@router.patch("/episodes/logs/{log_id}", response_model=TVEpisodeResponse)
+@router.patch("/episodes/logs/{log_id}", response_model=TVEpisodeMutationResponse)
 def update_episode_log(
     log_id: int,
     payload: EpisodeLogCreate,
@@ -359,7 +400,7 @@ def update_episode_log(
         update_watched_at=update_watched_at,
     )
 
-@router.delete("/episodes/logs/{log_id}", response_model=TVEpisodeResponse)
+@router.delete("/episodes/logs/{log_id}", response_model=TVEpisodeMutationResponse)
 def delete_episode_log(
     log_id: int,
     db: Session = Depends(get_db),

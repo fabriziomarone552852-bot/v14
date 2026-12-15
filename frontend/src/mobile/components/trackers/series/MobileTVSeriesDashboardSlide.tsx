@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import type { TVSeries, SeriesQuote, MediaList } from '@/types/trackers';
+import type { SeriesDetailTarget, SeriesSummary, SeriesQuote, MediaList } from '@/types/trackers';
 import { TvIcon } from '@/components/shared/utils/Icons';
 import { resolveImageUrl } from '@/utils/imageUtils';
 import { getSeriesAddedTimestamp } from '@/utils/seriesStatusUtils';
@@ -16,13 +16,13 @@ export interface MobileTVSeriesDashboardSlideProps {
   goalPercent: number;
   currentEpisodes: number;
   goal: number;
-  lastWatched: TVSeries | null;
-  lastAdded: TVSeries | null;
-  lastCompleted: TVSeries | null;
+  lastWatched: SeriesSummary | null;
+  lastAdded: SeriesSummary | null;
+  lastCompleted: SeriesSummary | null;
   myQuotes: SeriesQuote[] | undefined;
-  series: TVSeries[] | undefined;
+  series: SeriesSummary[] | undefined;
   myLists: MediaList[] | undefined;
-  onOpenSeriesDetail: (series: TVSeries | Partial<TVSeries>) => void;
+  onOpenSeriesDetail: (series: SeriesDetailTarget) => void;
   onOpenStats: () => void;
   onOpenCatalog: () => void;
   onOpenPersonalLists: () => void;
@@ -50,11 +50,11 @@ export const MobileTVSeriesDashboardSlide: React.FC<MobileTVSeriesDashboardSlide
   const dateHash = todayDateStr.split('-').reduce((acc, val) => acc + parseInt(val, 10), 0);
   const dailyQuote = myQuotes && myQuotes.length > 0 ? myQuotes[dateHash % myQuotes.length] : null;
 
-  const getPoster = (s: TVSeries | null | undefined, size: 'w200' | 'w300' = 'w300'): string | null => {
+  const getPoster = (s: SeriesSummary | null | undefined, size: 'w200' | 'w300' = 'w300'): string | null => {
     if (!s) return null;
     const rawPoster = s.custom_poster_path
       ? resolveImageUrl(s.custom_poster_path)
-      : s.poster_path || s.tmdb_series?.poster_path;
+      : s.poster_path;
     if (!rawPoster) return null;
     return rawPoster.startsWith('http') || rawPoster.startsWith('data:')
       ? rawPoster

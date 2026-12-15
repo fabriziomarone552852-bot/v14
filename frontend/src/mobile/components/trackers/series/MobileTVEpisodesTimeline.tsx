@@ -1,6 +1,6 @@
 // src/mobile/components/trackers/series/MobileTVEpisodesTimeline.tsx
 import React from 'react';
-import type { UpcomingEpisode, TVSeries } from '@/types/trackers';
+import type { UpcomingEpisode, SeriesSummary, TVSeries } from '@/types/trackers';
 import { useMobileTVEpisodesTimeline } from '@/mobile/hooks/useMobileTVEpisodesTimeline';
 import MobileTVEpisodeHorizontalCard from './MobileTVEpisodeHorizontalCard';
 import MobileQuickWatchEpisodeModal from './MobileQuickWatchEpisodeModal';
@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { TvIcon } from '@/components/shared/utils/Icons';
 
 export interface MobileTVEpisodesTimelineProps {
-  series?: TVSeries[];
+  series?: ReadonlyArray<SeriesSummary | TVSeries>;
   activePageIndex?: number;
   onEpisodeClick: (episode: UpcomingEpisode) => void;
   onOpenSeriesDetail?: (episode: UpcomingEpisode) => void;

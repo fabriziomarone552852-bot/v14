@@ -1,11 +1,11 @@
 // src/mobile/hooks/useMobileTVEpisodesTimeline.ts
 import { useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react';
-import type { TVSeries } from '@/types/trackers';
+import type { SeriesSummary, TVSeries } from '@/types/trackers';
 import { getCleanAirDate } from './tvEpisodesTimelineUtils';
 import { useMobileTVTimelineData } from './useMobileTVTimelineData';
 
 export interface UseMobileTVEpisodesTimelineProps {
-  series?: TVSeries[];
+  series?: ReadonlyArray<SeriesSummary | TVSeries>;
   activePageIndex?: number;
 }
 

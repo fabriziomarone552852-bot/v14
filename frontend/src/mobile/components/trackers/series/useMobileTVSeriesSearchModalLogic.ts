@@ -1,7 +1,7 @@
 // src/mobile/components/trackers/series/useMobileTVSeriesSearchModalLogic.ts
 import { useState, useRef, useEffect, useMemo } from 'react';
 import type {
-  TVSeries,
+  SeriesSummary,
   MediaList,
   TMDBPaginatedSearch,
   TMDBSeriesSearchResult,
@@ -30,7 +30,7 @@ interface UseMobileTVSeriesSearchModalLogicProps {
   filters: MediaFilterState;
   onFilterChange: (newFilters: MediaFilterState) => void;
   onReset: () => void;
-  series: TVSeries[];
+  series: SeriesSummary[];
   myLists?: MediaList[];
   debouncedQuery: string;
   setDebouncedQuery: (q: string) => void;
@@ -211,7 +211,7 @@ export function useMobileTVSeriesSearchModalLogic({
         id: s.tmdb_id,
         name: s.title,
         original_name: s.original_title || null,
-        overview: s.overview || null,
+        overview: null,
         poster_path: s.poster_path || null,
         backdrop_path: s.backdrop_path || null,
         first_air_date: s.first_air_date || null,

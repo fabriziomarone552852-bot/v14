@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCategories, useUpdateCategory } from '@/hooks/useCategories';
 import { useMyMovies } from '@/hooks/queries/useMovieQueries';
-import { useMySeries } from '@/hooks/queries/useTrackersQueries';
+import { useSeriesSummary } from '@/hooks/queries/useTrackersQueries';
 import { useDynamicPageSize } from '@/hooks/useDynamicPageSize';
 import { useArchiveHeader } from '@/context/ArchiveHeaderContext';
 import { useTrackerModalStack } from '@/context/TrackerModalStackContext';
@@ -33,7 +33,7 @@ export const useMediaTagsPageLogic = () => {
     data: series = [],
     isLoading: loadingSeries,
     isError: seriesError,
-  } = useMySeries();
+  } = useSeriesSummary();
 
   const isLoading = loadingCategories || loadingMovies || loadingSeries;
   const isError = catError || moviesError || seriesError;

@@ -4,7 +4,7 @@ import { TMDBMediaCard } from '../shared/TMDBMediaCard';
 import { TrackerLibraryShell, type TrackerLibraryTab } from '../shared/TrackerLibraryShell';
 import { TVSeriesCatalogSections } from './TVSeriesCatalogSections';
 import type {
-  TVSeries,
+  SeriesSummary,
   TMDBSeriesSearchResult,
   TMDBPaginatedSearch,
   SeriesDetailTarget,
@@ -27,9 +27,9 @@ export interface TVSeriesLibraryProps {
   isDiscoverLoading: boolean;
   searchResults: TMDBPaginatedSearch | null | undefined;
   discoverData: TMDBPaginatedSearch | null | undefined;
-  series: TVSeries[] | undefined;
+  series: SeriesSummary[] | undefined;
   handleAdd: (id: number, e: React.MouseEvent) => void;
-  displaySeries: TVSeries[];
+  displaySeries: SeriesSummary[];
   openSeriesDetail: (s: SeriesDetailTarget) => void;
   hasMoreResults?: boolean;
   isFetchingMore?: boolean;
@@ -121,7 +121,7 @@ export const TVSeriesLibrary: React.FC<TVSeriesLibraryProps> = ({
                 status={existingSeries?.status}
                 externalStatus={existingSeries?.tmdb_status}
                 onCardClick={() => {
-                  const mockSeries = {
+                  const mockSeries: SeriesDetailTarget = {
                     tmdb_series: {
                       tmdb_id: res.id,
                       title: res.name,
@@ -132,7 +132,7 @@ export const TVSeriesLibrary: React.FC<TVSeriesLibraryProps> = ({
                       first_air_date: res.first_air_date,
                     },
                   };
-                  openSeriesDetail((existingSeries || mockSeries) as Partial<TVSeries>);
+                  openSeriesDetail(existingSeries || mockSeries);
                 }}
                 onAddClick={(e) => handleAdd(res.id, e)}
               />

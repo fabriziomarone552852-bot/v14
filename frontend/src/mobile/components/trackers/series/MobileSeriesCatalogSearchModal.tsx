@@ -1,7 +1,7 @@
 // src/mobile/components/trackers/catalog/MobileSeriesCatalogSearchModal.tsx
 import React, { useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import type { TVSeries, MediaList } from '@/types/trackers';
+import type { SeriesSummary, MediaList } from '@/types/trackers';
 import {
   useMediaFilterOptions,
   type MediaFilterState,
@@ -17,7 +17,7 @@ export interface MobileSeriesCatalogSearchModalProps {
   onFilterChange: (newFilters: MediaFilterState) => void;
   onReset: () => void;
   hasActiveFilters: boolean;
-  series: TVSeries[];
+  series: SeriesSummary[];
   myLists?: MediaList[];
 }
 

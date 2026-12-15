@@ -1,7 +1,7 @@
 // src/mobile/components/trackers/shared/lists/MobileTrackerPersonalListsModal.tsx
 import React from 'react';
 import { createPortal } from 'react-dom';
-import type { MediaList, TVSeries, TrackerMediaType } from '@/types/trackers';
+import type { MediaList, SeriesDetailTarget, SeriesSummary, TrackerMediaType } from '@/types/trackers';
 import type { Movie, MovieDetailTarget } from '@/types/movies';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { useBackHandler } from '@/utils/backButtonManager';
@@ -24,9 +24,9 @@ export interface MobileTrackerPersonalListsModalProps {
   onClose: () => void;
   mediaType: TrackerMediaType;
   myLists: MediaList[];
-  series?: TVSeries[];
+  series?: SeriesSummary[];
   movies?: Movie[];
-  onOpenSeriesDetail?: (series: TVSeries | Partial<TVSeries>) => void;
+  onOpenSeriesDetail?: (series: SeriesDetailTarget) => void;
   onOpenMovieDetail?: (movie: MovieDetailTarget) => void;
   initialSelectedList?: MediaList | null;
 }

@@ -8,7 +8,7 @@ import type {
   PersonCreditFilterTab,
 } from '@/context/TrackerModalStackContext';
 import { useMyMovies } from '@/hooks/queries/useMovieQueries';
-import { useMySeries } from '@/hooks/queries/useTrackersQueries';
+import { useSeriesSummary } from '@/hooks/queries/useTrackersQueries';
 import { useMediaTagGroupedReviews } from '@/hooks/trackers/useMediaTagGroupedReviews';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { useBackHandler } from '@/utils/backButtonManager';
@@ -53,7 +53,7 @@ const MediaTagModalContent: React.FC<MediaTagModalContentProps> = ({
   const { handleScroll, scrollbarClass } = useFadeScrollbar(800);
 
   const { data: myMovies = [] } = useMyMovies();
-  const { data: mySeries = [] } = useMySeries();
+  const { data: mySeries = [] } = useSeriesSummary();
 
   const { movieGroups, seriesGroups, totalReviewsCount } = useMediaTagGroupedReviews(
     tag.id,

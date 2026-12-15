@@ -151,6 +151,7 @@ export interface UserSeriesTracking {
   notes?: string;
   review_visibility?: string;
   custom_poster_path?: string | null;
+  custom_backdrop_path?: string | null;
   next_episode_to_watch?: TVEpisode | null;
 }
 
@@ -167,7 +168,161 @@ export interface TVEpisode {
 
 export type TVSeries = TMDBSeries & UserSeriesTracking;
 
-export type SeriesDetailTarget = TVSeries | TMDBSeries | SeriesRecommendation | TMDBSeriesSearchResult | Partial<TVSeries>;
+export interface SeriesCreditLite {
+  id: number;
+  name: string;
+}
+
+export interface SeriesSummaryLog {
+  id: number;
+  user_id: number;
+  series_tmdb_id: number;
+  rating?: number | null;
+  notes?: string | null;
+  review_visibility: string;
+  watched_at?: string | null;
+  updated_at?: string | null;
+  tags?: TrackerReviewTagItem[];
+}
+
+export interface TVEpisodeLite {
+  id: number;
+  series_tmdb_id: number;
+  season_number: number;
+  episode_number: number;
+  title?: string | null;
+  air_date?: string | null;
+  still_path?: string | null;
+  vote_average?: number | null;
+  is_watched: boolean;
+  watch_count: number;
+}
+
+/**
+ * Lightweight catalog row returned by `GET /trackers/series/summary`.
+ * Intentionally excludes `episodes`, `season_logs` and `overview` so no catalog
+ * consumer can traverse full episode trees in RAM.
+ */
+export interface SeriesSummary {
+  id: number;
+  tmdb_id: number;
+  series_tmdb_id?: number;
+  title: string;
+  original_title?: string | null;
+  poster_path?: string | null;
+  backdrop_path?: string | null;
+  tmdb_status?: string | null;
+  genres?: string | null;
+  networks?: string | null;
+  creators?: string | null;
+  total_seasons?: number | null;
+  total_episodes?: number | null;
+  first_air_date?: string | null;
+  last_air_date?: string | null;
+  vote_average?: number | null;
+  watch_providers?: SeriesWatchProvider[] | null;
+  providers_synced_at?: string | null;
+  credits_summary?: SeriesCreditLite[] | null;
+  last_sync_at?: string;
+  status: string;
+  is_rewatching?: boolean;
+  custom_poster_path?: string | null;
+  custom_backdrop_path?: string | null;
+  added_at: string;
+  created_at?: string;
+  updated_at?: string | null;
+  logs?: UserSeriesLog[];
+  episodes_total: number;
+  episodes_aired: number;
+  episodes_watched: number;
+  watched_minutes: number;
+  last_watched_at?: string | null;
+  episode_platforms?: string[];
+  next_episode_to_watch?: TVEpisodeLite | null;
+}
+
+export type DiarySectionType = 'next' | 'on_hold' | 'unstarted';
+
+export interface DiarySeriesLite {
+  id: number;
+  tmdb_id: number;
+  title: string;
+  poster_path?: string | null;
+  custom_poster_path?: string | null;
+  backdrop_path?: string | null;
+  tmdb_status?: string | null;
+  status: string;
+  is_rewatching?: boolean;
+  added_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface DiaryEpisodeLite {
+  id: number;
+  series_tmdb_id: number;
+  season_number: number;
+  episode_number: number;
+  title?: string | null;
+  air_date?: string | null;
+  still_path?: string | null;
+  watch_count?: number;
+  is_watched?: boolean;
+}
+
+export interface DiaryEpisodeCard {
+  section: DiarySectionType;
+  series: DiarySeriesLite;
+  episode: DiaryEpisodeLite;
+  remaining_after: number;
+  last_activity_at?: string | null;
+  is_new_release?: boolean;
+}
+
+export interface DiaryHistoryItem {
+  log_id: number;
+  watched_at: string;
+  rating?: number | null;
+  has_notes?: boolean;
+  series: DiarySeriesLite;
+  episode: DiaryEpisodeLite;
+}
+
+export interface DiaryHistoryPage {
+  items: DiaryHistoryItem[];
+  next_cursor?: string | null;
+}
+
+export interface WatchCalendarApiItem {
+  date_str: string;
+  series_id: number;
+  series_tmdb_id: number;
+  series_title: string;
+  poster_path?: string | null;
+  episode_id: number;
+  season_number: number;
+  episode_number: number;
+  episode_title?: string | null;
+  watched_at: string;
+  rating?: number | null;
+  notes?: string | null;
+}
+
+export interface EpisodeMutationResponse extends TMDBEpisode {
+  series_summary?: SeriesSummary | null;
+  diary_entry?: DiaryEpisodeCard | null;
+  history_entry?: DiaryHistoryItem | null;
+  removed_log_id?: number | null;
+  _offlineQueued?: boolean;
+}
+
+export type SeriesDetailTarget =
+  | SeriesSummary
+  | DiarySeriesLite
+  | TVSeries
+  | TMDBSeries
+  | SeriesRecommendation
+  | TMDBSeriesSearchResult
+  | Partial<TVSeries>;
 
 export function extractSeriesTmdbId(item: SeriesDetailTarget | null | undefined): number | undefined {
   if (!item) return undefined;

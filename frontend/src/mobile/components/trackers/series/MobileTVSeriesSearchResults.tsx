@@ -1,6 +1,6 @@
 // src/mobile/components/trackers/MobileTVSeriesSearchResults.tsx
 import React from 'react';
-import type { TVSeries, TMDBSeriesSearchResult } from '@/types/trackers';
+import type { SeriesDetailTarget, SeriesSummary, TMDBSeriesSearchResult } from '@/types/trackers';
 import { LoadingIcon } from '@/components/shared/utils/Icons';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { MobileTVSeriesHorizontalCard } from './MobileTVSeriesHorizontalCard';
@@ -9,8 +9,8 @@ import { LoadMoreButton } from '@/components/trackers/shared/LoadMoreButton';
 export interface MobileTVSeriesSearchResultsProps {
   isSearching: boolean;
   results?: TMDBSeriesSearchResult[];
-  series?: TVSeries[];
-  onCardClick: (mockSeries: Partial<TVSeries>) => void;
+  series?: SeriesSummary[];
+  onCardClick: (mockSeries: SeriesDetailTarget) => void;
   onAddClick: (tmdbId: number, e: React.MouseEvent) => void;
   onToggleTrack?: (tmdbId: number, isTracked: boolean, e: React.MouseEvent) => void;
   emptyMessage?: string;

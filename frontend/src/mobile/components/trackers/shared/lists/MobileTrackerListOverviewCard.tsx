@@ -1,6 +1,6 @@
 // src/mobile/components/trackers/shared/lists/MobileTrackerListOverviewCard.tsx
 import React, { useMemo } from 'react';
-import type { MediaList, MediaListItem, TVSeries, TrackerMediaType } from '@/types/trackers';
+import type { MediaList, MediaListItem, SeriesSummary, TVSeries, TrackerMediaType } from '@/types/trackers';
 import type { Movie } from '@/types/movies';
 import type { CatalogStatusTab } from '../catalog/MobileTrackerCatalogHeader';
 import { TvIcon, FilmIcon, CheckCircleIcon } from '@/components/shared/utils/Icons';
@@ -19,7 +19,7 @@ import { useLongPress } from '@/mobile/hooks/useLongPress';
 export interface MobileTrackerListOverviewCardProps {
   list: MediaList;
   mediaType: TrackerMediaType;
-  series?: TVSeries[];
+  series?: ReadonlyArray<SeriesSummary | TVSeries>;
   movies?: Movie[];
   activeTab: CatalogStatusTab;
   onSelectList: (list: MediaList) => void;

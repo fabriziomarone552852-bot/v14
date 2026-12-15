@@ -1,18 +1,18 @@
 // src/mobile/components/trackers/diary/MobileTVEpisodeDiaryCard.tsx
 import React from 'react';
-import type { TVSeries, TMDBEpisode } from '@/types/trackers';
+import type { DiaryEpisodeItemRef, DiarySeriesItemRef } from './diarySortUtils';
 import { TvIcon, CheckIcon } from '@/components/shared/utils/Icons';
 import { resolveImageUrl } from '@/utils/imageUtils';
 
 export interface MobileTVEpisodeDiaryCardProps {
-  series: TVSeries;
-  episode: TMDBEpisode;
+  series: DiarySeriesItemRef;
+  episode: DiaryEpisodeItemRef;
   remainingCount?: number;
   isWatched?: boolean;
   watchedDateStr?: string;
-  onClick: (series: TVSeries, episode: TMDBEpisode) => void;
-  onOpenSeriesDetail?: (series: TVSeries) => void;
-  onToggleWatch?: (series: TVSeries, episode: TMDBEpisode) => void;
+  onClick: (series: DiarySeriesItemRef, episode: DiaryEpisodeItemRef) => void;
+  onOpenSeriesDetail?: (series: DiarySeriesItemRef) => void;
+  onToggleWatch?: (series: DiarySeriesItemRef, episode: DiaryEpisodeItemRef) => void;
 }
 
 const IT_AIR_DATE_FMT = new Intl.DateTimeFormat('it-IT', {
@@ -61,7 +61,9 @@ const MobileTVEpisodeDiaryCardComponent: React.FC<MobileTVEpisodeDiaryCardProps>
       : undefined;
 
   // Risoluzione locandina serie (personalizzata o TMDB)
-  const rawPoster = series.custom_poster_path || series.poster_path || series.tmdb_series?.poster_path;
+  const legacyTmdbPoster =
+    'tmdb_series' in series && series.tmdb_series ? series.tmdb_series.poster_path : undefined;
+  const rawPoster = series.custom_poster_path || series.poster_path || legacyTmdbPoster;
   const posterIsTmdb = Boolean(rawPoster && isTmdbRelativePath(rawPoster));
   const posterUrl = rawPoster
     ? posterIsTmdb

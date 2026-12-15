@@ -1,6 +1,7 @@
 // src/components/trackers/series/detail/useSeasonDetailLogic.ts
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { seriesKeys } from '@/hooks/queries/seriesKeys';
 import type {
   TMDBSeries,
   TMDBEpisode,
@@ -314,10 +315,20 @@ export const useSeasonDetailLogic = ({
                 }
               : null
           );
-          queryClient.invalidateQueries({ queryKey: ['trackers'] });
+          void queryClient.invalidateQueries({
+            queryKey: seriesKeys.detail(tmdbSeries.tmdb_id),
+          });
+          void queryClient.invalidateQueries({
+            queryKey: seriesKeys.friendsSeasonReviews(tmdbSeries.tmdb_id, seasonNumber),
+          });
         },
         onSettled: () => {
-          queryClient.invalidateQueries({ queryKey: ['trackers'] });
+          void queryClient.invalidateQueries({
+            queryKey: seriesKeys.detail(tmdbSeries.tmdb_id),
+          });
+          void queryClient.invalidateQueries({
+            queryKey: seriesKeys.friendsSeasonReviews(tmdbSeries.tmdb_id, seasonNumber),
+          });
         },
       }
     );
@@ -325,7 +336,9 @@ export const useSeasonDetailLogic = ({
     commentMentions,
     createInteraction,
     queryClient,
+    seasonNumber,
     selectedReview,
+    tmdbSeries.tmdb_id,
     user?.id,
     user?.profile_picture_url,
     user?.username,

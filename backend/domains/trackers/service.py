@@ -1084,29 +1084,38 @@ async def get_series_detail(db: Session, current_user: User, tmdb_id: int) -> TV
     episodes_data = repository.get_series_episodes_with_user_tracking(db, tmdb_id, current_user.id)
     return _build_series_response_with_next(db, current_user, tracking, episodes_data)
 
-def toggle_episode_watched(db: Session, current_user: User, episode_id: int, watched: bool, is_historic: bool = False) -> TVEpisodeResponse:
+def toggle_episode_watched(db: Session, current_user: User, episode_id: int, watched: bool, is_historic: bool = False):
     import sqlalchemy
+    from backend.domains.trackers import diary_service
     stmt = sqlalchemy.select(TMDBEpisode).where(TMDBEpisode.id == episode_id)
     tmdb_ep = db.execute(stmt).scalar_one_or_none()
     if not tmdb_ep:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Episodio non trovato.")
-        
+
+    created_log = None
+    removed_log_id = None
     if watched:
-        repository.mark_episode_watched(db, current_user.id, episode_id, is_historic=is_historic)
+        created_log = repository.mark_episode_watched(db, current_user.id, episode_id, is_historic=is_historic)
     else:
-        repository.mark_episode_unwatched(db, current_user.id, episode_id)
-        
+        removed_log_id = repository.mark_episode_unwatched(db, current_user.id, episode_id)
+
     _sync_series_status(db, current_user.id, tmdb_ep.series_tmdb_id)
-        
-    # Fetch logs and quotes to return
+
     from backend.domains.trackers.models import UserEpisodeLog, TVQuote
     logs_stmt = sqlalchemy.select(UserEpisodeLog).where(UserEpisodeLog.user_id == current_user.id, UserEpisodeLog.episode_id == episode_id).order_by(UserEpisodeLog.watched_at.desc().nullslast(), UserEpisodeLog.id.desc())
     user_logs = list(db.execute(logs_stmt).scalars().all())
-    
+
     quotes_stmt = sqlalchemy.select(TVQuote).where(TVQuote.user_id == current_user.id, TVQuote.episode_id == episode_id).order_by(TVQuote.created_at.desc())
     user_quotes = list(db.execute(quotes_stmt).scalars().all())
-        
-    return _build_episode_response(tmdb_ep, user_logs, user_quotes, db=db)
+
+    base_resp = _build_episode_response(tmdb_ep, user_logs, user_quotes, db=db)
+    return diary_service.build_canonical_episode_mutation_response(
+        db,
+        current_user,
+        base_resp,
+        created_or_updated_log=created_log,
+        removed_log_id=removed_log_id,
+    )
 
 def mark_all_episodes_watched(db: Session, current_user: User, tmdb_series_id: int, is_historic: bool = False):
     tracking = repository.get_user_series_tracking(db, tmdb_series_id, current_user.id)
@@ -1159,7 +1168,14 @@ def update_episode_notes(db: Session, current_user: User, episode_id: int, notes
     quotes_stmt = sqlalchemy.select(TVQuote).where(TVQuote.user_id == current_user.id, TVQuote.episode_id == episode_id).order_by(TVQuote.created_at.desc())
     user_quotes = list(db.execute(quotes_stmt).scalars().all())
     
-    return _build_episode_response(tmdb_ep, user_logs, user_quotes, db=db)
+    from backend.domains.trackers import diary_service
+    base_resp = _build_episode_response(tmdb_ep, user_logs, user_quotes, db=db)
+    return diary_service.build_canonical_episode_mutation_response(
+        db,
+        current_user,
+        base_resp,
+        created_or_updated_log=latest_log,
+    )
 
 
 ROME_TZ = ZoneInfo("Europe/Rome")
@@ -1228,7 +1244,14 @@ def add_episode_log(db: Session, current_user: User, episode_id: int, notes: str
     user_logs = list(db.execute(logs_stmt).scalars().all())
     quotes_stmt = sqlalchemy.select(TVQuote).where(TVQuote.user_id == current_user.id, TVQuote.episode_id == episode_id).order_by(TVQuote.created_at.desc())
     user_quotes = list(db.execute(quotes_stmt).scalars().all())
-    return _build_episode_response(tmdb_ep, user_logs, user_quotes, db=db)
+    from backend.domains.trackers import diary_service
+    base_resp = _build_episode_response(tmdb_ep, user_logs, user_quotes, db=db)
+    return diary_service.build_canonical_episode_mutation_response(
+        db,
+        current_user,
+        base_resp,
+        created_or_updated_log=new_log,
+    )
 
 def update_episode_log(
     db: Session,
@@ -1277,12 +1300,22 @@ def update_episode_log(
     # Ricarica e restituisci
     ep_stmt = sqlalchemy.select(TMDBEpisode).where(TMDBEpisode.id == log.episode_id)
     tmdb_ep = db.execute(ep_stmt).scalar_one_or_none()
-    
+    if tmdb_ep:
+        _sync_series_status(db, current_user.id, tmdb_ep.series_tmdb_id)
+
     logs_stmt = sqlalchemy.select(UserEpisodeLog).where(UserEpisodeLog.user_id == current_user.id, UserEpisodeLog.episode_id == log.episode_id).order_by(UserEpisodeLog.watched_at.desc().nullslast(), UserEpisodeLog.id.desc())
     user_logs = list(db.execute(logs_stmt).scalars().all())
     quotes_stmt = sqlalchemy.select(TVQuote).where(TVQuote.user_id == current_user.id, TVQuote.episode_id == log.episode_id).order_by(TVQuote.created_at.desc())
     user_quotes = list(db.execute(quotes_stmt).scalars().all())
-    return _build_episode_response(tmdb_ep, user_logs, user_quotes, db=db)
+    from backend.domains.trackers import diary_service
+    base_resp = _build_episode_response(tmdb_ep, user_logs, user_quotes, db=db)
+    return diary_service.build_canonical_episode_mutation_response(
+        db,
+        current_user,
+        base_resp,
+        created_or_updated_log=log if log.watched_at is not None else None,
+        removed_log_id=log.id if log.watched_at is None else None,
+    )
 
 def delete_episode_log(db: Session, current_user: User, log_id: int) -> TVEpisodeResponse:
     import sqlalchemy
@@ -1310,7 +1343,14 @@ def delete_episode_log(db: Session, current_user: User, log_id: int) -> TVEpisod
     user_logs = list(db.execute(logs_stmt).scalars().all())
     quotes_stmt = sqlalchemy.select(TVQuote).where(TVQuote.user_id == current_user.id, TVQuote.episode_id == episode_id).order_by(TVQuote.created_at.desc())
     user_quotes = list(db.execute(quotes_stmt).scalars().all())
-    return _build_episode_response(tmdb_ep, user_logs, user_quotes, db=db)
+    from backend.domains.trackers import diary_service
+    base_resp = _build_episode_response(tmdb_ep, user_logs, user_quotes, db=db)
+    return diary_service.build_canonical_episode_mutation_response(
+        db,
+        current_user,
+        base_resp,
+        removed_log_id=log_id,
+    )
 
 def add_quote(db: Session, current_user: User, episode_id: int, quote_text: str) -> TVQuoteResponse:
     from backend.domains.trackers.models import TVQuote

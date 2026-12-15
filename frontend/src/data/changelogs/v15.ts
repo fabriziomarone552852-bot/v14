@@ -3,12 +3,32 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.9',
+    version: '15.9.9',
+    date: 'Dicembre 2026',
+    title: 'Split Catalogo Serie TV: Riepilogo Leggero, Diario Paginato & Episodi On-Demand',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Apertura istantanea della sezione Serie TV su smartphone e PC: il catalogo scarica ora solo il riepilogo leggero di ogni serie (~111 KB invece di 10 MB), senza dipendere dal numero totale di episodi.',
+      'Diario Serie TV Mobile paginato dal server (< 9 KB all\'avvio) con caricamento a blocchi da 50 episodi precedenti senza salti di scorrimento anche nei giorni con migliaia di visioni importate.',
+      'Episodi caricati su richiesta solo quando apri la scheda di una serie, con disponibilità offline per 7 giorni sulle ultime 25 serie aperte e spunte istantanee a 0ms.',
+    ],
+    features: [],
+    improvements: [
+      'Split API Serie TV & Calendario Visioni: nuovi endpoint dedicati per riepilogo serie (`/series/summary`), prossimi episodi Diario (`/diary/next`), storico paginato (`/diary/history`) e calendario visioni (`/series/watch-calendar`), con indici SQL dedicati.',
+      'Spunte Ottimistiche Multi-Cache & Code per Serie: risposte canoniche delle mutazioni episodio applicate in memoria a 0 GET extra e code indipendenti per singola serie, così spunte rapide su serie diverse non si attendono mai a vicenda.',
+      'Persistenza Offline Leggera (IndexedDB): salvataggio della sola prima pagina dello storico Diario, conservazione offline per 7 giorni delle ultime 25 schede serie consultate e pulizia automatica del vecchio catalogo monolitico.',
+    ],
+    fixes: [],
+  },
+  {
     id: 'v15.9.8',
     version: '15.9.8',
     date: 'Dicembre 2026',
     title: 'Fluidità Mobile: Avvio Rapido, Diario Serie TV & Cataloghi Progressivi',
-    isLatest: true,
-    published: false,
+    isLatest: false,
+    published: true,
     highlights: [
       'Avvio molto più rapido su smartphone (Home, Spesa, Calendario): la cache offline è ora salvata per singola sezione in formato nativo, evitando di ricaricare milioni di dati delle Serie TV all\'apertura dell\'app.',
       'Diario Serie TV Mobile reso fluido anche con oltre 10.000 episodi visti: caricamento iniziale degli ultimi 30 episodi con pulsante esplicito per caricare i precedenti a blocchi da 50.',
