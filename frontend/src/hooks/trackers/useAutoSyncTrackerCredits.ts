@@ -53,8 +53,10 @@ export function useAutoSyncTrackerCredits<T extends TrackerItemWithCredits>(
   items: T[] | undefined,
   endpoint: '/trackers/movies/sync-credits' | '/trackers/series/sync-credits',
   invalidateQueryKey: QueryKey,
-  enabled: boolean
+  enabled: boolean,
+  options?: { compactCredits?: boolean }
 ): void {
+  const compactCredits = options?.compactCredits ?? false;
   const queryClient = useQueryClient();
   const syncInFlightRef = useRef(false);
   const completedAllRef = useRef(false);
@@ -106,9 +108,12 @@ export function useAutoSyncTrackerCredits<T extends TrackerItemWithCredits>(
                 const patch = updated_items[String(item.tmdb_id)];
                 if (!patch) return item;
                 changed = true;
+                const nextCredits = compactCredits
+                  ? patch.credits_summary.map((c) => ({ id: c.id, name: c.name }))
+                  : patch.credits_summary;
                 return {
                   ...item,
-                  credits_summary: patch.credits_summary,
+                  credits_summary: nextCredits,
                   ...(patch.creators !== undefined ? { creators: patch.creators } : {}),
                 };
               });
@@ -133,5 +138,5 @@ export function useAutoSyncTrackerCredits<T extends TrackerItemWithCredits>(
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [enabled, missingCount, endpoint, invalidateQueryKey, queryClient]);
+  }, [enabled, missingCount, endpoint, invalidateQueryKey, queryClient, compactCredits]);
 }

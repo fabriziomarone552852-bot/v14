@@ -1,8 +1,8 @@
 // src/utils/ratingUtils.ts
 import type {
   ReviewComment,
+  SeriesSummary,
   TrackerReviewTagItem,
-  TVSeries,
   UnifiedReviewData,
 } from '@/types/trackers';
 import type { Movie } from '@/types/movies';
@@ -42,7 +42,9 @@ export const calculateLogAverageStars = (
  * Calcola il rating medio di una serie TV partendo dai suoi log (scala 0.5..5.0).
  * Se non ci sono log validi, utilizza il rating base della serie.
  */
-export const calculateSeriesRating = (s: TVSeries): number => {
+export const calculateSeriesRating = (
+  s: Pick<SeriesSummary, 'logs'> & { rating?: number | null }
+): number => {
   const validLogs = s.logs
     ? s.logs.filter((l) => l.rating !== null && l.rating !== undefined && Number(l.rating) > 0)
     : [];

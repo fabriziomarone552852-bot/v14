@@ -1,7 +1,7 @@
 // src/utils/platformFilterUtils.ts
 import type { UserStreamingProvider } from '@/types/auth';
 import type { Movie } from '@/types/movies';
-import type { TVSeries } from '@/types/trackers';
+import type { SeriesSummary, TVSeries } from '@/types/trackers';
 
 export interface TMDBProviderCatalogEntry {
   provider_id: number;
@@ -246,7 +246,7 @@ export const matchesMoviePlatformFilter = (
 };
 
 export const matchesSeriesPlatformFilter = (
-  series: TVSeries | undefined | null,
+  series: SeriesSummary | TVSeries | undefined | null,
   filterValue: string | readonly string[] | undefined
 ): boolean => {
   const rawTokens = normalizePlatformTokens(filterValue);
@@ -273,13 +273,26 @@ export const matchesSeriesPlatformFilter = (
     );
     if (matchesNetwork) return true;
 
-    const matchesEpisodeLog = series.episodes?.some((ep) =>
-      ep.logs?.some((log) => {
-        const logPlat = log.viewing_platform_name?.trim().toLowerCase();
-        if (!logPlat) return false;
-        return aliases.some((alias) => logPlat === alias || logPlat.includes(alias));
-      })
-    );
+    if ('episode_platforms' in series && Array.isArray(series.episode_platforms)) {
+      const matchesSummaryPlat = series.episode_platforms.some((plat) => {
+        const logPlat = plat.trim().toLowerCase();
+        return (
+          Boolean(logPlat) &&
+          aliases.some((alias) => logPlat === alias || logPlat.includes(alias))
+        );
+      });
+      if (matchesSummaryPlat) return true;
+    }
+
+    const matchesEpisodeLog =
+      'episodes' in series &&
+      series.episodes?.some((ep) =>
+        ep.logs?.some((log) => {
+          const logPlat = log.viewing_platform_name?.trim().toLowerCase();
+          if (!logPlat) return false;
+          return aliases.some((alias) => logPlat === alias || logPlat.includes(alias));
+        })
+      );
 
     return Boolean(matchesEpisodeLog);
   });

@@ -1,5 +1,5 @@
 // src/mobile/components/trackers/shared/lists/hooks/personalListsFilterUtils.ts
-import type { MediaList, TVSeries, TrackerMediaType } from '@/types/trackers';
+import type { MediaList, SeriesSummary, TrackerMediaType } from '@/types/trackers';
 import type { Movie } from '@/types/movies';
 import type { CatalogStatusTab } from '../../catalog';
 import {
@@ -36,7 +36,7 @@ export const filterAndSortTrackerLists = ({
   statusFilter: CatalogStatusTab;
   mediaType: TrackerMediaType;
   movies: Movie[];
-  series: TVSeries[];
+  series: SeriesSummary[];
 }): MediaList[] => {
   let res = [...trackerLists];
 
@@ -96,14 +96,14 @@ export const buildSelectedListSeries = ({
   itemSort,
 }: {
   selectedList: MediaList | null;
-  series: TVSeries[];
+  series: SeriesSummary[];
   statusFilter: CatalogStatusTab;
   itemSort: string;
-}): TVSeries[] => {
+}): SeriesSummary[] => {
   if (!selectedList) return [];
   const matchingItems = filterListItemsByMediaType(selectedList, 'tv');
 
-  let listSeries: Array<{ seriesItem: TVSeries; listAddedAt: string }> =
+  let listSeries: Array<{ seriesItem: SeriesSummary; listAddedAt: string }> =
     matchingItems.map((item) => {
       const existing = series.find((s) => s.tmdb_id === item.series_tmdb_id);
       const listAddedAt = item.added_at || new Date().toISOString();
@@ -119,10 +119,15 @@ export const buildSelectedListSeries = ({
           title: item.series?.title || 'Serie TV',
           poster_path: item.series?.poster_path || null,
           first_air_date: item.series?.first_air_date || null,
-          status: (item.series?.status as TVSeries['status']) || 'untracked',
+          status: item.series?.status || 'untracked',
+          added_at: listAddedAt,
           created_at: listAddedAt,
           updated_at: listAddedAt,
-        } as TVSeries,
+          episodes_total: 0,
+          episodes_aired: 0,
+          episodes_watched: 0,
+          watched_minutes: 0,
+        },
         listAddedAt,
       };
     });

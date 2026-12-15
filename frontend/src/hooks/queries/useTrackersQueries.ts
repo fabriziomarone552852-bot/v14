@@ -1,15 +1,113 @@
 import { useQuery, useInfiniteQuery, keepPreviousData } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
-import type { TVSeries, TMDBPaginatedSearch, FriendSeriesLog, FriendSeasonLog, FriendEpisodeLog, SeriesCastMember, SeriesRecommendation, SeriesSeasonInfo, MediaList, TVDashboardStats, TVFullStats, SeriesQuote, UpcomingEpisode } from '@/types/trackers';
+import type {
+  TMDBSeries,
+  SeriesSummary,
+  DiaryEpisodeCard,
+  DiaryHistoryPage,
+  WatchCalendarApiItem,
+  TMDBPaginatedSearch,
+  FriendSeriesLog,
+  FriendSeasonLog,
+  FriendEpisodeLog,
+  SeriesCastMember,
+  SeriesRecommendation,
+  SeriesSeasonInfo,
+  MediaList,
+  TVDashboardStats,
+  TVFullStats,
+  SeriesQuote,
+  UpcomingEpisode,
+} from '@/types/trackers';
+import { seriesKeys } from './seriesKeys';
 
-export const useMySeries = () => {
-  return useQuery<TVSeries[]>({
-    queryKey: ['trackers', 'series'],
+const FIFTEEN_MINUTES_MS = 1000 * 60 * 15;
+const SEVEN_DAYS_MS = 1000 * 60 * 60 * 24 * 7;
+
+export const useSeriesSummary = () => {
+  return useQuery<SeriesSummary[]>({
+    queryKey: seriesKeys.summary(),
     queryFn: async () => {
-      const data = await api.get<TVSeries[]>('/trackers/series');
-      return data as TVSeries[];
+      const data = await api.get<SeriesSummary[]>('/trackers/series/summary');
+      return data || [];
     },
-    staleTime: 1000 * 60 * 15, // 15 minuti (le mutazioni aggiornano ottimisticamente a 0ms)
+    staleTime: FIFTEEN_MINUTES_MS,
+    refetchOnWindowFocus: false,
+  });
+};
+
+export const useSeriesDetail = (tmdbId?: number, enabled: boolean = true) => {
+  return useQuery<TMDBSeries | null>({
+    queryKey: seriesKeys.detail(tmdbId),
+    queryFn: async () => {
+      if (!tmdbId) return null;
+      // Nota: NESSUN catch { return null } — se siamo offline o il NAS non è raggiungibile,
+      // il throw consente a TanStack Query di preservare gli episodi ripristinati da IndexedDB!
+      const res = await api.get<TMDBSeries>(`/trackers/series/${tmdbId}/preview`);
+      return res || null;
+    },
+    enabled: enabled && Boolean(tmdbId && tmdbId > 0),
+    staleTime: FIFTEEN_MINUTES_MS,
+    gcTime: SEVEN_DAYS_MS,
+    networkMode: 'offlineFirst',
+    refetchOnWindowFocus: false,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (data && (!data.episodes || data.episodes.length === 0) && (data.total_episodes ?? 0) > 0) {
+        return 2000;
+      }
+      return false;
+    },
+  });
+};
+
+export const useDiaryNext = (enabled: boolean = true) => {
+  return useQuery<DiaryEpisodeCard[]>({
+    queryKey: seriesKeys.diaryNext(),
+    queryFn: async () => {
+      const data = await api.get<DiaryEpisodeCard[]>('/trackers/diary/next');
+      return data || [];
+    },
+    enabled,
+    staleTime: FIFTEEN_MINUTES_MS,
+    refetchOnWindowFocus: false,
+  });
+};
+
+export const useDiaryHistory = (enabled: boolean = true) => {
+  return useInfiniteQuery<DiaryHistoryPage>({
+    queryKey: seriesKeys.diaryHistory(),
+    queryFn: async ({ pageParam }) => {
+      const cursor = typeof pageParam === 'string' && pageParam.length > 0 ? pageParam : undefined;
+      const limit = cursor ? 50 : 30;
+      const params: Record<string, string | number> = { limit };
+      if (cursor) params.cursor = cursor;
+      const data = await api.get<DiaryHistoryPage>('/trackers/diary/history', { params });
+      return data || { items: [], next_cursor: null };
+    },
+    initialPageParam: '',
+    getNextPageParam: (lastPage) => lastPage?.next_cursor || undefined,
+    enabled,
+    staleTime: FIFTEEN_MINUTES_MS,
+    refetchOnWindowFocus: false,
+  });
+};
+
+export const useSeriesWatchCalendarQuery = (
+  startDate: string,
+  endDate: string,
+  enabled: boolean = true
+) => {
+  return useQuery<WatchCalendarApiItem[]>({
+    queryKey: seriesKeys.watchCalendar(startDate, endDate),
+    queryFn: async () => {
+      const data = await api.get<WatchCalendarApiItem[]>('/trackers/series/watch-calendar', {
+        params: { start_date: startDate, end_date: endDate },
+      });
+      return data || [];
+    },
+    enabled: enabled && Boolean(startDate && endDate),
+    staleTime: FIFTEEN_MINUTES_MS,
     refetchOnWindowFocus: false,
   });
 };
@@ -108,7 +206,7 @@ export const useInfiniteSearchTMDBSeries = (
 
 export const useFriendsSeriesReviews = (tmdbId?: number, enabled: boolean = true) => {
   return useQuery<FriendSeriesLog[]>({
-    queryKey: ['trackers', 'series', tmdbId, 'friends-reviews'],
+    queryKey: seriesKeys.friendsSeriesReviews(tmdbId),
     queryFn: async () => {
       if (!tmdbId) return [];
       const data = await api.get<FriendSeriesLog[]>(`/trackers/series/${tmdbId}/friends-reviews`);
@@ -135,7 +233,7 @@ export const useFriendsSeasonReviews = (
   enabled: boolean = true
 ) => {
   return useQuery<FriendSeasonLog[]>({
-    queryKey: ['trackers', 'series', tmdbId, 'seasons', seasonNumber, 'friends-reviews'],
+    queryKey: seriesKeys.friendsSeasonReviews(tmdbId, seasonNumber),
     queryFn: async () => {
       if (!tmdbId || seasonNumber === undefined || seasonNumber === null) return [];
       const data = await api.get<FriendSeasonLog[]>(
@@ -156,7 +254,7 @@ export const useSeriesExtras = (tmdbId: number, enabled: boolean = true) => {
     recommendations: SeriesRecommendation[];
     seasons?: SeriesSeasonInfo[];
   }>({
-    queryKey: ['trackers', 'series', tmdbId, 'extras'],
+    queryKey: seriesKeys.extras(tmdbId),
     queryFn: async () => {
       const data = await api.get<{
         cast: SeriesCastMember[];
@@ -187,7 +285,7 @@ export const useMediaLists = () => {
 };
 export const useSeriesStats = () => {
   return useQuery<TVDashboardStats>({
-    queryKey: ['trackers', 'series', 'stats'],
+    queryKey: seriesKeys.stats(),
     queryFn: async () => {
       const data = await api.get<TVDashboardStats>('/trackers/series/stats');
       return data as TVDashboardStats;
@@ -199,7 +297,7 @@ export const useFullSeriesStats = (period?: { startDate?: string | null; endDate
   const startDate = period?.startDate ?? null;
   const endDate = period?.endDate ?? null;
   return useQuery<TVFullStats>({
-    queryKey: ['trackers', 'series', 'full-stats', startDate, endDate],
+    queryKey: seriesKeys.fullStats(startDate, endDate),
     queryFn: async () => {
       const params: Record<string, string> = {};
       if (startDate) params.start_date = startDate;

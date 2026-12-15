@@ -2,9 +2,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
 import type { TMDBSeries, SeriesQuote, GenericSuccessResponse } from '@/types/trackers';
+import { seriesKeys } from '@/hooks/queries/seriesKeys';
 
 interface QuoteCacheSnapshot {
-  previousDetailQueries: [readonly unknown[], TMDBSeries | undefined][];
+  previousDetailQueries: [readonly unknown[], TMDBSeries | null | undefined][];
   previousQuotes: SeriesQuote[] | undefined;
 }
 
@@ -15,12 +16,12 @@ export const useSeriesQuoteMutations = () => {
   const queryClient = useQueryClient();
 
   const snapshotQuoteCaches = async (): Promise<QuoteCacheSnapshot> => {
-    await queryClient.cancelQueries({ queryKey: ['trackers', 'series', 'detail'] });
+    await queryClient.cancelQueries({ queryKey: seriesKeys.detailsRoot });
     await queryClient.cancelQueries({ queryKey: ['trackers', 'quotes'] });
 
     return {
-      previousDetailQueries: queryClient.getQueriesData<TMDBSeries>({
-        queryKey: ['trackers', 'series', 'detail'],
+      previousDetailQueries: queryClient.getQueriesData<TMDBSeries | null>({
+        queryKey: seriesKeys.detailsRoot,
       }),
       previousQuotes: queryClient.getQueryData<SeriesQuote[]>(['trackers', 'quotes']),
     };
@@ -36,9 +37,11 @@ export const useSeriesQuoteMutations = () => {
   };
 
   const invalidateQuoteCaches = () => {
-    queryClient.invalidateQueries({ queryKey: ['trackers', 'series'] });
-    queryClient.invalidateQueries({ queryKey: ['trackers', 'series', 'detail'] });
-    queryClient.invalidateQueries({ queryKey: ['trackers', 'quotes'] });
+    void queryClient.invalidateQueries({
+      queryKey: seriesKeys.detailsRoot,
+      refetchType: 'active',
+    });
+    void queryClient.invalidateQueries({ queryKey: ['trackers', 'quotes'] });
   };
 
   const addQuoteMutation = useMutation({
@@ -57,7 +60,7 @@ export const useSeriesQuoteMutations = () => {
         episode_number: 0,
       };
 
-      queryClient.setQueriesData<TMDBSeries>({ queryKey: ['trackers', 'series', 'detail'] }, (old) => {
+      queryClient.setQueriesData<TMDBSeries | null>({ queryKey: seriesKeys.detailsRoot }, (old) => {
         if (!old || !old.episodes) return old;
         return {
           ...old,
@@ -91,7 +94,7 @@ export const useSeriesQuoteMutations = () => {
     onMutate: async ({ quote_id, payload }) => {
       const snapshot = await snapshotQuoteCaches();
 
-      queryClient.setQueriesData<TMDBSeries>({ queryKey: ['trackers', 'series', 'detail'] }, (old) => {
+      queryClient.setQueriesData<TMDBSeries | null>({ queryKey: seriesKeys.detailsRoot }, (old) => {
         if (!old || !old.episodes) return old;
         return {
           ...old,
@@ -124,7 +127,7 @@ export const useSeriesQuoteMutations = () => {
     onMutate: async (quote_id) => {
       const snapshot = await snapshotQuoteCaches();
 
-      queryClient.setQueriesData<TMDBSeries>({ queryKey: ['trackers', 'series', 'detail'] }, (old) => {
+      queryClient.setQueriesData<TMDBSeries | null>({ queryKey: seriesKeys.detailsRoot }, (old) => {
         if (!old || !old.episodes) return old;
         return {
           ...old,

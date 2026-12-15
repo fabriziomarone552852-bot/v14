@@ -1,14 +1,14 @@
 // src/mobile/components/trackers/MobileTVSeriesHorizontalCard.tsx
 import React from 'react';
-import type { TVSeries, TMDBSeriesSearchResult } from '@/types/trackers';
+import type { SeriesDetailTarget, SeriesSummary, TMDBSeriesSearchResult } from '@/types/trackers';
 import { TvIcon } from '@/components/shared/utils/Icons';
 import { resolveImageUrl } from '@/utils/imageUtils';
 import { MobileTrackerHorizontalCard } from '../shared/MobileTrackerHorizontalCard';
 
 export interface MobileTVSeriesHorizontalCardProps {
   result: TMDBSeriesSearchResult;
-  existingSeries?: TVSeries;
-  onCardClick: (mockSeries: Partial<TVSeries>) => void;
+  existingSeries?: SeriesSummary;
+  onCardClick: (mockSeries: SeriesDetailTarget) => void;
   onAddClick: (tmdbId: number, e: React.MouseEvent) => void;
   onToggleTrack?: (tmdbId: number, isTracked: boolean, e: React.MouseEvent) => void;
 }
@@ -20,10 +20,10 @@ export const MobileTVSeriesHorizontalCard: React.FC<MobileTVSeriesHorizontalCard
   onAddClick,
   onToggleTrack,
 }) => {
-  const rawBackdrop = existingSeries?.backdrop_path || existingSeries?.tmdb_series?.backdrop_path || result.backdrop_path;
+  const rawBackdrop = existingSeries?.backdrop_path || result.backdrop_path;
 
   const handleClick = () => {
-    const mockSeries = {
+    const mockSeries: SeriesDetailTarget = {
       tmdb_series: {
         tmdb_id: result.id,
         title: result.name,
@@ -34,7 +34,7 @@ export const MobileTVSeriesHorizontalCard: React.FC<MobileTVSeriesHorizontalCard
         first_air_date: result.first_air_date,
       },
     };
-    onCardClick((existingSeries || mockSeries) as Partial<TVSeries>);
+    onCardClick(existingSeries || mockSeries);
   };
 
   const posterPath = existingSeries?.custom_poster_path

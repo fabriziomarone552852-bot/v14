@@ -1,5 +1,5 @@
 // src/utils/trackerReviewSortUtils.ts
-import type { TVSeries } from '@/types/trackers';
+import type { SeriesSummary, TVSeries } from '@/types/trackers';
 import type { Movie } from '@/types/movies';
 import { getSeriesAddedTimestamp } from './seriesStatusUtils';
 
@@ -84,8 +84,8 @@ export const compareByLastReviewOrAddedDesc = (
 };
 
 export const compareSeriesByLastReviewDesc = (
-  a: TVSeries,
-  b: TVSeries,
+  a: SeriesSummary | TVSeries,
+  b: SeriesSummary | TVSeries,
   aFallbackAddedMs?: number,
   bFallbackAddedMs?: number
 ): number =>

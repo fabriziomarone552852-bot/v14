@@ -96,6 +96,8 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
     SERIES_FRIENDS,
     isFriendsLoading,
     getStatusBorderColor,
+    isDetailInitialLoading,
+    isEpisodesOfflineUnavailable,
   } = useSeriesDetailModalLogic({
     isOpen,
     series,
@@ -223,22 +225,32 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                 tmdbSeries={tmdbSeries}
                 onSelectRecommendation={handleSelectRelatedSeries}
                 onPersonClick={openPersonDetail}
-                isLoading={false}
+                isLoading={isDetailInitialLoading}
               />
             )}
-            {activeTab === 'seasons' && (
-              <SeasonsTab
-                tmdbSeries={tmdbSeries}
-                userTracking={userTracking}
-                initialEpisode={internalEpisode}
-                initialSeasonNumber={internalSeasonNumber}
-                initialReviewLogId={internalReviewLogId}
-                isLoading={false}
-                isHistoricMode={isHistoricMode}
-                onDisableHistoricMode={() => setIsHistoricMode(false)}
-                onClearInitialSeason={() => setInternalSeasonNumber(null)}
-              />
-            )}
+            {activeTab === 'seasons' &&
+              (isEpisodesOfflineUnavailable ? (
+                <div className="flex flex-col items-center justify-center py-16 px-6 text-center rounded-2xl bg-white/80 border border-gray-200/80">
+                  <p className="text-sm font-semibold text-gray-800">
+                    Episodi disponibili quando torni online
+                  </p>
+                  <p className="mt-1 text-xs text-gray-500 max-w-sm">
+                    Questa serie non è ancora salvata nella memoria offline recente del dispositivo.
+                  </p>
+                </div>
+              ) : (
+                <SeasonsTab
+                  tmdbSeries={tmdbSeries}
+                  userTracking={userTracking}
+                  initialEpisode={internalEpisode}
+                  initialSeasonNumber={internalSeasonNumber}
+                  initialReviewLogId={internalReviewLogId}
+                  isLoading={isDetailInitialLoading}
+                  isHistoricMode={isHistoricMode}
+                  onDisableHistoricMode={() => setIsHistoricMode(false)}
+                  onClearInitialSeason={() => setInternalSeasonNumber(null)}
+                />
+              ))}
             {activeTab === 'review' && (
               <SeriesReviewTab
                 tmdbSeries={tmdbSeries}

@@ -1,13 +1,13 @@
 // src/hooks/trackers/useSeriesWatchCalendar.ts
 import { useState, useMemo, useCallback } from 'react';
-import { useMySeries } from '@/hooks/queries/useTrackersQueries';
+import { useSeriesWatchCalendarQuery } from '@/hooks/queries/useTrackersQueries';
 import {
   getFirstDayIndex,
   getDaysInMonth,
   generateWeeksGrid,
   nomiMesiLungo,
 } from '@/utils/dateUtils';
-import type { TVSeries } from '@/types/trackers';
+import type { SeriesSummary, TVSeries } from '@/types/trackers';
 
 export interface CalendarWatchItem {
   seriesId: number;
@@ -37,10 +37,9 @@ export interface DayWatchSummary {
   uniqueSeriesTitles: string[];
 }
 
-export const useSeriesWatchCalendar = (initialSeries?: TVSeries[]) => {
-  const { data: fetchedSeries, isLoading } = useMySeries();
-  const series = initialSeries || fetchedSeries || [];
-
+export const useSeriesWatchCalendar = (
+  _initialSeries?: ReadonlyArray<SeriesSummary | TVSeries>
+) => {
   const [currentDate, setCurrentDate] = useState<Date>(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -48,6 +47,15 @@ export const useSeriesWatchCalendar = (initialSeries?: TVSeries[]) => {
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
+  const daysInMonth = getDaysInMonth(year, month);
+
+  const monthStartStr = `${year}-${String(month + 1).padStart(2, '0')}-01`;
+  const monthEndStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
+
+  const { data: calendarItems = [], isLoading } = useSeriesWatchCalendarQuery(
+    monthStartStr,
+    monthEndStr
+  );
 
   const goToPrevMonth = useCallback(() => {
     setCurrentDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
@@ -62,74 +70,31 @@ export const useSeriesWatchCalendar = (initialSeries?: TVSeries[]) => {
     setCurrentDate(new Date(now.getFullYear(), now.getMonth(), 1));
   }, []);
 
-  // Mappa di tutte le visioni registrate raggruppate per data YYYY-MM-DD
   const watchesByDate = useMemo(() => {
     const map: Record<string, CalendarWatchItem[]> = {};
-
-    series.forEach((s) => {
-      const seriesPoster = s.custom_poster_path || s.poster_path || null;
-      const eps = s.episodes || [];
-
-      eps.forEach((ep) => {
-        const logs = ep.logs || [];
-        logs.forEach((log) => {
-          if (!log.watched_at) return;
-          // Estrai YYYY-MM-DD in modo sicuro
-          const datePart = log.watched_at.substring(0, 10);
-          if (!map[datePart]) {
-            map[datePart] = [];
-          }
-          map[datePart].push({
-            seriesId: s.id || s.tmdb_id,
-            seriesTitle: s.title,
-            posterPath: seriesPoster,
-            episodeId: ep.id,
-            seasonNumber: ep.season_number,
-            episodeNumber: ep.episode_number,
-            episodeTitle: ep.title,
-            watchedAt: log.watched_at,
-            rating: log.rating,
-            notes: log.notes,
-          });
-        });
+    for (const row of calendarItems) {
+      if (!map[row.date_str]) {
+        map[row.date_str] = [];
+      }
+      map[row.date_str].push({
+        seriesId: row.series_id,
+        seriesTitle: row.series_title,
+        posterPath: row.poster_path ?? null,
+        episodeId: row.episode_id,
+        seasonNumber: row.season_number,
+        episodeNumber: row.episode_number,
+        episodeTitle: row.episode_title,
+        watchedAt: row.watched_at,
+        rating: row.rating,
+        notes: row.notes,
       });
-
-      // Gestione di eventuali log a livello di serie
-      const sLogs = s.logs || [];
-      sLogs.forEach((log) => {
-        if (!log.watched_at) return;
-        const datePart = log.watched_at.substring(0, 10);
-        if (!map[datePart]) {
-          map[datePart] = [];
-        }
-        // Se non abbiamo già registrato questa serie per questo giorno
-        const exists = map[datePart].some((item) => item.seriesId === (s.id || s.tmdb_id));
-        if (!exists) {
-          map[datePart].push({
-            seriesId: s.id || s.tmdb_id,
-            seriesTitle: s.title,
-            posterPath: seriesPoster,
-            episodeId: 0,
-            seasonNumber: 0,
-            episodeNumber: 0,
-            episodeTitle: 'Serie completata / vista',
-            watchedAt: log.watched_at,
-            rating: log.rating,
-            notes: log.notes,
-          });
-        }
-      });
-    });
-
+    }
     return map;
-  }, [series]);
+  }, [calendarItems]);
 
-  // Calcolo della griglia delle settimane per il mese corrente
   const firstDayIdx = getFirstDayIndex(year, month);
-  const daysInMonth = getDaysInMonth(year, month);
   const weeks = generateWeeksGrid(firstDayIdx, daysInMonth);
 
-  // Mappa dei giorni del mese corrente con visioni
   const currentMonthDaysMap = useMemo(() => {
     const map: Record<number, DayWatchSummary> = {};
 
@@ -166,7 +131,6 @@ export const useSeriesWatchCalendar = (initialSeries?: TVSeries[]) => {
     return map;
   }, [year, month, daysInMonth, watchesByDate]);
 
-  // Statistiche del mese visualizzato
   const monthStats = useMemo(() => {
     let totalEpisodes = 0;
     const seriesSet = new Set<number>();

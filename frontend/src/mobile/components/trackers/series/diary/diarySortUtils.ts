@@ -1,10 +1,18 @@
 // src/mobile/components/trackers/series/diary/diarySortUtils.ts
-import type { TVSeries, TMDBEpisode } from '@/types/trackers';
-import { toLocalIsoDate } from '@/utils/reviewDateUtils';
+import type {
+  TVSeries,
+  SeriesSummary,
+  DiarySeriesLite,
+  DiaryEpisodeLite,
+  TMDBEpisode,
+} from '@/types/trackers';
+
+export type DiarySeriesItemRef = DiarySeriesLite | SeriesSummary | TVSeries;
+export type DiaryEpisodeItemRef = DiaryEpisodeLite | TMDBEpisode;
 
 export interface DiaryEpisodeItem {
-  series: TVSeries;
-  episode: TMDBEpisode;
+  series: DiarySeriesItemRef;
+  episode: DiaryEpisodeItemRef;
   remainingAfter: number;
   lastActivityDate: Date;
   isNewRelease?: boolean;
@@ -12,8 +20,8 @@ export interface DiaryEpisodeItem {
 
 export interface WatchedHistoryItem {
   logId: number;
-  series: TVSeries;
-  episode: TMDBEpisode;
+  series: DiarySeriesItemRef;
+  episode: DiaryEpisodeItemRef;
   watchedAt: string;
   watchedDateStr: string;
 }
@@ -30,10 +38,51 @@ interface IndexedHistoryItem {
   groupKey: string;
 }
 
+const BARE_ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+const ROME_ISO_DAY_FMT = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Rome',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
+ * Converte un timestamp ISO nel giorno di calendario `Europe/Rome` (`YYYY-MM-DD`),
+ * garantendo parità 1:1 tra il ranking server Python (`ZoneInfo("Europe/Rome")`) e il client.
+ */
+export const toRomeIsoDate = (dateValue?: string | null): string => {
+  if (!dateValue) return '';
+  const trimmed = dateValue.trim();
+  if (BARE_ISO_DATE_REGEX.test(trimmed)) return trimmed;
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return '';
+  return ROME_ISO_DAY_FMT.format(d);
+};
+
+/**
+ * Deduplica in O(n) per `logId` prima dell'ordinamento (evita eventuali doppioni
+ * ai confini del cursore se nel frattempo viene spuntato un episodio oggi su un giorno gigante).
+ */
+export const deduplicateWatchedHistoryByLogId = (
+  items: WatchedHistoryItem[]
+): WatchedHistoryItem[] => {
+  if (items.length <= 1) return items;
+  const seen = new Set<number>();
+  const unique: WatchedHistoryItem[] = [];
+  for (const it of items) {
+    if (!seen.has(it.logId)) {
+      seen.add(it.logId);
+      unique.push(it);
+    }
+  }
+  return unique;
+};
+
 /**
  * Ordina lo storico del Diario Serie TV dal più remoto (in alto) al più recente (in basso,
  * subito sopra "I prossimi da guardare") con criterio deterministico e transitivo:
- * 1. Giorno di calendario locale crescente.
+ * 1. Giorno di calendario `Europe/Rome` crescente.
  * 2. A parità di giorno, serie raggruppate per ultimo orario registrato nella giornata
  *    (spareggio: ordine di inserimento `minLogId` e `tmdb_id`).
  * 3. All'interno della stessa serie nello stesso giorno, ordine sempre crescente per
@@ -42,11 +91,12 @@ interface IndexedHistoryItem {
 export const sortDiaryWatchedHistory = (
   items: WatchedHistoryItem[]
 ): WatchedHistoryItem[] => {
-  if (items.length <= 1) return [...items];
+  const deduped = deduplicateWatchedHistoryByLogId(items);
+  if (deduped.length <= 1) return [...deduped];
 
   const groupStats = new Map<string, SeriesDayGroupStats>();
-  const indexed: IndexedHistoryItem[] = items.map((item) => {
-    const localDay = toLocalIsoDate(item.watchedAt);
+  const indexed: IndexedHistoryItem[] = deduped.map((item) => {
+    const localDay = toRomeIsoDate(item.watchedAt);
     const parsedMs = new Date(item.watchedAt).getTime();
     const timestampMs = Number.isNaN(parsedMs) ? 0 : parsedMs;
     const groupKey = `${localDay}::${item.series.tmdb_id}`;
@@ -88,10 +138,6 @@ export const sortDiaryWatchedHistory = (
   return indexed.map((entry) => entry.item);
 };
 
-/**
- * Converte la data di uscita di un episodio (`YYYY-MM-DD` o ISO) in timestamp locale.
- * Restituisce `null` se la data è assente o non valida ("Data da definire").
- */
 const getEpisodeAirDateMs = (airDate?: string | null): number | null => {
   if (!airDate) return null;
   const trimmed = airDate.trim();
@@ -112,15 +158,9 @@ const UPCOMING_ONLY_SERIES_STATUSES = new Set([
   'pilot',
 ]);
 
-/**
- * Determina se un episodio è già uscito (e quindi guardabile oggi) rispetto a `todayStr` (`YYYY-MM-DD`).
- * Gli episodi con data futura (`air_date > todayStr`) o TBA su serie in corso/pianificate
- * restituiscono `false`, così non compaiono nel Diario finché non diventano disponibili
- * (restando comunque visibili nella slide Prossime Uscite).
- */
 export const isEpisodeAvailableToWatch = (
-  episode: TMDBEpisode,
-  series: TVSeries,
+  episode: { air_date?: string | null },
+  series: { first_air_date?: string | null; tmdb_status?: string | null },
   todayStr: string
 ): boolean => {
   const rawAirDate = episode.air_date?.trim();
@@ -143,12 +183,6 @@ export const isEpisodeAvailableToWatch = (
   return true;
 };
 
-/**
- * Ordina la sezione "Da riprendere" del Diario Mobile per data di uscita
- * del prossimo episodio da guardare in ordine decrescente (es. 2027, 2026, 2025...).
- * Gli episodi privi di data di uscita restano in coda.
- * A parità di data, mantiene il fallback cronologico per ultima attività e ID TMDB.
- */
 export const sortDiaryOnHoldItems = (
   items: DiaryEpisodeItem[]
 ): DiaryEpisodeItem[] => {
@@ -169,11 +203,14 @@ export const sortDiaryOnHoldItems = (
     const activityDiff = b.lastActivityDate.getTime() - a.lastActivityDate.getTime();
     if (activityDiff !== 0) return activityDiff;
 
+    const bCreated = 'created_at' in b.series ? b.series.created_at : undefined;
+    const aCreated = 'created_at' in a.series ? a.series.created_at : undefined;
+
     const bFallback = new Date(
-      b.series.updated_at || b.series.added_at || b.series.created_at || 0
+      b.series.updated_at || b.series.added_at || bCreated || 0
     ).getTime();
     const aFallback = new Date(
-      a.series.updated_at || a.series.added_at || a.series.created_at || 0
+      a.series.updated_at || a.series.added_at || aCreated || 0
     ).getTime();
     if (bFallback !== aFallback) return bFallback - aFallback;
 

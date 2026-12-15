@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { TVSeries } from '@/types/trackers';
+import type { SeriesSummary, TVSeries } from '@/types/trackers';
 import { useTMDBGenres, useTMDBProviders } from '@/hooks/queries/useTrackersQueries';
 import { deduplicatePlatformOptions } from '@/utils/platformFilterUtils';
 import { useAuth } from '@/context/AuthContext';
@@ -91,7 +91,7 @@ export const SORT_OPTIONS = [
 ];
 
 interface UseMediaFilterOptionsProps {
-  series: TVSeries[];
+  series: ReadonlyArray<SeriesSummary | TVSeries>;
   filters: MediaFilterState;
   onFilterChange: (newFilters: MediaFilterState) => void;
 }
@@ -152,13 +152,19 @@ export const useMediaFilterOptions = ({
           watchProviderNames.push(wp.provider_name);
         }
       });
-      s.episodes?.forEach((ep) => {
-        ep.logs?.forEach((log) => {
-          if (log.viewing_platform_name) {
-            fallbackNames.push(log.viewing_platform_name);
-          }
+      if ('episode_platforms' in s && Array.isArray(s.episode_platforms)) {
+        s.episode_platforms.forEach((plat) => {
+          if (plat) fallbackNames.push(plat);
         });
-      });
+      } else if ('episodes' in s && Array.isArray(s.episodes)) {
+        s.episodes.forEach((ep) => {
+          ep.logs?.forEach((log) => {
+            if (log.viewing_platform_name) {
+              fallbackNames.push(log.viewing_platform_name);
+            }
+          });
+        });
+      }
       if (s.networks) {
         s.networks.split(',').forEach((n) => fallbackNames.push(n));
       }

@@ -1,6 +1,6 @@
 // src/mobile/components/trackers/shared/lists/hooks/useMobileTrackerPersonalListsLogic.ts
 import { useState, useMemo, useEffect, useCallback } from 'react';
-import type { MediaList, TVSeries, TrackerMediaType } from '@/types/trackers';
+import type { MediaList, SeriesSummary, TrackerMediaType } from '@/types/trackers';
 import type { Movie } from '@/types/movies';
 import type { CatalogStatusTab } from '../../catalog';
 import {
@@ -20,7 +20,7 @@ export interface UseMobileTrackerPersonalListsLogicProps {
   onClose: () => void;
   mediaType: TrackerMediaType;
   myLists: MediaList[];
-  series?: TVSeries[];
+  series?: SeriesSummary[];
   movies?: Movie[];
   initialSelectedList?: MediaList | null;
 }
@@ -217,7 +217,7 @@ export function useMobileTrackerPersonalListsLogic({
     [trackerLists, listSort, statusFilter, mediaType, movies, series]
   );
 
-  const selectedListSeries = useMemo<TVSeries[]>(() => {
+  const selectedListSeries = useMemo<SeriesSummary[]>(() => {
     if (mediaType !== 'tv') return [];
     return buildSelectedListSeries({
       selectedList: activeSelectedList,

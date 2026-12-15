@@ -163,8 +163,8 @@ def mark_all_episodes_watched(db: Session, user_id: int, tmdb_series_id: int, is
         db.commit()
 
 
-def mark_episode_unwatched(db: Session, user_id: int, episode_id: int) -> None:
-    # Elimina solo l'ultimo log (decrementa rewatch)
+def mark_episode_unwatched(db: Session, user_id: int, episode_id: int) -> Optional[int]:
+    # Elimina solo l'ultimo log (decrementa rewatch) e restituisce l'ID rimosso
     stmt = (
         select(UserEpisodeLog)
         .where(UserEpisodeLog.user_id == user_id, UserEpisodeLog.episode_id == episode_id)
@@ -173,8 +173,11 @@ def mark_episode_unwatched(db: Session, user_id: int, episode_id: int) -> None:
     )
     latest_log = db.execute(stmt).scalar_one_or_none()
     if latest_log:
+        removed_id = latest_log.id
         db.delete(latest_log)
         db.commit()
+        return removed_id
+    return None
 
 
 def get_upcoming_episodes(

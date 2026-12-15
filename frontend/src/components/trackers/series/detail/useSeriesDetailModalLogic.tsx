@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useIsRestoring } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
 import { resolveImageUrl } from '@/utils/imageUtils';
 import {
@@ -12,7 +12,12 @@ import {
 } from '@/types/trackers';
 import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
-import { useMediaLists, useFriendsSeriesReviews } from '@/hooks/queries/useTrackersQueries';
+import {
+  useMediaLists,
+  useFriendsSeriesReviews,
+  useSeriesDetail,
+} from '@/hooks/queries/useTrackersQueries';
+import { seriesKeys } from '@/hooks/queries/seriesKeys';
 
 export type TabType = 'overview' | 'seasons' | 'review';
 
@@ -76,31 +81,22 @@ export const useSeriesDetailModalLogic = ({
     }
   }, [isOpen, initialTab, initialEpisode, initialSeasonNumber, initialReviewLogId, tmdbIdToFetch]);
 
-  // Fetch sempre i dettagli aggiornati per avere la lista episodi completa (lazy sync dal backend)
-  const { data: detailData } = useQuery<TMDBSeries | null>({
-    queryKey: ['trackers', 'series', 'detail', tmdbIdToFetch],
-    queryFn: async () => {
-      if (!tmdbIdToFetch) return null;
-      try {
-        const res = await api.get<TMDBSeries>(`/trackers/series/${tmdbIdToFetch}/preview`);
-        return res || null;
-      } catch {
-        return null;
-      }
-    },
-    enabled: isOpen && !!tmdbIdToFetch,
-    staleTime: 5 * 60 * 1000,
-    refetchInterval: (query) => {
-      const data = query.state.data;
-      if (data && (!data.episodes || data.episodes.length === 0) && (data.total_episodes ?? 0) > 0) {
-        return 2000;
-      }
-      return false;
-    },
-  });
+  // Carica on-demand gli episodi completi (e overview/season_logs) della singola serie
+  const isRestoring = useIsRestoring();
+  const {
+    data: detailData,
+    isLoading: isDetailLoading,
+    isError: isDetailError,
+    fetchStatus: detailFetchStatus,
+  } = useSeriesDetail(tmdbIdToFetch, isOpen);
+
+  const isEpisodesOfflineUnavailable =
+    !isRestoring && !detailData && (isDetailError || detailFetchStatus === 'paused');
+  const isDetailInitialLoading =
+    !detailData && (isDetailLoading || isRestoring) && !isEpisodesOfflineUnavailable;
 
   const { data: providersData } = useQuery<TMDBProvidersResponse | null>({
-    queryKey: ['trackers', 'series', 'providers', tmdbIdToFetch],
+    queryKey: seriesKeys.providers(tmdbIdToFetch),
     queryFn: async () => {
       if (!tmdbIdToFetch) return null;
       try {
@@ -356,5 +352,7 @@ export const useSeriesDetailModalLogic = ({
     SERIES_FRIENDS,
     isFriendsLoading,
     getStatusBorderColor,
+    isDetailInitialLoading,
+    isEpisodesOfflineUnavailable,
   };
 };

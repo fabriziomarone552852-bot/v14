@@ -12,7 +12,7 @@ import RandomTrackerModal from '@/components/trackers/shared/RandomTrackerModal'
 import SeriesStatsModal from '@/components/trackers/series/stats/SeriesStatsModal';
 import { SeriesDetailModal } from '@/components/trackers/series/detail';
 import { SeriesFilterModal } from '@/components/trackers/series/SeriesFilterModal';
-import type { TVSeries, SeriesDetailTarget } from '@/types/trackers';
+import type { SeriesDetailTarget } from '@/types/trackers';
 import { extractSeriesTmdbId } from '@/types/trackers';
 import { useTVSeriesPageLogic } from '@/hooks/trackers/useTVSeriesPageLogic';
 
@@ -162,7 +162,7 @@ const TVSeriesPage: React.FC = () => {
         items={series || []}
         onItemClick={(seriesItem) => {
           setRandomModalOpen(false);
-          openSeriesDetail(seriesItem as TVSeries);
+          openSeriesDetail(seriesItem);
         }}
         modalTitle="Cosa guardare oggi?"
         emptyMessage="Nessuna serie salvata nella libreria."

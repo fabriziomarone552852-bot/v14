@@ -8,6 +8,7 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-064** | Split Catalogo Serie TV v15.9.9 (`/series/summary` 111 KB, `/diary/next` + `/diary/history` paginato con cursore ibrido anti-salto, Episodi On-Demand Offline 7gg, `/series/watch-calendar`, Mutazioni Canoniche Multi-Cache con Code per Serie & Persister Per-Query v15.9.8) | `trackers` / fullstack & perf | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **PERF-001** | Ottimizzazioni Batch Globali v15.9.6 (Zero N+1 su Catalogo Serie TV, Notifiche, Spesa, `/sync/day`, Social, Recensioni Amici & Admin) + Fix Stato Serie TV Import Bingers | `backend` / perf & `trackers` | 🟢 Completato | 🟢 Supportato | Dicembre 2026 |
 | **TRACKERS-063** | Standardizzazione Linee Guida Trackers (`TRACKERS_STYLE_GUIDE.md`), Uniformazione Dettaglio Libri & Fix Cross-Tracker (Emoji `😢`, Dashboard Mobile Film Posseduto & Anti-Flash Statistiche/Calendario) | `trackers` / UI & docs | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **FEAT-004 (Libri)** | Sezione Media: Modulo Libri Completo (`/trackers/libri`, Ricerca Ibrida Apple Books IT + Google Books/Open Library, Pagine/%, 4 Formati, Consigliati, Diario Recensioni 6 Viste, Statistiche & Mobile 3 Slide) | `trackers` / fullstack | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
@@ -139,6 +140,21 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-064] Split Catalogo Serie TV, Diario Paginato & Persistenza Per-Query (🟢 Completato — v15.9.8 & v15.9.9)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Split Backend Serie TV & Indici SQL (`series_progress.py`, `series_summary_loader.py`, `diary_cursor.py`, `diary_service.py`, migrazione `a9f8e7d6c5b4`)**:
+  - `GET /trackers/series/summary`: riepilogo leggero senza episodi, trama o `season_logs`, con `credits_summary` compattato a `{id, name}` e contatori/prossimo episodio calcolati lato DB in query batch costanti (`725,7 KB GZip` / `6 MB raw` → **`111,4 KB GZip`** / `438 KB raw` su 216 serie e 14.719 episodi).
+  - `GET /trackers/diary/next` + `GET /trackers/diary/history?cursor=...&limit=30|50`: apertura Diario Mobile in **`8,9 KB GZip`** totali (`0,044 ms` con `Index Scan` su `ix_tv_ep_logs_user_watched`) e cursore ibrido `before_day` + `intra_day` allineato 1:1 con `sortDiaryWatchedHistory` (tetto `MAX_PAGE_ITEMS = 120`, zero inserimenti a metà lista anche nei giorni di import Bingers da 2.200+ episodi, confini mezzanotte `Europe/Rome` calcolati in Python).
+  - `GET /trackers/series/watch-calendar`: endpoint dedicato per il Calendario Visioni Serie TV.
+  - Risposte canoniche sulle mutazioni episodio (`TVEpisodeMutationResponse`: `series_summary`, `diary_entry`, `history_entry`, `removed_log_id`) mantenendo intatto `GET /trackers/series` legacy fino alla `v15.10`.
+- **Frontend Multi-Cache, Code FIFO per Serie & Offline (`seriesKeys.ts`, `seriesCacheUpdates.ts`, `seriesEpisodeQueue.ts`, `indexedDbPersister.ts`)**:
+  - Migrati tutti i consumatori Mobile e Desktop a `useSeriesSummary`, `useSeriesDetail` on-demand (`['trackers', 'series-detail', tmdbId]`, `gcTime: 7 giorni`, `networkMode: 'offlineFirst'`, cap LRU di 25 serie in IndexedDB e avviso cortese offline con guardia `useIsRestoring()`), `useDiaryNext`, `useDiaryHistory` (con deduplica per `log_id`) e `useSeriesWatchCalendarQuery`.
+  - Code HTTP FIFO separate per singola serie (`series-episode-${tmdbId}`) e contatore mutazioni per serie: spunte su Serie A e Serie B viaggiano in parallelo e riconciliano a 0 GET extra.
+  - Suite di test `pytest` (`13/13`) e `Vitest` (`5/5` con `tsconfig.test.json` in `tsc -b`) condividendo un'unica fixture JSON di parità Python ↔ TypeScript.
+
+---
 
 ### [PERF-001] Ottimizzazioni Batch Globali (Zero N+1) & Fix Stato Serie TV Bingers (🟢 Completato — v15.9.6)
 

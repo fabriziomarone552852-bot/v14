@@ -13,7 +13,7 @@ import MobileTVSeriesDashboardSlide from '../components/trackers/series/MobileTV
 import MobileTVSeriesDiarySlide from '../components/trackers/series/MobileTVSeriesDiarySlide';
 import MobileSeriesCatalogModal from '../components/trackers/series/MobileSeriesCatalogModal';
 import type {
-  TVSeries,
+  SeriesSummary,
   UpcomingEpisode,
   TMDBEpisode,
   SeriesDetailTarget,
@@ -27,7 +27,7 @@ import { useTrackerHeader } from '@/context/TrackerHeaderContext';
 import { useMobileHorizontalSlidePages } from '../hooks/useMobileHorizontalSlidePages';
 import { getTopSeriesHighlights } from '@/utils/seriesStatusUtils';
 
-const EMPTY_SERIES: TVSeries[] = [];
+const EMPTY_SERIES: SeriesSummary[] = [];
 
 export const MobileTVSeriesView: React.FC = () => {
   const {
@@ -172,7 +172,7 @@ export const MobileTVSeriesView: React.FC = () => {
   );
 
   const handleOpenDiaryEpisode = useCallback(
-    (s: TVSeries, ep: TMDBEpisode) => {
+    (s: SeriesDetailTarget, ep: TMDBEpisode) => {
       openSeriesDetail(s, 'seasons', ep, undefined, undefined, {
         isStandaloneEpisode: true,
       });
@@ -197,7 +197,7 @@ export const MobileTVSeriesView: React.FC = () => {
           tmdb_id: ep.series_tmdb_id,
           title: ep.series_title,
           poster_path: ep.series_poster_path,
-        } as TVSeries);
+        });
       }
     },
     [series, openSeriesDetail]
@@ -292,7 +292,7 @@ export const MobileTVSeriesView: React.FC = () => {
           items={safeSeries}
           onItemClick={(seriesItem) => {
             setRandomModalOpen(false);
-            openSeriesDetail(seriesItem as TVSeries);
+            openSeriesDetail(seriesItem);
           }}
           modalTitle="Cosa guardare oggi?"
           emptyMessage="Nessuna serie salvata nella libreria."

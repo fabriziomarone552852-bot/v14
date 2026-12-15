@@ -1,13 +1,13 @@
 // src/utils/seriesStatusUtils.ts
-import type { TMDBEpisode, TVSeries } from '@/types/trackers';
+import type { SeriesSummary, TMDBEpisode, TVSeries } from '@/types/trackers';
 import { normalizeMediaStatus } from './mediaStatusTheme';
 
 export type ComputedSeriesWatchStatus = 'to_watch' | 'watching' | 'watched';
 
-export interface TopSeriesHighlights {
-  lastAdded: TVSeries | null;
-  lastWatched: TVSeries | null;
-  lastCompleted: TVSeries | null;
+export interface TopSeriesHighlights<T extends SeriesSummary | TVSeries = SeriesSummary> {
+  lastAdded: T | null;
+  lastWatched: T | null;
+  lastCompleted: T | null;
 }
 
 /**
@@ -18,6 +18,7 @@ export const getRegularEpisodes = (episodes?: TMDBEpisode[] | null): TMDBEpisode
 
 /**
  * Calcola lo stato di visione di una serie basandosi esclusivamente sulle stagioni regolari (Stagione >= 1).
+ * Usato solo nella scheda dettaglio quando gli episodi della singola serie sono caricati.
  */
 export const computeSeriesStatusFromEpisodes = (
   episodes?: TMDBEpisode[] | null
@@ -43,31 +44,38 @@ const toTimestamp = (raw?: string | null): number => {
 /**
  * Restituisce il timestamp di aggiunta in libreria della serie (`added_at` con fallback legacy `created_at`).
  */
-export const getSeriesAddedTimestamp = (s: Partial<TVSeries>): number =>
-  toTimestamp(s.added_at || s.created_at || s.updated_at);
+export const getSeriesAddedTimestamp = (
+  s: Partial<SeriesSummary> | Partial<TVSeries>
+): number => toTimestamp(s.added_at || s.created_at || s.updated_at);
 
 /**
- * Restituisce il massimo timestamp `watched_at` reale tra i log episodi della serie (0 se assente,
- * ad esempio per serie segnate solo in Modalità Storico o senza data).
+ * Restituisce il massimo timestamp `watched_at` reale della serie leggendo direttamente
+ * `last_watched_at` dal riepilogo calcolato dal server (con fallback sui log se chiamato su un dettaglio).
  */
-export const getSeriesLatestWatchTimestamp = (s: TVSeries): number => {
-  let latestEpisodeWatchMs = 0;
-  for (const ep of s.episodes || []) {
-    for (const log of ep.logs || []) {
-      const logMs = toTimestamp(log.watched_at);
-      if (logMs > latestEpisodeWatchMs) {
-        latestEpisodeWatchMs = logMs;
+export const getSeriesLatestWatchTimestamp = (s: SeriesSummary | TVSeries): number => {
+  if ('last_watched_at' in s && s.last_watched_at) {
+    return toTimestamp(s.last_watched_at);
+  }
+  if ('episodes' in s && Array.isArray(s.episodes)) {
+    let latestEpisodeWatchMs = 0;
+    for (const ep of s.episodes) {
+      for (const log of ep.logs || []) {
+        const logMs = toTimestamp(log.watched_at);
+        if (logMs > latestEpisodeWatchMs) {
+          latestEpisodeWatchMs = logMs;
+        }
       }
     }
+    return latestEpisodeWatchMs;
   }
-  return latestEpisodeWatchMs;
+  return 0;
 };
 
 /**
- * Calcola il timestamp dell'ultima attività di visione su una serie (massimo `watched_at` tra i log episodi,
+ * Calcola il timestamp dell'ultima attività di visione su una serie (`last_watched_at`,
  * con fallback su `updated_at` e poi `added_at` per log storici senza data).
  */
-export const getSeriesLastActivityTimestamp = (s: TVSeries): number => {
+export const getSeriesLastActivityTimestamp = (s: SeriesSummary | TVSeries): number => {
   const latestEpisodeWatchMs = getSeriesLatestWatchTimestamp(s);
   if (latestEpisodeWatchMs > 0) return latestEpisodeWatchMs;
   return toTimestamp(s.updated_at || s.added_at || s.created_at);
@@ -77,7 +85,9 @@ export const getSeriesLastActivityTimestamp = (s: TVSeries): number => {
  * Calcola le 3 serie in evidenza ("Ultima aggiunta", "Continua a guardare", "Completata!"),
  * includendo in "Completata!" sia le serie concluse sia quelle giunte "In attesa" di nuove stagioni.
  */
-export const getTopSeriesHighlights = (series?: TVSeries[]): TopSeriesHighlights => {
+export const getTopSeriesHighlights = <T extends SeriesSummary | TVSeries = SeriesSummary>(
+  series?: T[]
+): TopSeriesHighlights<T> => {
   if (!series || series.length === 0) {
     return { lastAdded: null, lastWatched: null, lastCompleted: null };
   }
@@ -87,15 +97,13 @@ export const getTopSeriesHighlights = (series?: TVSeries[]): TopSeriesHighlights
     return diff !== 0 ? diff : (b.id || 0) - (a.id || 0);
   });
 
-  const sortByRecentActivity = (list: TVSeries[]) =>
+  const sortByRecentActivity = (list: T[]) =>
     [...list].sort((a, b) => {
       const aWatchMs = getSeriesLatestWatchTimestamp(a);
       const bWatchMs = getSeriesLatestWatchTimestamp(b);
       const aHasRealWatch = aWatchMs > 0 ? 1 : 0;
       const bHasRealWatch = bWatchMs > 0 ? 1 : 0;
 
-      // Priorità assoluta alle serie con almeno una visione datata reale:
-      // le serie segnate solo in Modalità Storico (o senza data) fungono da fallback solo se non ci sono date reali.
       if (bHasRealWatch !== aHasRealWatch) {
         return bHasRealWatch - aHasRealWatch;
       }

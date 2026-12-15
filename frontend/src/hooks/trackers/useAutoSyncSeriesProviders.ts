@@ -2,10 +2,11 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
-import type { TVSeries } from '@/types/trackers';
+import type { SeriesSummary } from '@/types/trackers';
+import { seriesKeys } from '@/hooks/queries/seriesKeys';
 
 interface SyncSeriesProvidersUpdatedItem {
-  watch_providers: TVSeries['watch_providers'];
+  watch_providers: SeriesSummary['watch_providers'];
   providers_synced_at: string;
 }
 
@@ -15,7 +16,7 @@ interface SyncSeriesProvidersResponse {
   updated_items?: Record<string, SyncSeriesProvidersUpdatedItem>;
 }
 
-const SERIES_QUERY_KEY = ['trackers', 'series'] as const;
+const SERIES_SUMMARY_KEY = seriesKeys.summary();
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_BATCHES_PER_MOUNT = 1;
 const INITIAL_DELAY_MS = 3000;
@@ -37,7 +38,7 @@ function setSessionCooldown(): void {
   }
 }
 
-export const useAutoSyncSeriesProviders = (series: TVSeries[] | undefined): void => {
+export const useAutoSyncSeriesProviders = (series: SeriesSummary[] | undefined): void => {
   const queryClient = useQueryClient();
   const syncInFlightRef = useRef(false);
   const syncBatchesCountRef = useRef(0);
@@ -72,7 +73,7 @@ export const useAutoSyncSeriesProviders = (series: TVSeries[] | undefined): void
           if (cancelled || !res) return;
           const updatedItems = res.updated_items;
           if (updatedItems && Object.keys(updatedItems).length > 0) {
-            queryClient.setQueryData<TVSeries[]>(SERIES_QUERY_KEY, (old) => {
+            queryClient.setQueryData<SeriesSummary[]>(SERIES_SUMMARY_KEY, (old) => {
               if (!old) return old;
               let changed = false;
               const next = old.map((item) => {
@@ -89,7 +90,7 @@ export const useAutoSyncSeriesProviders = (series: TVSeries[] | undefined): void
             });
           } else if (res.synced_count > 0) {
             // Fallback sicuro per deploy sfalsati (backend precedente senza updated_items)
-            void queryClient.invalidateQueries({ queryKey: SERIES_QUERY_KEY });
+            void queryClient.invalidateQueries({ queryKey: SERIES_SUMMARY_KEY });
           } else {
             setSessionCooldown();
           }

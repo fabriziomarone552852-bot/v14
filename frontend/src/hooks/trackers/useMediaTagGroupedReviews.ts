@@ -1,7 +1,7 @@
 // src/hooks/trackers/useMediaTagGroupedReviews.ts
 import { useMemo } from 'react';
 import type { Movie, UserMovieLog } from '@/types/movies';
-import type { TVSeries, TrackerReviewTagItem, UserSeriesLog } from '@/types/trackers';
+import type { SeriesSummary, TVSeries, TrackerReviewTagItem, UserSeriesLog } from '@/types/trackers';
 import type { FilterSelectOption } from '@/utils/trackerFilterUtils';
 import { resolveImageUrl } from '@/utils/imageUtils';
 
@@ -102,7 +102,7 @@ const matchesQuery = (
 export function useMediaTagGroupedReviews(
   tagId: number | null,
   movies: Movie[] | undefined,
-  series: TVSeries[] | undefined,
+  series: ReadonlyArray<SeriesSummary | TVSeries> | undefined,
   searchQuery = ''
 ) {
   return useMemo(() => {

@@ -8,12 +8,13 @@ import { useAuth } from '@/context/AuthContext';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
 import { logger } from '@/utils/logger';
 import {
-  useMySeries,
+  useSeriesSummary,
   useSeriesStats,
   useMyQuotes,
   useMediaLists,
 } from '@/hooks/queries/useTrackersQueries';
-import { type TVSeries, extractSeriesTmdbId } from '@/types/trackers';
+import { seriesKeys } from '@/hooks/queries/seriesKeys';
+import { type SeriesSummary, type TVSeries, extractSeriesTmdbId } from '@/types/trackers';
 import {
   DEFAULT_SERIES_FILTERS,
   hasActiveSeriesFilters,
@@ -27,7 +28,7 @@ import { useSeriesTMDBSearchAndDiscover } from './useSeriesTMDBSearchAndDiscover
 import type { UserStreamingProvider } from '@/types/auth';
 
 const EMPTY_PROVIDERS: readonly UserStreamingProvider[] = [];
-const SERIES_QUERY_KEY = ['trackers', 'series'] as const;
+const SERIES_SUMMARY_KEY = seriesKeys.summary();
 
 export interface UseTVSeriesPageLogicOptions {
   /** Se false (es. viste mobile dove il catalogo ha il proprio filtro), salta il calcolo di `displaySeries`. */
@@ -41,13 +42,14 @@ export const useTVSeriesPageLogic = (options?: UseTVSeriesPageLogicOptions) => {
   const queryClient = useQueryClient();
   const { deleteSeries } = useTrackersMutations();
 
-  const { data: series, isLoading, isError } = useMySeries();
+  const { data: series, isLoading, isError } = useSeriesSummary();
   useAutoSyncSeriesProviders(series);
   useAutoSyncTrackerCredits(
     series,
     '/trackers/series/sync-credits',
-    SERIES_QUERY_KEY,
-    Boolean(series && series.length > 0)
+    SERIES_SUMMARY_KEY,
+    Boolean(series && series.length > 0),
+    { compactCredits: true }
   );
   const { data: statsData } = useSeriesStats();
   const { data: myQuotes } = useMyQuotes();
@@ -86,28 +88,30 @@ export const useTVSeriesPageLogic = (options?: UseTVSeriesPageLogicOptions) => {
       );
     },
     onMutate: async (payload: { tmdb_id: number; status: string }) => {
-      await queryClient.cancelQueries({ queryKey: ['trackers', 'series'] });
-      const previousSeries = queryClient.getQueryData<TVSeries[]>(['trackers', 'series']);
+      await queryClient.cancelQueries({ queryKey: SERIES_SUMMARY_KEY });
+      const previousSeries = queryClient.getQueryData<SeriesSummary[]>(SERIES_SUMMARY_KEY);
 
       const seriesDetails =
         tmdbSearch.searchResults?.results?.find((s) => s.id === payload.tmdb_id) ||
         tmdbSearch.discoverData?.results?.find((s) => s.id === payload.tmdb_id);
 
       if (seriesDetails) {
-        queryClient.setQueryData<TVSeries[]>(['trackers', 'series'], (old) => {
-          const newSeries: Partial<TVSeries> = {
+        queryClient.setQueryData<SeriesSummary[]>(SERIES_SUMMARY_KEY, (old) => {
+          const newSeries: SeriesSummary = {
             id: -Math.floor(Math.random() * 100000),
             tmdb_id: seriesDetails.id,
             title: seriesDetails.name,
             original_title: seriesDetails.original_name || '',
-            overview: seriesDetails.overview || '',
             poster_path: seriesDetails.poster_path || '',
             backdrop_path: seriesDetails.backdrop_path || '',
             status: payload.status,
             added_at: new Date().toISOString(),
-            episodes: [],
+            episodes_total: 0,
+            episodes_aired: 0,
+            episodes_watched: 0,
+            watched_minutes: 0,
           };
-          return [newSeries as TVSeries, ...(old || [])];
+          return [newSeries, ...(old || [])];
         });
       }
       return { previousSeries };
@@ -115,15 +119,16 @@ export const useTVSeriesPageLogic = (options?: UseTVSeriesPageLogicOptions) => {
     onError: (
       err: unknown,
       _variables: { tmdb_id: number; status: string },
-      context: { previousSeries: TVSeries[] | undefined } | undefined
+      context: { previousSeries: SeriesSummary[] | undefined } | undefined
     ) => {
       if (context?.previousSeries) {
-        queryClient.setQueryData(['trackers', 'series'], context.previousSeries);
+        queryClient.setQueryData(SERIES_SUMMARY_KEY, context.previousSeries);
       }
       logger.error('Error adding series:', err);
     },
     onSuccess: (response: TVSeries | null) => {
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'series'] });
+      void queryClient.invalidateQueries({ queryKey: SERIES_SUMMARY_KEY });
+      void queryClient.invalidateQueries({ queryKey: seriesKeys.diaryNext() });
 
       if (detailNav.detailModalSeries && response) {
         const currentTmdbId = extractSeriesTmdbId(detailNav.detailModalSeries);
@@ -134,7 +139,7 @@ export const useTVSeriesPageLogic = (options?: UseTVSeriesPageLogicOptions) => {
       }
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['trackers', 'series'] });
+      void queryClient.invalidateQueries({ queryKey: SERIES_SUMMARY_KEY });
     },
   });
 
@@ -196,7 +201,7 @@ export const useTVSeriesPageLogic = (options?: UseTVSeriesPageLogicOptions) => {
   };
 
   const handleRetry = () => {
-    queryClient.invalidateQueries({ queryKey: ['trackers', 'series'] });
+    void queryClient.invalidateQueries({ queryKey: SERIES_SUMMARY_KEY });
   };
 
   return {

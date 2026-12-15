@@ -2,7 +2,7 @@ import React from 'react';
 import { CheckCircle2, Film, Tv } from 'lucide-react';
 import type { PersonCreditMovieItem, PersonCreditSeriesItem } from '@/types/people';
 import type { Movie } from '@/types/movies';
-import type { TVSeries } from '@/types/trackers';
+import type { SeriesSummary, TVSeries } from '@/types/trackers';
 
 type CreditGridVariant = 'movie' | 'tv';
 
@@ -24,7 +24,7 @@ export interface PersonCreditCardGridProps {
   movieCredits?: PersonCreditMovieItem[];
   tvCredits?: PersonCreditSeriesItem[];
   trackedMoviesByTmdb?: Map<number, Movie>;
-  trackedSeriesByTmdb?: Map<number, TVSeries>;
+  trackedSeriesByTmdb?: Map<number, SeriesSummary | TVSeries>;
   onSelect: (tmdbId: number) => void;
 }
 

@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { TVSeries, TMDBEpisode } from '@/types/trackers';
+import type { SeriesDetailTarget, SeriesSummary, TMDBEpisode } from '@/types/trackers';
 import type { TabType } from '@/components/trackers/series/detail';
 
 export const useSeriesUrlParams = (
-  series: TVSeries[] | undefined,
+  series: SeriesSummary[] | undefined,
   detailModalOpen: boolean,
   openSeriesDetail: (
-    series: TVSeries | Partial<TVSeries>,
+    series: SeriesDetailTarget,
     tab?: TabType,
     episode?: TMDBEpisode,
     reviewLogId?: number,
@@ -28,17 +28,22 @@ export const useSeriesUrlParams = (
     const openSeason = searchParams.get('open_season');
     const openReviewLogId = searchParams.get('open_review_log_id');
     const matchedSeries = series.find((s) => String(s.tmdb_id) === tmdbIdParam);
-    const targetSeries: TVSeries | Partial<TVSeries> =
-      matchedSeries || ({ tmdb_id: Number(tmdbIdParam) } as Partial<TVSeries>);
+    const targetSeries: SeriesDetailTarget =
+      matchedSeries || { tmdb_id: Number(tmdbIdParam) };
 
     if (!detailModalOpen) {
-      if (openEpisode && matchedSeries) {
+      if (openEpisode) {
         const epId = Number(openEpisode);
-        const foundEp = matchedSeries.episodes?.find((e) => e.id === epId);
+        const placeholderEp: TMDBEpisode = {
+          id: epId,
+          series_tmdb_id: Number(tmdbIdParam),
+          season_number: 0,
+          episode_number: 0,
+        };
         openSeriesDetail(
           targetSeries,
           'seasons',
-          foundEp,
+          placeholderEp,
           openReviewLogId ? Number(openReviewLogId) : undefined,
           undefined,
           { isStandaloneEpisode: true }
@@ -62,7 +67,6 @@ export const useSeriesUrlParams = (
         openSeriesDetail(targetSeries);
       }
     }
-    // Clean up URL params after consuming
     setSearchParams({}, { replace: true });
   }, [series, searchParams, detailModalOpen, openSeriesDetail, setSearchParams]);
 };

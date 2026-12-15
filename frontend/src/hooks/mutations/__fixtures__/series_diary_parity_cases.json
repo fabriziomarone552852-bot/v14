@@ -1,0 +1,297 @@
+{
+  "reference_now_utc": "2026-12-15T14:00:00Z",
+  "reference_today_rome": "2026-12-15",
+  "series_progress_cases": [
+    {
+      "name": "unstarted_normal",
+      "series": {
+        "tmdb_id": 10,
+        "tmdb_status": "Ended",
+        "first_air_date": "2020-01-10",
+        "tracking_status": "to_watch",
+        "is_rewatching": false,
+        "added_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-01T10:00:00Z"
+      },
+      "episodes": [
+        { "id": 100, "season_number": 0, "episode_number": 1, "air_date": "2020-01-01", "runtime": 30, "watch_count": 0, "last_watched_at": null },
+        { "id": 101, "season_number": 1, "episode_number": 1, "air_date": "2020-01-10", "runtime": 45, "watch_count": 0, "last_watched_at": null },
+        { "id": 102, "season_number": 1, "episode_number": 2, "air_date": "2020-01-17", "runtime": 50, "watch_count": 0, "last_watched_at": null },
+        { "id": 103, "season_number": 1, "episode_number": 3, "air_date": "2020-01-24", "runtime": 45, "watch_count": 0, "last_watched_at": null }
+      ],
+      "expected": {
+        "status": "to_watch",
+        "episodes_total": 3,
+        "episodes_aired": 3,
+        "episodes_watched": 0,
+        "watched_minutes": 0,
+        "last_watched_at": null,
+        "next_episode_id": 101,
+        "diary": {
+          "section": "unstarted",
+          "episode_id": 101,
+          "remaining_after": 2,
+          "is_new_release": false
+        }
+      }
+    },
+    {
+      "name": "watching_recent",
+      "series": {
+        "tmdb_id": 20,
+        "tmdb_status": "Returning Series",
+        "first_air_date": "2026-11-01",
+        "tracking_status": "watching",
+        "is_rewatching": false,
+        "added_at": "2026-11-01T10:00:00Z",
+        "updated_at": "2026-12-10T20:00:00Z"
+      },
+      "episodes": [
+        { "id": 201, "season_number": 1, "episode_number": 1, "air_date": "2026-11-01", "runtime": 42, "watch_count": 1, "last_watched_at": "2026-12-10T20:00:00Z" },
+        { "id": 202, "season_number": 1, "episode_number": 2, "air_date": "2026-11-08", "runtime": 44, "watch_count": 0, "last_watched_at": null },
+        { "id": 203, "season_number": 1, "episode_number": 3, "air_date": "2026-11-15", "runtime": 45, "watch_count": 0, "last_watched_at": null },
+        { "id": 204, "season_number": 1, "episode_number": 4, "air_date": "2026-12-25", "runtime": 45, "watch_count": 0, "last_watched_at": null }
+      ],
+      "expected": {
+        "status": "watching",
+        "episodes_total": 4,
+        "episodes_aired": 3,
+        "episodes_watched": 1,
+        "watched_minutes": 42,
+        "last_watched_at": "2026-12-10T20:00:00Z",
+        "next_episode_id": 202,
+        "diary": {
+          "section": "next",
+          "episode_id": 202,
+          "remaining_after": 1,
+          "is_new_release": false
+        }
+      }
+    },
+    {
+      "name": "watching_stale_on_hold",
+      "series": {
+        "tmdb_id": 30,
+        "tmdb_status": "Ended",
+        "first_air_date": "2022-05-01",
+        "tracking_status": "watching",
+        "is_rewatching": false,
+        "added_at": "2026-09-01T10:00:00Z",
+        "updated_at": "2026-10-10T20:00:00Z"
+      },
+      "episodes": [
+        { "id": 301, "season_number": 1, "episode_number": 1, "air_date": "2022-05-01", "runtime": 50, "watch_count": 1, "last_watched_at": "2026-10-10T20:00:00Z" },
+        { "id": 302, "season_number": 1, "episode_number": 2, "air_date": "2022-05-08", "runtime": 50, "watch_count": 0, "last_watched_at": null }
+      ],
+      "expected": {
+        "status": "watching",
+        "episodes_total": 2,
+        "episodes_aired": 2,
+        "episodes_watched": 1,
+        "watched_minutes": 50,
+        "last_watched_at": "2026-10-10T20:00:00Z",
+        "next_episode_id": 302,
+        "diary": {
+          "section": "on_hold",
+          "episode_id": 302,
+          "remaining_after": 0,
+          "is_new_release": false
+        }
+      }
+    },
+    {
+      "name": "caught_up_new_release_recent",
+      "series": {
+        "tmdb_id": 40,
+        "tmdb_status": "Returning Series",
+        "first_air_date": "2025-01-01",
+        "tracking_status": "watching",
+        "is_rewatching": false,
+        "added_at": "2025-01-01T10:00:00Z",
+        "updated_at": "2026-09-01T20:00:00Z"
+      },
+      "episodes": [
+        { "id": 401, "season_number": 1, "episode_number": 1, "air_date": "2025-01-01", "runtime": 40, "watch_count": 1, "last_watched_at": "2026-09-01T20:00:00Z" },
+        { "id": 402, "season_number": 2, "episode_number": 1, "air_date": "2026-12-10", "runtime": 45, "watch_count": 0, "last_watched_at": null }
+      ],
+      "expected": {
+        "status": "watching",
+        "episodes_total": 2,
+        "episodes_aired": 2,
+        "episodes_watched": 1,
+        "watched_minutes": 40,
+        "last_watched_at": "2026-09-01T20:00:00Z",
+        "next_episode_id": 402,
+        "diary": {
+          "section": "next",
+          "episode_id": 402,
+          "remaining_after": 0,
+          "is_new_release": true
+        }
+      }
+    },
+    {
+      "name": "caught_up_only_future_or_tba_returning",
+      "series": {
+        "tmdb_id": 50,
+        "tmdb_status": "Returning Series",
+        "first_air_date": "2026-11-01",
+        "tracking_status": "watched",
+        "is_rewatching": false,
+        "added_at": "2026-11-01T10:00:00Z",
+        "updated_at": "2026-12-01T20:00:00Z"
+      },
+      "episodes": [
+        { "id": 500, "season_number": 0, "episode_number": 1, "air_date": "2026-11-01", "runtime": 20, "watch_count": 0, "last_watched_at": null },
+        { "id": 501, "season_number": 1, "episode_number": 1, "air_date": "2026-11-01", "runtime": 55, "watch_count": 1, "last_watched_at": "2026-12-01T20:00:00Z" },
+        { "id": 502, "season_number": 1, "episode_number": 2, "air_date": "2026-12-28", "runtime": 55, "watch_count": 0, "last_watched_at": null },
+        { "id": 503, "season_number": 2, "episode_number": 1, "air_date": null, "runtime": null, "watch_count": 0, "last_watched_at": null }
+      ],
+      "expected": {
+        "status": "watched",
+        "episodes_total": 3,
+        "episodes_aired": 1,
+        "episodes_watched": 1,
+        "watched_minutes": 55,
+        "last_watched_at": "2026-12-01T20:00:00Z",
+        "next_episode_id": 502,
+        "diary": null
+      }
+    },
+    {
+      "name": "ended_series_tba_episode_available",
+      "series": {
+        "tmdb_id": 60,
+        "tmdb_status": "Ended",
+        "first_air_date": "2019-04-01",
+        "tracking_status": "watching",
+        "is_rewatching": false,
+        "added_at": "2026-09-15T10:00:00Z",
+        "updated_at": "2026-10-01T20:00:00Z"
+      },
+      "episodes": [
+        { "id": 601, "season_number": 1, "episode_number": 1, "air_date": "2019-04-01", "runtime": 30, "watch_count": 1, "last_watched_at": "2026-10-01T20:00:00Z" },
+        { "id": 602, "season_number": 1, "episode_number": 2, "air_date": null, "runtime": 30, "watch_count": 0, "last_watched_at": null }
+      ],
+      "expected": {
+        "status": "watching",
+        "episodes_total": 2,
+        "episodes_aired": 2,
+        "episodes_watched": 1,
+        "watched_minutes": 30,
+        "last_watched_at": "2026-10-01T20:00:00Z",
+        "next_episode_id": 602,
+        "diary": {
+          "section": "on_hold",
+          "episode_id": 602,
+          "remaining_after": 0,
+          "is_new_release": false
+        }
+      }
+    },
+    {
+      "name": "historic_only_null_watched_at",
+      "series": {
+        "tmdb_id": 70,
+        "tmdb_status": "Ended",
+        "first_air_date": "2018-01-01",
+        "tracking_status": "watching",
+        "is_rewatching": false,
+        "added_at": "2026-12-14T10:00:00Z",
+        "updated_at": "2026-12-14T10:00:00Z"
+      },
+      "episodes": [
+        { "id": 701, "season_number": 1, "episode_number": 1, "air_date": "2018-01-01", "runtime": 25, "watch_count": 1, "last_watched_at": null },
+        { "id": 702, "season_number": 1, "episode_number": 2, "air_date": "2018-01-08", "runtime": 25, "watch_count": 0, "last_watched_at": null },
+        { "id": 703, "season_number": 1, "episode_number": 3, "air_date": "2018-01-15", "runtime": 25, "watch_count": 0, "last_watched_at": null }
+      ],
+      "expected": {
+        "status": "watching",
+        "episodes_total": 3,
+        "episodes_aired": 3,
+        "episodes_watched": 1,
+        "watched_minutes": 25,
+        "last_watched_at": null,
+        "next_episode_id": 702,
+        "diary": {
+          "section": "on_hold",
+          "episode_id": 702,
+          "remaining_after": 1,
+          "is_new_release": false
+        }
+      }
+    },
+    {
+      "name": "rewatch_active_mid_cycle",
+      "series": {
+        "tmdb_id": 80,
+        "tmdb_status": "Ended",
+        "first_air_date": "2015-03-01",
+        "tracking_status": "watched",
+        "is_rewatching": true,
+        "added_at": "2025-05-01T10:00:00Z",
+        "updated_at": "2026-12-14T21:00:00Z"
+      },
+      "episodes": [
+        { "id": 801, "season_number": 1, "episode_number": 1, "air_date": "2015-03-01", "runtime": 40, "watch_count": 2, "last_watched_at": "2026-12-14T21:00:00Z" },
+        { "id": 802, "season_number": 1, "episode_number": 2, "air_date": "2015-03-08", "runtime": 40, "watch_count": 1, "last_watched_at": "2025-05-01T20:00:00Z" },
+        { "id": 803, "season_number": 1, "episode_number": 3, "air_date": "2015-03-15", "runtime": 40, "watch_count": 1, "last_watched_at": "2025-05-02T20:00:00Z" }
+      ],
+      "expected": {
+        "status": "watched",
+        "episodes_total": 3,
+        "episodes_aired": 3,
+        "episodes_watched": 3,
+        "watched_minutes": 160,
+        "last_watched_at": "2026-12-14T21:00:00Z",
+        "next_episode_id": null,
+        "diary": {
+          "section": "next",
+          "episode_id": 802,
+          "remaining_after": 1,
+          "is_new_release": false
+        }
+      }
+    },
+    {
+      "name": "dropped_series",
+      "series": {
+        "tmdb_id": 90,
+        "tmdb_status": "Ended",
+        "first_air_date": "2021-01-01",
+        "tracking_status": "dropped",
+        "is_rewatching": false,
+        "added_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-12T20:00:00Z"
+      },
+      "episodes": [
+        { "id": 901, "season_number": 1, "episode_number": 1, "air_date": "2021-01-01", "runtime": 45, "watch_count": 1, "last_watched_at": "2026-12-12T20:00:00Z" },
+        { "id": 902, "season_number": 1, "episode_number": 2, "air_date": "2021-01-08", "runtime": 45, "watch_count": 0, "last_watched_at": null }
+      ],
+      "expected": {
+        "status": "dropped",
+        "episodes_total": 2,
+        "episodes_aired": 2,
+        "episodes_watched": 1,
+        "watched_minutes": 45,
+        "last_watched_at": "2026-12-12T20:00:00Z",
+        "next_episode_id": 902,
+        "diary": null
+      }
+    }
+  ],
+  "giant_day_ordering_case": {
+    "description": "Giorno con orari intrecciati su più serie, log_id non monotoni rispetto a stagione/episodio e rewatch nello stesso giorno (fuso Europe/Rome CEST +02:00 il 2026-08-07)",
+    "items": [
+      { "log_id": 50, "series_tmdb_id": 100, "season_number": 1, "episode_number": 1, "watched_at": "2026-08-07T08:00:00Z" },
+      { "log_id": 51, "series_tmdb_id": 200, "season_number": 1, "episode_number": 3, "watched_at": "2026-08-07T12:00:00Z" },
+      { "log_id": 52, "series_tmdb_id": 200, "season_number": 1, "episode_number": 1, "watched_at": "2026-08-07T12:00:00Z" },
+      { "log_id": 49, "series_tmdb_id": 200, "season_number": 1, "episode_number": 2, "watched_at": "2026-08-07T12:00:00Z" },
+      { "log_id": 60, "series_tmdb_id": 100, "season_number": 1, "episode_number": 2, "watched_at": "2026-08-07T16:00:00Z" },
+      { "log_id": 55, "series_tmdb_id": 300, "season_number": 2, "episode_number": 1, "watched_at": "2026-08-07T12:00:00Z" },
+      { "log_id": 70, "series_tmdb_id": 100, "season_number": 1, "episode_number": 1, "watched_at": "2026-08-07T15:00:00Z" },
+      { "log_id": 80, "series_tmdb_id": 400, "season_number": 1, "episode_number": 1, "watched_at": "2026-08-06T22:30:00Z" }
+    ],
+    "expected_ordered_log_ids": [80, 52, 49, 51, 55, 50, 70, 60]
+  }
+}

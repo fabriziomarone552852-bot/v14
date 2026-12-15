@@ -2,7 +2,8 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import type {
-  TVSeries,
+  SeriesDetailTarget,
+  SeriesSummary,
   MediaList,
   TMDBPaginatedSearch,
 } from '@/types/trackers';
@@ -20,7 +21,7 @@ export interface MobileTVSeriesSearchModalProps {
   onFilterChange: (newFilters: MediaFilterState) => void;
   onReset: () => void;
   hasActiveFilters: boolean;
-  series: TVSeries[];
+  series: SeriesSummary[];
   myLists?: MediaList[];
   debouncedQuery: string;
   setDebouncedQuery: (q: string) => void;
@@ -28,7 +29,7 @@ export interface MobileTVSeriesSearchModalProps {
   discoverData?: TMDBPaginatedSearch | null;
   isSearchLoading: boolean;
   isDiscoverLoading: boolean;
-  onCardClick: (mockSeries: Partial<TVSeries>) => void;
+  onCardClick: (mockSeries: SeriesDetailTarget) => void;
   onAddClick: (tmdbId: number, e: React.MouseEvent) => void;
   onToggleTrack?: (tmdbId: number, isTracked: boolean, e: React.MouseEvent) => void;
   hasMoreResults?: boolean;

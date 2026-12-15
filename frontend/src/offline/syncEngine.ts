@@ -5,6 +5,7 @@ import { getApiBaseUrl } from '@/api/client';
 import { useOutboxStore } from './outboxStore';
 import { useNetworkStore } from './networkManager';
 import { invalidateAllViews } from '@/utils/queryCacheUtils';
+import { resetAndInvalidateSeriesBulk } from '@/hooks/mutations/seriesCacheUpdates';
 
 let isSyncing = false;
 let queryClientRef: QueryClient | null = null;
@@ -60,6 +61,8 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
   const baseUrl = getApiBaseUrl();
   const token = localStorage.getItem('token');
 
+  let touchedTrackers = false;
+
   for (const item of pendingItems) {
     await outboxStore.updateItem(item.id, { status: 'syncing' });
 
@@ -85,6 +88,9 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
       await outboxStore.dequeue(item.id);
       succeeded++;
       processed++;
+      if (item.url.includes('/trackers/')) {
+        touchedTrackers = true;
+      }
 
       // Invalida le cache interessate
       if (qc) {
@@ -144,6 +150,10 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
     networkStore.setLastSyncedAt(Date.now());
     if (qc) {
       invalidateAllViews(qc);
+      if (touchedTrackers) {
+        resetAndInvalidateSeriesBulk(qc);
+        void qc.invalidateQueries({ queryKey: ['trackers', 'movies'] });
+      }
     }
     // Emetti evento per notifiche UI
     if (typeof window !== 'undefined') {

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { TVSeries, MediaList } from '@/types/trackers';
+import type { SeriesSummary, MediaList } from '@/types/trackers';
 import type { MediaFilterState } from '@/hooks/trackers/useMediaFilterOptions';
 import {
   calculateSeriesRating,
@@ -25,15 +25,15 @@ export type FilteredTVSeriesTab =
   | 'waiting'
   | 'completed';
 
-const EMPTY_SERIES: TVSeries[] = [];
+const EMPTY_SERIES: SeriesSummary[] = [];
 
 export const useFilteredTVSeries = (
-  series: TVSeries[] | undefined,
+  series: SeriesSummary[] | undefined,
   filters: MediaFilterState,
   activeTab: FilteredTVSeriesTab,
   myLists: MediaList[] | undefined,
   enabled: boolean = true
-): TVSeries[] => {
+): SeriesSummary[] => {
   return useMemo(() => {
     if (!enabled) return EMPTY_SERIES;
     const displaySeries = (series || []).filter((s) => {

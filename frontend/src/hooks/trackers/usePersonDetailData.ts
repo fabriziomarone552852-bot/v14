@@ -6,10 +6,10 @@ import type {
   PersonDetailResponse,
 } from '@/types/people';
 import type { Movie } from '@/types/movies';
-import type { TVSeries } from '@/types/trackers';
+import type { SeriesSummary } from '@/types/trackers';
 import { usePersonDetail } from '@/hooks/queries/usePeopleQueries';
 import { useMyMovies } from '@/hooks/queries/useMovieQueries';
-import { useMySeries } from '@/hooks/queries/useTrackersQueries';
+import { useSeriesSummary } from '@/hooks/queries/useTrackersQueries';
 
 export const formatPersonBirthDate = (isoDate?: string | null): string | null => {
   if (!isoDate) return null;
@@ -31,7 +31,7 @@ export interface UsePersonDetailDataResult {
   movieCredits: PersonCreditMovieItem[];
   tvCredits: PersonCreditSeriesItem[];
   trackedMoviesByTmdb: Map<number, Movie>;
-  trackedSeriesByTmdb: Map<number, TVSeries>;
+  trackedSeriesByTmdb: Map<number, SeriesSummary>;
   displayName: string;
   profilePath: string | null | undefined;
   birthDateLabel: string | null;
@@ -51,7 +51,7 @@ export function usePersonDetailData(
 
   const { data: detail, isLoading, isError } = usePersonDetail(person.id, true);
   const { data: myMovies = [] } = useMyMovies();
-  const { data: mySeries = [] } = useMySeries();
+  const { data: mySeries = [] } = useSeriesSummary();
 
   const trackedMoviesByTmdb = useMemo(
     () => new Map<number, Movie>(myMovies.map((m) => [m.tmdb_id, m])),
@@ -59,7 +59,7 @@ export function usePersonDetailData(
   );
 
   const trackedSeriesByTmdb = useMemo(
-    () => new Map<number, TVSeries>(mySeries.map((s) => [s.tmdb_id, s])),
+    () => new Map<number, SeriesSummary>(mySeries.map((s) => [s.tmdb_id, s])),
     [mySeries]
   );
 

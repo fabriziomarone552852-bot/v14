@@ -23,6 +23,7 @@ void cleanupLegacyMonolithicCache();
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      networkMode: 'offlineFirst', // Legge sempre prima IndexedDB anche all'avvio in Modalità Aereo
       refetchOnWindowFocus: true,
       staleTime: 1000 * 60 * 5, // 5 minuti
       gcTime: 1000 * 60 * 60 * 24 * 7, // 7 giorni di conservazione per consultazione offline

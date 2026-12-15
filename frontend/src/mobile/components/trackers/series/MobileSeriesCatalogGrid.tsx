@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import type { TVSeries } from '@/types/trackers';
+import type { SeriesSummary } from '@/types/trackers';
 import { TvIcon, CheckCircleIcon } from '@/components/shared/utils/Icons';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { resolveImageUrl } from '@/utils/imageUtils';
@@ -11,8 +11,8 @@ import { useLongPress } from '@/mobile/hooks/useLongPress';
 import { useProgressiveRenderCount } from '@/mobile/hooks/useProgressiveRenderCount';
 
 export interface MobileSeriesCatalogGridProps {
-  series: TVSeries[];
-  onSelectSeries: (series: TVSeries) => void;
+  series: SeriesSummary[];
+  onSelectSeries: (series: SeriesSummary) => void;
   hasActiveFilters: boolean;
   onResetFilters?: () => void;
   emptyMessage?: string;
@@ -24,12 +24,12 @@ export interface MobileSeriesCatalogGridProps {
 interface CatalogSection {
   id: string;
   title: string;
-  items: TVSeries[];
+  items: SeriesSummary[];
 }
 
 interface CatalogGridItemProps {
-  item: TVSeries;
-  onSelectSeries: (series: TVSeries) => void;
+  item: SeriesSummary;
+  onSelectSeries: (series: SeriesSummary) => void;
   isSelected?: boolean;
   isSelectionActive?: boolean;
   onToggleSelectSeries?: (tmdbId: number) => void;
@@ -38,7 +38,7 @@ interface CatalogGridItemProps {
 const isTmdbPosterPath = (raw: string): boolean =>
   !raw.startsWith('http') && !raw.startsWith('data:') && !raw.startsWith('/uploads');
 
-const getSeriesPosterInfo = (item: TVSeries): { src: string | null; srcSet?: string } => {
+const getSeriesPosterInfo = (item: SeriesSummary): { src: string | null; srcSet?: string } => {
   const raw = item.custom_poster_path || item.poster_path;
   if (!raw) return { src: null };
   if (isTmdbPosterPath(raw)) {
@@ -175,11 +175,11 @@ export const MobileSeriesCatalogGrid: React.FC<MobileSeriesCatalogGridProps> = (
   // 4. Completate (verdi)
   // 5. Abbandonate (rossi, in coda con pillola dedicata)
   const sections: CatalogSection[] = useMemo(() => {
-    const inVisione: TVSeries[] = [];
-    const inLista: TVSeries[] = [];
-    const inAttesa: TVSeries[] = [];
-    const completate: TVSeries[] = [];
-    const abbandonate: TVSeries[] = [];
+    const inVisione: SeriesSummary[] = [];
+    const inLista: SeriesSummary[] = [];
+    const inAttesa: SeriesSummary[] = [];
+    const completate: SeriesSummary[] = [];
+    const abbandonate: SeriesSummary[] = [];
 
     series.forEach((item) => {
       const st = normalizeMediaStatus(item.status, item.tmdb_status);
@@ -218,7 +218,7 @@ export const MobileSeriesCatalogGrid: React.FC<MobileSeriesCatalogGridProps> = (
     return sections
       .map((sec) => {
         if (remaining <= 0 || sec.items.length === 0) {
-          return { ...sec, items: [] as TVSeries[] };
+          return { ...sec, items: [] as SeriesSummary[] };
         }
         const slice = sec.items.slice(0, remaining);
         remaining -= slice.length;
