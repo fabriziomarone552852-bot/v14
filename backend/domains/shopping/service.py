@@ -327,12 +327,15 @@ def _normalize_name(value: str) -> str:
 # ------------------------------------------------------------------ Groups
 def list_groups(db: Session, current_user: User) -> List[dict]:
     groups = repo.list_groups(db, current_user.id)
+    non_owned_ids = [g.id for g in groups if g.owner_id != current_user.id]
+    roles_map = repo.get_user_roles_in_groups_batch(db, non_owned_ids, current_user.id)
+
     res = []
     for g in groups:
         if g.owner_id == current_user.id:
             role = "owner"
         else:
-            role = repo.get_user_role_code_in_group(db, g.id, current_user.id) or "reader"
+            role = roles_map.get(g.id) or "reader"
 
         res.append({
             "id": g.id,
@@ -635,7 +638,8 @@ def get_or_create_default_list(db: Session, current_user: User) -> ShoppingList:
 
 
 def list_lists(db: Session, current_user: User) -> List[ShoppingList]:
-    get_or_create_default_list(db, current_user)
+    if not repo.has_default_list(db, current_user.id):
+        get_or_create_default_list(db, current_user)
     return repo.list_lists(db, current_user.id)
 
 
@@ -1697,7 +1701,6 @@ def list_item_batches(
 def list_all_batches(db: Session, current_user: User) -> list:
     """Restituisce tutti i prezzi/batch registrati dall'utente o nei suoi gruppi."""
     from decimal import Decimal as D
-    admin_ids = [u.id for u in db.query(User).filter(User.is_superuser == True, User.deleted_at.is_(None)).all()]
     batches = repo.list_all_batches_for_user(db, current_user.id)
     result = []
     for b in batches:
@@ -1800,11 +1803,13 @@ def _enrich_products_with_last_purchases(db: Session, products: List[ShoppingPro
         return products
 
     product_ids = [p.id for p in products]
+    products_by_id = {p.id: p for p in products}
 
     batches = (
         db.query(InventoryBatch)
         .options(
             selectinload(InventoryBatch.supplier),
+            selectinload(InventoryBatch.brand),
             selectinload(InventoryBatch.list_item),
         )
         .filter(
@@ -1824,6 +1829,10 @@ def _enrich_products_with_last_purchases(db: Session, products: List[ShoppingPro
         if pid not in latest_by_product:
             latest_by_product[pid] = b
 
+        p = products_by_id.get(pid)
+        if not p or not p.product_brands:
+            continue
+
         item_name = b.list_item.name_normalized.strip().lower() if b.list_item and b.list_item.name_normalized else ""
         extracted_brand_name = None
         if "(" in item_name and ")" in item_name:
@@ -1832,36 +1841,34 @@ def _enrich_products_with_last_purchases(db: Session, products: List[ShoppingPro
         sup_id = b.supplier_id
         sup_name = b.supplier.name_normalized.strip().lower() if b.supplier and b.supplier.name_normalized else ""
 
-        for p in products:
-            if p.id == pid and p.product_brands:
-                for pb in p.product_brands:
-                    b_id = pb.brand_id
-                    b_name = pb.brand.name_normalized.strip().lower() if pb.brand and pb.brand.name_normalized else ""
+        for pb in p.product_brands:
+            b_id = pb.brand_id
+            b_name = pb.brand.name_normalized.strip().lower() if pb.brand and pb.brand.name_normalized else ""
 
-                    is_match = False
-                    # 0. Match prioritario e diretto sul brand_id del lotto
-                    if getattr(b, "brand_id", None) and b.brand_id == b_id:
-                        is_match = True
-                    # 1. Match diretto su supplier_id del lotto == brand_id del marchio (per insegne/Private Label)
-                    elif sup_id and b_id and sup_id == b_id:
-                        is_match = True
-                    # 2. Match su nome del fornitore del lotto == nome del marchio
-                    elif sup_name and b_name and sup_name == b_name:
-                        is_match = True
-                    # 3. Match su marchio estratto tra parentesi nel nome dell'articolo (es. 'cipolle dorate (coop)')
-                    elif extracted_brand_name and b_name and extracted_brand_name == b_name:
-                        is_match = True
-                    # 4. Match testuale se il nome del brand compare nel nome dell'item
-                    elif b_name and len(b_name) >= 3 and b_name in item_name:
-                        is_match = True
-                    # 5. Se il prodotto ha un unico brand censito, tutti i lotti appartengono a quel brand
-                    elif len(p.product_brands) == 1:
-                        is_match = True
+            is_match = False
+            # 0. Match prioritario e diretto sul brand_id del lotto
+            if getattr(b, "brand_id", None) and b.brand_id == b_id:
+                is_match = True
+            # 1. Match diretto su supplier_id del lotto == brand_id del marchio (per insegne/Private Label)
+            elif sup_id and b_id and sup_id == b_id:
+                is_match = True
+            # 2. Match su nome del fornitore del lotto == nome del marchio
+            elif sup_name and b_name and sup_name == b_name:
+                is_match = True
+            # 3. Match su marchio estratto tra parentesi nel nome dell'articolo (es. 'cipolle dorate (coop)')
+            elif extracted_brand_name and b_name and extracted_brand_name == b_name:
+                is_match = True
+            # 4. Match testuale se il nome del brand compare nel nome dell'item
+            elif b_name and len(b_name) >= 3 and b_name in item_name:
+                is_match = True
+            # 5. Se il prodotto ha un unico brand censito, tutti i lotti appartengono a quel brand
+            elif len(p.product_brands) == 1:
+                is_match = True
 
-                    if is_match:
-                        key = (pid, pb.brand_id)
-                        if key not in latest_by_product_brand:
-                            latest_by_product_brand[key] = b
+            if is_match:
+                key = (pid, pb.brand_id)
+                if key not in latest_by_product_brand:
+                    latest_by_product_brand[key] = b
 
     for p in products:
         overall_b = latest_by_product.get(p.id)
@@ -2030,15 +2037,28 @@ def unlink_product_brand(
 
 # ------------------------------------------------------------------ Config
 def get_config_bundle(db: Session) -> ShoppingConfigBundle:
+    opts = repo.get_config_options_batch(
+        db,
+        [
+            "shopping_unit",
+            "currency",
+            "offer_flag",
+            "list_visibility",
+            "list_status",
+            "group_status",
+            "shopping_group_role",
+            "supplier_status",
+        ],
+    )
     return ShoppingConfigBundle(
-        unitOptions=repo.get_config_options(db, "shopping_unit"),
-        currencyOptions=repo.get_config_options(db, "currency"),
-        offerFlagOptions=repo.get_config_options(db, "offer_flag"),
-        visibilityOptions=repo.get_config_options(db, "list_visibility"),
-        listStatusOptions=repo.get_config_options(db, "list_status"),
-        groupStatusOptions=repo.get_config_options(db, "group_status"),
-        groupRoleOptions=repo.get_config_options(db, "shopping_group_role"),
-        supplierStatusOptions=repo.get_config_options(db, "supplier_status"),
+        unitOptions=opts["shopping_unit"],
+        currencyOptions=opts["currency"],
+        offerFlagOptions=opts["offer_flag"],
+        visibilityOptions=opts["list_visibility"],
+        listStatusOptions=opts["list_status"],
+        groupStatusOptions=opts["group_status"],
+        groupRoleOptions=opts["shopping_group_role"],
+        supplierStatusOptions=opts["supplier_status"],
     )
 
 

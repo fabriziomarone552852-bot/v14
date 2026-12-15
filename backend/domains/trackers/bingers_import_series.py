@@ -3,7 +3,7 @@ Bingers CSV import handlers for TV Series & Episodes.
 Uses preloaded caches to avoid per-row N+1 DB queries and flushes on large imports.
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from sqlalchemy import select
@@ -49,7 +49,7 @@ async def import_series_library_row(
     elif for_later_at or list_status in ("for_later", "to_watch"):
         status_val = "to_watch"
     elif list_status in ("completed", "watched"):
-        status_val = "completed"
+        status_val = "watched"
     elif list_status in ("on_hold", "paused"):
         status_val = "on_hold"
     else:
@@ -338,3 +338,93 @@ async def import_episode_or_series_rating_row(
         target_series_log.rating = vita_rating
         target_series_log.updated_at = datetime.now(timezone.utc)
         result["ratings_imported"] += 1
+
+
+_UPCOMING_ONLY_TMDB_STATUSES = {"returning series", "in production", "planned", "pilot"}
+
+
+def _is_episode_released(
+    ep: TMDBEpisode,
+    tmdb_status_norm: str,
+    today_date: date,
+) -> bool:
+    if ep.air_date is not None:
+        return ep.air_date <= today_date
+    return tmdb_status_norm not in _UPCOMING_ONLY_TMDB_STATUSES
+
+
+def recompute_imported_series_statuses(
+    series_ids: Set[int],
+    newly_created_series_ids: Set[int],
+    series_cache: Dict[int, TMDBSeries],
+    existing_series_trackings: Dict[int, UserSeriesTracking],
+    episodes_cache: Dict[Tuple[int, int, int], TMDBEpisode],
+    existing_ep_logs: Dict[int, List[UserEpisodeLog]],
+) -> List[int]:
+    """
+    Ricalcola in memoria lo stato reale di ogni serie TV importata da Bingers
+    (Bingers esporta `list_status='watching'` anche per le serie completate o da iniziare).
+    Preserva sempre lo stato `dropped`.
+    Restituisce gli ID delle serie esistenti che hanno ancora solo episodi placeholder
+    e necessitano del sync completo in background.
+    """
+    if not series_ids:
+        return []
+
+    today_date = date.today()
+    now_utc = datetime.now(timezone.utc)
+    extra_series_needing_sync: List[int] = []
+
+    # Raggruppa gli episodi (Stagione > 0) per series_tmdb_id in una sola passata O(N)
+    eps_by_series: Dict[int, List[TMDBEpisode]] = {}
+    for (sid, season_num, _ep_num), ep in episodes_cache.items():
+        if season_num > 0 and sid in series_ids:
+            eps_by_series.setdefault(sid, []).append(ep)
+
+    for sid in series_ids:
+        tracking = existing_series_trackings.get(sid)
+        if not tracking or tracking.status == "dropped":
+            continue
+
+        series_obj = series_cache.get(sid)
+        tmdb_status_norm = ((series_obj.tmdb_status if series_obj else None) or "").strip().lower()
+        series_eps = eps_by_series.get(sid, [])
+
+        has_synced_catalog = (sid not in newly_created_series_ids) and any(
+            ep.air_date is not None or ep.still_path is not None or ep.overview is not None
+            for ep in series_eps
+        )
+        if sid not in newly_created_series_ids and not has_synced_catalog:
+            extra_series_needing_sync.append(sid)
+
+        any_watched_eps = sum(1 for ep in series_eps if existing_ep_logs.get(ep.id))
+        if any_watched_eps == 0:
+            if tracking.status != "to_watch":
+                tracking.status = "to_watch"
+                tracking.updated_at = now_utc
+            continue
+
+        released_eps = [
+            ep for ep in series_eps if _is_episode_released(ep, tmdb_status_norm, today_date)
+        ]
+        watched_released_eps = sum(1 for ep in released_eps if existing_ep_logs.get(ep.id))
+
+        if has_synced_catalog and len(released_eps) > 0:
+            expected_total = len(released_eps)
+            effective_watched = watched_released_eps
+        else:
+            # Episodi reali non ancora scaricati: usiamo `total_episodes` TMDB fino al sync background
+            expected_total = (series_obj.total_episodes if series_obj else None) or 0
+            effective_watched = any_watched_eps
+
+        if expected_total > 0 and effective_watched >= expected_total:
+            new_status = "watched"
+        else:
+            new_status = "watching"
+
+        if tracking.status != new_status:
+            tracking.status = new_status
+            tracking.updated_at = now_utc
+
+    return extra_series_needing_sync
+

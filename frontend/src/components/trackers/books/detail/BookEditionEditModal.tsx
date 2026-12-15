@@ -19,8 +19,6 @@ export const BookEditionEditModal: React.FC<BookEditionEditModalProps> = ({
   onSave,
   zIndexClass = 'z-[10060]',
 }) => {
-  const [customTitle, setCustomTitle] = useState('');
-  const [customAuthorsText, setCustomAuthorsText] = useState('');
   const [pagesOverride, setPagesOverride] = useState('');
   const [italyDate, setItalyDate] = useState('');
   const [seriesName, setSeriesName] = useState('');
@@ -28,10 +26,6 @@ export const BookEditionEditModal: React.FC<BookEditionEditModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    setCustomTitle(book.custom_title ?? book.title ?? '');
-    const authorsSource =
-      book.custom_authors && book.custom_authors.length > 0 ? book.custom_authors : book.authors;
-    setCustomAuthorsText((authorsSource || []).join(', '));
     setPagesOverride(String(book.total_pages_override ?? book.page_count ?? ''));
     setItalyDate(book.italy_release_date || '');
     setSeriesName(book.custom_series_name ?? book.series_name ?? '');
@@ -43,14 +37,8 @@ export const BookEditionEditModal: React.FC<BookEditionEditModalProps> = ({
     e.preventDefault();
     const parsedPages = pagesOverride.trim() ? parseInt(pagesOverride, 10) || 0 : 0;
     const parsedPos = seriesPos.trim() ? parseDecimalValue(seriesPos, 0) || null : null;
-    const parsedAuthors = customAuthorsText
-      .split(',')
-      .map((a) => a.trim())
-      .filter(Boolean);
 
     onSave({
-      custom_title: customTitle.trim() || null,
-      custom_authors: parsedAuthors.length > 0 ? parsedAuthors : null,
       total_pages_override: parsedPages,
       italy_release_date: italyDate || null,
       custom_series_name: seriesName.trim() || null,
@@ -68,28 +56,6 @@ export const BookEditionEditModal: React.FC<BookEditionEditModalProps> = ({
       zIndexClass={zIndexClass}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="block text-xs font-bold text-gray-600 mb-1">Titolo libro</label>
-          <input
-            type="text"
-            value={customTitle}
-            onChange={(e) => setCustomTitle(e.target.value)}
-            placeholder="Lascia vuoto per ripristinare il titolo originale"
-            className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-gray-600 mb-1">Autore / Autori</label>
-          <input
-            type="text"
-            value={customAuthorsText}
-            onChange={(e) => setCustomAuthorsText(e.target.value)}
-            placeholder="Es. Oscar Wilde (separa più autori con una virgola)"
-            className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-          />
-        </div>
-
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-bold text-gray-600 mb-1">

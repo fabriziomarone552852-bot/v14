@@ -1,11 +1,11 @@
-# Bozza Changelog Parcheggiata — v15.10.0 (Sezione Libri)
+# Bozza Changelog Parcheggiata — v15.10.0 (Sezione Libri & Miglioramenti Grafici)
 
-Questa bozza raccoglie tutte le voci pronte per il rilascio **`v15.10.0`** (temporaneamente parcheggiate mentre si rilascia l'hotfix `v15.9.5` con `ENABLE_BOOKS_TRACKER = false` in `frontend/src/config/featureFlags.ts`).
+Questa bozza raccoglie integralmente tutte le voci pronte per il rilascio **`v15.10.0`** (temporaneamente parcheggiate mentre si rilascia l'hotfix `v15.9.6` con `ENABLE_BOOKS_TRACKER = false` in `frontend/src/config/featureFlags.ts`).
 
-Per riattivare i Libri e aprire `v15.10.0` dopo la pubblicazione di `v15.9.5`:
+Per riattivare i Libri e tornare a `v15.10.0` dopo la pubblicazione di `v15.9.6`:
 1. Impostare `ENABLE_BOOKS_TRACKER = true` in `frontend/src/config/featureFlags.ts`.
 2. Aggiornare `"version": "15.10.0"` in `frontend/package.json`.
-3. Inserire il blocco seguente in cima a `frontend/src/data/changelogs/v15.ts` (impostando `isLatest: false` su `v15.9.5`).
+3. Inserire il blocco seguente in cima a `frontend/src/data/changelogs/v15.ts` (impostando `isLatest: false` su `v15.9.6`).
 4. Ripristinare le note in `frontend/public/version.json`.
 
 ---
@@ -17,30 +17,36 @@ Per riattivare i Libri e aprire `v15.10.0` dopo la pubblicazione di `v15.9.5`:
     id: 'v15.10.0',
     version: '15.10.0',
     date: 'Dicembre 2026',
-    title: 'Nuova Sezione Libri nei Trackers & Ordinamento Cataloghi',
+    title: 'Nuova Sezione Libri nei Trackers & Miglioramenti Grafici',
     isLatest: true,
     published: false,
     highlights: [
-      'Introdotta la nuova sezione completa Libri (/trackers/libri) su Desktop e Mobile: ricerca ibrida Apple Books IT (copertine HD e trame in italiano immediate) con integrazione Google Books e fallback Open Library, arricchimento in anteprima prima dell\'aggiunta e inserimento manuale.',
-      'Avanzamento lettura nativo per pagine o percentuale (%) senza obbligo pagine per Audiolibri, sessioni giornaliere per calendario e streak, 4 formati (Brossura, Copertina rigida, eBook, Audiolibro), diario recensioni con tag media, citazioni con pagina, liste miste e statistiche dedicate.',
-      'Impostato "Data ultima recensione" come ordinamento predefinito (e prima voce nel selettore) nei cataloghi Serie TV, Film, Libri e Liste Personali su Web e Mobile.',
+      'Introdotta la nuova sezione completa Libri (/trackers/libri) su Desktop e Mobile allineata allo stile di Serie TV e Film: ricerca ibrida Apple Books IT + Google Books/Open Library con anteprima prima dell\'aggiunta, consigliati e inserimento manuale.',
+      'Avanzamento lettura nativo in pagine o percentuale (%), sessioni giornaliere, 4 formati (Brossura, Copertina rigida, eBook, Audiolibro), diario recensioni a 6 viste con tag e citazioni, liste miste e statistiche dedicate.',
+      'Impostato "Data ultima recensione" come ordinamento predefinito nei cataloghi Trackers e Liste Personali, aggiunti filtri liste per tipo di media e risolti diversi bug grafici su Mobile e Desktop.',
     ],
     features: [
-      'Trackers — Sezione Libri (Desktop & Mobile): catalogo personale con 5 stati (Da leggere, In lettura, Letto, In pausa, Abbandonato), ricerca ibrida Apple Books IT + Google Books/Open Library (ISBN prioritario Google Books), arricchimento rapido in anteprima (copertine HD, pagine, editore, ISBN e data di uscita italiana), inserimento manuale e vista Mobile a 3 slide circolari.',
-      'Trackers — Libri Consigliati (Desktop & Mobile): nuova colonna destra "Consigliati" nella Panoramica Desktop e carosello orizzontale su Mobile; prima dell\'aggiunta mostra titoli ordinati a cascata per combinazioni di generi in comune (zero consumo crediti), mentre dopo l\'aggiunta passa a Big Book API con cache persistente su DB (30 giorni) e fallback automatico per generi.',
-      'Trackers — Progresso & Statistiche Libri: tracciamento avanzamento in pagine o percentuale (%) con sessioni giornaliere leggere, 4 formati di lettura, diario letture/riletture (incluso Inserimento Storico), tag recensioni, citazioni con numero pagina, liste miste, estrazione casuale "Cosa leggere oggi?" e statistiche filtrate per periodo.',
-      'Trackers (Web & Mobile): nuovo ordinamento predefinito "Data ultima recensione" (prima voce del menu "Ordina per") nei cataloghi Serie TV, Film, Libri e Liste Personali, con fallback automatico alla data di aggiunta in lista per i titoli privi di recensione.',
+      'Trackers — Sezione Libri (Desktop & Mobile): catalogo personale con 5 stati (Da leggere, In lettura, Letto, In pausa, Abbandonato), ricerca ibrida Apple Books IT + Google Books/Open Library (ISBN prioritario Google Books), arricchimento rapido in anteprima (copertine HD, pagine, editore, ISBN, uscita IT e generi italiani), inserimento manuale e vista Mobile a 3 slide circolari.',
+      'Trackers — Libri Consigliati (Desktop & Mobile): colonna "Consigliati" nella Panoramica Desktop e carosello orizzontale su Mobile (cascata generi in anteprima con cache RAM e zero consumo crediti; Big Book API con cache DB 30 giorni dopo l\'aggiunta).',
+      'Trackers — Progresso & Statistiche Libri: scheda dedicata "Lettura" con avanzamento in pagine o percentuale (%) e sessioni giornaliere, 4 formati, diario recensioni a 6 viste (incluso Inserimento Storico), tag recensioni, citazioni con pagina, estrazione casuale e statistiche filtrate per periodo.',
+      'Trackers (Web & Mobile): nuovo ordinamento predefinito "Data ultima recensione" (prima voce del menu "Ordina per") nei cataloghi Serie TV, Film, Libri e Liste Personali, con fallback automatico alla data di aggiunta.',
     ],
     improvements: [
-      'Trackers Condivisi: centralizzata la risoluzione URL copertine (trackerImageUtils.ts) per supportare trasparentemente URL esterni HD, upload locali e percorsi TMDB in tutti i componenti condivisi.',
-      'Trackers (Web & Mobile): nei filtri e nella ricerca di Film, Serie TV e Libri compaiono ora esclusivamente le liste personali che contengono almeno un elemento del relativo gruppo, nascondendo le liste con 0 elementi di quel tipo.',
+      'Trackers Condivisi: centralizzata la risoluzione URL copertine (trackerImageUtils.ts), uniformata la terminologia "Segna come posseduto" tra Film e Libri e filtrato il selettore liste personali per tipo di media.',
+      'Dettaglio Libri (Desktop & Mobile): allineato lo stile a Film e Serie TV con emoji ✍️ prima dell\'autore, "Personalizza edizione" nel menu ⋮, dettagli edizione in sola lettura e rimozione tramite tasto quadrato ✓ sulla copertina.',
+      'Arricchimento & Stabilità Ricerca Libri: sostituzione automatica dei generi inglesi generici ("Fiction") con generi italiani da Apple Books IT e protezioni anti-rate-limit (circuit-breaker e cache generi).',
     ],
-    fixes: [],
+    fixes: [
+      'Ricerca Libri (Desktop & Mobile): cliccare un risultato apre ora l\'anteprima senza aggiungerlo automaticamente in libreria; risolta la collisione tra edizioni diverse dello stesso titolo (identificate per ISBN, ID esterno o copertina).',
+      'Statistiche & Calendario Visioni Mobile (Film & Serie TV): eliminato il flash sulla pagina principale all\'apertura e chiusura del calendario dalle statistiche.',
+      'Dashboard Film Mobile: il riquadro "Ultimo posseduto" resta ora vuoto se nessun film è marcato come posseduto (come su Desktop), rimuovendo il fallback sui film da vedere.',
+      'Selettore Casuale Trackers & Stati Vuoti: rimosso il corsivo dall\'emoji "😢" e da tutte le icone/emoji in EmptyState.',
+    ],
   },
 ```
 
 ## Note `version.json` per `v15.10.0`
 
 ```json
-"notes": "Nuova sezione Libri nei Trackers (Desktop e Mobile), ordinamento predefinito per data ultima recensione nei cataloghi e filtro liste personali per tipo di media."
+"notes": "Nuova sezione Libri nei Trackers (Desktop e Mobile), ordinamento predefinito per data ultima recensione nei cataloghi e bug fix"
 ```

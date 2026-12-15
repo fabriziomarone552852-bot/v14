@@ -8,6 +8,9 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **PERF-001** | Ottimizzazioni Batch Globali v15.9.6 (Zero N+1 su Catalogo Serie TV, Notifiche, Spesa, `/sync/day`, Social, Recensioni Amici & Admin) + Fix Stato Serie TV Import Bingers | `backend` / perf & `trackers` | 🟢 Completato | 🟢 Supportato | Dicembre 2026 |
+| **TRACKERS-063** | Standardizzazione Linee Guida Trackers (`TRACKERS_STYLE_GUIDE.md`), Uniformazione Dettaglio Libri & Fix Cross-Tracker (Emoji `😢`, Dashboard Mobile Film Posseduto & Anti-Flash Statistiche/Calendario) | `trackers` / UI & docs | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
+| **FEAT-004 (Libri)** | Sezione Media: Modulo Libri Completo (`/trackers/libri`, Ricerca Ibrida Apple Books IT + Google Books/Open Library, Pagine/%, 4 Formati, Consigliati, Diario Recensioni 6 Viste, Statistiche & Mobile 3 Slide) | `trackers` / fullstack | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-062** | Fix & Ottimizzazioni v15.9.5: Import Bingers Parallelo/Batch (No Crash Outbox), Ricerca Genere da Catalogo Mobile, Diario Serie TV Senza Episodi Futuri/TBA, Cache Immutabile & Compressione Avatar (`UserAvatar`) & Sync Amicizie Mobile | `trackers` & `social` / fullstack | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-061** | Filtro Liste Personali per Gruppo Media nei Filtri & Ricerca Trackers (Film, Serie TV & Libri, Web & Mobile) + Componente Condiviso `DesktopTrackerListsSidePanel` | `trackers` / UI | 🟢 Supportato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-060** | Ordinamento Predefinito "Data ultima recensione" nei Cataloghi Serie TV, Film & Liste Personali (Web & Mobile, con fallback a data di aggiunta e divisione sezioni preservata) | `trackers` / UI | 🟢 Supportato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
@@ -136,6 +139,40 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [PERF-001] Ottimizzazioni Batch Globali (Zero N+1) & Fix Stato Serie TV Bingers (🟢 Completato — v15.9.6)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Fix Stato Serie TV (Import Bingers & Sync Episodi)**:
+  - Aggiunto ricalcolo automatico dello stato reale delle serie TV (`recompute_imported_series_statuses` in `bingers_import_series.py` + sync stato post-background in `bingers_prefetch.py` + mappatura `"completed"` → `"watched"`), evitando che le serie importate restassero tutte su *"In visione"*.
+  - Esclusi episodi futuri (`air_date > oggi`) e TBA su serie in corso dal calcolo di completamento in `_sync_series_status` (`trackers/service.py`), classificando correttamente le serie in pari come *"In attesa"*.
+- **Caricamento Batch Catalogo Serie TV (`series_list_loader.py`)**:
+  - Sostituite oltre 20.000 query N+1 in `GET /trackers/series` con **8 query batch costanti** (da timeout >16 min a ~2,8s su librerie da 216 serie e 10.500+ episodi visti).
+- **Ottimizzazioni Batch Trasversali su Tutta l'App**:
+  - **Notifiche & Broadcast (`notifications/hydration.py`)**: idratazione raggruppata per tipo di contesto (da `1 + 2–4×N` a 4–6 query costanti; da ~1,3s a ~103ms anche su storico crescente).
+  - **Spesa & Sync Giornaliero Home (`shopping/models/catalog.py`, `shopping/repository.py`, `shopping/service.py`, `sync/repository.py`)**: rimosse cascate inverse `lazy="selectin"` su `ShoppingProduct` e `ShoppingSupplier`, aggiunto check leggero `has_default_list`, ruoli gruppi in 1 query, opzioni config in 1 query (`8 → 1`), dizionario O(1) in `_enrich_products_with_last_purchases` e `selectinload` completi su `/sync/day` (liste spesa passate da 42+ query / ~2,9s a ~220ms).
+  - **Social (`social/service.py`)**: `joinedload` su `requester`/`addressee` (`1` sola query JOIN) e lookup amicizie in blocco in `search_users` (`2` query totali).
+  - **Recensioni Amici Trackers (`trackers/comments_loader.py`)**: batch commenti in `get_friends_series_logs`, `get_friends_episode_logs`, `get_friends_movie_logs`, `_build_series_response` e `_build_episode_response`; corretto inoltre un bug di spacchettamento (`ValueError`) in `get_friends_episode_logs`.
+  - **Admin (`admin/router.py`)**: conteggi utenti in `list_system_users` convertiti in 3 query `GROUP BY` (`4` query fisse invece di `1 + 3×N`; ~34× più veloce).
+  - **Test & Feature Flag**: aggiunta suite `backend/tests/test_batch_loaders.py` (7/7 test passati) e mantenuto `ENABLE_BOOKS_TRACKER = false` con `v15.10.0` parcheggiata in `docs/UPCOMING_V15_10_CHANGELOG.md` fino al rilascio della `v15.9.6`.
+
+---
+
+### [FEAT-004 (Libri)] & [TRACKERS-063] Modulo Libri Completo, Standardizzazione Trackers & Fix Grafici (🟢 Completato — v15.10.0)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Modulo Libri Full-Stack (`/trackers/libri`, Desktop & Mobile)**:
+  - Database & migrazioni Alembic allineate su Test e Produzione (`book_catalog`, `user_book_tracking`, `user_book_logs`, `user_book_reading_sessions`, `book_quotes`, cache raccomandazioni `y4z5a6b7c8d9`).
+  - Ricerca esterna ibrida Apple Books IT (copertine HD e trame italiane) + Google Books API (con API key e ricerca ISBN prioritaria) + fallback Open Library, con protezione circuit-breaker, cache RAM per genere e arricchimento leggero in anteprima (`/enrich-preview`) con upgrade automatico dei generi generici inglesi (`"Fiction"`) verso generi italiani e separazione pulita delle edizioni per ISBN/ID esterno/copertina.
+  - Avanzamento nativo in pagine o percentuale (`%`) per audiolibri/edizioni senza pagine, 4 formati (*Brossura*, *Copertina rigida*, *eBook*, *Audiolibro*), sessioni di lettura giornaliere, diario letture/riletture (incluso *Inserimento Storico*), citazioni con numero pagina, consigliati (cascata generi in anteprima + Big Book API con cache DB 30gg post-aggiunta), liste miste, selettore casuale e statistiche dedicate.
+  - Interfaccia Desktop e Mobile uniformata a Serie TV e Film: sola anteprima al click nei risultati di ricerca (aggiunta tramite `+`/`✓`), modale dettaglio a tab (`Panoramica` con `Consigliati` e dettagli in sola lettura, `Lettura` separata, `Recensioni` a 6 viste, `Saga`), emoji `✍️` prima dell'autore, *"Personalizza edizione"* spostato nel menu `⋮` e terminologia unificata *"Segna come posseduto"*.
+- **Standardizzazione & Fix Cross-Tracker (`TRACKERS-063`)**:
+  - Creata la guida ufficiale [`docs/TRACKERS_STYLE_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/TRACKERS_STYLE_GUIDE.md) (mappa componenti condivisi Desktop/Mobile e regole di design obbligatorie) collegata in `AGENTS.md` e `GEMINI.md`.
+  - Rimosso il corsivo da `"😢"` e da tutte le icone/emoji in `EmptyState` e `RandomTrackerModal`.
+  - Rimossa la logica di fallback errata (`lastObtained || nextToWatch`) in `MobileMovieDashboardSlide` per coerenza con Desktop.
+  - Eliminato il flash sulla pagina principale in apertura/chiusura del Calendario Visioni dalle Statistiche Mobile (`MobileTrackerStatsModalShell` mantenuto montato con `suppressBackHandler={isCalendarOpen}`).
+
+---
 
 ### [TRACKERS-062] Fix & Ottimizzazioni v15.9.5: Import Bingers, Diario Serie TV, Avatar & Amicizie Mobile (🟢 Completato — v15.9.5)
 

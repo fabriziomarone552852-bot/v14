@@ -5,17 +5,11 @@ import { CheckCircleIcon } from '@/components/shared/utils/Icons';
 import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
 import { TrackerImageModal } from '@/components/trackers/shared/detail/TrackerImageModal';
 import { BookEditionEditModal } from '@/components/trackers/books/detail/BookEditionEditModal';
-import { BookOwnedModal } from '@/components/trackers/books/detail/BookOwnedModal';
 import { MobileTrackerListsDrawer } from '@/mobile/components/trackers/shared/detail/MobileTrackerListsDrawer';
 import { MobileTrackerFriendsDrawer } from '@/mobile/components/trackers/shared/detail/MobileTrackerFriendsDrawer';
 import { MobileTrackerListManagerModal } from '@/mobile/components/trackers/shared/detail/MobileTrackerListManagerModal';
 import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
-import {
-  getBookFormatLabel,
-  type Book,
-  type BookStatus,
-  type BookUpdatePayload,
-} from '@/types/books';
+import type { Book, BookStatus, BookUpdatePayload } from '@/types/books';
 import type { MediaList, SeriesFriendDisplayItem } from '@/types/trackers';
 
 const STATUS_OPTIONS: { value: BookStatus; label: string }[] = [
@@ -32,9 +26,6 @@ export interface MobileBookDetailDrawersProps {
   friendsDisplay: SeriesFriendDisplayItem[];
   isStatusModalOpen: boolean;
   onCloseStatusModal: () => void;
-  isOwnedModalOpen: boolean;
-  onOpenOwnedModal: () => void;
-  onCloseOwnedModal: () => void;
   isOptionsModalOpen: boolean;
   onCloseOptionsModal: () => void;
   isListsDrawerOpen: boolean;
@@ -60,9 +51,6 @@ export const MobileBookDetailDrawers: React.FC<MobileBookDetailDrawersProps> = (
   friendsDisplay,
   isStatusModalOpen,
   onCloseStatusModal,
-  isOwnedModalOpen,
-  onOpenOwnedModal,
-  onCloseOwnedModal,
   isOptionsModalOpen,
   onCloseOptionsModal,
   isListsDrawerOpen,
@@ -124,8 +112,8 @@ export const MobileBookDetailDrawers: React.FC<MobileBookDetailDrawersProps> = (
           <button
             type="button"
             onClick={() => {
+              onUpdateBook(book.book_id, { is_obtained: !isObtained });
               onCloseOptionsModal();
-              onOpenOwnedModal();
             }}
             className="w-full flex items-center gap-3 px-4 py-3.5 text-sm font-bold text-gray-800 cursor-pointer"
           >
@@ -134,11 +122,7 @@ export const MobileBookDetailDrawers: React.FC<MobileBookDetailDrawersProps> = (
             ) : (
               <Package className="w-5 h-5 text-gray-500" />
             )}
-            <span>
-              {isObtained
-                ? `Posseduto${book.preferred_format ? ` (${getBookFormatLabel(book.preferred_format)})` : ''}`
-                : 'Segna come posseduto'}
-            </span>
+            <span>{isObtained ? 'Rimuovi da posseduti' : 'Segna come posseduto'}</span>
           </button>
           <button
             type="button"
@@ -218,16 +202,6 @@ export const MobileBookDetailDrawers: React.FC<MobileBookDetailDrawersProps> = (
         <BookEditionEditModal
           isOpen={isEditionModalOpen}
           onClose={onCloseEditionModal}
-          book={book}
-          onSave={(payload) => onUpdateBook(book.book_id, payload)}
-          zIndexClass="z-[10060]"
-        />
-      )}
-
-      {isOwnedModalOpen && (
-        <BookOwnedModal
-          isOpen={isOwnedModalOpen}
-          onClose={onCloseOwnedModal}
           book={book}
           onSave={(payload) => onUpdateBook(book.book_id, payload)}
           zIndexClass="z-[10060]"

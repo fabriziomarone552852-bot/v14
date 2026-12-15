@@ -115,8 +115,6 @@ class BookUpdate(StrictBaseModel):
     is_obtained: Optional[bool] = None
     custom_poster_path: Optional[str] = None
     custom_backdrop_path: Optional[str] = None
-    custom_title: Optional[str] = Field(default=None, max_length=300)
-    custom_authors: Optional[List[str]] = None
     custom_series_name: Optional[str] = None
     custom_series_position: Optional[float] = None
     started_at: Optional[datetime] = None
@@ -288,8 +286,6 @@ class BookResponse(ORMBaseModel):
     is_obtained: bool = False
     custom_poster_path: Optional[str] = None
     custom_backdrop_path: Optional[str] = None
-    custom_title: Optional[str] = Field(default=None, max_length=300)
-    custom_authors: Optional[List[str]] = None
     custom_series_name: Optional[str] = None
     custom_series_position: Optional[float] = None
     started_at: Optional[datetime] = None

@@ -35,18 +35,8 @@ def build_book_response(
     tags_map: Dict[int, List[dict]],
 ) -> BookResponse:
     eff_pages = effective_pages(tracking, book)
-    effective_title = (
-        tracking.custom_title.strip()
-        if tracking and tracking.custom_title and tracking.custom_title.strip()
-        else book.title
-    )
-    raw_authors = (
-        tracking.custom_authors
-        if tracking and tracking.custom_authors
-        else (book.authors or [])
-    )
-    authors_list = [str(a).strip() for a in raw_authors if str(a).strip()]
-    authors_text = ", ".join(authors_list) if authors_list else book.authors_text
+    authors_list = [str(a).strip() for a in (book.authors or []) if str(a).strip()]
+    authors_text = book.authors_text or (", ".join(authors_list) if authors_list else None)
     series_name = (
         tracking.custom_series_name if tracking and tracking.custom_series_name else None
     ) or book.series_name
@@ -83,7 +73,7 @@ def build_book_response(
             quote_text=q.quote_text,
             page_number=q.page_number,
             created_at=q.created_at,
-            book_title=effective_title,
+            book_title=book.title,
             book_cover_url=book.cover_url,
             book_authors=authors_text,
         )
@@ -101,7 +91,7 @@ def build_book_response(
         isbn_10=book.isbn_10,
         isbn_13=book.isbn_13,
         source=book.source,
-        title=effective_title,
+        title=book.title,
         subtitle=book.subtitle,
         original_title=book.original_title,
         authors=authors_list,
@@ -131,8 +121,6 @@ def build_book_response(
         is_obtained=bool(tracking and tracking.obtained_at),
         custom_poster_path=tracking.custom_poster_path if tracking else None,
         custom_backdrop_path=tracking.custom_backdrop_path if tracking else None,
-        custom_title=tracking.custom_title if tracking else None,
-        custom_authors=tracking.custom_authors if tracking else None,
         custom_series_name=tracking.custom_series_name if tracking else None,
         custom_series_position=tracking.custom_series_position if tracking else None,
         started_at=tracking.started_at if tracking else None,

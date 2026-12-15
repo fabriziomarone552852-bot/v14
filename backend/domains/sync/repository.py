@@ -156,15 +156,32 @@ def get_habits_for_day(db: Session, user_id: int, data_riferimento: date) -> lis
 
 
 def get_shopping_lists(db: Session, user_id: int) -> list[ShoppingList]:
+    from backend.domains.shopping.models.catalog import ShoppingProduct, ShoppingProductBrand
+    from backend.domains.shopping.models.inventory import InventoryBatch
+
     return (
         db.query(ShoppingList)
-        .filter(ShoppingList.owner_id == user_id)
+        .filter(
+            ShoppingList.owner_id == user_id,
+            ShoppingList.deleted_at.is_(None),
+        )
         .options(
-            selectinload(ShoppingList.items).selectinload(ShoppingListItem.product),
+            selectinload(ShoppingList.group),
+            selectinload(ShoppingList.items)
+            .selectinload(ShoppingListItem.product)
+            .selectinload(ShoppingProduct.product_brands)
+            .selectinload(ShoppingProductBrand.brand),
             selectinload(ShoppingList.items).selectinload(ShoppingListItem.unit),
-            selectinload(ShoppingList.items).selectinload(ShoppingListItem.inventory_batches),
+            selectinload(ShoppingList.items)
+            .selectinload(ShoppingListItem.inventory_batches)
+            .selectinload(InventoryBatch.supplier),
+            selectinload(ShoppingList.items)
+            .selectinload(ShoppingListItem.inventory_batches)
+            .selectinload(InventoryBatch.brand),
             selectinload(ShoppingList.items).selectinload(ShoppingListItem.created_by_user),
             selectinload(ShoppingList.items).selectinload(ShoppingListItem.updated_by_user),
+            with_loader_criteria(ShoppingListItem, ShoppingListItem.deleted_at.is_(None), include_aliases=True),
+            with_loader_criteria(InventoryBatch, InventoryBatch.deleted_at.is_(None), include_aliases=True),
         )
         .order_by(ShoppingList.created_at.asc())
         .all()

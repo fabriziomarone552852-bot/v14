@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -10,6 +10,11 @@ from sqlalchemy.orm import Session
 from backend.domains.notifications import push_service
 from backend.domains.notifications import repository as repo
 from backend.domains.notifications import schemas
+from backend.domains.notifications.hydration import (
+    hydrate_broadcasts_batch,
+    hydrate_interaction as _hydrate_interaction,
+    hydrate_interactions_batch,
+)
 from backend.domains.notifications.models import DevicePushToken, Interaction, SystemBroadcast
 from backend.domains.users.models import User
 
@@ -18,93 +23,6 @@ _NOT_FOUND = "Elemento non trovato."
 # Configurabile da superuser, per ora cablato. Se 0, cancella istantaneamente alla lettura.
 EPHEMERAL_TTL_HOURS = 0
 
-
-def _hydrate_interaction(db: Session, int_obj: Interaction) -> schemas.InteractionResponse:
-    int_dict = schemas.InteractionResponse.model_validate(int_obj).model_dump()
-    if int_obj.author_id:
-        author = db.query(User).filter(User.id == int_obj.author_id).first()
-        if author:
-            int_dict["author_name"] = author.username
-            int_dict["author_avatar"] = author.profile_picture_url
-            
-    if int_obj.interaction_type in ["SERIES_REVIEW_COMMENT", "SERIES_REVIEW_COMMENT_THREAD", "SERIES_REVIEW_MENTION"]:
-        from backend.domains.trackers.models import UserSeriesLog, TMDBSeries
-        log = db.query(UserSeriesLog).filter(UserSeriesLog.id == int_obj.reference_id).first()
-        if log:
-            series = db.query(TMDBSeries).filter(TMDBSeries.tmdb_id == log.series_tmdb_id).first()
-            if series:
-                int_dict["context_title"] = series.title
-                int_dict["series_tmdb_id"] = series.tmdb_id
-                
-    elif int_obj.interaction_type in ["EPISODE_REVIEW_COMMENT", "EPISODE_REVIEW_COMMENT_THREAD", "EPISODE_REVIEW_MENTION"]:
-        from backend.domains.trackers.models import UserEpisodeLog, TMDBEpisode, TMDBSeries
-        log = db.query(UserEpisodeLog).filter(UserEpisodeLog.id == int_obj.reference_id).first()
-        if log:
-            ep = db.query(TMDBEpisode).filter(TMDBEpisode.id == log.episode_id).first()
-            if ep:
-                series = db.query(TMDBSeries).filter(TMDBSeries.tmdb_id == ep.series_tmdb_id).first()
-                if series:
-                    int_dict["context_title"] = f"S{ep.season_number}E{ep.episode_number} di {series.title}"
-                    int_dict["series_tmdb_id"] = series.tmdb_id
-                    int_dict["episode_id"] = log.episode_id
-
-    elif int_obj.interaction_type in ["SEASON_REVIEW_COMMENT", "SEASON_REVIEW_COMMENT_THREAD", "SEASON_REVIEW_MENTION"]:
-        from backend.domains.trackers.models import UserSeasonLog, TMDBSeries
-        log = db.query(UserSeasonLog).filter(UserSeasonLog.id == int_obj.reference_id).first()
-        if log:
-            series = db.query(TMDBSeries).filter(TMDBSeries.tmdb_id == log.series_tmdb_id).first()
-            if series:
-                season_label = "Episodi Speciali" if log.season_number == 0 else f"Stagione {log.season_number}"
-                int_dict["context_title"] = f"{season_label} di {series.title}"
-                int_dict["series_tmdb_id"] = series.tmdb_id
-                int_dict["season_number"] = log.season_number
-
-    elif int_obj.interaction_type in ["MOVIE_REVIEW_COMMENT", "MOVIE_REVIEW_COMMENT_THREAD", "MOVIE_REVIEW_MENTION"]:
-        from backend.domains.trackers.models import UserMovieLog, TMDBMovie
-        log = db.query(UserMovieLog).filter(UserMovieLog.id == int_obj.reference_id).first()
-        if log:
-            movie = db.query(TMDBMovie).filter(TMDBMovie.tmdb_id == log.movie_tmdb_id).first()
-            if movie:
-                int_dict["context_title"] = movie.title
-                int_dict["movie_tmdb_id"] = movie.tmdb_id
-
-    elif int_obj.interaction_type in ["BOOK_REVIEW_COMMENT", "BOOK_REVIEW_COMMENT_THREAD", "BOOK_REVIEW_MENTION"]:
-        from backend.domains.trackers.book_models import UserBookLog, BookCatalog
-        log = db.query(UserBookLog).filter(UserBookLog.id == int_obj.reference_id).first()
-        if log:
-            book = db.query(BookCatalog).filter(BookCatalog.id == log.book_id).first()
-            if book:
-                int_dict["context_title"] = book.title
-                int_dict["book_id"] = book.id
-                    
-    elif int_obj.interaction_type == "SHOPPING_GROUP_NEW_LIST":
-        from backend.domains.shopping.models.lists import ShoppingList
-        s_list = db.query(ShoppingList).filter(ShoppingList.id == int_obj.reference_id).first()
-        if s_list:
-            int_dict["context_title"] = s_list.name
-
-    elif int_obj.interaction_type == "TASK_REMINDER":
-        from backend.domains.tasks.models import Task
-        task = db.query(Task).filter(Task.id == int_obj.reference_id).first()
-        if task:
-            int_dict["context_title"] = task.titolo
-            if task.data_scadenza:
-                int_dict["target_date"] = task.data_scadenza.strftime("%Y-%m-%d")
-
-    elif int_obj.interaction_type == "EVENT_REMINDER":
-        import re
-        from backend.domains.events.models import Event
-        event = db.query(Event).filter(Event.id == int_obj.reference_id).first()
-        if event:
-            int_dict["context_title"] = event.titolo
-            date_match = re.search(r"(\d{2})/(\d{2})/(\d{4})", int_obj.content or "")
-            if date_match:
-                day_s, mon_s, year_s = date_match.groups()
-                int_dict["target_date"] = f"{year_s}-{mon_s}-{day_s}"
-            elif event.data_inizio:
-                int_dict["target_date"] = event.data_inizio.strftime("%Y-%m-%d")
-
-    return schemas.InteractionResponse(**int_dict)
 
 def list_interactions(
     db: Session,
@@ -120,7 +38,7 @@ def list_interactions(
         db.rollback()
 
     interactions = repo.list_for_user(db, current_user.id, unread_only=unread_only, limit=limit)
-    return [_hydrate_interaction(db, int_obj) for int_obj in interactions]
+    return hydrate_interactions_batch(db, interactions)
 
 
 def create_interaction(
@@ -243,23 +161,7 @@ def delete_interaction(
 
 
 def _hydrate_broadcast(db: Session, b: SystemBroadcast) -> schemas.SystemBroadcastResponse:
-    author_name = None
-    if b.created_by_id:
-        author = db.query(User).filter(User.id == b.created_by_id).first()
-        if author:
-            author_name = author.username
-    return schemas.SystemBroadcastResponse(
-        id=b.id,
-        title=b.title,
-        message=b.message,
-        level=b.level,
-        show_popup=b.show_popup,
-        is_active=b.is_active,
-        created_at=b.created_at,
-        expires_at=b.expires_at,
-        created_by_id=b.created_by_id,
-        created_by_name=author_name,
-    )
+    return hydrate_broadcasts_batch(db, [b])[0]
 
 
 def get_active_broadcast(db: Session) -> Optional[schemas.SystemBroadcastResponse]:
@@ -273,7 +175,7 @@ def get_active_broadcast(db: Session) -> Optional[schemas.SystemBroadcastRespons
 def list_broadcasts(db: Session, limit: int = 50) -> List[schemas.SystemBroadcastResponse]:
     """Restituisce lo storico degli avvisi broadcast per il pannello admin."""
     items = repo.list_broadcasts(db, limit=limit)
-    return [_hydrate_broadcast(db, b) for b in items]
+    return hydrate_broadcasts_batch(db, items)
 
 
 def create_broadcast(

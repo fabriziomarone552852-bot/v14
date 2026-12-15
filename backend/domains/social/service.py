@@ -1,7 +1,7 @@
 """
 Social domain service.
 """
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import or_, and_
 from fastapi import HTTPException, status
 from datetime import datetime, timezone
@@ -135,26 +135,48 @@ def remove_friendship(db: Session, user_id: int, other_user_id: int) -> None:
     db.delete(friendship)
     db.commit()
 
+def _friendship_user_loaders():
+    return (
+        joinedload(Friendship.requester),
+        joinedload(Friendship.addressee),
+    )
+
+
 def get_friends(db: Session, user_id: int) -> list[Friendship]:
-    return db.query(Friendship).filter(
-        or_(
-            Friendship.requester_id == user_id,
-            Friendship.addressee_id == user_id
-        ),
-        Friendship.status == "accepted"
-    ).all()
+    return (
+        db.query(Friendship)
+        .options(*_friendship_user_loaders())
+        .filter(
+            or_(
+                Friendship.requester_id == user_id,
+                Friendship.addressee_id == user_id
+            ),
+            Friendship.status == "accepted"
+        )
+        .all()
+    )
 
 def get_pending_requests(db: Session, user_id: int) -> list[Friendship]:
-    return db.query(Friendship).filter(
-        Friendship.addressee_id == user_id,
-        Friendship.status == "pending"
-    ).all()
+    return (
+        db.query(Friendship)
+        .options(*_friendship_user_loaders())
+        .filter(
+            Friendship.addressee_id == user_id,
+            Friendship.status == "pending"
+        )
+        .all()
+    )
 
 def get_sent_requests(db: Session, user_id: int) -> list[Friendship]:
-    return db.query(Friendship).filter(
-        Friendship.requester_id == user_id,
-        Friendship.status == "pending"
-    ).all()
+    return (
+        db.query(Friendship)
+        .options(*_friendship_user_loaders())
+        .filter(
+            Friendship.requester_id == user_id,
+            Friendship.status == "pending"
+        )
+        .all()
+    )
 
 def search_users(db: Session, current_user_id: int, query: str) -> list[FriendStatusResponse]:
     if len(query) < 2:
@@ -166,14 +188,35 @@ def search_users(db: Session, current_user_id: int, query: str) -> list[FriendSt
         User.deleted_at.is_(None)
     ).limit(20).all()
 
+    if not users:
+        return []
+
+    found_user_ids = [u.id for u in users]
+    relations = db.query(Friendship).filter(
+        or_(
+            and_(
+                Friendship.requester_id == current_user_id,
+                Friendship.addressee_id.in_(found_user_ids),
+            ),
+            and_(
+                Friendship.requester_id.in_(found_user_ids),
+                Friendship.addressee_id == current_user_id,
+            ),
+        )
+    ).all()
+
+    rel_by_other_id: dict[int, Friendship] = {}
+    for rel in relations:
+        other_id = (
+            rel.addressee_id
+            if rel.requester_id == current_user_id
+            else rel.requester_id
+        )
+        rel_by_other_id[other_id] = rel
+
     results = []
     for u in users:
-        rel = db.query(Friendship).filter(
-            or_(
-                and_(Friendship.requester_id == current_user_id, Friendship.addressee_id == u.id),
-                and_(Friendship.requester_id == u.id, Friendship.addressee_id == current_user_id)
-            )
-        ).first()
+        rel = rel_by_other_id.get(u.id)
 
         status_str = "none"
         if rel:

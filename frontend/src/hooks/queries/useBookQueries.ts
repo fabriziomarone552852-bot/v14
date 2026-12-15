@@ -27,7 +27,8 @@ export const useMyBooks = () => {
       const res = await api.get<Book[]>('/trackers/books');
       return res || [];
     },
-    staleTime: 1000 * 60 * 5,
+    staleTime: 1000 * 60 * 15, // 15 minuti (le mutazioni aggiornano ottimisticamente a 0ms)
+    refetchOnWindowFocus: false,
   });
 };
 

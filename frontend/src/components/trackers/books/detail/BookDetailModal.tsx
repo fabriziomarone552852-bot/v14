@@ -18,7 +18,6 @@ import { BookReadingTab } from './BookReadingTab';
 import { BookReviewTab } from './BookReviewTab';
 import { BookRecommendationPreviewModal } from './BookRecommendationPreviewModal';
 import { BookEditionEditModal } from './BookEditionEditModal';
-import { BookOwnedModal } from './BookOwnedModal';
 import type {
   Book,
   BookDetailTarget,
@@ -84,7 +83,6 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
   const [isListManagerOpen, setIsListManagerOpen] = useState(false);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [isEditionModalOpen, setIsEditionModalOpen] = useState(false);
-  const [isOwnedModalOpen, setIsOwnedModalOpen] = useState(false);
   const [listDetailId, setListDetailId] = useState<number | null>(null);
 
   const {
@@ -157,8 +155,9 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
           status={book.status}
           isObtained={Boolean(book.is_obtained || book.obtained_at)}
           obtainedAt={book.obtained_at}
-          preferredFormat={book.preferred_format}
-          onOpenOwnedModal={() => setIsOwnedModalOpen(true)}
+          onToggleObtained={() =>
+            onUpdateBook(book.book_id, { is_obtained: !book.is_obtained && !book.obtained_at })
+          }
           onMarkHistoric={() => onMarkBookRead(book.book_id, true)}
           onTogglePaused={() =>
             onUpdateBook(book.book_id, {
@@ -355,16 +354,6 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
         <BookEditionEditModal
           isOpen={isEditionModalOpen}
           onClose={() => setIsEditionModalOpen(false)}
-          book={book}
-          onSave={(payload) => onUpdateBook(book.book_id, payload)}
-          zIndexClass="z-[10055]"
-        />
-      )}
-
-      {isTracked && isOwnedModalOpen && (
-        <BookOwnedModal
-          isOpen={isOwnedModalOpen}
-          onClose={() => setIsOwnedModalOpen(false)}
           book={book}
           onSave={(payload) => onUpdateBook(book.book_id, payload)}
           zIndexClass="z-[10055]"

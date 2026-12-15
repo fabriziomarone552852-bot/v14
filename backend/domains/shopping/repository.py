@@ -53,6 +53,7 @@ def _batch_loaders():
     return (
         selectinload(InventoryBatch.product).selectinload(ShoppingProduct.product_brands).selectinload(ShoppingProductBrand.brand),
         selectinload(InventoryBatch.supplier),
+        selectinload(InventoryBatch.brand),
         selectinload(InventoryBatch.list_item).selectinload(ShoppingListItem.unit),
         selectinload(InventoryBatch.list_item).selectinload(ShoppingListItem.shopping_list),
         selectinload(InventoryBatch.purchased_by_user),
@@ -64,6 +65,7 @@ def _batch_loaders():
 
 def _list_loaders():
     return (
+        selectinload(ShoppingList.group),
         selectinload(ShoppingList.items).selectinload(ShoppingListItem.product).selectinload(ShoppingProduct.product_brands).selectinload(ShoppingProductBrand.brand),
         selectinload(ShoppingList.items).selectinload(ShoppingListItem.unit),
         selectinload(ShoppingList.items).selectinload(ShoppingListItem.created_by_user),
@@ -78,6 +80,9 @@ def _list_loaders():
         .selectinload(InventoryBatch.supplier),
         selectinload(ShoppingList.items)
         .selectinload(ShoppingListItem.inventory_batches)
+        .selectinload(InventoryBatch.brand),
+        selectinload(ShoppingList.items)
+        .selectinload(ShoppingListItem.inventory_batches)
         .selectinload(InventoryBatch.created_by_user),
         selectinload(ShoppingList.items)
         .selectinload(ShoppingListItem.inventory_batches)
@@ -90,13 +95,14 @@ def _list_loaders():
 
 def _item_loaders():
     return (
-        selectinload(ShoppingListItem.shopping_list),
+        selectinload(ShoppingListItem.shopping_list).selectinload(ShoppingList.group),
         selectinload(ShoppingListItem.product).selectinload(ShoppingProduct.product_brands).selectinload(ShoppingProductBrand.brand),
         selectinload(ShoppingListItem.unit),
         selectinload(ShoppingListItem.created_by_user),
         selectinload(ShoppingListItem.updated_by_user),
         selectinload(ShoppingListItem.inventory_batches).selectinload(InventoryBatch.product).selectinload(ShoppingProduct.product_brands).selectinload(ShoppingProductBrand.brand),
         selectinload(ShoppingListItem.inventory_batches).selectinload(InventoryBatch.supplier),
+        selectinload(ShoppingListItem.inventory_batches).selectinload(InventoryBatch.brand),
         selectinload(ShoppingListItem.inventory_batches).selectinload(InventoryBatch.created_by_user),
         selectinload(ShoppingListItem.inventory_batches).selectinload(InventoryBatch.updated_by_user),
         selectinload(ShoppingListItem.inventory_batches).selectinload(InventoryBatch.purchased_by_user),
@@ -321,6 +327,27 @@ def get_user_role_code_in_group(db: Session, group_id: int, user_id: int) -> Opt
     return None
 
 
+def get_user_roles_in_groups_batch(
+    db: Session,
+    group_ids: List[int],
+    user_id: int,
+) -> dict[int, str]:
+    """Restituisce in 1 sola query la mappa {group_id: role_code} per i gruppi in cui l'utente è membro."""
+    if not group_ids:
+        return {}
+    rows = (
+        db.query(ShoppingGroupMember.group_id, ConfigCode.code_value)
+        .join(ConfigCode, ConfigCode.id == ShoppingGroupMember.role_id)
+        .filter(
+            ShoppingGroupMember.group_id.in_(group_ids),
+            ShoppingGroupMember.user_id == user_id,
+            ShoppingGroupMember.removed_at.is_(None),
+        )
+        .all()
+    )
+    return {gid: code for gid, code in rows if code}
+
+
 def active_group_status_id(db: Session) -> Optional[int]:
     return (
         db.query(ConfigCode.id)
@@ -388,6 +415,20 @@ def list_lists(db: Session, user_id: int) -> List[ShoppingList]:
         )
         .order_by(ShoppingList.created_at.asc())
         .all()
+    )
+
+
+def has_default_list(db: Session, owner_id: int) -> bool:
+    """Verifica con una query leggera sull'ID se la lista predefinita 'Senza lista' esiste già."""
+    return (
+        db.query(ShoppingList.id)
+        .filter(
+            ShoppingList.owner_id == owner_id,
+            ShoppingList.is_default.is_(True),
+            ShoppingList.deleted_at.is_(None),
+        )
+        .first()
+        is not None
     )
 
 
@@ -865,6 +906,7 @@ def list_batches_for_item(
         )
         .options(
             selectinload(InventoryBatch.supplier),
+            selectinload(InventoryBatch.brand),
             selectinload(InventoryBatch.product).selectinload(ShoppingProduct.product_brands).selectinload(ShoppingProductBrand.brand),
             selectinload(InventoryBatch.list_item).selectinload(ShoppingListItem.unit),
             selectinload(InventoryBatch.list_item).selectinload(ShoppingListItem.shopping_list),
@@ -930,6 +972,7 @@ def list_all_batches_for_user(
         )
         .options(
             selectinload(InventoryBatch.supplier),
+            selectinload(InventoryBatch.brand),
             selectinload(InventoryBatch.product).selectinload(ShoppingProduct.product_brands).selectinload(ShoppingProductBrand.brand),
             selectinload(InventoryBatch.list_item).selectinload(ShoppingListItem.unit),
             selectinload(InventoryBatch.list_item).selectinload(ShoppingListItem.shopping_list),
@@ -1056,6 +1099,28 @@ def commit(db: Session) -> None:
 
 def refresh(db: Session, obj) -> None:
     db.refresh(obj)
+
+
+def get_config_options_batch(
+    db: Session,
+    code_types: List[str],
+) -> dict[str, List[dict]]:
+    """Carica tutte le opzioni di configurazione richieste in 1 sola query."""
+    result: dict[str, List[dict]] = {ct: [] for ct in code_types}
+    if not code_types:
+        return result
+    codes = (
+        db.query(ConfigCode)
+        .filter(ConfigCode.code_type.in_(code_types))
+        .order_by(ConfigCode.sort_order.asc(), ConfigCode.code_name.asc())
+        .all()
+    )
+    for c in codes:
+        if c.code_type in result:
+            result[c.code_type].append(
+                {"id": c.id, "value": c.code_value, "label": c.code_name}
+            )
+    return result
 
 
 def get_config_options(db: Session, code_type: str) -> List[dict]:

@@ -18,6 +18,8 @@ export const useMyMovies = () => {
       const data = await api.get<Movie[]>('/trackers/movies');
       return (data || []) as Movie[];
     },
+    staleTime: 1000 * 60 * 15, // 15 minuti (le mutazioni aggiornano ottimisticamente a 0ms)
+    refetchOnWindowFocus: false,
   });
 };
 

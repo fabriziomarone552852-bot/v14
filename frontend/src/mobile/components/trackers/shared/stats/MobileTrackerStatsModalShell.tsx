@@ -16,6 +16,7 @@ export interface MobileTrackerStatsModalShellProps {
   isOpen: boolean;
   onClose: () => void;
   zIndexClass?: string;
+  suppressBackHandler?: boolean;
   title?: string;
   subtitle: string;
   isLoading?: boolean;
@@ -31,6 +32,7 @@ export const MobileTrackerStatsModalShell: React.FC<MobileTrackerStatsModalShell
   isOpen,
   onClose,
   zIndexClass = 'z-[10020]',
+  suppressBackHandler = false,
   title = 'Statistiche',
   subtitle,
   isLoading = false,
@@ -53,7 +55,7 @@ export const MobileTrackerStatsModalShell: React.FC<MobileTrackerStatsModalShell
 
   // Supporto al tasto indietro nativo Android (Hardware / Gesture Back)
   useBackHandler(
-    isOpen && !isSpeedDialOpen && !isPeriodModalOpen,
+    isOpen && !suppressBackHandler && !isSpeedDialOpen && !isPeriodModalOpen,
     () => {
       onClose();
       return true;

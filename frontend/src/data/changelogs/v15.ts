@@ -3,11 +3,51 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.7',
+    version: '15.9.7',
+    date: 'Dicembre 2026',
+    title: 'Ottimizzazione Fluidità Mobile, Cache Offline & Compressione GZip',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Eliminati i rallentamenti su smartphone con librerie Serie TV e Film molto grandi grazie a una cache offline intelligente che non riscrive più tutto su disco a ogni controllo in background.',
+      'Attivata la compressione GZip su tutte le risposte API e snellito il payload del catalogo Serie TV, riducendo fino al 90% il traffico dati e l\'uso di memoria.',
+    ],
+    features: [],
+    improvements: [
+      'Cache Offline Mobile & Web (IndexedDB): escluse le query volatili e di polling (avvisi di sistema, notifiche live, ricerche) dalla persistenza su disco, con deduplicazione per firma, debounce e scrittura in background (`requestIdleCallback`) per non bloccare mai l\'interfaccia.',
+      'Compressione Rete GZip (Backend & Nginx): abilitata la compressione automatica di tutte le risposte JSON e degli asset statici.',
+      'Catalogo Serie TV & Film: rimosse le trame e le anteprime superflue dei singoli episodi dalla lista generale Serie TV (mantenendo i dati del prossimo episodio da vedere e caricando il dettaglio completo all\'apertura della singola serie) e aumentato lo `staleTime` a 15 minuti senza ricaricamento automatico al rientro nell\'app.',
+    ],
+    fixes: [],
+  },
+  {
+    id: 'v15.9.6',
+    version: '15.9.6',
+    date: 'Dicembre 2026',
+    title: 'Fix Stato Serie TV & Velocizzazione Globale (Serie, Spesa, Notifiche & Social)',
+    isLatest: false,
+    published: true,
+    highlights: [
+      'Corretto il calcolo automatico dello stato delle Serie TV (Completata / In attesa / In visione / In lista) durante e dopo l\'importazione da Bingers.',
+      'Velocizzato sensibilmente il caricamento del Catalogo Serie TV (anche con 200+ serie e 10.000+ episodi) e ottimizzate in batch le query di Notifiche, Liste Spesa, Home/Giorno, Lista Amici, Recensioni Amici e Admin.',
+    ],
+    features: [],
+    improvements: [
+      'Trackers (Serie TV & Film): sostituito il caricamento progressivo del catalogo Serie TV e dei commenti recensioni con query in batch costanti, eliminando i blocchi su librerie molto grandi e velocizzando l\'apertura delle recensioni amici.',
+      'Notifiche, Spesa, Home, Social & Admin: esteso il caricamento in batch all\'archivio Notifiche, alle Liste/Gruppi Spesa e al sync giornaliero Home (rimuovendo query ridondanti), alla lista Amici/ricerca utenti e alla tabella utenti Admin.',
+    ],
+    fixes: [
+      'Importazione Bingers & Stato Serie TV: ricalcolato lo stato reale delle serie al termine dell\'importazione e del sync episodi in background, escludendo gli episodi non ancora usciti dal calcolo di completamento.',
+      'Recensioni Episodi Amici: risolto un errore che poteva bloccare l\'apertura delle recensioni degli amici sui singoli episodi.',
+    ],
+  },
+  {
     id: 'v15.9.5',
     version: '15.9.5',
     date: 'Dicembre 2026',
     title: 'Fix Import Bingers, Ricerca Genere Catalogo, Avatar & Amicizie Mobile',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Ottimizzata e stabilizzata l\'importazione di archivi ZIP Bingers molto grandi (prefetch parallelo TMDB, query DB in batch e sincronizzazione episodi in background).',

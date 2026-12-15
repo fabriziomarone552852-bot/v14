@@ -110,7 +110,7 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
       onClose();
       return true;
     },
-    10
+    20
   );
 
   if (!isOpen) return null;

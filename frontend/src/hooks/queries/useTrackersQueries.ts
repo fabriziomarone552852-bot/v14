@@ -9,6 +9,8 @@ export const useMySeries = () => {
       const data = await api.get<TVSeries[]>('/trackers/series');
       return data as TVSeries[];
     },
+    staleTime: 1000 * 60 * 15, // 15 minuti (le mutazioni aggiornano ottimisticamente a 0ms)
+    refetchOnWindowFocus: false,
   });
 };
 

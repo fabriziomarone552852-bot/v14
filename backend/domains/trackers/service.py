@@ -49,10 +49,31 @@ def _sync_series_status(db: Session, user_id: int, tmdb_series_id: int):
     if tracking.status == "dropped":
         return
 
-    # Escludi gli episodi speciali (Stagione 0) dal calcolo del completamento e del rewatch
+    # Escludi gli episodi speciali (Stagione 0) e gli episodi non ancora usciti dal calcolo completamento
+    from datetime import date as date_cls
+
+    today_date = date_cls.today()
+    series_obj = db.execute(
+        sqlalchemy.select(TMDBSeries).where(TMDBSeries.tmdb_id == tmdb_series_id)
+    ).scalar_one_or_none()
+    tmdb_status_norm = ((series_obj.tmdb_status if series_obj else None) or "").strip().lower()
+    upcoming_only_statuses = {"returning series", "in production", "planned", "pilot"}
+
+    if tmdb_status_norm in upcoming_only_statuses:
+        released_filter = sqlalchemy.and_(
+            TMDBEpisode.air_date.is_not(None),
+            TMDBEpisode.air_date <= today_date,
+        )
+    else:
+        released_filter = sqlalchemy.or_(
+            TMDBEpisode.air_date.is_(None),
+            TMDBEpisode.air_date <= today_date,
+        )
+
     total_eps_stmt = sqlalchemy.select(sqlalchemy.func.count(TMDBEpisode.id)).where(
         TMDBEpisode.series_tmdb_id == tmdb_series_id,
         TMDBEpisode.season_number > 0,
+        released_filter,
     )
     total_eps = db.execute(total_eps_stmt).scalar() or 0
 
@@ -63,19 +84,36 @@ def _sync_series_status(db: Session, user_id: int, tmdb_series_id: int):
             UserEpisodeLog.user_id == user_id,
             TMDBEpisode.series_tmdb_id == tmdb_series_id,
             TMDBEpisode.season_number > 0,
+            released_filter,
         )
     )
     watched_eps = db.execute(watched_eps_stmt).scalar() or 0
 
-    if watched_eps == 0:
+    # Controlla comunque se esiste almeno un episodio visto (anche se senza data/futuro)
+    any_watched_eps = watched_eps
+    if any_watched_eps == 0:
+        any_watched_eps = (
+            db.execute(
+                sqlalchemy.select(
+                    sqlalchemy.func.count(sqlalchemy.func.distinct(UserEpisodeLog.episode_id))
+                )
+                .join(TMDBEpisode, TMDBEpisode.id == UserEpisodeLog.episode_id)
+                .where(
+                    UserEpisodeLog.user_id == user_id,
+                    TMDBEpisode.series_tmdb_id == tmdb_series_id,
+                    TMDBEpisode.season_number > 0,
+                )
+            ).scalar()
+            or 0
+        )
+
+    if any_watched_eps == 0:
         tracking.status = "to_watch"
         tracking.is_rewatching = False
-    elif watched_eps < total_eps:
-        tracking.status = "watching"
     elif total_eps > 0 and watched_eps >= total_eps:
         tracking.status = "watched"
         if getattr(tracking, "is_rewatching", False):
-            # Controlla se tutti gli episodi del rewatch sono stati completati
+            # Controlla se tutti gli episodi già usciti del rewatch sono stati completati
             min_subquery = (
                 sqlalchemy.select(
                     TMDBEpisode.id,
@@ -85,6 +123,7 @@ def _sync_series_status(db: Session, user_id: int, tmdb_series_id: int):
                 .where(
                     TMDBEpisode.series_tmdb_id == tmdb_series_id,
                     TMDBEpisode.season_number > 0,
+                    released_filter,
                 )
                 .group_by(TMDBEpisode.id)
                 .subquery()
@@ -96,6 +135,8 @@ def _sync_series_status(db: Session, user_id: int, tmdb_series_id: int):
             min_cnt, max_cnt = db.execute(min_cnt_stmt).one()
             if min_cnt is not None and max_cnt is not None and min_cnt == max_cnt:
                 tracking.is_rewatching = False
+    else:
+        tracking.status = "watching"
         
     db.commit()
 
@@ -788,18 +829,9 @@ async def add_series(db: Session, current_user: User, payload: TVSeriesCreate) -
 
 
 def list_user_series(db: Session, current_user: User) -> List[TVSeriesResponse]:
-    from backend.domains.trackers import season_service
-    trackings = repository.list_user_series(db, current_user.id)
-    season_logs_map = season_service.get_user_season_logs_map(
-        db, current_user.id, [t.series_tmdb_id for t in trackings if t.tmdb_series]
-    )
-    responses = []
-    for t in trackings:
-        if not t.tmdb_series:
-            continue
-        episodes_data = repository.get_series_episodes_with_user_tracking(db, t.series_tmdb_id, current_user.id)
-        responses.append(_build_series_response_with_next(db, current_user, t, episodes_data, preloaded_season_logs=season_logs_map.get(t.series_tmdb_id, [])))
-    return responses
+    from backend.domains.trackers.series_list_loader import load_user_series_list_batch
+
+    return load_user_series_list_batch(db, current_user)
 
 
 def update_series(db: Session, current_user: User, tmdb_id: int, payload: TVSeriesUpdate) -> TVSeriesResponse:
@@ -840,43 +872,25 @@ def _build_series_response(tracking: UserSeriesTracking, db=None, current_user=N
         season_logs_data = season_service.get_user_season_logs(db, current_user.id, tracking.series_tmdb_id)
     if db and current_user:
         import sqlalchemy
+        from backend.domains.trackers.comments_loader import load_review_comments_map
         from backend.domains.trackers.models import UserSeriesLog
         from backend.domains.trackers import review_tag_service
-        from backend.domains.notifications.models import Interaction
-        from backend.domains.users.models import User
         
         stmt = sqlalchemy.select(UserSeriesLog).where(
             UserSeriesLog.user_id == current_user.id,
             UserSeriesLog.series_tmdb_id == tracking.series_tmdb_id
         ).order_by(UserSeriesLog.updated_at.desc())
         raw_logs = list(db.execute(stmt).scalars().all())
-        tags_map = review_tag_service.get_tags_map_for_series_logs(
-            db, [raw_log.id for raw_log in raw_logs]
+        raw_log_ids = [raw_log.id for raw_log in raw_logs]
+        tags_map = review_tag_service.get_tags_map_for_series_logs(db, raw_log_ids)
+        comments_map = load_review_comments_map(
+            db,
+            "SERIES_REVIEW_COMMENT",
+            raw_log_ids,
+            stringify_ids_and_dates=False,
         )
         
         for raw_log in raw_logs:
-            comments_stmt = (
-                sqlalchemy.select(Interaction, User)
-                .join(User, User.id == Interaction.author_id)
-                .where(
-                    Interaction.interaction_type == "SERIES_REVIEW_COMMENT",
-                    Interaction.reference_id == raw_log.id
-                )
-                .order_by(Interaction.created_at.asc())
-            )
-            comments_res = db.execute(comments_stmt).all()
-            comments_list = [
-                {
-                    "id": c_int.id,
-                    "author_id": c_user.id,
-                    "author_name": c_user.username,
-                    "author_avatar": c_user.profile_picture_url,
-                    "text": c_int.content,
-                    "created_at": c_int.created_at
-                }
-                for c_int, c_user in comments_res
-            ]
-            
             log_dict = {
                 "id": raw_log.id,
                 "user_id": raw_log.user_id,
@@ -886,7 +900,7 @@ def _build_series_response(tracking: UserSeriesTracking, db=None, current_user=N
                 "review_visibility": raw_log.review_visibility,
                 "watched_at": raw_log.watched_at,
                 "updated_at": raw_log.updated_at,
-                "comments": comments_list,
+                "comments": comments_map.get(raw_log.id, []),
                 "tags": tags_map.get(raw_log.id, []),
             }
             logs_data.append(log_dict)
@@ -923,46 +937,32 @@ def _build_series_response(tracking: UserSeriesTracking, db=None, current_user=N
     )
 
 def _build_episode_response(tmdb_ep: TMDBEpisode, user_logs: List["UserEpisodeLog"], quotes: List["TVQuote"] = None, db=None) -> TVEpisodeResponse:
+    from backend.domains.trackers.comments_loader import load_review_comments_map
     from backend.domains.trackers.schemas import EpisodeLogResponse, TVQuoteResponse
-    from backend.domains.notifications.models import Interaction
-    from backend.domains.users.models import User
-    import sqlalchemy
     
-    logs_resp = []
-    for log in user_logs:
-        comments_list = []
-        if db:
-            comments_stmt = (
-                sqlalchemy.select(Interaction, User)
-                .join(User, User.id == Interaction.author_id)
-                .where(
-                    Interaction.interaction_type == "EPISODE_REVIEW_COMMENT",
-                    Interaction.reference_id == log.id
-                )
-                .order_by(Interaction.created_at.asc())
-            )
-            comments_res = db.execute(comments_stmt).all()
-            comments_list = [
-                {
-                    "id": c_int.id,
-                    "author_id": c_user.id,
-                    "author_name": c_user.username,
-                    "author_avatar": c_user.profile_picture_url,
-                    "text": c_int.content,
-                    "created_at": c_int.created_at
-                }
-                for c_int, c_user in comments_res
-            ]
-            
-        logs_resp.append(EpisodeLogResponse(
+    comments_map = (
+        load_review_comments_map(
+            db,
+            "EPISODE_REVIEW_COMMENT",
+            [log.id for log in user_logs],
+            stringify_ids_and_dates=False,
+        )
+        if db and user_logs
+        else {}
+    )
+    
+    logs_resp = [
+        EpisodeLogResponse(
             id=log.id,
             rating=log.rating,
             notes=log.notes,
             review_visibility=log.review_visibility,
             viewing_platform_name=log.viewing_platform.name if log.viewing_platform else None,
             watched_at=log.watched_at,
-            comments=comments_list
-        ))
+            comments=comments_map.get(log.id, []),
+        )
+        for log in user_logs
+    ]
     
     quotes_resp = []
     if quotes:
@@ -1012,24 +1012,56 @@ def watch_next_episode(db: Session, current_user: User, tmdb_id: int) -> TVSerie
         
     repository.mark_episode_watched(db, current_user.id, next_ep.id)
     _sync_series_status(db, current_user.id, next_ep.series_tmdb_id)
+    episodes_data = repository.get_series_episodes_with_user_tracking(db, tmdb_id, current_user.id)
     
     return _build_series_response_with_next(db, current_user, tracking, episodes_data)
 
 def _build_series_response_with_next(db, current_user, tracking, episodes_data, preloaded_season_logs: Optional[List[dict]] = None) -> TVSeriesResponse:
+    from collections import defaultdict
+    import sqlalchemy
+    from backend.domains.notifications.models import Interaction
+    from backend.domains.trackers.series_list_loader import _build_episode_response_fast
+
     response = _build_series_response(tracking, db, current_user, preloaded_season_logs=preloaded_season_logs)
-    
-    # Reload episodes_data in case we modified it
-    episodes_data = repository.get_series_episodes_with_user_tracking(db, tracking.series_tmdb_id, current_user.id)
-    response.episodes = [_build_episode_response(tmdb_ep, user_logs, quotes, db=db) for tmdb_ep, user_logs, quotes in episodes_data]
-    
+
+    # Pre-carica i commenti di tutti i log episodi di questa serie in 1 sola query (zero N+1)
+    log_ids = [log.id for _ep, user_logs, _quotes in episodes_data for log in user_logs]
+    ep_comments_by_log: Dict[int, List[dict]] = defaultdict(list)
+    if log_ids:
+        comments_stmt = (
+            sqlalchemy.select(Interaction, User)
+            .join(User, User.id == Interaction.author_id)
+            .where(
+                Interaction.interaction_type == "EPISODE_REVIEW_COMMENT",
+                Interaction.reference_id.in_(log_ids),
+            )
+            .order_by(Interaction.created_at.asc())
+        )
+        for c_int, c_user in db.execute(comments_stmt).all():
+            ep_comments_by_log[c_int.reference_id].append(
+                {
+                    "id": c_int.id,
+                    "author_id": c_user.id,
+                    "author_name": c_user.username,
+                    "author_avatar": c_user.profile_picture_url,
+                    "text": c_int.content,
+                    "created_at": c_int.created_at,
+                }
+            )
+
+    response.episodes = [
+        _build_episode_response_fast(tmdb_ep, user_logs, quotes, ep_comments_by_log)
+        for tmdb_ep, user_logs, quotes in episodes_data
+    ]
+
     # Trova il next_episode_to_watch
-    for tmdb_ep, user_logs, quotes in episodes_data:
-        if (tmdb_ep.season_number or 0) <= 0:
+    for ep_resp in response.episodes:
+        if (ep_resp.season_number or 0) <= 0:
             continue
-        if len(user_logs) == 0:
-            response.next_episode_to_watch = _build_episode_response(tmdb_ep, user_logs, quotes, db=db)
+        if not ep_resp.is_watched:
+            response.next_episode_to_watch = ep_resp
             break
-            
+
     return response
 
 async def get_series_detail(db: Session, current_user: User, tmdb_id: int) -> TVSeriesResponse:

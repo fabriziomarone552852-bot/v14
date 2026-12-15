@@ -324,20 +324,6 @@ def update_book(db: Session, current_user: User, book_id: int, payload: BookUpda
     if "total_pages_override" in data and data["total_pages_override"] == 0:
         data["total_pages_override"] = None
 
-    if "custom_title" in data:
-        cleaned_title = (data["custom_title"] or "").strip()
-        data["custom_title"] = (
-            cleaned_title if cleaned_title and cleaned_title != tracking.book.title else None
-        )
-
-    if "custom_authors" in data:
-        raw_list = data["custom_authors"] or []
-        cleaned_authors = [str(a).strip() for a in raw_list if str(a).strip()]
-        catalog_authors = [str(a).strip() for a in (tracking.book.authors or []) if str(a).strip()]
-        data["custom_authors"] = (
-            cleaned_authors if cleaned_authors and cleaned_authors != catalog_authors else None
-        )
-
     for key, val in data.items():
         if hasattr(tracking, key):
             setattr(tracking, key, val)

@@ -81,13 +81,11 @@ class ShoppingProduct(Base):
     list_items: Mapped[List["ShoppingListItem"]] = relationship(
         "ShoppingListItem",
         back_populates="product",
-        lazy="selectin",
         passive_deletes="all",
     )
     inventory_batches: Mapped[List["InventoryBatch"]] = relationship(
         "InventoryBatch",
         back_populates="product",
-        lazy="selectin",
         passive_deletes="all",
     )
 
@@ -225,14 +223,12 @@ class ShoppingSupplier(Base):
         "InventoryBatch",
         foreign_keys="[InventoryBatch.supplier_id]",
         back_populates="supplier",
-        lazy="selectin",
     )
 
     # Relazione verso la tabella ponte N:N
     product_brands: Mapped[List["ShoppingProductBrand"]] = relationship(
         "ShoppingProductBrand",
         back_populates="brand",
-        lazy="selectin",
     )
 
     def __repr__(self) -> str:

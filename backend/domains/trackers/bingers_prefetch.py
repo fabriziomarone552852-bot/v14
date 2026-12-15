@@ -288,3 +288,46 @@ async def prefetch_bingers_tmdb_catalog(
 
     db.flush()
     return series_cache, movie_cache, newly_created_series_ids
+
+
+async def background_sync_imported_series_episodes(
+    user_id: int,
+    series_tmdb_ids: List[int],
+) -> None:
+    """
+    Scarica in background i dettagli completi di stagioni/episodi per le serie appena
+    importate da Bingers e ricalcola automaticamente lo stato utente (to_watch/watching/watched).
+    """
+    from backend.core.database import SessionLocal
+
+    if not series_tmdb_ids:
+        return
+
+    sem = asyncio.Semaphore(3)
+
+    async def _sync_one(tmdb_id: int) -> None:
+        async with sem:
+            db = SessionLocal()
+            try:
+                series_obj, seasons = await service.sync_tmdb_series_metadata_only(db, tmdb_id)
+                if seasons:
+                    await service.sync_tmdb_episodes_for_seasons(
+                        db,
+                        tmdb_id,
+                        seasons,
+                        fallback_episode_runtime=getattr(
+                            series_obj, "_fallback_episode_runtime", None
+                        ),
+                    )
+                service._sync_series_status(db, user_id, tmdb_id)
+            except Exception as exc:
+                logger.warning(
+                    "Sync background episodi/stato Bingers fallito per serie %s: %s",
+                    tmdb_id,
+                    exc,
+                )
+            finally:
+                db.close()
+
+    await asyncio.gather(*[_sync_one(tid) for tid in series_tmdb_ids])
+

@@ -125,15 +125,6 @@ export const useBookMutations = () => {
               : b.total_pages_override;
           const nextEffective = nextOverride || b.page_count || null;
           const nextStatus = payload.status ?? b.status;
-          const nextCustomTitle =
-            payload.custom_title !== undefined
-              ? payload.custom_title?.trim() || null
-              : b.custom_title;
-          const nextCustomAuthors =
-            payload.custom_authors !== undefined
-              ? (payload.custom_authors || []).map((a) => a.trim()).filter(Boolean)
-              : b.custom_authors;
-          const hasNextAuthors = Boolean(nextCustomAuthors && nextCustomAuthors.length > 0);
           const nextObtained =
             payload.is_obtained !== undefined ? payload.is_obtained : b.is_obtained;
           const nextObtainedAt =
@@ -145,12 +136,6 @@ export const useBookMutations = () => {
           return {
             ...b,
             ...payload,
-            title: nextCustomTitle || b.title,
-            custom_title: nextCustomTitle,
-            authors: hasNextAuthors && nextCustomAuthors ? nextCustomAuthors : b.authors,
-            authors_text:
-              hasNextAuthors && nextCustomAuthors ? nextCustomAuthors.join(', ') : b.authors_text,
-            custom_authors: hasNextAuthors ? nextCustomAuthors : null,
             is_obtained: nextObtained,
             obtained_at: nextObtainedAt,
             preferred_format: nextFormat,

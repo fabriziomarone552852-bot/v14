@@ -1,5 +1,5 @@
 {
-    "version":  "15.9.5",
-    "driveUrl":  "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
-    "notes":  "Importazione Bingers ottimizzata, caricamento avatar piÃ¹ veloce e bug fix"
+    "version": "15.9.7",
+    "driveUrl": "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
+    "notes": "App molto piu fluida e leggera su smartphone grazie a compressione GZip e cache offline ottimizzata"
 }

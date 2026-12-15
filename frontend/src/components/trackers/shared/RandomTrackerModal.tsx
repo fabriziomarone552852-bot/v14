@@ -91,7 +91,7 @@ const RandomMediaModal = <T extends RandomMediaItem>({
           {items.length === 0 ? (
             <div className="z-10 w-full py-8">
               <EmptyState 
-                icon={<span className="text-4xl block mb-2">😢</span>} 
+                icon={<span className="text-4xl block mb-2 not-italic">😢</span>} 
                 message={emptyMessage} 
               />
             </div>
@@ -240,7 +240,7 @@ const RandomMediaModal = <T extends RandomMediaItem>({
           {items.length === 0 ? (
             <div className="z-10 w-full py-8">
               <EmptyState 
-                icon={<span className="text-4xl block mb-2">😢</span>} 
+                icon={<span className="text-4xl block mb-2 not-italic">😢</span>} 
                 message={emptyMessage} 
               />
             </div>

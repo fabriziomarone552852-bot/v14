@@ -7,7 +7,7 @@ import './index.css';
 import { QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
-import { createIndexedDBPersister } from '@/offline/indexedDbPersister';
+import { createIndexedDBPersister, shouldPersistQuery } from '@/offline/indexedDbPersister';
 import { initNetworkManager } from '@/offline/networkManager';
 import { processOutboxQueue, registerQueryClientForSync } from '@/offline/syncEngine';
 import { useOutboxStore } from '@/offline/outboxStore';
@@ -48,7 +48,10 @@ ReactDOM.createRoot(rootEl).render(
       persistOptions={{
         persister,
         maxAge: 1000 * 60 * 60 * 24 * 7, // 7 giorni
-        buster: 'v15.9.5',
+        buster: 'v15.9.7',
+        dehydrateOptions: {
+          shouldDehydrateQuery: shouldPersistQuery,
+        },
       }}
     >
       <App />

@@ -13,7 +13,6 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import type { MediaList, SeriesFriendDisplayItem } from '@/types/trackers';
-import { getBookFormatLabel } from '@/types/books';
 import { TrackerDetailListsBar } from '@/components/trackers/shared/detail/TrackerDetailListsBar';
 
 interface BookDetailHeaderProps {
@@ -23,8 +22,7 @@ interface BookDetailHeaderProps {
   status?: string;
   isObtained?: boolean;
   obtainedAt?: string | null;
-  preferredFormat?: string | null;
-  onOpenOwnedModal?: () => void;
+  onToggleObtained?: () => void;
   onMarkHistoric?: () => void;
   onTogglePaused?: () => void;
   onToggleDropped?: () => void;
@@ -48,8 +46,7 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
   status = 'untracked',
   isObtained = false,
   obtainedAt,
-  preferredFormat,
-  onOpenOwnedModal,
+  onToggleObtained,
   onMarkHistoric,
   onTogglePaused,
   onToggleDropped,
@@ -113,12 +110,12 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setIsMenuOpen(false)} />
                 <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-gray-900/95 backdrop-blur-xl border border-white/15 shadow-2xl p-2 z-50 flex flex-col gap-1 text-white animate-scaleUp origin-top-right">
-                  {onOpenOwnedModal && (
+                  {onToggleObtained && (
                     <button
                       type="button"
                       onClick={() => {
+                        onToggleObtained();
                         setIsMenuOpen(false);
-                        onOpenOwnedModal();
                       }}
                       className={`w-full px-3 py-2.5 rounded-xl text-left text-xs font-bold flex items-center gap-2.5 hover:bg-white/15 transition-colors cursor-pointer ${
                         isObtained ? 'text-amber-300' : 'text-gray-100'
@@ -130,15 +127,11 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
                         <Package className="w-4 h-4 text-gray-400 shrink-0" />
                       )}
                       <div className="flex flex-col">
-                        <span>
-                          {isObtained
-                            ? `Posseduto${preferredFormat ? ` (${getBookFormatLabel(preferredFormat)})` : ''}`
-                            : 'Segna come posseduto'}
-                        </span>
+                        <span>{isObtained ? 'Rimuovi da posseduti' : 'Segna come posseduto'}</span>
                         <span className="text-[10px] font-normal text-gray-400">
                           {isObtained
-                            ? `Dal ${formattedObtainedDate || 'recente'} • cambia formato o rimuovi`
-                            : 'Scegli il formato (cartaceo, eBook, audiolibro)'}
+                            ? `Posseduto dal ${formattedObtainedDate || 'recente'}`
+                            : 'Libro acquistato, in libreria o su eReader'}
                         </span>
                       </div>
                     </button>
@@ -176,7 +169,7 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
                       <div className="flex flex-col">
                         <span>Personalizza edizione</span>
                         <span className="text-[10px] font-normal text-gray-400">
-                          Titolo, autore, pagine, uscita IT e saga
+                          Pagine, data uscita IT e saga
                         </span>
                       </div>
                     </button>

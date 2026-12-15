@@ -127,8 +127,6 @@ export interface Book {
   is_obtained?: boolean;
   custom_poster_path?: string | null;
   custom_backdrop_path?: string | null;
-  custom_title?: string | null;
-  custom_authors?: string[] | null;
   custom_series_name?: string | null;
   custom_series_position?: number | null;
   started_at?: string | null;
@@ -257,8 +255,6 @@ export interface BookUpdatePayload {
   is_obtained?: boolean;
   custom_poster_path?: string | null;
   custom_backdrop_path?: string | null;
-  custom_title?: string | null;
-  custom_authors?: string[] | null;
   custom_series_name?: string | null;
   custom_series_position?: number | null;
   started_at?: string | null;
@@ -504,8 +500,6 @@ export function searchResultToPreviewBook(res: BookSearchResult): Book {
     is_obtained: false,
     custom_poster_path: null,
     custom_backdrop_path: null,
-    custom_title: null,
-    custom_authors: null,
     custom_series_name: null,
     custom_series_position: null,
     started_at: null,

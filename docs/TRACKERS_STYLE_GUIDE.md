@@ -1,0 +1,127 @@
+# 🎨 Linee Guida Stilistiche & Architetturali Standard — Trackers (Vita)
+
+Questo documento definisce lo **standard visivo, strutturale e comportamentale obbligatorio** per tutti i moduli **Trackers** di **Vita** (Serie TV, Film, Libri e qualsiasi tracker futuro: Videogiochi, Fumetti/Manga, Musica, ecc.).
+
+Ogni nuovo tracker DEVE rispettare integralmente queste convenzioni fin dal primo giorno, su **Web Desktop** e **Mobile Android**, assemblando i componenti condivisi esistenti anziché riscrivere layout o stili ad-hoc.
+
+---
+
+## 1. Mappa Obbligatoria dei Componenti Condivisi (Riutilizzo Prima di Tutto)
+
+Prima di scrivere qualsiasi UI per un nuovo tracker, riutilizzare sempre i mattoni condivisi esistenti:
+
+| Area | Web Desktop (`frontend/src/components/trackers/shared/`) | Mobile Android (`frontend/src/mobile/components/trackers/shared/`) |
+| :--- | :--- | :--- |
+| **Header & Pagina** | `TrackerHeader`, `TrackerTopCards`, `GlassCardWidget`, `DesktopTrackerListsSidePanel` | `useTrackerHeader`, `useMobileHorizontalSlidePages`, `MobileTrackerPaginationDots` |
+| **Dashboard Mobile** | — | `MobileTrackerGoalBar`, `MobileTrackerDailyQuote`, `MobileTrackerHighlightCard`, `MobileTrackerDashboardBanners` |
+| **Catalogo & Card** | `TrackerLibraryShell`, `TrackerCard`, `LoadMoreButton`, `EmptyState` | `MobileTrackerCatalogHeader`, `MobileTrackerCatalogEmptyState`, `MobileTrackerHorizontalCard` |
+| **Ricerca & Filtri** | `DesktopGenreTriStateSelect`, `DesktopMultiSelect`, `TrackerFilterCustomSelect`, `TrackerMultiYearSelect`, `GenreIncludeAllButton` | `MobileTrackerSearchHeader`, `SelectModalDialog` / `MobileModalSelect` |
+| **Liste Personali** | `TrackerListManagerModal`, `TrackerListDetailModal`, `TrackerDetailListsBar`, `TrackerDetailListsDrawer` | `MobileTrackerPersonalListsModal`, `MobileTrackerListManagerModal`, `MobileTrackerListsDrawer`, `MobileTrackerCreateListModal` |
+| **Dettaglio & Social** | `TrackerDetailFriendsDrawer`, `TrackerImageModal`, `ClickableCreditsLine`, `TrackerRatingBadge`, `StarRating` | `MobileTrackerDetailBanner`, `MobileTrackerRatingsBar` (`sourceLabel`), `MobileTrackerDetailBottomBar`, `MobileTrackerFriendsDrawer` |
+| **Recensioni & Tag** | `FriendsReviewsListView`, `FriendDetailReviewsView`, `ReviewDetailCard`, `ReviewCommentInput`, `DesktopTrackerReviewTagBar`, `MediaTagModal` | `MobileReviewDetailView`, `MobileTrackerReviewTagBar`, `MobileMediaTagModal`, `MobileMediaTagSection` |
+| **Statistiche & Cal.** | `MediaStatsModalShell`, `StatHighlightCard`, `GenreDistributionList`, `MonthlyTrendChart`, `CriticRatingDistributionChart`, `DayOfWeekHabitsChart`, `HourlyHabitsChart`, `ExplorationVsNostalgiaCard`, `MostRewatchedList`, `TopMediaRankingList`, `MediaStatsCalendarGrid`, `CalendarDayDetailModal` | `MobileTrackerStatsModalShell`, `MobileStatsActionSpeedDial`, `MobileTrackerStatsPeriodModal`, `MobileTrackerStatsCalendarModal`, `MobileStatsSectionHeader`, `MobileStatsMonthlyTrendCard`, `MobileStatsPlatformsCard`, `MobileTrackerRatingsSection` |
+| **Estrazione & Toast** | `RandomTrackerModal`, `TrackerToast` (`showTrackerToast`) | `RandomTrackerModal` (`fullScreen={true}`), `TrackerToast` |
+
+---
+
+## 2. Struttura Pagina, Catalogo & Dashboard
+
+### A. Web Desktop
+- **Shell Uniforme**: usare sempre `TrackerHeader` + `TrackerTopCards` + `TrackerLibraryShell` + `TrackerCard`, in modo che spaziature, griglie, pulsanti di filtro/ricerca/statistiche/casuale e barra laterale liste (`DesktopTrackerListsSidePanel`) siano identici tra Serie TV, Film e Libri.
+- **Top Cards (`TrackerTopCards`) — Regola di Onestà Visiva**: 3 card in evidenza coerenti con il dominio (es. *Ultimo aggiunto*, *Ultimo posseduto* o *In corso*, *Ultimo completato/visto/letto*). Se una categoria è vuota, mostrare **sempre** il suo placeholder vuoto: **mai** riempirla con fallback da altri stati (es. non mostrare un elemento `to_watch` nello slot `posseduto`).
+- **Stati Vuoti (`EmptyState`)**: usare sempre `EmptyState` condiviso con frasi brevi, pulite e uniformi tra i tracker (es. *"Nessun elemento trovato nel catalogo."*), evitando testi lunghi o istruzioni informali diverse dagli altri moduli.
+- **Ordinamento Predefinito**: per **`last_review_date`** (*Data ultima recensione*, o più recente) sia nei cataloghi che nelle Liste Personali.
+
+### B. Mobile (Android / Smartphone)
+- **Navigazione a Slide Orizzontali Circolari**: `useMobileHorizontalSlidePages` + `MobileTrackerPaginationDots` (slide operative come Prossime Uscite / In Corso + slide **Dashboard**).
+- **Dashboard Mobile** (sequenza verticale fissa):
+  1. `MobileTrackerGoalBar` (obiettivo annuale; tap → apre Statistiche).
+  2. `MobileTrackerDailyQuote` (citazione deterministica del giorno dalle citazioni salvate).
+  3. **3 `MobileTrackerHighlightCard` sulla stessa riga** (`w-[26%] max-w-[96px]`): stessa regola di onestà visiva del Desktop (nessun fallback falso se il dato reale manca).
+  4. `MobileTrackerDashboardBanners`: i 2 banner inferiori **Catalogo personale** e **Le tue Liste**.
+
+---
+
+## 3. Ricerca Online, Filtri & Anteprima Pre-Aggiunta (Regole Critiche)
+
+1. **Modale Ricerca & Filtri Unificato**:
+   - **Desktop**: filtri strutturati sempre con `DesktopGenreTriStateSelect` (generi a 3 stati Includi/Escludi + AND/OR), `DesktopMultiSelect` (creatori/autori/formati), `TrackerMultiYearSelect`, `TrackerFilterCustomSelect` per stato/ordinamento e **Liste Personali filtrate per gruppo media** (`listId`).
+   - **Mobile**: `MobileTrackerSearchHeader` + selettori esclusivamente in modale centrato (`SelectModalDialog` / `MobileModalSelect`), mai dropdown inline.
+2. **Click su Risultato di Ricerca = SOLO Anteprima (Mai Auto-Aggiunta)**:
+   - Cliccare una card nei risultati di ricerca online (Desktop o Mobile) **NON deve MAI salvare automaticamente** l'elemento nel catalogo.
+   - Deve aprire il **Modale di Dettaglio in modalità anteprima** (`isTracked = false`) con trama, dettagli, generi e consigliati.
+3. **Aggiunta / Rimozione Esplicita**:
+   - Avviene esclusivamente tramite il **tasto quadrato `+` / `✓`**:
+     - Sulla card del risultato di ricerca.
+     - Sopra la copertina/locandina nella sidebar del Dettaglio Desktop (o nella card azione rapida su Mobile).
+4. **Identificazione & Separazione Edizioni**:
+   - Nel match tra risultati esterni e catalogo locale, abbinare tramite **ID esterni univoci** (TMDB ID, Google Books ID, ISBN-13/10, Open Library Key o `cover_url` identica).
+   - **Mai** abbinare ciecamente edizioni diverse sul solo titolo quando sono presenti identificativi di edizione differenti.
+
+---
+
+## 4. Modale di Dettaglio (Desktop & Mobile)
+
+### A. Contenitore & Header
+- **Desktop**: `BaseModal` con `maxWidthClass="max-w-5xl"`, `hideHeader={true}`, contenitore interno `min-h-[70vh] max-h-[85vh]` che si estende a **`h-[88vh] max-h-[88vh]`** durante la scrittura di una recensione.
+- **Banner Desktop (`h-48 bg-gray-900`)**: backdrop sfocato, **generi in pill glass cliccabili** in alto a sinistra, **avatar amici + `TrackerDetailListsBar`** in basso a destra, pulsanti **menu `⋮` glass** (visibile solo se tracciato) e **Chiudi `X`** in alto a destra.
+- **Banner Mobile**: `MobileTrackerDetailBanner` condiviso (con `onOpenOptions` e `onOpenListsDrawer` opzionali e nascosti in anteprima non tracciata) + `MobileTrackerRatingsBar` (con `sourceLabel` personalizzabile per la fonte voto) + barra inferiore `MobileTrackerDetailBottomBar`.
+
+### B. Menu dei Tre Puntini (`⋮`) — Voci e Terminologia Standard
+- **Terminologia Unificata Possesso**: usare sempre **"Segna come posseduto"** / **"Rimuovi da posseduti"** (mai *"ottenuto"*).
+- **Voci Standard nel Menu `⋮`** (solo per elementi già in libreria):
+  - `Segna come posseduto` / `Rimuovi da posseduti`
+  - `Inserimento Storico` (segna come completato nel passato senza data)
+  - `Personalizza edizione` *(se applicabile al tracker — mai pulsanti "Personalizza" sparsi dentro la scheda Panoramica)*
+  - `Metti in pausa` / `Riprendi` e `Abbandona` / `Riprendi`
+  - `Cambia copertina` (su Mobile; su Desktop si apre cliccando la copertina in sidebar)
+- **Divieti Espliciti**:
+  - **Mai** inserire `"Rimuovi dalla libreria"` dentro il menu `⋮` (si rimuove dal pulsante quadrato `✓` sulla copertina/catalogo).
+  - **Mai** inserire pill cliccabili di stato (*Da leggere/Abbandonato...*) o formato inline dentro la scheda `Panoramica`.
+
+### C. Sidebar & Schede (Tabs)
+- **Sidebar Desktop**: copertina `aspect-[2/3]` sovrapposta al banner con tasto quadrato `+`/`✓` e azione rapida completamento, seguita dai tab verticali:
+  1. `Panoramica`
+  2. Tab di progresso dedicata *(solo per media progressivi: es. `Episodi` per Serie TV, `Lettura` per Libri — sempre separata da Panoramica)*
+  3. `Recensioni` (con badge conteggio)
+  4. `Saga` *(solo se esistono più elementi nella stessa saga/collezione)*
+
+### D. Tab `Panoramica`
+- **Desktop a 2 colonne**:
+  - **Colonna sinistra**:
+    1. **Riga metadati rapidi** (`text-xs text-gray-500 font-medium`): `Anno • Durata/Pagine • Emoji + Creatore cliccabile` (`🎬` Registi, `✍️` Autori, `🎮` Sviluppatori, `🎤` Artisti, sempre `not-italic`).
+    2. **Titolo (`text-2xl font-extrabold`)** ed eventuale sottotitolo/tagline in corsivo discreto.
+    3. **Trama / Sinossi scrollabile** (`modal-scrollbar`).
+    4. **Box dettagli edizione in sola lettura** in basso (separato da bordo sottile, senza pulsanti di modifica inline).
+  - **Colonna destra**: **Consigliati / Correlati** (poster cliccabili con spunta verde se già in libreria e modale anteprima leggera se non tracciati).
+- **Mobile**: stessa sequenza verticale pulita, con **Consigliati / Correlati** come carosello orizzontale scrollabile in fondo alla tab `Panoramica`.
+
+### E. Tab `Recensioni & Citazioni`
+- **Macchina a 6 viste unificata** (Desktop e Mobile):
+  1. Panoramica (Le mie recensioni + Citazioni + Recensioni amici)
+  2. Lista completa mie recensioni
+  3. Form creazione/modifica recensione (voti a **mezze stelle 0.5–5★** mappati `1..10` su DB, gestione data/storico, visibilità, tag recensione)
+  4. Lista recensioni amici (`FriendsReviewsListView`)
+  5. Dettaglio recensioni di un amico (`FriendDetailReviewsView`)
+  6. Dettaglio singola recensione con commenti ottimistici a 0ms (`ReviewDetailCard`, `ReviewCommentInput` / `MobileReviewDetailView`)
+
+---
+
+## 5. Statistiche, Calendario & Selettore Casuale
+
+### A. Statistiche & Calendario
+- **Desktop**: `MediaStatsModalShell` con `useStatsPeriodState` e 5 tab (`Generale`, `Voti`, `Abitudini`, `Rewatch/Rilettura`, `Calendario`), riutilizzando tutti i grafici condivisi (`StatHighlightCard`, `CriticRatingDistributionChart`, `MonthlyTrendChart`, `GenreDistributionList`, `MediaStatsCalendarGrid`, ecc.).
+- **Mobile**: `MobileTrackerStatsModalShell` (scorrimento verticale continuo) + `MobileStatsActionSpeedDial` (Calendario & Cambio Periodo) + `MobileTrackerStatsCalendarModal`.
+- **Regola Anti-Flash Mobile**: aprendo il Calendario (`z-[10030]`) dalle Statistiche (`z-[10020]`), **non smontare** `MobileTrackerStatsModalShell`: mantenere `isOpen={isOpen}` e passare `suppressBackHandler={isCalendarOpen}` (con priorità `useBackHandler` più alta sul calendario) per evitare qualsiasi flash della pagina principale sottostante.
+
+### B. Selettore Casuale (`RandomTrackerModal`) & `EmptyState`
+- Riutilizzare sempre `RandomTrackerModal` (con `fullScreen={true}` su Mobile).
+- **Regola Emoji/Icone**: in `EmptyState` e in tutti i modali, le emoji/icone (`😢`, `🎬`, `✍️`, `🎲`, ecc.) devono avere sempre **`not-italic`**; l'eventuale corsivo va applicato solo al testo `<p className="italic">`.
+
+---
+
+## 6. Regole Trasversali Obbligatorie
+- **Mobile UI**: vietati dropdown/popover inline → usare sempre modali centrati (`BaseModal` / `SelectModalDialog`).
+- **Input Decimali**: mai `<input type="number">`; usare sempre `type="text" inputMode="decimal"` con `sanitizeDecimalString` / `parseDecimalValue` (`decimalUtils.ts`).
+- **0ms Optimistic UI**: tutte le azioni frequenti aggiornano la cache TanStack Query in `onMutate` con rollback in `onError` e `showTrackerToast` (mai `alert()`/`confirm()`).
+- **Zero `any` & File Snelli**: TypeScript strict e file modulari sotto le 300–400 righe.

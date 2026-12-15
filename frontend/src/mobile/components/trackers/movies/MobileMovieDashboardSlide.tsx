@@ -20,7 +20,6 @@ export interface MobileMovieDashboardSlideProps {
   lastAdded: Movie | null;
   lastWatched: Movie | null;
   lastObtained?: Movie | null;
-  nextToWatch?: Movie | null;
   myQuotes: MovieQuote[] | undefined;
   movies: Movie[] | undefined;
   myLists: MediaList[] | undefined;
@@ -39,7 +38,6 @@ export const MobileMovieDashboardSlide: React.FC<MobileMovieDashboardSlideProps>
   lastAdded,
   lastWatched,
   lastObtained,
-  nextToWatch,
   myQuotes,
   movies,
   myLists,
@@ -83,7 +81,7 @@ export const MobileMovieDashboardSlide: React.FC<MobileMovieDashboardSlideProps>
     }));
   }, [latestAddedMovies]);
 
-  const targetObtained = lastObtained || nextToWatch;
+  const targetObtained = lastObtained ?? null;
 
   return (
     <div

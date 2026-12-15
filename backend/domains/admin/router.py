@@ -116,11 +116,23 @@ def list_system_users(
     users = db.query(User).order_by(User.id.asc()).all()
     user_map = {u.id: u.username for u in users}
 
+    tasks_counts = dict(
+        db.query(Task.user_id, func.count(Task.id)).group_by(Task.user_id).all()
+    )
+    events_counts = dict(
+        db.query(Event.user_id, func.count(Event.id)).group_by(Event.user_id).all()
+    )
+    groups_counts = dict(
+        db.query(ShoppingGroupMember.user_id, func.count(ShoppingGroupMember.id))
+        .group_by(ShoppingGroupMember.user_id)
+        .all()
+    )
+
     results = []
     for u in users:
-        tasks_c = db.query(func.count(Task.id)).filter(Task.user_id == u.id).scalar() or 0
-        events_c = db.query(func.count(Event.id)).filter(Event.user_id == u.id).scalar() or 0
-        groups_c = db.query(func.count(ShoppingGroupMember.id)).filter(ShoppingGroupMember.user_id == u.id).scalar() or 0
+        tasks_c = tasks_counts.get(u.id, 0)
+        events_c = events_counts.get(u.id, 0)
+        groups_c = groups_counts.get(u.id, 0)
 
         del_by_name = user_map.get(u.deleted_by_user_id) if u.deleted_by_user_id else None
 

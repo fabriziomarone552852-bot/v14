@@ -239,42 +239,26 @@ def get_friends_movie_logs(
     )
     results = db.execute(stmt).all()
 
+    from backend.domains.trackers.comments_loader import load_review_comments_map
     from backend.domains.trackers.review_tag_service import get_tags_map_for_movie_logs
     visible_log_ids = [
         log.id for _, _, log in results if log is not None and log.review_visibility != "private"
     ]
     tags_map = get_tags_map_for_movie_logs(db, visible_log_ids)
+    comments_map = load_review_comments_map(
+        db,
+        "MOVIE_REVIEW_COMMENT",
+        visible_log_ids,
+        stringify_ids_and_dates=True,
+    )
 
     logs_data = []
     for tracking, user, log in results:
-        comments_list = []
-        if log:
-            comments_stmt = (
-                select(Interaction, User)
-                .join(User, User.id == Interaction.author_id)
-                .where(
-                    Interaction.interaction_type == "MOVIE_REVIEW_COMMENT",
-                    Interaction.reference_id == log.id,
-                )
-                .order_by(Interaction.created_at.asc())
-            )
-            comments_res = db.execute(comments_stmt).all()
-            comments_list = [
-                {
-                    "id": str(c_int.id),
-                    "author_id": str(c_user.id),
-                    "author_name": c_user.username,
-                    "author_avatar": c_user.profile_picture_url,
-                    "text": c_int.content,
-                    "created_at": c_int.created_at.isoformat() if c_int.created_at else "",
-                }
-                for c_int, c_user in comments_res
-            ]
-
         platform_name = None
         if log and log.viewing_platform:
             platform_name = log.viewing_platform.name
 
+        is_visible = bool(log and log.review_visibility != "private")
         logs_data.append(
             {
                 "id": log.id if log else -tracking.id,
@@ -283,12 +267,12 @@ def get_friends_movie_logs(
                 "friend_avatar": user.profile_picture_url,
                 "status": tracking.status,
                 "rating": log.rating if log else None,
-                "notes": log.notes if log and log.review_visibility != "private" else None,
+                "notes": log.notes if is_visible else None,
                 "review_visibility": log.review_visibility if log else "friends_only",
                 "watched_at": log.watched_at if log else None,
                 "viewing_platform_name": platform_name,
-                "comments": comments_list if log and log.review_visibility != "private" else [],
-                "tags": tags_map.get(log.id, []) if log and log.review_visibility != "private" else [],
+                "comments": comments_map.get(log.id, []) if is_visible else [],
+                "tags": tags_map.get(log.id, []) if is_visible else [],
             }
         )
 

@@ -1,5 +1,5 @@
 // src/mobile/components/trackers/stats/MobileSeriesStatsModal.tsx
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useFullSeriesStats } from '@/hooks/queries/useTrackersQueries';
 import { useStatsPeriodState } from '@/hooks/trackers/useStatsPeriodState';
 import { MobileTrackerStatsModalShell } from '../../shared/stats/MobileTrackerStatsModalShell';
@@ -26,10 +26,15 @@ export const MobileSeriesStatsModal: React.FC<MobileSeriesStatsModalProps> = ({
   );
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
+  useEffect(() => {
+    if (!isOpen) setIsCalendarOpen(false);
+  }, [isOpen]);
+
   return (
     <>
       <MobileTrackerStatsModalShell
-        isOpen={isOpen && !isCalendarOpen}
+        isOpen={isOpen}
+        suppressBackHandler={isCalendarOpen}
         onClose={onClose}
         zIndexClass={zIndexClass}
         title="Statistiche"

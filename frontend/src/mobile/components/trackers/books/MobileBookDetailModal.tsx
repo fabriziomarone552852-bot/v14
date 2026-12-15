@@ -75,7 +75,6 @@ export const MobileBookDetailModal: React.FC<MobileBookDetailModalProps> = ({
   );
   const [isWritingReview, setIsWritingReview] = useState(false);
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
-  const [isOwnedModalOpen, setIsOwnedModalOpen] = useState(false);
   const [isOptionsModalOpen, setIsOptionsModalOpen] = useState(false);
   const [isListsDrawerOpen, setIsListsDrawerOpen] = useState(false);
   const [isFriendsDrawerOpen, setIsFriendsDrawerOpen] = useState(false);
@@ -112,7 +111,6 @@ export const MobileBookDetailModal: React.FC<MobileBookDetailModalProps> = ({
     isOpen &&
       !previewRecommendation &&
       !isStatusModalOpen &&
-      !isOwnedModalOpen &&
       !isOptionsModalOpen &&
       !isListsDrawerOpen &&
       !isFriendsDrawerOpen &&
@@ -281,9 +279,6 @@ export const MobileBookDetailModal: React.FC<MobileBookDetailModalProps> = ({
           friendsDisplay={friendsDisplay}
           isStatusModalOpen={isStatusModalOpen}
           onCloseStatusModal={() => setIsStatusModalOpen(false)}
-          isOwnedModalOpen={isOwnedModalOpen}
-          onOpenOwnedModal={() => setIsOwnedModalOpen(true)}
-          onCloseOwnedModal={() => setIsOwnedModalOpen(false)}
           isOptionsModalOpen={isOptionsModalOpen}
           onCloseOptionsModal={() => setIsOptionsModalOpen(false)}
           isListsDrawerOpen={isListsDrawerOpen}

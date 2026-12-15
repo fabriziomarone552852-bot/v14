@@ -164,6 +164,22 @@ Quando l'utente scrive **"fine"** (o frasi equivalenti come *"abbiamo finito"*, 
      - **Riconciliazione Silenziosa**: Nel callback `onSettled`, invalidare le query interessate (`invalidateQueries`) per allineare silenziosamente i dati con la verità del server/NAS.
      - **Nessun Blocco Modale Nativo**: Vietato l'uso di `alert()` o `confirm()` nativi del browser durante le azioni rapide: utilizzare sempre toast leggeri auto-scomparenti o feedback visivo integrato.
 
+7. **Regola d'Oro del Caricamento Batch (Zero N+1 & Scalabilità su Librerie Grandi)**:
+   - Ogni endpoint di elenco, idratazione, aggregazione, importazione o export del backend deve mantenere un **numero costante di query SQL (`O(1)`)**, indipendentemente dal fatto che l'utente abbia 10 o 10.000 elementi (serie, episodi, film, libri, notifiche, prodotti, amici).
+   - **Vietate Query Dentro Cicli (`for` / list comprehension)**: Non eseguire MAI query al database, `db.flush()` per riga o lazy-load impliciti di relazioni ORM all'interno di un ciclo su liste di record.
+   - **Pre-Caricamento in Blocco & Indicizzazione in Memoria**:
+     - Raccogliere prima tutti gli ID necessari, caricare in blocco le tabelle collegate tramite `IN (...)`, `joinedload` / `selectinload` mirati o `GROUP BY`, e assemblare le risposte in RAM usando dizionari (`dict` / `defaultdict`) a lookup `O(1)`.
+     - Evitare `lazy="selectin"` su relazioni inverse sui modelli SQLAlchemy (es. `prodotto -> tutti gli acquisti storici`) che scatenano cascate incontrollate sul database: dichiarare gli eager-load in modo esplicito solo dove servono.
+
+8. **Regola d'Oro per Grandi Volumi di Dati & Dati Semi-Statici (Payload Leggeri, Cache Lunga & Persistenza Protetta)**:
+   - Ogni volta che una sezione scarica grandi quantità di dati o cataloghi che **non mutano frequentemente nel breve periodo** (es. cataloghi Serie TV, Film, Libri, archivi prezzi/prodotti, elenchi di riferimento come generi/provider, futuri moduli Studio/Cibo/Liste/Finanze), applicare obbligatoriamente tutti e 4 i pilastri seguenti:
+   - **Payload Snello nelle Liste (Dettagli Profondi On-Demand)**: Negli endpoint di elenco generale, inviare solo i dati necessari alla vista catalogo/diario ed escludere già lato DB (`defer` / `load_only`) i campi pesanti (es. trame complete o immagini secondarie di centinaia/migliaia di sotto-elementi), caricandoli su richiesta solo all'apertura della scheda dettaglio singola.
+   - **Compressione Rete & Cache HTTP**: Mantenere sempre attiva la compressione GZip su FastAPI (`GZipMiddleware`) e Nginx (`gzip on`) per tutte le risposte JSON/asset, e `Cache-Control: immutable` sui media statici caricati (`/uploads`).
+   - **Cache Client Lunga senza Refetch Superflui (`staleTime` alto + `refetchOnWindowFocus: false`)**: Per cataloghi e archivi corposi modificati principalmente da azioni dell'utente (già coperte da Aggiornamento Ottimistico a 0ms + `invalidateQueries`), impostare `staleTime` lungo (almeno 15 minuti per cataloghi utente, 24 ore per anagrafiche/generi/provider) e `refetchOnWindowFocus: false` per evitare riscaricamenti inutili al rientro nell'app su smartphone.
+   - **Persistenza Offline Protetta (IndexedDB Non Bloccante)**:
+     - Escludere da `shouldPersistQuery` ([indexedDbPersister.ts](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/src/offline/indexedDbPersister.ts)) tutte le query di polling frequente o volatili (avvisi broadcast, notifiche live, ricerche esterne, meteo, dettagli temporanei).
+     - Mantenere deduplicazione per firma, debounce e scrittura in background (`requestIdleCallback` + flush su `visibilitychange`/`pagehide`), affinché grandi cache non vengano mai riscritte continuamente sul thread UI mobile.
+
 ---
 
 ## 📐 7. Standard di Qualità del Codice & TypeScript Rigido
@@ -188,6 +204,7 @@ Quando l'utente scrive **"fine"** (o frasi equivalenti come *"abbiamo finito"*, 
 4. **Armonia, Coerenza e Nomenclatura**:
    - Mantenere nomenclature coerenti in tutto il progetto (italiano o convenzioni già consolidate).
    - Rispettare la struttura logica e modulare delle cartelle del progetto.
+   - **Standard Visivo & Architetturale Trackers**: per qualsiasi modifica ai tracker esistenti (Serie TV, Film, Libri) o creazione di nuovi tracker futuri, attenersi obbligatoriamente alle linee guida unificate in [`docs/TRACKERS_STYLE_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/TRACKERS_STYLE_GUIDE.md) (layout Desktop/Mobile, modale dettaglio, menu `⋮`, anteprima ricerca senza auto-aggiunta, terminologia *"posseduto"*, emoji creatori `not-italic`, anti-flash statistiche/calendario e onestà visiva delle card dashboard).
 
 ---
 

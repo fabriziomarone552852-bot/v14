@@ -3,6 +3,7 @@
 Fare sempre riferimento a:
 1. `AGENTS.md` per le regole operative complete e la gestione multi-chat.
 2. `docs/VERSIONING_GUIDE.md` per la procedura standard di rilascio.
+3. `docs/TRACKERS_STYLE_GUIDE.md` per lo standard stilistico e architetturale obbligatorio di tutti i moduli Trackers (Desktop & Mobile).
 
 ### Regola Rapida di Versioning & Multi-Chat
 1. Controlla lo stato in `frontend/src/data/changelogs/v<MAJOR>.ts` (e aggregato in `frontend/src/data/changelogData.ts`, rileggi SEMPRE su disco, mai fidarsi della memoria chat):
@@ -32,6 +33,8 @@ Fare sempre riferimento a:
   - Memoria: dati caldi in RAM, dati storici/freddi caricati su richiesta (Lazy Loading).
   - **Mobile UI & Selettori Centrali**: Su mobile vietati i dropdown/popover inline; usare sempre un piccolo modale centrato a finestra (`SelectModalDialog` / `MobileModalSelect`) con backdrop scuro, righe touch-friendly e chiusura automatica al tap.
   - **Aggiornamento Ottimistico (0ms Latency & Optimistic UI)**: Tasti e toggle frequenti (spunte visto/completato, contatori, citazioni, rating, preferiti) devono aggiornare la UI e la cache TanStack Query istantaneamente in RAM (`onMutate`) a 0ms, con rollback automatico in `onError` e invalidazione silenziosa in `onSettled`. Mai attendere la risposta di rete per mostrare il feedback visivo e mai usare `alert()` nativi.
+  - **Caricamento Batch (Zero N+1 & Scalabilità su Librerie Grandi)**: Ogni endpoint di elenco, idratazione, aggregazione o import/export deve eseguire un numero costante di query SQL (`O(1)`). Vietate query o lazy-load ORM dentro cicli `for` e cascate inverse `lazy="selectin"` sui modelli: raccogliere gli ID, caricare in blocco (`IN (...)`, `joinedload`/`selectinload` mirati, `GROUP BY`) e assemblare via `dict` in RAM.
+  - **Grandi Volumi & Dati Semi-Statici (Payload Leggeri, Cache Lunga & IndexedDB Protetto)**: Per cataloghi e archivi corposi che non mutano di continuo, omettere nelle liste i campi pesanti utili solo nel dettaglio (`defer`/`load_only`), mantenere GZip attivo su backend e Nginx, usare `staleTime` lungo (≥15 min per cataloghi utente, 24h per anagrafiche/generi) con `refetchOnWindowFocus: false` (tanto le mutazioni aggiornano a 0ms), ed escludere le query volatili/polling da `shouldPersistQuery` con debounce e scrittura in idle su IndexedDB.
   - **Campi Decimali Universali (Virgola & Punto)**: In qualsiasi input con decimali (prezzi, quantità, pesi) su Web e Mobile, vietato l'uso di `<input type="number">` (che blocca il tasto punto nei browser in italiano). Usare sempre `type="text" inputMode="decimal"` con `@/utils/decimalUtils` (`sanitizeDecimalString` e `parseDecimalValue`), accettando sempre sia `,` che `.`.
 - **Standard Qualità Codice (TypeScript Strict & Clean)**:
   - **Zero any**: vietato l'uso di `any`; tipizzare sempre con `interface`/`type` espliciti.

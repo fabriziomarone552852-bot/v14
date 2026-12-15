@@ -10,7 +10,7 @@ Supports both TV Series (shows & episodes) and Movies across:
 import csv
 import io
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from fastapi import BackgroundTasks, UploadFile
@@ -31,6 +31,7 @@ from backend.domains.trackers.bingers_utils import (
     extract_csv_contents_from_upload,
 )
 from backend.domains.trackers.bingers_prefetch import (
+    background_sync_imported_series_episodes,
     prefetch_bingers_tmdb_catalog,
     resolve_missing_tmdb_ids_by_tvdb,
 )
@@ -38,6 +39,7 @@ from backend.domains.trackers.bingers_import_series import (
     import_series_library_row,
     import_episode_watch_row,
     import_episode_or_series_rating_row,
+    recompute_imported_series_statuses,
 )
 from backend.domains.trackers.bingers_import_movies import (
     import_movie_library_row,
@@ -46,7 +48,6 @@ from backend.domains.trackers.bingers_import_movies import (
     import_mixed_lists_rows,
 )
 from backend.domains.trackers.bingers_export import generate_bingers_export_archive
-from backend.domains.trackers import service
 from backend.domains.users.models import User
 
 __all__ = ["process_bingers_import", "generate_bingers_export_archive"]
@@ -414,13 +415,26 @@ async def process_bingers_import(
             db, user, lists_rows, series_cache, movie_cache, result
         )
 
+    # 4b. Ricalcola lo stato reale (to_watch / watching / watched) di tutte le serie importate
+    # (Bingers esporta `list_status='watching'` anche per le serie già completate o da iniziare)
+    extra_series_needing_sync = recompute_imported_series_statuses(
+        series_ids=set(series_rows_by_id.keys()),
+        newly_created_series_ids=set(newly_created_series_ids),
+        series_cache=series_cache,
+        existing_series_trackings=existing_series_trackings,
+        episodes_cache=episodes_cache,
+        existing_ep_logs=existing_ep_logs,
+    )
+
     db.commit()
 
-    # 5. Sincronizza in background i dettagli completi di stagioni/episodi per le serie nuove
-    if newly_created_series_ids and background_tasks is not None:
+    # 5. Sincronizza in background i dettagli completi di stagioni/episodi e riallinea lo stato
+    series_to_sync_bg = list(dict.fromkeys(newly_created_series_ids + extra_series_needing_sync))
+    if series_to_sync_bg and background_tasks is not None:
         background_tasks.add_task(
-            service.background_sync_missing_episode_runtimes,
-            newly_created_series_ids,
+            background_sync_imported_series_episodes,
+            user.id,
+            series_to_sync_bg,
         )
 
     return result

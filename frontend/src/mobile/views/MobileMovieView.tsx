@@ -175,15 +175,6 @@ export const MobileMovieView: React.FC = () => {
         })[0]
       : null;
 
-  const nextToWatch =
-    toWatchMovies.length > 0
-      ? [...toWatchMovies].sort(
-          (a, b) =>
-            new Date(b.added_at || b.updated_at || 0).getTime() -
-            new Date(a.added_at || a.updated_at || 0).getTime()
-        )[0]
-      : null;
-
   return (
     <div
       className="h-full w-full flex flex-col justify-between overflow-hidden animate-fadeIn relative select-none"
@@ -209,7 +200,6 @@ export const MobileMovieView: React.FC = () => {
           lastAdded={lastAdded}
           lastWatched={lastWatched}
           lastObtained={lastObtained}
-          nextToWatch={nextToWatch}
           myQuotes={myQuotes}
           movies={movies}
           myLists={myLists}
