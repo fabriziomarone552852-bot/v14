@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Fluidità Mobile: Avvio Rapido, Diario Serie TV & Cataloghi Progressivi',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Avvio molto più rapido su smartphone (Home, Spesa, Calendario): la cache offline è ora salvata per singola sezione in formato nativo, evitando di ricaricare milioni di dati delle Serie TV all\'apertura dell\'app.',
       'Diario Serie TV Mobile reso fluido anche con oltre 10.000 episodi visti: caricamento iniziale degli ultimi 30 episodi con pulsante esplicito per caricare i precedenti a blocchi da 50.',
