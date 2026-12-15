@@ -3,12 +3,34 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.8',
+    version: '15.9.8',
+    date: 'Dicembre 2026',
+    title: 'Fluidità Mobile: Avvio Rapido, Diario Serie TV & Cataloghi Progressivi',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Avvio molto più rapido su smartphone (Home, Spesa, Calendario): la cache offline è ora salvata per singola sezione in formato nativo, evitando di ricaricare milioni di dati delle Serie TV all\'apertura dell\'app.',
+      'Diario Serie TV Mobile reso fluido anche con oltre 10.000 episodi visti: caricamento iniziale degli ultimi 30 episodi con pulsante esplicito per caricare i precedenti a blocchi da 50.',
+      'Cataloghi Mobile (Film e Serie TV) e sync in background ottimizzati: griglie progressive, immagini responsive nitide e aggiornamenti in memoria senza riscaricare l\'intero catalogo.',
+    ],
+    features: [],
+    improvements: [
+      'Cache Offline Per-Query (IndexedDB): migrazione al persister per singola query con oggetti nativi (senza JSON.stringify/parse) e salvataggio automatico anche degli aggiornamenti ottimistici, così ogni spunta sopravvive subito al riavvio dell\'app.',
+      'Diario Serie TV Mobile: finestra progressiva sugli episodi visti (30 iniziali + 50 su richiesta), formattazione date statica, card con dimensioni fisse anti-salto e memoizzazione reale per evitare ricalcoli durante lo scroll.',
+      'Cataloghi Mobile & Modali (Film & Serie TV): rendering progressivo a blocchi di 60 card, srcSet responsive per locandine e sfondi TMDB, modali chiusi a costo zero mantenendo i filtri del catalogo e sync crediti/piattaforme in background con patch in RAM.',
+    ],
+    fixes: [
+      'Auto-sync crediti e piattaforme TMDB: i titoli non più presenti su TMDB (404) vengono ora marcati come sincronizzati con elenco vuoto evitando tentativi ripetuti a ogni apertura.',
+    ],
+  },
+  {
     id: 'v15.9.7',
     version: '15.9.7',
     date: 'Dicembre 2026',
     title: 'Ottimizzazione Fluidità Mobile, Cache Offline & Compressione GZip',
-    isLatest: true,
-    published: false,
+    isLatest: false,
+    published: true,
     highlights: [
       'Eliminati i rallentamenti su smartphone con librerie Serie TV e Film molto grandi grazie a una cache offline intelligente che non riscrive più tutto su disco a ogni controllo in background.',
       'Attivata la compressione GZip su tutte le risposte API e snellito il payload del catalogo Serie TV, riducendo fino al 90% il traffico dati e l\'uso di memoria.',

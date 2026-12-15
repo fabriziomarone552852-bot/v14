@@ -27,6 +27,8 @@ import { useTrackerHeader } from '@/context/TrackerHeaderContext';
 import { useMobileHorizontalSlidePages } from '../hooks/useMobileHorizontalSlidePages';
 import { getTopSeriesHighlights } from '@/utils/seriesStatusUtils';
 
+const EMPTY_SERIES: TVSeries[] = [];
+
 export const MobileTVSeriesView: React.FC = () => {
   const {
     series,
@@ -69,7 +71,7 @@ export const MobileTVSeriesView: React.FC = () => {
     hasMoreResults,
     isFetchingMore,
     fetchMoreResults,
-  } = useTVSeriesPageLogic();
+  } = useTVSeriesPageLogic({ computeFilteredList: false });
 
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
   const [isPersonalListsModalOpen, setIsPersonalListsModalOpen] = useState(false);
@@ -140,31 +142,66 @@ export const MobileTVSeriesView: React.FC = () => {
     [series]
   );
 
-  const handleTimelineEpisodeClick = (ep: UpcomingEpisode) => {
-    const match = series?.find((s) => s.tmdb_id === ep.series_tmdb_id);
-    const seriesTarget: SeriesDetailTarget = match || {
-      tmdb_id: ep.series_tmdb_id,
-      title: ep.series_title,
-      poster_path: ep.series_poster_path,
-      backdrop_path: ep.series_backdrop_path,
-    };
+  const handleTimelineEpisodeClick = useCallback(
+    (ep: UpcomingEpisode) => {
+      const match = series?.find((s) => s.tmdb_id === ep.series_tmdb_id);
+      const seriesTarget: SeriesDetailTarget = match || {
+        tmdb_id: ep.series_tmdb_id,
+        title: ep.series_title,
+        poster_path: ep.series_poster_path,
+        backdrop_path: ep.series_backdrop_path,
+      };
 
-    const targetEpisode: TMDBEpisode = {
-      id: ep.episode_id,
-      series_tmdb_id: ep.series_tmdb_id,
-      season_number: ep.season_number,
-      episode_number: ep.episode_number,
-      title: ep.episode_title,
-      overview: ep.episode_overview,
-      air_date: ep.air_date,
-      still_path: ep.episode_still_path,
-      is_watched: ep.is_watched,
-    };
+      const targetEpisode: TMDBEpisode = {
+        id: ep.episode_id,
+        series_tmdb_id: ep.series_tmdb_id,
+        season_number: ep.season_number,
+        episode_number: ep.episode_number,
+        title: ep.episode_title,
+        overview: ep.episode_overview,
+        air_date: ep.air_date,
+        still_path: ep.episode_still_path,
+        is_watched: ep.is_watched,
+      };
 
-    openSeriesDetail(seriesTarget, 'seasons', targetEpisode, undefined, undefined, {
-      isStandaloneEpisode: true,
-    });
-  };
+      openSeriesDetail(seriesTarget, 'seasons', targetEpisode, undefined, undefined, {
+        isStandaloneEpisode: true,
+      });
+    },
+    [series, openSeriesDetail]
+  );
+
+  const handleOpenDiaryEpisode = useCallback(
+    (s: TVSeries, ep: TMDBEpisode) => {
+      openSeriesDetail(s, 'seasons', ep, undefined, undefined, {
+        isStandaloneEpisode: true,
+      });
+    },
+    [openSeriesDetail]
+  );
+
+  const handleOpenDiarySeriesDetail = useCallback(
+    (s: SeriesDetailTarget) => {
+      openSeriesDetail(s);
+    },
+    [openSeriesDetail]
+  );
+
+  const handleTimelineOpenSeriesDetail = useCallback(
+    (ep: UpcomingEpisode) => {
+      const match = series?.find((s) => s.tmdb_id === ep.series_tmdb_id);
+      if (match) {
+        openSeriesDetail(match);
+      } else {
+        openSeriesDetail({
+          tmdb_id: ep.series_tmdb_id,
+          title: ep.series_title,
+          poster_path: ep.series_poster_path,
+        } as TVSeries);
+      }
+    },
+    [series, openSeriesDetail]
+  );
 
   if (isLoading) {
     const isOpeningReview = Boolean(
@@ -190,6 +227,8 @@ export const MobileTVSeriesView: React.FC = () => {
     );
   }
 
+  const safeSeries = series ?? EMPTY_SERIES;
+
   return (
     <div
       className="h-full w-full flex flex-col justify-between overflow-hidden animate-fadeIn relative select-none"
@@ -205,18 +244,7 @@ export const MobileTVSeriesView: React.FC = () => {
             series={series}
             activePageIndex={activePageIndex}
             onEpisodeClick={handleTimelineEpisodeClick}
-            onOpenSeriesDetail={(ep) => {
-              const match = series?.find((s) => s.tmdb_id === ep.series_tmdb_id);
-              if (match) {
-                openSeriesDetail(match);
-              } else {
-                openSeriesDetail({
-                  tmdb_id: ep.series_tmdb_id,
-                  title: ep.series_title,
-                  poster_path: ep.series_poster_path,
-                } as TVSeries);
-              }
-            }}
+            onOpenSeriesDetail={handleTimelineOpenSeriesDetail}
           />
         </div>
 
@@ -227,12 +255,8 @@ export const MobileTVSeriesView: React.FC = () => {
           <MobileTVSeriesDiarySlide
             series={series}
             activePageIndex={activePageIndex}
-            onOpenEpisode={(s, ep) => {
-              openSeriesDetail(s, 'seasons', ep, undefined, undefined, {
-                isStandaloneEpisode: true,
-              });
-            }}
-            onOpenSeriesDetail={(s) => openSeriesDetail(s)}
+            onOpenEpisode={handleOpenDiaryEpisode}
+            onOpenSeriesDetail={handleOpenDiarySeriesDetail}
           />
         </div>
 
@@ -249,7 +273,7 @@ export const MobileTVSeriesView: React.FC = () => {
           myQuotes={myQuotes}
           series={series}
           myLists={myLists}
-          onOpenSeriesDetail={(s) => openSeriesDetail(s)}
+          onOpenSeriesDetail={handleOpenDiarySeriesDetail}
           onOpenStats={() => setStatsModalOpen(true)}
           onOpenCatalog={() => setIsCatalogModalOpen(true)}
           onOpenPersonalLists={() => setIsPersonalListsModalOpen(true)}
@@ -261,19 +285,21 @@ export const MobileTVSeriesView: React.FC = () => {
         onSelectPage={setActivePageIndex}
       />
 
-      <RandomTrackerModal
-        isOpen={isRandomModalOpen}
-        onClose={() => setRandomModalOpen(false)}
-        items={series || []}
-        onItemClick={(seriesItem) => {
-          setRandomModalOpen(false);
-          openSeriesDetail(seriesItem as TVSeries);
-        }}
-        modalTitle="Cosa guardare oggi?"
-        emptyMessage="Nessuna serie salvata nella libreria."
-        noUnstartedMessage="Non hai nessuna serie da iniziare nella lista!"
-        fullScreen={true}
-      />
+      {isRandomModalOpen && (
+        <RandomTrackerModal
+          isOpen={isRandomModalOpen}
+          onClose={() => setRandomModalOpen(false)}
+          items={safeSeries}
+          onItemClick={(seriesItem) => {
+            setRandomModalOpen(false);
+            openSeriesDetail(seriesItem as TVSeries);
+          }}
+          modalTitle="Cosa guardare oggi?"
+          emptyMessage="Nessuna serie salvata nella libreria."
+          noUnstartedMessage="Non hai nessuna serie da iniziare nella lista!"
+          fullScreen={true}
+        />
+      )}
 
       {detailModalOpen && detailModalSeries && (
         <MobileTVSeriesDetailModal
@@ -297,50 +323,57 @@ export const MobileTVSeriesView: React.FC = () => {
         />
       )}
 
-      <MobileSeriesStatsModal
-        isOpen={statsModalOpen}
-        onClose={() => setStatsModalOpen(false)}
-      />
+      {statsModalOpen && (
+        <MobileSeriesStatsModal
+          isOpen={statsModalOpen}
+          onClose={() => setStatsModalOpen(false)}
+        />
+      )}
 
-      <MobileTVSeriesSearchModal
-        isOpen={isFilterModalOpen}
-        onClose={() => setIsFilterModalOpen(false)}
-        filters={filters}
-        onFilterChange={handleFilterChange}
-        onReset={handleResetFilters}
-        hasActiveFilters={hasActiveFilters}
-        series={series || []}
-        myLists={myLists}
-        debouncedQuery={debouncedQuery}
-        setDebouncedQuery={setDebouncedQuery}
-        searchResults={searchResults}
-        discoverData={discoverData}
-        isSearchLoading={isSearchLoading}
-        isDiscoverLoading={isDiscoverLoading}
-        onCardClick={(mockSeries) => openSeriesDetail(mockSeries)}
-        onAddClick={handleAdd}
-        onToggleTrack={(tmdbId, isTracked) => handleToggleTrack(tmdbId, isTracked)}
-        hasMoreResults={hasMoreResults}
-        isFetchingMore={isFetchingMore}
-        onFetchMore={fetchMoreResults}
-      />
+      {isFilterModalOpen && (
+        <MobileTVSeriesSearchModal
+          isOpen={isFilterModalOpen}
+          onClose={() => setIsFilterModalOpen(false)}
+          filters={filters}
+          onFilterChange={handleFilterChange}
+          onReset={handleResetFilters}
+          hasActiveFilters={hasActiveFilters}
+          series={safeSeries}
+          myLists={myLists}
+          debouncedQuery={debouncedQuery}
+          setDebouncedQuery={setDebouncedQuery}
+          searchResults={searchResults}
+          discoverData={discoverData}
+          isSearchLoading={isSearchLoading}
+          isDiscoverLoading={isDiscoverLoading}
+          onCardClick={(mockSeries) => openSeriesDetail(mockSeries)}
+          onAddClick={handleAdd}
+          onToggleTrack={(tmdbId, isTracked) => handleToggleTrack(tmdbId, isTracked)}
+          hasMoreResults={hasMoreResults}
+          isFetchingMore={isFetchingMore}
+          onFetchMore={fetchMoreResults}
+        />
+      )}
 
+      {/* Mantenuto montato per preservare filtri/tab a costo 0 quando chiuso (enabled = isOpen) */}
       <MobileSeriesCatalogModal
         isOpen={isCatalogModalOpen}
         onClose={() => setIsCatalogModalOpen(false)}
-        series={series || []}
+        series={safeSeries}
         myLists={myLists}
-        onOpenSeriesDetail={(s) => openSeriesDetail(s)}
+        onOpenSeriesDetail={handleOpenDiarySeriesDetail}
       />
 
-      <MobileTrackerPersonalListsModal
-        isOpen={isPersonalListsModalOpen}
-        onClose={() => setIsPersonalListsModalOpen(false)}
-        mediaType="tv"
-        myLists={myLists || []}
-        series={series || []}
-        onOpenSeriesDetail={(s) => openSeriesDetail(s)}
-      />
+      {isPersonalListsModalOpen && (
+        <MobileTrackerPersonalListsModal
+          isOpen={isPersonalListsModalOpen}
+          onClose={() => setIsPersonalListsModalOpen(false)}
+          mediaType="tv"
+          myLists={myLists || []}
+          series={safeSeries}
+          onOpenSeriesDetail={handleOpenDiarySeriesDetail}
+        />
+      )}
     </div>
   );
 };

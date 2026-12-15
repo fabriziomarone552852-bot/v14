@@ -27,8 +27,15 @@ import { useSeriesTMDBSearchAndDiscover } from './useSeriesTMDBSearchAndDiscover
 import type { UserStreamingProvider } from '@/types/auth';
 
 const EMPTY_PROVIDERS: readonly UserStreamingProvider[] = [];
+const SERIES_QUERY_KEY = ['trackers', 'series'] as const;
 
-export const useTVSeriesPageLogic = () => {
+export interface UseTVSeriesPageLogicOptions {
+  /** Se false (es. viste mobile dove il catalogo ha il proprio filtro), salta il calcolo di `displaySeries`. */
+  computeFilteredList?: boolean;
+}
+
+export const useTVSeriesPageLogic = (options?: UseTVSeriesPageLogicOptions) => {
+  const computeFilteredList = options?.computeFilteredList ?? true;
   const { confirm } = useConfirm();
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -39,7 +46,7 @@ export const useTVSeriesPageLogic = () => {
   useAutoSyncTrackerCredits(
     series,
     '/trackers/series/sync-credits',
-    ['trackers', 'series'],
+    SERIES_QUERY_KEY,
     Boolean(series && series.length > 0)
   );
   const { data: statsData } = useSeriesStats();
@@ -142,7 +149,13 @@ export const useTVSeriesPageLogic = () => {
     queryFn: () => userGoalsApi.getYearlyGoal('series', currentYear),
   });
 
-  const displaySeries = useFilteredTVSeries(series, filters, activeTab, myLists);
+  const displaySeries = useFilteredTVSeries(
+    series,
+    filters,
+    activeTab,
+    myLists,
+    computeFilteredList
+  );
 
   const goal = goalData?.goal_value || 300;
   const currentEpisodes = statsData?.episodes_watched_this_year || 0;

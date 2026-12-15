@@ -15,7 +15,27 @@ export interface MobileTVEpisodeDiaryCardProps {
   onToggleWatch?: (series: TVSeries, episode: TMDBEpisode) => void;
 }
 
-export const MobileTVEpisodeDiaryCard: React.FC<MobileTVEpisodeDiaryCardProps> = ({
+const IT_AIR_DATE_FMT = new Intl.DateTimeFormat('it-IT', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+function formatAirDate(dateVal?: string | null): string {
+  if (!dateVal) return 'Data da definire';
+  try {
+    const d = new Date(`${dateVal.substring(0, 10)}T00:00:00`);
+    if (isNaN(d.getTime())) return dateVal;
+    return IT_AIR_DATE_FMT.format(d);
+  } catch {
+    return dateVal;
+  }
+}
+
+const isTmdbRelativePath = (raw: string): boolean =>
+  !raw.startsWith('http') && !raw.startsWith('data:') && !raw.startsWith('/uploads');
+
+const MobileTVEpisodeDiaryCardComponent: React.FC<MobileTVEpisodeDiaryCardProps> = ({
   series,
   episode,
   remainingCount,
@@ -27,39 +47,33 @@ export const MobileTVEpisodeDiaryCard: React.FC<MobileTVEpisodeDiaryCardProps> =
 }) => {
   // Sfondo dinamico: still dell'episodio se disponibile, altrimenti backdrop della serie
   const rawBackdrop = episode.still_path || series.backdrop_path;
+  const backdropIsTmdb = Boolean(rawBackdrop && isTmdbRelativePath(rawBackdrop));
   const backdropUrl = rawBackdrop
-    ? rawBackdrop.startsWith('http') || rawBackdrop.startsWith('data:')
-      ? rawBackdrop
+    ? backdropIsTmdb
+      ? `https://image.tmdb.org/t/p/w780${rawBackdrop}`
       : rawBackdrop.startsWith('/uploads')
       ? resolveImageUrl(rawBackdrop)
-      : `https://image.tmdb.org/t/p/w780${rawBackdrop}`
+      : rawBackdrop
     : null;
+  const backdropSrcSet =
+    backdropIsTmdb && rawBackdrop
+      ? `https://image.tmdb.org/t/p/w300${rawBackdrop} 300w, https://image.tmdb.org/t/p/w780${rawBackdrop} 780w`
+      : undefined;
 
   // Risoluzione locandina serie (personalizzata o TMDB)
   const rawPoster = series.custom_poster_path || series.poster_path || series.tmdb_series?.poster_path;
+  const posterIsTmdb = Boolean(rawPoster && isTmdbRelativePath(rawPoster));
   const posterUrl = rawPoster
-    ? rawPoster.startsWith('http') || rawPoster.startsWith('data:')
-      ? rawPoster
+    ? posterIsTmdb
+      ? `https://image.tmdb.org/t/p/w185${rawPoster}`
       : rawPoster.startsWith('/uploads')
       ? resolveImageUrl(rawPoster)
-      : `https://image.tmdb.org/t/p/w200${rawPoster}`
+      : rawPoster
     : null;
-
-  // Formattazione data di uscita con anno
-  const formatAirDate = (dateVal?: string | null) => {
-    if (!dateVal) return 'Data da definire';
-    try {
-      const d = new Date(`${dateVal.substring(0, 10)}T00:00:00`);
-      if (isNaN(d.getTime())) return dateVal;
-      return d.toLocaleDateString('it-IT', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      });
-    } catch {
-      return dateVal;
-    }
-  };
+  const posterSrcSet =
+    posterIsTmdb && rawPoster
+      ? `https://image.tmdb.org/t/p/w185${rawPoster} 185w, https://image.tmdb.org/t/p/w342${rawPoster} 342w`
+      : undefined;
 
   const airDateLabel = watchedDateStr
     ? `Visto ${watchedDateStr}`
@@ -76,7 +90,7 @@ export const MobileTVEpisodeDiaryCard: React.FC<MobileTVEpisodeDiaryCardProps> =
   return (
     <div
       onClick={() => onClick(series, episode)}
-      className={`relative overflow-hidden rounded-2xl border transition-all cursor-pointer select-none group ${
+      className={`relative min-h-[102px] overflow-hidden rounded-2xl border transition-all cursor-pointer select-none group ${
         isWatched
           ? 'bg-gray-100/90 border-gray-300/80 shadow-2xs'
           : 'bg-white border-gray-200/90 shadow-2xs hover:shadow-xs hover:border-blue-300 active:scale-[0.99]'
@@ -87,11 +101,14 @@ export const MobileTVEpisodeDiaryCard: React.FC<MobileTVEpisodeDiaryCardProps> =
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <img
             src={backdropUrl}
+            srcSet={backdropSrcSet}
+            sizes="100vw"
             alt=""
             className={`w-full h-full object-cover transition-opacity ${
               isWatched ? 'opacity-25 grayscale' : 'opacity-65'
             }`}
             loading="lazy"
+            decoding="async"
           />
           <div
             className={`absolute inset-0 ${
@@ -105,7 +122,7 @@ export const MobileTVEpisodeDiaryCard: React.FC<MobileTVEpisodeDiaryCardProps> =
 
       {/* Contenuto della card */}
       <div className="relative z-10 flex items-center gap-3 p-2">
-        {/* 1. Locandina poster verticale a sinistra */}
+        {/* 1. Locandina poster verticale a sinistra (dimensioni fisse anti-CLS) */}
         <div
           className={`w-14 h-[84px] rounded-xl overflow-hidden bg-gray-100 shrink-0 relative border border-gray-200 shadow-2xs transition-all ${
             isWatched ? 'grayscale-[60%] opacity-70' : ''
@@ -114,9 +131,14 @@ export const MobileTVEpisodeDiaryCard: React.FC<MobileTVEpisodeDiaryCardProps> =
           {posterUrl ? (
             <img
               src={posterUrl}
+              srcSet={posterSrcSet}
+              sizes="56px"
+              width={56}
+              height={84}
               alt={series.title}
               className="w-full h-full object-cover"
               loading="lazy"
+              decoding="async"
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center bg-gray-100 text-gray-400">
@@ -198,5 +220,38 @@ export const MobileTVEpisodeDiaryCard: React.FC<MobileTVEpisodeDiaryCardProps> =
     </div>
   );
 };
+
+/**
+ * ATTENZIONE MANUTENZIONE: se aggiungi nuove prop visive a `MobileTVEpisodeDiaryCardProps`,
+ * ricordati di aggiungerle anche a questo comparatore per evitare dati obsoleti in React.memo.
+ */
+function areDiaryCardPropsEqual(
+  prev: MobileTVEpisodeDiaryCardProps,
+  next: MobileTVEpisodeDiaryCardProps
+): boolean {
+  return (
+    prev.episode.id === next.episode.id &&
+    prev.episode.watch_count === next.episode.watch_count &&
+    prev.episode.title === next.episode.title &&
+    prev.episode.air_date === next.episode.air_date &&
+    prev.episode.still_path === next.episode.still_path &&
+    prev.series.tmdb_id === next.series.tmdb_id &&
+    prev.series.title === next.series.title &&
+    prev.series.poster_path === next.series.poster_path &&
+    prev.series.custom_poster_path === next.series.custom_poster_path &&
+    prev.series.backdrop_path === next.series.backdrop_path &&
+    prev.isWatched === next.isWatched &&
+    prev.watchedDateStr === next.watchedDateStr &&
+    prev.remainingCount === next.remainingCount &&
+    prev.onClick === next.onClick &&
+    prev.onOpenSeriesDetail === next.onOpenSeriesDetail &&
+    prev.onToggleWatch === next.onToggleWatch
+  );
+}
+
+export const MobileTVEpisodeDiaryCard = React.memo(
+  MobileTVEpisodeDiaryCardComponent,
+  areDiaryCardPropsEqual
+);
 
 export default MobileTVEpisodeDiaryCard;

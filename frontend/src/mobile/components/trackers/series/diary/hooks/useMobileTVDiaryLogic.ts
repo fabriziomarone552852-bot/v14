@@ -31,6 +31,38 @@ const buildDiaryQuickWatchTarget = (
     enableRewatchSeriesOnSave
   );
 
+const IT_DAY_MONTH_FMT = new Intl.DateTimeFormat('it-IT', {
+  day: 'numeric',
+  month: 'short',
+});
+
+const IT_DAY_MONTH_YEAR_FMT = new Intl.DateTimeFormat('it-IT', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+export function formatDiaryWatchedDate(dateStr: string): string {
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const watchDay = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const diffDays = Math.round((today.getTime() - watchDay.getTime()) / (1000 * 60 * 60 * 24));
+
+    if (diffDays === 0) return 'oggi';
+    if (diffDays === 1) return 'ieri';
+    if (diffDays === 2) return "l'altro ieri";
+
+    return d.getFullYear() !== now.getFullYear()
+      ? IT_DAY_MONTH_YEAR_FMT.format(d)
+      : IT_DAY_MONTH_FMT.format(d);
+  } catch {
+    return dateStr;
+  }
+}
+
 export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
   const { addEpisodeLog, updateSeries } = useTrackersMutations();
 
@@ -42,30 +74,6 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
 
   // Stato finestra rapida per segnare l'episodio come visto + voto/recensione correlata
   const [quickWatchTarget, setQuickWatchTarget] = useState<DiaryQuickWatchTarget | null>(null);
-
-  // Helper formattazione data relativa per lo storico
-  const formatWatchedDate = useCallback((dateStr: string) => {
-    try {
-      const d = new Date(dateStr);
-      if (isNaN(d.getTime())) return dateStr;
-      const now = new Date();
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const watchDay = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-      const diffDays = Math.round((today.getTime() - watchDay.getTime()) / (1000 * 60 * 60 * 24));
-
-      if (diffDays === 0) return 'oggi';
-      if (diffDays === 1) return 'ieri';
-      if (diffDays === 2) return "l'altro ieri";
-
-      return d.toLocaleDateString('it-IT', {
-        day: 'numeric',
-        month: 'short',
-        year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
-      });
-    } catch {
-      return dateStr;
-    }
-  }, []);
 
   // Elaborazione in memoria (RAM) di tutte le sezioni del Diario
   const { nextToWatch, onHold, unstarted, watchedHistory } = useMemo(() => {
@@ -87,7 +95,7 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
     const unstartedList: DiaryEpisodeItem[] = [];
     const historyList: WatchedHistoryItem[] = [];
 
-    // Estrazione dello storico di tutte le visioni registrate
+    // Estrazione dello storico di tutte le visioni registrate (la data leggibile viene formattata solo sullo slice visibile)
     series.forEach((s) => {
       const eps = s.episodes || [];
       eps.forEach((ep) => {
@@ -99,7 +107,7 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
             series: s,
             episode: ep,
             watchedAt: log.watched_at,
-            watchedDateStr: formatWatchedDate(log.watched_at),
+            watchedDateStr: '',
           });
         });
       });
@@ -252,7 +260,7 @@ export const useMobileTVDiaryLogic = (series: TVSeries[] | undefined) => {
       unstarted: unstartedList,
       watchedHistory: sortedHistoryList,
     };
-  }, [series, formatWatchedDate]);
+  }, [series]);
 
   // Gestione click sul pallino spunta episodio
   const handleToggleWatch = useCallback(

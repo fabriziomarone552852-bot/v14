@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { userGoalsApi } from '@/api/userGoalsApi';
 import { useConfirm } from '@/context/ConfirmContext';
@@ -17,7 +16,6 @@ import {
 import { useMediaLists } from '@/hooks/queries/useTrackersQueries';
 import { useMovieMutations } from '@/hooks/mutations/useMovieMutations';
 import type {
-  MovieDetailTarget,
   MovieFilters,
   TMDBPaginatedMovieSearch,
 } from '@/types/movies';
@@ -27,51 +25,31 @@ import {
   hasActiveMovieFilters,
 } from './useMovieFilterOptions';
 import { useFilteredMovies } from './useFilteredMovies';
-import { useMovieUrlParams, type MovieDetailTabType } from './useMovieUrlParams';
+import { useMovieDetailNavigationState } from './useMovieDetailNavigationState';
 import { buildTMDBGenreParams, isGenreFilterActive, mapSortByToTMDB } from '@/utils/trackerFilterUtils';
 import { buildTMDBWatchProvidersParam } from '@/utils/platformFilterUtils';
 import { useDebounce } from '@/hooks/useDebounce';
 import { parsePeopleTokens } from '@/utils/trackerPeopleUtils';
 import { useAutoSyncTrackerCredits } from './useAutoSyncTrackerCredits';
 
-export const useMoviePageLogic = () => {
+const MOVIES_QUERY_KEY = ['trackers', 'movies'] as const;
+
+export interface UseMoviePageLogicOptions {
+  /** Se false (es. viste mobile dove il catalogo ha il proprio filtro), salta il calcolo di `displayMovies`. */
+  computeFilteredList?: boolean;
+}
+
+export const useMoviePageLogic = (options?: UseMoviePageLogicOptions) => {
+  const computeFilteredList = options?.computeFilteredList ?? true;
   const { confirm } = useConfirm();
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [searchParams] = useSearchParams();
-
-  const tmdbIdParam = searchParams.get('tmdb_id');
-  const openReviewParam = searchParams.get('open_review') === 'true';
-  const openReviewLogIdParam = searchParams.get('open_review_log_id');
-
-  const [detailModalOpen, setDetailModalOpen] = useState(() => Boolean(tmdbIdParam));
-  const [detailModalMovie, setDetailModalMovie] = useState<MovieDetailTarget | null>(() => {
-    return tmdbIdParam ? ({ tmdb_id: Number(tmdbIdParam) } as MovieDetailTarget) : null;
-  });
-  const [detailModalTab, setDetailModalTab] = useState<MovieDetailTabType>(() => {
-    if (openReviewParam) return 'review';
-    return 'overview';
-  });
-  const [detailModalReviewLogId, setDetailModalReviewLogId] = useState<number | undefined>(() => {
-    return openReviewLogIdParam ? Number(openReviewLogIdParam) : undefined;
-  });
-
-  const openMovieDetail = (
-    movieItem: MovieDetailTarget,
-    tab: MovieDetailTabType = 'overview',
-    reviewLogId?: number
-  ) => {
-    setDetailModalMovie(movieItem);
-    setDetailModalTab(tab);
-    setDetailModalReviewLogId(reviewLogId);
-    setDetailModalOpen(true);
-  };
 
   const { data: movies, isLoading, isError } = useMyMovies();
   useAutoSyncTrackerCredits(
     movies,
     '/trackers/movies/sync-credits',
-    ['trackers', 'movies'],
+    MOVIES_QUERY_KEY,
     Boolean(movies && movies.length > 0)
   );
   const { data: statsData } = useMovieDashboardStats();
@@ -80,19 +58,16 @@ export const useMoviePageLogic = () => {
   const { data: tmdbGenres = [] } = useTMDBMovieGenres();
   const { data: tmdbProviders = [] } = useTMDBMovieProviders();
 
-  useMovieUrlParams(movies, detailModalOpen, openMovieDetail);
-
-  useEffect(() => {
-    if (detailModalOpen && detailModalMovie && movies) {
-      const currentTmdbId = extractMovieTmdbId(detailModalMovie);
-      const updatedMovie = movies.find((m) => m.tmdb_id === currentTmdbId);
-      if (updatedMovie) {
-        if (JSON.stringify(updatedMovie) !== JSON.stringify(detailModalMovie)) {
-          setDetailModalMovie(updatedMovie);
-        }
-      }
-    }
-  }, [movies, detailModalOpen, detailModalMovie]);
+  const {
+    openMovieDetail,
+    detailModalOpen,
+    setDetailModalOpen,
+    detailModalMovie,
+    setDetailModalMovie,
+    detailModalTab,
+    setDetailModalTab,
+    detailModalReviewLogId,
+  } = useMovieDetailNavigationState(movies);
 
   const [activeTab, setActiveTab] = useState<'all' | 'to_watch' | 'watched'>('all');
   const [goalViewType, setGoalViewType] = useState<'percent' | 'fraction'>('fraction');
@@ -276,7 +251,13 @@ export const useMoviePageLogic = () => {
     queryFn: () => userGoalsApi.getYearlyGoal('movies', currentYear),
   });
 
-  const displayMovies = useFilteredMovies(movies, filters, activeTab, myLists);
+  const displayMovies = useFilteredMovies(
+    movies,
+    filters,
+    activeTab,
+    myLists,
+    computeFilteredList
+  );
 
   const goal = goalData?.goal_value || 50;
   const currentMovies = statsData?.movies_watched_this_year || 0;

@@ -18,14 +18,17 @@ import {
 } from '@/utils/trackerReviewSortUtils';
 import { collectLogTagIds } from './useMediaTagGroupedReviews';
 
+const EMPTY_MOVIES: Movie[] = [];
+
 export const useFilteredMovies = (
   movies: Movie[] | undefined,
   filters: MovieFilters,
   activeTab: 'all' | 'to_watch' | 'watched',
-  myLists: MediaList[] | undefined
+  myLists: MediaList[] | undefined,
+  enabled: boolean = true
 ): Movie[] => {
   return useMemo(() => {
-    if (!movies) return [];
+    if (!enabled || !movies) return EMPTY_MOVIES;
 
     const filtered = movies.filter((m) => {
       // 1. Tab attiva ('all' | 'to_watch' | 'watched')
@@ -144,5 +147,5 @@ export const useFilteredMovies = (
     });
 
     return filtered;
-  }, [movies, filters, activeTab, myLists]);
+  }, [movies, filters, activeTab, myLists, enabled]);
 };

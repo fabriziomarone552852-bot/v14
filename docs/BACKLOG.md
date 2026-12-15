@@ -9,6 +9,7 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 ## 📊 Matrice di Stato Rapida (Attività Aperte & Future)
 
 | ID | Attività / Funzionalità | Target | Ambito | Stato Backend | Stato Frontend | Priorità |
+| **TRACKERS-064** | Split Strutturale API Serie TV (`/series` riepilogo + `/diary?cursor=...` paginato + sync crediti/provider lato server) | `v15.10.x` | `trackers` / performance | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
 | **TRACKERS-056** | Homepage Trackers: Feed Update Amici (Film visti, Serie viste/completate, Libri letti, ecc.) | `v15.x` | `trackers` / social | 🔴 Da Strutturare | 🔴 Da Implementare | 🔴 **Alta** |
 | **TRACKERS-051** | Possesso & Collocazione Media (Film & Libri: Piattaforma/PC/Supporto, Organizer Librerie & Scaffali, Prestiti) | `v15.x / Media` | `trackers` / media | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
 | **TRACKERS-053** | Pagina Profilo Media per Utente (Film, Serie TV, Tracker Futuri, Liste, Preferiti & Copertine Personalizzate) | `v15.x / Media` | `trackers` / social | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
@@ -41,6 +42,14 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 ## 📺 1. Media & Trackers (Libri, Serie TV & Funzionalità Evolutive)
 
 > 🗄️ **Moduli Serie TV, Film & Libri Completati**: I moduli completi delle **Serie TV**, dei **Film** e dei **Libri** (`FEAT-004 (Libri)` — ricerca ibrida Apple Books IT + Google Books/Open Library, avanzamento pagine/%, consigliati, diario recensioni a 6 viste, statistiche, Desktop & Mobile), insieme a tutte le evoluzioni e standardizzazioni Trackers (fino a `TRACKERS-062` e `TRACKERS-063` — guida stilistica ufficiale [`docs/TRACKERS_STYLE_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/TRACKERS_STYLE_GUIDE.md), anteprima ricerca senza auto-aggiunta, separazione edizioni, fix emoji `😢`, fix dashboard Mobile Film posseduto e anti-flash Statistiche/Calendario), sono stati completati con successo e archiviati in dettaglio in [`docs/BACKLOG_ARCHIVE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/BACKLOG_ARCHIVE.md).
+
+### [TRACKERS-064] Split Strutturale API Serie TV & Job Sync Server-Side *(Target: v15.10.x)*
+- **Descrizione**: Eliminare definitivamente il payload unico multi-megabyte del catalogo Serie TV su librerie con 10.000+ episodi, portando anche l'apertura della sezione Serie TV a tempi istantanei su smartphone:
+  1. **Catalogo Leggero (`GET /trackers/series`)**: restituire solo i dati di riepilogo per ciascuna serie (conteggi, stato, ultimo/prossimo episodio, locandine/metadati catalogo) senza includere l'elenco completo di tutti gli episodi storici.
+  2. **Diario Paginato (`GET /trackers/series/diary?cursor=...`)**: caricare lo storico degli episodi visti a pagine reali tramite `useInfiniteQuery`, sostituendo la finestra progressiva solo client.
+  3. **Episodi On-Demand**: caricare la lista completa degli episodi di una serie soltanto all'apertura della sua scheda dettaglio.
+  4. **Sync Crediti & Piattaforme Lato Server**: spostare il backfill periodico di `credits_summary` e `watch_providers` in un job schedulato del backend anziché guidarlo dal client mobile.
+- **Stato**: 🔴 Da Strutturare / Da Implementare *(Backend & Frontend — Target: `v15.10.x`)*.
 
 ### [TRACKERS-056] Homepage Trackers — Feed Attività & Update Amici *(Target: v15.x.x)*
 - **Descrizione**: Pagina principale unificata dell'area Trackers pensata come vetrina e feed sociale in tempo reale delle attività degli amici (nel rispetto dei permessi di visibilità):

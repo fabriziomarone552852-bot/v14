@@ -8,6 +8,7 @@ import {
   getMediaBorderClass,
 } from '@/utils/mediaStatusTheme';
 import { useLongPress } from '@/mobile/hooks/useLongPress';
+import { useProgressiveRenderCount } from '@/mobile/hooks/useProgressiveRenderCount';
 
 export interface MobileSeriesCatalogGridProps {
   series: TVSeries[];
@@ -34,7 +35,24 @@ interface CatalogGridItemProps {
   onToggleSelectSeries?: (tmdbId: number) => void;
 }
 
-const CatalogGridItem: React.FC<CatalogGridItemProps> = ({
+const isTmdbPosterPath = (raw: string): boolean =>
+  !raw.startsWith('http') && !raw.startsWith('data:') && !raw.startsWith('/uploads');
+
+const getSeriesPosterInfo = (item: TVSeries): { src: string | null; srcSet?: string } => {
+  const raw = item.custom_poster_path || item.poster_path;
+  if (!raw) return { src: null };
+  if (isTmdbPosterPath(raw)) {
+    return {
+      src: `https://image.tmdb.org/t/p/w342${raw}`,
+      srcSet: `https://image.tmdb.org/t/p/w185${raw} 185w, https://image.tmdb.org/t/p/w342${raw} 342w`,
+    };
+  }
+  return {
+    src: raw.startsWith('/uploads') ? resolveImageUrl(raw) : raw,
+  };
+};
+
+const CatalogGridItemComponent: React.FC<CatalogGridItemProps> = ({
   item,
   onSelectSeries,
   isSelected = false,
@@ -55,11 +73,7 @@ const CatalogGridItem: React.FC<CatalogGridItemProps> = ({
     },
   });
 
-  const poster = item.custom_poster_path
-    ? resolveImageUrl(item.custom_poster_path)
-    : item.poster_path
-    ? `https://image.tmdb.org/t/p/w300${item.poster_path}`
-    : null;
+  const { src: poster, srcSet } = getSeriesPosterInfo(item);
 
   const borderClass = getMediaBorderClass(item.status, item.tmdb_status, {
     isThick: true,
@@ -76,9 +90,12 @@ const CatalogGridItem: React.FC<CatalogGridItemProps> = ({
       {poster ? (
         <img
           src={poster}
+          srcSet={srcSet}
+          sizes="(max-width: 640px) 33vw, 185px"
           alt={item.title}
           className="w-full h-full object-cover"
           loading="lazy"
+          decoding="async"
         />
       ) : (
         /* Fallback sobrio per serie prive di locandina */
@@ -108,6 +125,33 @@ const CatalogGridItem: React.FC<CatalogGridItemProps> = ({
   );
 };
 
+/**
+ * ATTENZIONE MANUTENZIONE: se aggiungi nuove prop visive a `CatalogGridItemProps`,
+ * aggiornale anche qui per evitare che React.memo mostri dati obsoleti.
+ */
+function areSeriesGridItemPropsEqual(
+  prev: CatalogGridItemProps,
+  next: CatalogGridItemProps
+): boolean {
+  return (
+    prev.item.tmdb_id === next.item.tmdb_id &&
+    prev.item.title === next.item.title &&
+    prev.item.status === next.item.status &&
+    prev.item.tmdb_status === next.item.tmdb_status &&
+    prev.item.poster_path === next.item.poster_path &&
+    prev.item.custom_poster_path === next.item.custom_poster_path &&
+    prev.isSelected === next.isSelected &&
+    prev.isSelectionActive === next.isSelectionActive &&
+    prev.onSelectSeries === next.onSelectSeries &&
+    prev.onToggleSelectSeries === next.onToggleSelectSeries
+  );
+}
+
+const CatalogGridItem = React.memo(
+  CatalogGridItemComponent,
+  areSeriesGridItemPropsEqual
+);
+
 export const MobileSeriesCatalogGrid: React.FC<MobileSeriesCatalogGridProps> = ({
   series,
   onSelectSeries,
@@ -118,6 +162,12 @@ export const MobileSeriesCatalogGrid: React.FC<MobileSeriesCatalogGridProps> = (
   selectedSeriesTmdbIds = [],
   onToggleSelectSeries,
 }) => {
+  const selectedIdSet = useMemo(
+    () => new Set<number>(selectedSeriesTmdbIds),
+    [selectedSeriesTmdbIds]
+  );
+  const isSelectionActive = selectedIdSet.size > 0;
+
   // Raggruppamento delle serie nelle aree canoniche richieste:
   // 1. In visione (gialli)
   // 2. In lista (grigi)
@@ -156,6 +206,27 @@ export const MobileSeriesCatalogGrid: React.FC<MobileSeriesCatalogGridProps> = (
     ];
   }, [series]);
 
+  const { visibleCount, hasMore, sentinelRef } = useProgressiveRenderCount({
+    totalCount: series.length,
+    initialCount: 60,
+    step: 60,
+    resetKey: `${series.length}-${hasActiveFilters ? 'f' : 'a'}`,
+  });
+
+  const visibleSections = useMemo(() => {
+    let remaining = visibleCount;
+    return sections
+      .map((sec) => {
+        if (remaining <= 0 || sec.items.length === 0) {
+          return { ...sec, items: [] as TVSeries[] };
+        }
+        const slice = sec.items.slice(0, remaining);
+        remaining -= slice.length;
+        return { ...sec, items: slice };
+      })
+      .filter((sec) => sec.items.length > 0);
+  }, [sections, visibleCount]);
+
   // Se non ci sono serie in nessuna sezione
   const totalCount = series.length;
   if (totalCount === 0) {
@@ -185,38 +256,31 @@ export const MobileSeriesCatalogGrid: React.FC<MobileSeriesCatalogGridProps> = (
   return (
     <div className="flex-1 min-h-0 w-full overflow-y-auto no-scrollbar [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] pt-1 pb-16 animate-fadeIn">
       <div className="w-full max-w-lg mx-auto px-3">
-        {sections.map((sec) => {
-          if (sec.items.length === 0) return null;
-
-          return (
-            <div key={sec.id} className="mb-6 last:mb-2 w-full">
-              {/* PILLOLA CENTRALE GRIGIA CON NOME SEZIONE */}
-              <div className="w-full flex items-center justify-center my-3.5">
-                <span className="px-4 py-1 rounded-full text-[11px] font-black tracking-wide text-gray-700 bg-gray-200 border border-gray-300/70 shadow-2xs uppercase text-center select-none">
-                  {sec.title}
-                </span>
-              </div>
-
-              {/* GRIGLIA A 3 COLONNE CENTRATA NELLA PAGINA (ALLINEAMENTO DA POSTO 1 A 3) */}
-              <div className="w-full grid grid-cols-3 gap-2.5 sm:gap-3 content-start">
-                {sec.items.map((item) => {
-                  const isSelected = selectedSeriesTmdbIds.includes(item.tmdb_id);
-                  const isSelectionActive = selectedSeriesTmdbIds.length > 0;
-                  return (
-                    <CatalogGridItem
-                      key={item.id || item.tmdb_id}
-                      item={item}
-                      onSelectSeries={onSelectSeries}
-                      isSelected={isSelected}
-                      isSelectionActive={isSelectionActive}
-                      onToggleSelectSeries={onToggleSelectSeries}
-                    />
-                  );
-                })}
-              </div>
+        {visibleSections.map((sec) => (
+          <div key={sec.id} className="mb-6 last:mb-2 w-full">
+            {/* PILLOLA CENTRALE GRIGIA CON NOME SEZIONE */}
+            <div className="w-full flex items-center justify-center my-3.5">
+              <span className="px-4 py-1 rounded-full text-[11px] font-black tracking-wide text-gray-700 bg-gray-200 border border-gray-300/70 shadow-2xs uppercase text-center select-none">
+                {sec.title}
+              </span>
             </div>
-          );
-        })}
+
+            {/* GRIGLIA A 3 COLONNE CENTRATA NELLA PAGINA (ALLINEAMENTO DA POSTO 1 A 3) */}
+            <div className="w-full grid grid-cols-3 gap-2.5 sm:gap-3 content-start">
+              {sec.items.map((item) => (
+                <CatalogGridItem
+                  key={item.id || item.tmdb_id}
+                  item={item}
+                  onSelectSeries={onSelectSeries}
+                  isSelected={selectedIdSet.has(item.tmdb_id)}
+                  isSelectionActive={isSelectionActive}
+                  onToggleSelectSeries={onToggleSelectSeries}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+        {hasMore && <div ref={sentinelRef} className="h-8 w-full" aria-hidden="true" />}
       </div>
     </div>
   );

@@ -303,3 +303,133 @@ def test_friends_reviews_and_social_batch():
         assert len(queries) == 4
     finally:
         db.close()
+
+
+def test_auto_sync_credits_and_providers_return_updated_items_and_stop_on_404(monkeypatch):
+    import asyncio
+    from backend.domains.trackers import people_service, service as trackers_service
+
+    engine, db = _make_sqlite_session()
+    try:
+        user = User(username="syncer", email="syncer@test.it", password_hash="x")
+        db.add(user)
+        db.flush()
+
+        s_ok = TMDBSeries(tmdb_id=1001, title="Serie Valida", watch_providers=None, credits_summary=None)
+        s_404 = TMDBSeries(tmdb_id=1002, title="Serie Rimossa", watch_providers=None, credits_summary=None)
+        m_ok = TMDBMovie(tmdb_id=2001, title="Film Valido", credits_summary=None)
+        m_404 = TMDBMovie(tmdb_id=2002, title="Film Rimosso", credits_summary=None)
+        db.add_all([s_ok, s_404, m_ok, m_404])
+        db.flush()
+
+        db.add_all(
+            [
+                UserSeriesTracking(user_id=user.id, series_tmdb_id=1001, status="watching"),
+                UserSeriesTracking(user_id=user.id, series_tmdb_id=1002, status="watched"),
+                UserMovieTracking(user_id=user.id, movie_tmdb_id=2001, status="to_watch"),
+                UserMovieTracking(user_id=user.id, movie_tmdb_id=2002, status="watched"),
+            ]
+        )
+        db.commit()
+
+        class _FakeResponse:
+            def __init__(self, status_code: int, payload: dict):
+                self.status_code = status_code
+                self._payload = payload
+
+            def json(self):
+                return self._payload
+
+        calls: list[str] = []
+
+        class _FakeAsyncClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+            async def get(self, url: str, headers=None, params=None):
+                calls.append(url)
+                if "/tv/1001/watch/providers" in url:
+                    return _FakeResponse(
+                        200,
+                        {"results": {"IT": {"flatrate": [{"provider_id": 8, "provider_name": "Netflix", "logo_path": "/n.png"}]}}},
+                    )
+                if "/tv/1002/watch/providers" in url:
+                    return _FakeResponse(404, {})
+                if url.endswith("/tv/1001"):
+                    return _FakeResponse(
+                        200,
+                        {
+                            "created_by": [{"id": 11, "name": "Vince Gilligan"}],
+                            "aggregate_credits": {
+                                "cast": [{"id": 12, "name": "Bryan Cranston", "order": 0}],
+                                "crew": [],
+                            },
+                        },
+                    )
+                if url.endswith("/tv/1002"):
+                    return _FakeResponse(404, {})
+                if url.endswith("/movie/2001"):
+                    return _FakeResponse(
+                        200,
+                        {
+                            "credits": {
+                                "cast": [{"id": 21, "name": "Cillian Murphy", "order": 0}],
+                                "crew": [{"id": 22, "name": "Christopher Nolan", "job": "Director"}],
+                            }
+                        },
+                    )
+                if url.endswith("/movie/2002"):
+                    return _FakeResponse(404, {})
+                return _FakeResponse(500, {})
+
+        monkeypatch.setattr(trackers_service.httpx, "AsyncClient", _FakeAsyncClient)
+        monkeypatch.setattr(people_service.httpx, "AsyncClient", _FakeAsyncClient)
+        monkeypatch.setattr(trackers_service, "get_tmdb_headers", lambda: {"Authorization": "Bearer test"})
+        monkeypatch.setattr(people_service, "get_tmdb_headers", lambda: {"Authorization": "Bearer test"})
+
+        # 1. Providers serie: 200 -> lista popolata, 404 -> [] (mai più ritentata)
+        prov_res = asyncio.run(trackers_service.sync_missing_user_series_providers(db, user))
+        assert prov_res["synced_count"] == 2
+        assert prov_res["remaining_count"] == 0
+        assert set(prov_res["updated_items"].keys()) == {"1001", "1002"}
+        assert len(prov_res["updated_items"]["1001"]["watch_providers"]) == 1
+        assert prov_res["updated_items"]["1002"]["watch_providers"] == []
+
+        calls.clear()
+        prov_res_again = asyncio.run(trackers_service.sync_missing_user_series_providers(db, user))
+        assert prov_res_again == {"synced_count": 0, "remaining_count": 0, "updated_items": {}}
+        assert calls == []
+
+        # 2. Credits serie: 200 -> credits + creators, 404 -> []
+        s_cred_res = asyncio.run(people_service.sync_missing_user_series_credits(db, user))
+        assert s_cred_res["synced_count"] == 2
+        assert s_cred_res["remaining_count"] == 0
+        assert set(s_cred_res["updated_items"].keys()) == {"1001", "1002"}
+        assert s_cred_res["updated_items"]["1001"]["creators"] == "Vince Gilligan"
+        assert s_cred_res["updated_items"]["1002"]["credits_summary"] == []
+
+        calls.clear()
+        s_cred_again = asyncio.run(people_service.sync_missing_user_series_credits(db, user))
+        assert s_cred_again == {"synced_count": 0, "remaining_count": 0, "updated_items": {}}
+        assert calls == []
+
+        # 3. Credits film: 200 -> credits, 404 -> []
+        m_cred_res = asyncio.run(people_service.sync_missing_user_movie_credits(db, user))
+        assert m_cred_res["synced_count"] == 2
+        assert m_cred_res["remaining_count"] == 0
+        assert set(m_cred_res["updated_items"].keys()) == {"2001", "2002"}
+        assert len(m_cred_res["updated_items"]["2001"]["credits_summary"]) >= 1
+        assert m_cred_res["updated_items"]["2002"]["credits_summary"] == []
+
+        calls.clear()
+        m_cred_again = asyncio.run(people_service.sync_missing_user_movie_credits(db, user))
+        assert m_cred_again == {"synced_count": 0, "remaining_count": 0, "updated_items": {}}
+        assert calls == []
+    finally:
+        db.close()

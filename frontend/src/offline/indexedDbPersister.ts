@@ -1,11 +1,18 @@
 // src/offline/indexedDbPersister.ts
-import { get, set, del } from 'idb-keyval';
-import type { Query } from '@tanstack/react-query';
-import type { PersistedClient, Persister } from '@tanstack/react-query-persist-client';
+import { get, set, del, entries as idbEntries } from 'idb-keyval';
+import type { Query, QueryClient } from '@tanstack/react-query';
+import {
+  experimental_createQueryPersister,
+  type AsyncStorage,
+  type PersistedQuery,
+} from '@tanstack/react-query-persist-client';
 
-export const IDB_QUERY_CACHE_KEY = 'SMART_AGENDA_QUERY_CACHE_V14';
+export const LEGACY_IDB_QUERY_CACHE_KEY = 'SMART_AGENDA_QUERY_CACHE_V14';
+export const PER_QUERY_IDB_PREFIX = 'vita_rq_v15';
+export const QUERY_CACHE_BUSTER = 'v15.9.8';
 
 const PERSIST_DEBOUNCE_MS = 2500;
+const SEVEN_DAYS_MS = 1000 * 60 * 60 * 24 * 7;
 
 const VOLATILE_ROOT_KEYS = new Set<string>([
   'systemBroadcast',
@@ -27,8 +34,7 @@ const VOLATILE_TRACKER_SEGMENTS = new Set<string>([
 
 /**
  * Determina quali query React Query meritano di essere persistite su IndexedDB.
- * Esclude polling frequenti (es. broadcast 15s, notifiche live) e ricerche online volatili,
- * evitando riscritture continue dell'intera cache su smartphone.
+ * Esclude polling frequenti (es. broadcast 15s, notifiche live) e ricerche online volatili.
  */
 export function shouldPersistQuery(query: Query): boolean {
   if (query.state.status !== 'success') return false;
@@ -50,17 +56,6 @@ export function shouldPersistQuery(query: Query): boolean {
   return true;
 }
 
-function buildPersistedSignature(persistedClient: PersistedClient): string {
-  const queries = persistedClient.clientState?.queries;
-  if (!Array.isArray(queries) || queries.length === 0) {
-    return 'empty';
-  }
-  return queries
-    .map((q) => `${q.queryHash}:${q.state.dataUpdatedAt}`)
-    .sort()
-    .join('|');
-}
-
 function scheduleIdleWrite(task: () => void): void {
   if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
     const idleWindow = window as Window & {
@@ -73,107 +68,199 @@ function scheduleIdleWrite(task: () => void): void {
 }
 
 /**
- * Crea un persister asincrono basato su IndexedDB (idb-keyval)
- * con deduplicazione per firma, debounce e scrittura in idle per non bloccare il thread UI mobile.
+ * Adapter AsyncStorage per IndexedDB (idb-keyval) con coda per-chiave:
+ * - Nessun JSON.stringify/JSON.parse (salva direttamente l'oggetto JS in IndexedDB)
+ * - Debounce per singola chiave + scrittura in requestIdleCallback
+ * - Flush immediato su visibilitychange (hidden) e pagehide per non perdere mai gli aggiornamenti ottimistici
  */
-export function createIndexedDBPersister(idbKey = IDB_QUERY_CACHE_KEY): Persister {
-  let lastSavedSignature = '';
-  let pendingClient: PersistedClient | null = null;
-  let pendingSignature = '';
-  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-  let isWriting = false;
+function createDebouncedPerKeyIdbStorage(): AsyncStorage<PersistedQuery> {
+  const pendingValues = new Map<string, PersistedQuery>();
+  const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const lastStoredUpdatedAt = new Map<string, number>();
 
-  const flushNow = async (useIdle: boolean): Promise<void> => {
-    if (debounceTimer !== null) {
-      clearTimeout(debounceTimer);
-      debounceTimer = null;
+  const writeKeyNow = async (key: string, useIdle: boolean): Promise<void> => {
+    const timer = pendingTimers.get(key);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      pendingTimers.delete(key);
     }
-    if (!pendingClient || isWriting) return;
 
-    const clientToSave = pendingClient;
-    const signatureToSave = pendingSignature;
-    pendingClient = null;
+    const value = pendingValues.get(key);
+    if (value === undefined) return;
+    pendingValues.delete(key);
 
-    if (signatureToSave === lastSavedSignature) return;
+    const nextUpdatedAt = value.state?.dataUpdatedAt ?? 0;
+    if (nextUpdatedAt > 0 && lastStoredUpdatedAt.get(key) === nextUpdatedAt) {
+      return;
+    }
 
-    const executeWrite = async (): Promise<void> => {
-      isWriting = true;
+    const run = async (): Promise<void> => {
       try {
-        await set(idbKey, clientToSave);
-        lastSavedSignature = signatureToSave;
-      } catch (err) {
-        console.warn('[OfflinePersister] Impossibile salvare la cache su IndexedDB:', err);
-      } finally {
-        isWriting = false;
-        if (pendingClient && pendingSignature !== lastSavedSignature) {
-          void flushNow(true);
+        await set(key, value);
+        if (nextUpdatedAt > 0) {
+          lastStoredUpdatedAt.set(key, nextUpdatedAt);
         }
+      } catch (err) {
+        console.warn('[OfflinePersister] Impossibile salvare la chiave su IndexedDB:', key, err);
       }
     };
 
     if (useIdle) {
       scheduleIdleWrite(() => {
-        void executeWrite();
+        void run();
       });
     } else {
-      await executeWrite();
+      await run();
+    }
+  };
+
+  const flushAllPending = (): void => {
+    const keys = Array.from(pendingValues.keys());
+    for (const key of keys) {
+      void writeKeyNow(key, false);
     }
   };
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    const handleBackgroundFlush = () => {
+    document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
-        void flushNow(false);
+        flushAllPending();
       }
-    };
-    document.addEventListener('visibilitychange', handleBackgroundFlush);
-    window.addEventListener('pagehide', () => {
-      void flushNow(false);
     });
+    window.addEventListener('pagehide', flushAllPending);
   }
 
   return {
-    persistClient: async (persistedClient: PersistedClient) => {
-      const nextSignature = buildPersistedSignature(persistedClient);
-      if (nextSignature === lastSavedSignature && pendingClient === null) {
-        return;
-      }
-
-      pendingClient = persistedClient;
-      pendingSignature = nextSignature;
-
-      if (debounceTimer !== null) {
-        clearTimeout(debounceTimer);
-      }
-      debounceTimer = setTimeout(() => {
-        void flushNow(true);
-      }, PERSIST_DEBOUNCE_MS);
-    },
-    restoreClient: async (): Promise<PersistedClient | undefined> => {
+    getItem: async (key: string): Promise<PersistedQuery | undefined> => {
+      const buffered = pendingValues.get(key);
+      if (buffered !== undefined) return buffered;
       try {
-        const data = await get<PersistedClient>(idbKey);
-        if (data) {
-          lastSavedSignature = buildPersistedSignature(data);
+        const restored = await get<PersistedQuery>(key);
+        const restoredUpdatedAt = restored?.state?.dataUpdatedAt ?? 0;
+        if (restoredUpdatedAt > 0) {
+          lastStoredUpdatedAt.set(key, restoredUpdatedAt);
         }
-        return data;
+        return restored;
       } catch (err) {
-        console.warn('[OfflinePersister] Impossibile ripristinare la cache da IndexedDB:', err);
+        console.warn('[OfflinePersister] Impossibile leggere la chiave da IndexedDB:', key, err);
         return undefined;
       }
     },
-    removeClient: async () => {
-      if (debounceTimer !== null) {
-        clearTimeout(debounceTimer);
-        debounceTimer = null;
+    setItem: (key: string, value: PersistedQuery): void => {
+      const nextUpdatedAt = value.state?.dataUpdatedAt ?? 0;
+      if (
+        nextUpdatedAt > 0 &&
+        lastStoredUpdatedAt.get(key) === nextUpdatedAt &&
+        !pendingValues.has(key)
+      ) {
+        return;
       }
-      pendingClient = null;
-      pendingSignature = '';
-      lastSavedSignature = '';
+      pendingValues.set(key, value);
+      const existingTimer = pendingTimers.get(key);
+      if (existingTimer !== undefined) {
+        clearTimeout(existingTimer);
+      }
+      const nextTimer = setTimeout(() => {
+        void writeKeyNow(key, true);
+      }, PERSIST_DEBOUNCE_MS);
+      pendingTimers.set(key, nextTimer);
+    },
+    removeItem: async (key: string): Promise<void> => {
+      const existingTimer = pendingTimers.get(key);
+      if (existingTimer !== undefined) {
+        clearTimeout(existingTimer);
+        pendingTimers.delete(key);
+      }
+      pendingValues.delete(key);
+      lastStoredUpdatedAt.delete(key);
       try {
-        await del(idbKey);
+        await del(key);
       } catch (err) {
-        console.warn('[OfflinePersister] Impossibile eliminare la cache da IndexedDB:', err);
+        console.warn('[OfflinePersister] Impossibile rimuovere la chiave da IndexedDB:', key, err);
+      }
+    },
+    entries: async (): Promise<Array<[string, PersistedQuery]>> => {
+      try {
+        const stored = await idbEntries<string, PersistedQuery>();
+        const merged = new Map<string, PersistedQuery>(stored);
+        for (const [k, v] of pendingValues.entries()) {
+          merged.set(k, v);
+        }
+        return Array.from(merged.entries());
+      } catch (err) {
+        console.warn('[OfflinePersister] Impossibile elencare le chiavi IndexedDB:', err);
+        return [];
       }
     },
   };
+}
+
+export type PerQueryIndexedDBPersister = ReturnType<
+  typeof experimental_createQueryPersister<PersistedQuery>
+>;
+
+/**
+ * Crea un persister fine-grained (per singola query) su IndexedDB.
+ * Ogni pagina carica da IndexedDB solo le proprie query, evitando di deserializzare
+ * i cataloghi media all'avvio su Home o Spesa.
+ */
+export function createPerQueryIndexedDBPersister(
+  buster = QUERY_CACHE_BUSTER
+): PerQueryIndexedDBPersister {
+  const storage = createDebouncedPerKeyIdbStorage();
+  return experimental_createQueryPersister<PersistedQuery>({
+    storage,
+    buster,
+    maxAge: SEVEN_DAYS_MS,
+    prefix: PER_QUERY_IDB_PREFIX,
+    serialize: (persistedQuery) => persistedQuery,
+    deserialize: (cached) => cached,
+    filters: {
+      predicate: shouldPersistQuery,
+    },
+  });
+}
+
+/**
+ * Garantisce che anche gli aggiornamenti ottimistici e le patch via `setQueryData`
+ * vengano persistiti su IndexedDB per la sola query modificata (non solo i fetch di rete).
+ */
+export function attachOptimisticQueryPersistence(
+  queryClient: QueryClient,
+  persister: PerQueryIndexedDBPersister
+): () => void {
+  const lastPersistedTimestampByHash = new Map<string, number>();
+
+  return queryClient.getQueryCache().subscribe((event) => {
+    if (event.type === 'removed') {
+      lastPersistedTimestampByHash.delete(event.query.queryHash);
+      return;
+    }
+
+    if (event.type !== 'updated') return;
+    if (event.action.type !== 'success') return;
+
+    const query = event.query;
+    if (!shouldPersistQuery(query)) return;
+
+    const updatedAt = query.state.dataUpdatedAt;
+    if (lastPersistedTimestampByHash.get(query.queryHash) === updatedAt) {
+      return;
+    }
+
+    lastPersistedTimestampByHash.set(query.queryHash, updatedAt);
+    void persister.persistQuery(query);
+  });
+}
+
+/**
+ * Rimuove una tantum la vecchia cache monolitica IndexedDB (v15.9.7 e precedenti)
+ * per liberare spazio su smartphone dopo il passaggio alla persistenza per-query.
+ */
+export async function cleanupLegacyMonolithicCache(): Promise<void> {
+  try {
+    await del(LEGACY_IDB_QUERY_CACHE_KEY);
+  } catch {
+    // Best-effort cleanup
+  }
 }

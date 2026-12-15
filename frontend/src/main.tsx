@@ -4,18 +4,22 @@ import ReactDOM from 'react-dom/client';
 import App from '@/App';
 import './index.css';
 
-import { QueryClient } from '@tanstack/react-query';
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
-import { createIndexedDBPersister, shouldPersistQuery } from '@/offline/indexedDbPersister';
+import {
+  attachOptimisticQueryPersistence,
+  cleanupLegacyMonolithicCache,
+  createPerQueryIndexedDBPersister,
+} from '@/offline/indexedDbPersister';
 import { initNetworkManager } from '@/offline/networkManager';
 import { processOutboxQueue, registerQueryClientForSync } from '@/offline/syncEngine';
 import { useOutboxStore } from '@/offline/outboxStore';
 
-// 1. Creiamo il persister IndexedDB per TanStack Query
-const persister = createIndexedDBPersister();
+// 1. Persister IndexedDB per singola query (avvio istantaneo Home/Spesa, nessun blob unico)
+const queryPersister = createPerQueryIndexedDBPersister();
+void cleanupLegacyMonolithicCache();
 
-// 2. Creiamo l'istanza di React Query con supporto esteso alla cache offline (7 giorni di gcTime)
+// 2. Istanza React Query con persistenza fine-grained per-query (7 giorni di gcTime offline)
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -23,10 +27,13 @@ const queryClient = new QueryClient({
       staleTime: 1000 * 60 * 5, // 5 minuti
       gcTime: 1000 * 60 * 60 * 24 * 7, // 7 giorni di conservazione per consultazione offline
       retry: 1,
+      persister: queryPersister.persisterFn,
     },
   },
 });
 
+// Garantisce la persistenza su IndexedDB anche per aggiornamenti ottimistici e patch `setQueryData`
+attachOptimisticQueryPersistence(queryClient, queryPersister);
 registerQueryClientForSync(queryClient);
 
 // 3. Inizializzazione Outbox Store & Listener Connettività Ibrida
@@ -38,24 +45,14 @@ void useOutboxStore.getState().init().then(() => {
   void processOutboxQueue(queryClient);
 });
 
-// 4. Bootstrap React con Persistenza della Cache
+// 4. Bootstrap React
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('Root element #root not found in document');
 ReactDOM.createRoot(rootEl).render(
   <React.StrictMode>
-    <PersistQueryClientProvider
-      client={queryClient}
-      persistOptions={{
-        persister,
-        maxAge: 1000 * 60 * 60 * 24 * 7, // 7 giorni
-        buster: 'v15.9.7',
-        dehydrateOptions: {
-          shouldDehydrateQuery: shouldPersistQuery,
-        },
-      }}
-    >
+    <QueryClientProvider client={queryClient}>
       <App />
       <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-right" />
-    </PersistQueryClientProvider>
+    </QueryClientProvider>
   </React.StrictMode>
 );

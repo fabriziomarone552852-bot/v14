@@ -1,5 +1,5 @@
 // src/mobile/views/MobileMovieView.tsx
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import PageLoadingState from '@/components/shared/feedback/PageLoadingState';
 import PageErrorState from '@/components/shared/feedback/PageErrorState';
 import { useMoviePageLogic } from '@/hooks/trackers/useMoviePageLogic';
@@ -18,6 +18,8 @@ import {
 import { useTrackerHeader } from '@/context/TrackerHeaderContext';
 import { useMobileHorizontalSlidePages } from '../hooks/useMobileHorizontalSlidePages';
 import type { Movie } from '@/types/movies';
+
+const EMPTY_MOVIES: Movie[] = [];
 
 export const MobileMovieView: React.FC = () => {
   const {
@@ -58,7 +60,7 @@ export const MobileMovieView: React.FC = () => {
     hasMoreResults,
     isFetchingMore,
     fetchMoreResults,
-  } = useMoviePageLogic();
+  } = useMoviePageLogic({ computeFilteredList: false });
 
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
   const [isPersonalListsModalOpen, setIsPersonalListsModalOpen] = useState(false);
@@ -124,6 +126,74 @@ export const MobileMovieView: React.FC = () => {
     circular: true,
   });
 
+  const { lastAdded, lastObtained, lastWatched } = useMemo(() => {
+    const list = movies ?? EMPTY_MOVIES;
+    const watchedMovies: Movie[] = [];
+    const toWatchMovies: Movie[] = [];
+    const obtainedMovies: Movie[] = [];
+
+    for (const m of list) {
+      if (m.status === 'watched') watchedMovies.push(m);
+      else if (m.status === 'to_watch') toWatchMovies.push(m);
+      if (m.obtained_at) obtainedMovies.push(m);
+    }
+
+    const pickLatestBy = (source: Movie[], getTime: (m: Movie) => number): Movie | null => {
+      if (source.length === 0) return null;
+      let best = source[0];
+      let bestTime = getTime(best);
+      for (let i = 1; i < source.length; i++) {
+        const t = getTime(source[i]);
+        if (t > bestTime) {
+          best = source[i];
+          bestTime = t;
+        }
+      }
+      return best;
+    };
+
+    const getAddedTime = (m: Movie): number =>
+      new Date(m.added_at || m.updated_at || 0).getTime();
+
+    const nextLastAdded =
+      toWatchMovies.length > 0
+        ? pickLatestBy(toWatchMovies, getAddedTime)
+        : pickLatestBy(list, getAddedTime);
+
+    const nextLastObtained = pickLatestBy(obtainedMovies, (m) =>
+      new Date(m.obtained_at || 0).getTime()
+    );
+
+    let nextLastWatched: Movie | null = null;
+    if (watchedMovies.length > 0) {
+      nextLastWatched = watchedMovies[0];
+      for (let i = 1; i < watchedMovies.length; i++) {
+        const candidate = watchedMovies[i];
+        const candHasDate = Boolean(candidate.my_last_watched_at);
+        const bestHasDate = Boolean(nextLastWatched.my_last_watched_at);
+        if (candHasDate !== bestHasDate) {
+          if (candHasDate) nextLastWatched = candidate;
+          continue;
+        }
+        const candTime = new Date(
+          candidate.my_last_watched_at || candidate.updated_at || 0
+        ).getTime();
+        const bestTime = new Date(
+          nextLastWatched.my_last_watched_at || nextLastWatched.updated_at || 0
+        ).getTime();
+        if (candTime > bestTime) {
+          nextLastWatched = candidate;
+        }
+      }
+    }
+
+    return {
+      lastAdded: nextLastAdded,
+      lastObtained: nextLastObtained,
+      lastWatched: nextLastWatched,
+    };
+  }, [movies]);
+
   if (isLoading) {
     return <PageLoadingState messages={['Caricamento Film Mobile...']} />;
   }
@@ -134,46 +204,7 @@ export const MobileMovieView: React.FC = () => {
     );
   }
 
-  const watchedMovies = movies?.filter((m) => m.status === 'watched') || [];
-  const toWatchMovies = movies?.filter((m) => m.status === 'to_watch') || [];
-  const obtainedMovies = movies?.filter((m) => Boolean(m.obtained_at)) || [];
-
-  const lastAdded =
-    toWatchMovies.length > 0
-      ? [...toWatchMovies].sort(
-          (a, b) =>
-            new Date(b.added_at || b.updated_at || 0).getTime() -
-            new Date(a.added_at || a.updated_at || 0).getTime()
-        )[0]
-      : movies && movies.length > 0
-      ? [...movies].sort(
-          (a, b) =>
-            new Date(b.added_at || b.updated_at || 0).getTime() -
-            new Date(a.added_at || a.updated_at || 0).getTime()
-        )[0]
-      : null;
-
-  const lastObtained =
-    obtainedMovies.length > 0
-      ? [...obtainedMovies].sort(
-          (a, b) =>
-            new Date(b.obtained_at || 0).getTime() -
-            new Date(a.obtained_at || 0).getTime()
-        )[0]
-      : null;
-
-  const lastWatched =
-    watchedMovies.length > 0
-      ? [...watchedMovies].sort((a, b) => {
-          const bHasDate = Boolean(b.my_last_watched_at);
-          const aHasDate = Boolean(a.my_last_watched_at);
-          if (aHasDate !== bHasDate) return bHasDate ? 1 : -1;
-          return (
-            new Date(b.my_last_watched_at || b.updated_at || 0).getTime() -
-            new Date(a.my_last_watched_at || a.updated_at || 0).getTime()
-          );
-        })[0]
-      : null;
+  const safeMovies = movies ?? EMPTY_MOVIES;
 
   return (
     <div
@@ -231,64 +262,73 @@ export const MobileMovieView: React.FC = () => {
         />
       )}
 
-      <MobileMovieStatsModal
-        isOpen={statsModalOpen}
-        onClose={() => setStatsModalOpen(false)}
-      />
+      {statsModalOpen && (
+        <MobileMovieStatsModal
+          isOpen={statsModalOpen}
+          onClose={() => setStatsModalOpen(false)}
+        />
+      )}
 
+      {/* Mantenuto montato per preservare filtri/tab a costo 0 quando chiuso (enabled = isOpen) */}
       <MobileMovieCatalogModal
         isOpen={isCatalogModalOpen}
         onClose={() => setIsCatalogModalOpen(false)}
-        movies={movies || []}
+        movies={safeMovies}
         myLists={myLists}
         onOpenMovieDetail={openMovieDetail}
       />
 
-      <MobileTrackerPersonalListsModal
-        isOpen={isPersonalListsModalOpen}
-        onClose={() => setIsPersonalListsModalOpen(false)}
-        mediaType="movie"
-        myLists={myLists || []}
-        movies={movies || []}
-        onOpenMovieDetail={openMovieDetail}
-      />
+      {isPersonalListsModalOpen && (
+        <MobileTrackerPersonalListsModal
+          isOpen={isPersonalListsModalOpen}
+          onClose={() => setIsPersonalListsModalOpen(false)}
+          mediaType="movie"
+          myLists={myLists || []}
+          movies={safeMovies}
+          onOpenMovieDetail={openMovieDetail}
+        />
+      )}
 
-      <MobileMovieSearchModal
-        isOpen={isFilterModalOpen}
-        onClose={() => setIsFilterModalOpen(false)}
-        filters={filters}
-        onFilterChange={handleFilterChange}
-        onReset={handleResetFilters}
-        hasActiveFilters={hasActiveFilters}
-        movies={movies || []}
-        myLists={myLists}
-        debouncedQuery={debouncedQuery}
-        setDebouncedQuery={setDebouncedQuery}
-        searchResults={searchResults}
-        discoverData={discoverData}
-        isSearchLoading={isSearchLoading}
-        isDiscoverLoading={isDiscoverLoading}
-        onCardClick={(target) => openMovieDetail(target)}
-        onAddClick={handleAdd}
-        onToggleTrack={(tmdbId, isTracked) => handleToggleTrack(tmdbId, isTracked)}
-        hasMoreResults={hasMoreResults}
-        isFetchingMore={isFetchingMore}
-        onFetchMore={fetchMoreResults}
-      />
+      {isFilterModalOpen && (
+        <MobileMovieSearchModal
+          isOpen={isFilterModalOpen}
+          onClose={() => setIsFilterModalOpen(false)}
+          filters={filters}
+          onFilterChange={handleFilterChange}
+          onReset={handleResetFilters}
+          hasActiveFilters={hasActiveFilters}
+          movies={safeMovies}
+          myLists={myLists}
+          debouncedQuery={debouncedQuery}
+          setDebouncedQuery={setDebouncedQuery}
+          searchResults={searchResults}
+          discoverData={discoverData}
+          isSearchLoading={isSearchLoading}
+          isDiscoverLoading={isDiscoverLoading}
+          onCardClick={(target) => openMovieDetail(target)}
+          onAddClick={handleAdd}
+          onToggleTrack={(tmdbId, isTracked) => handleToggleTrack(tmdbId, isTracked)}
+          hasMoreResults={hasMoreResults}
+          isFetchingMore={isFetchingMore}
+          onFetchMore={fetchMoreResults}
+        />
+      )}
 
-      <RandomTrackerModal
-        isOpen={isRandomModalOpen}
-        onClose={() => setRandomModalOpen(false)}
-        items={movies || []}
-        onItemClick={(movieItem) => {
-          setRandomModalOpen(false);
-          openMovieDetail(movieItem as Movie);
-        }}
-        modalTitle="Cosa guardare oggi?"
-        emptyMessage="Nessun film salvato nella libreria."
-        noUnstartedMessage="Non hai nessun film da iniziare nella lista!"
-        fullScreen={true}
-      />
+      {isRandomModalOpen && (
+        <RandomTrackerModal
+          isOpen={isRandomModalOpen}
+          onClose={() => setRandomModalOpen(false)}
+          items={safeMovies}
+          onItemClick={(movieItem) => {
+            setRandomModalOpen(false);
+            openMovieDetail(movieItem as Movie);
+          }}
+          modalTitle="Cosa guardare oggi?"
+          emptyMessage="Nessun film salvato nella libreria."
+          noUnstartedMessage="Non hai nessun film da iniziare nella lista!"
+          fullScreen={true}
+        />
+      )}
     </div>
   );
 };

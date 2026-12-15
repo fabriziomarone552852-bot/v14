@@ -603,7 +603,7 @@ async def sync_missing_user_series_providers(db: Session, current_user: User) ->
             to_sync_series.append(s)
 
     if not to_sync_series:
-        return {"synced_count": 0, "remaining_count": 0}
+        return {"synced_count": 0, "remaining_count": 0, "updated_items": {}}
 
     batch = to_sync_series[:50]
     remaining = max(0, len(to_sync_series) - len(batch))
@@ -620,6 +620,8 @@ async def sync_missing_user_series_providers(db: Session, current_user: User) ->
                 if resp.status_code == 200:
                     it_dict = resp.json().get("results", {}).get("IT", {})
                     return tmdb_id, _extract_italy_watch_providers_from_it_dict(it_dict)
+                if resp.status_code == 404:
+                    return tmdb_id, []
             except Exception:
                 pass
             return tmdb_id, None
@@ -629,17 +631,27 @@ async def sync_missing_user_series_providers(db: Session, current_user: User) ->
 
     series_map = {s.tmdb_id: s for s in batch}
     synced_count = 0
+    updated_items: Dict[str, dict] = {}
+    synced_at_iso = now.isoformat()
     for tmdb_id, providers_list in results:
         if providers_list is not None and tmdb_id in series_map:
             target = series_map[tmdb_id]
             target.watch_providers = providers_list
             target.providers_synced_at = now
             synced_count += 1
+            updated_items[str(tmdb_id)] = {
+                "watch_providers": providers_list,
+                "providers_synced_at": synced_at_iso,
+            }
 
     if synced_count > 0:
         db.commit()
 
-    return {"synced_count": synced_count, "remaining_count": remaining}
+    return {
+        "synced_count": synced_count,
+        "remaining_count": remaining,
+        "updated_items": updated_items,
+    }
 
 async def sync_tmdb_episodes_for_seasons(
     db: Session,
