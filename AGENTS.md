@@ -126,10 +126,11 @@ Quando l'utente scrive **"fine"** (o frasi equivalenti come *"abbiamo finito"*, 
 
 ## 🏛️ 6. Regole Architetturali d'Oro (Frontend-First & Gestione Dati)
 
-1. **La Regola del "Mazzo di Carte" (Tutto nel Frontend)**:
-   - I dati scaricati dal server sono da considerare come un "mazzo di carte" caricato nella memoria del client (RAM) all'avvio.
-   - **Il Backend è solo un archivio passivo**: FastAPI/Python gestisce solo operazioni CRUD (Create, Read, Update, Delete), permessi e controlli di sicurezza. Può applicare solo filtri macro iniziali (es. dati degli ultimi N giorni o per utente).
-   - **Tutta la logica interattiva vive in React**: Filtri, cambi di ordinamento, visibilità categorie, ricerche testuali, aggregazioni e gerarchie di sottotask avvengono **esclusivamente nel frontend**. Non si interroga continuamente il server per rimescolare o filtrare dati già presenti.
+1. **La Regola del "Mazzo di Carte Leggero" (Riepilogo 1:1 in Frontend)**:
+   - I cataloghi e le liste generali caricati in RAM all'apertura di una sezione contengono **esclusivamente dati `1:1` di riepilogo per entità** (contatori, stato, date chiave, metadati usati da card e filtri):
+     - **Obbligatorio per tutti i moduli**: non includere MAI nel catalogo generale array `1:N` che crescono nel tempo (episodi, sessioni di lettura/studio, lotti d'acquisto, movimenti), testi lunghi (`overview`, `description`, corpo recensioni/note estese) o `credits_summary` non compattati (mantenere i soli campi letti dai filtri, es. `{ id, name }`).
+   - **Il Backend è un archivio CRUD e aggregatore leggero**: FastAPI/Python gestisce CRUD, permessi, sicurezza e pre-calcola contatori/riepiloghi `1:1` o pagine di storico a cursore.
+   - **Tutta l'interattività sul riepilogo vive in React**: filtri, ordinamenti, visibilità categorie, ricerche sul catalogo già in RAM e gerarchie di sottotask avvengono nel frontend a 0ms senza interrogare il server.
 
 2. **Gestione "Peso Piuma" per gli Allegati**:
    - Per file, immagini o documenti si utilizzano **esclusivamente URL/link testuali**.
@@ -171,14 +172,16 @@ Quando l'utente scrive **"fine"** (o frasi equivalenti come *"abbiamo finito"*, 
      - Raccogliere prima tutti gli ID necessari, caricare in blocco le tabelle collegate tramite `IN (...)`, `joinedload` / `selectinload` mirati o `GROUP BY`, e assemblare le risposte in RAM usando dizionari (`dict` / `defaultdict`) a lookup `O(1)`.
      - Evitare `lazy="selectin"` su relazioni inverse sui modelli SQLAlchemy (es. `prodotto -> tutti gli acquisti storici`) che scatenano cascate incontrollate sul database: dichiarare gli eager-load in modo esplicito solo dove servono.
 
-8. **Regola d'Oro per Grandi Volumi di Dati & Dati Semi-Statici (Payload Leggeri, Cache Lunga & Persistenza Protetta)**:
-   - Ogni volta che una sezione scarica grandi quantità di dati o cataloghi che **non mutano frequentemente nel breve periodo** (es. cataloghi Serie TV, Film, Libri, archivi prezzi/prodotti, elenchi di riferimento come generi/provider, futuri moduli Studio/Cibo/Liste/Finanze), applicare obbligatoriamente tutti e 4 i pilastri seguenti:
-   - **Payload Snello nelle Liste (Dettagli Profondi On-Demand)**: Negli endpoint di elenco generale, inviare solo i dati necessari alla vista catalogo/diario ed escludere già lato DB (`defer` / `load_only`) i campi pesanti (es. trame complete o immagini secondarie di centinaia/migliaia di sotto-elementi), caricandoli su richiesta solo all'apertura della scheda dettaglio singola.
-   - **Compressione Rete & Cache HTTP**: Mantenere sempre attiva la compressione GZip su FastAPI (`GZipMiddleware`) e Nginx (`gzip on`) per tutte le risposte JSON/asset, e `Cache-Control: immutable` sui media statici caricati (`/uploads`).
-   - **Cache Client Lunga senza Refetch Superflui (`staleTime` alto + `refetchOnWindowFocus: false`)**: Per cataloghi e archivi corposi modificati principalmente da azioni dell'utente (già coperte da Aggiornamento Ottimistico a 0ms + `invalidateQueries`), impostare `staleTime` lungo (almeno 15 minuti per cataloghi utente, 24 ore per anagrafiche/generi/provider) e `refetchOnWindowFocus: false` per evitare riscaricamenti inutili al rientro nell'app su smartphone.
-   - **Persistenza Offline Protetta (IndexedDB Non Bloccante)**:
-     - Escludere da `shouldPersistQuery` ([indexedDbPersister.ts](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/src/offline/indexedDbPersister.ts)) tutte le query di polling frequente o volatili (avvisi broadcast, notifiche live, ricerche esterne, meteo, dettagli temporanei).
-     - Mantenere deduplicazione per firma, debounce e scrittura in background (`requestIdleCallback` + flush su `visibilitychange`/`pagehide`), affinché grandi cache non vengano mai riscritte continuamente sul thread UI mobile.
+8. **Principi di Scalabilità per Grandi Volumi, Storici & Dati Semi-Statici**:
+   - **Obbligatori per tutti i moduli**:
+     1. *Catalogo `1:1` snello*: vedi Regola 6.1 (le dimensioni in KB sono segnali da verificare con misure reali, non soglie dogmatiche).
+     2. *Paginazione a cursore su tutto ciò che cresce nel tempo*: diari, timeline, storici, feed social e archivi usano sempre keyset pagination lato server (`useInfiniteQuery`, **mai `OFFSET`**), calcolando i confini del giorno `Europe/Rome` in Python (convertiti in UTC prima della query SQL, mai `DATE(... AT TIME ZONE ...)` in SQL). Su IndexedDB si persiste al massimo la prima pagina; nelle azioni di massa si usa `resetQueries` sullo storico infinito.
+     3. *Compressione, Cache Lunga & IndexedDB Protetto*: GZip attivo su backend (`GZipMiddleware`) e Nginx (`gzip on`), `Cache-Control: immutable` su `/uploads`, `staleTime` lungo (≥ 15 min per cataloghi utente, 24h per anagrafiche/generi/provider) con `refetchOnWindowFocus: false`, ed esclusione delle query volatili/polling da `shouldPersistQuery` ([indexedDbPersister.ts](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/src/offline/indexedDbPersister.ts)) con debounce e scrittura in `requestIdleCallback` + flush su `visibilitychange`/`pagehide`.
+   - **Strumenti da applicare *quando serve***:
+     - *Dettaglio on-demand su chiave separata `['<dominio>', '<entità>-detail', id]`*: **quando** la scheda contiene dati pesanti o sotto-elementi `1:N` esclusi dal riepilogo (chiave fuori dal prefisso del catalogo per evitare invalidazioni a cascata).
+     - *Persistenza offline 7 giorni (`gcTime`) con limite LRU*: **quando** le schede aperte di recente devono restare consultabili offline. La condizione standard per mostrare l'avviso *"Disponibile quando torni online"* è `!data && (isError || fetchStatus === 'paused')`.
+     - *Risposte canoniche delle mutazioni (`0 GET`)*: **quando** le mutazioni sono frequenti e aggiornano contatori o stati condivisi tra più viste (il server restituisce la riga di riepilogo aggiornata e l'eventuale voce di storico).
+     - *Coda FIFO per singola entità*: **solo quando** sono probabili azioni rapide ripetute sulla stessa entità (es. spunte ravvicinate di più episodi), lasciando in parallelo le azioni su entità diverse.
 
 ---
 

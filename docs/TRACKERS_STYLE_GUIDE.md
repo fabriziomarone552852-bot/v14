@@ -120,7 +120,23 @@ Prima di scrivere qualsiasi UI per un nuovo tracker, riutilizzare sempre i matto
 
 ---
 
-## 6. Regole Trasversali Obbligatorie
+## 6. Principi Architetturali Dati, Cache & Offline per i Trackers
+
+Ogni tracker (esistente o futuro) segue due regole strutturali fisse e attiva gli strumenti avanzati solo quando il dominio lo richiede:
+
+### A. Regole Obbligatorie per Tutti i Trackers
+1. **Riepilogo Catalogo `1:1`**: l'endpoint di catalogo (`/trackers/<modulo>/summary`) restituisce una sola riga leggera per titolo. Vietato includere sotto-elementi `1:N` (episodi, sessioni giornaliere, capitoli), trame lunghe (`overview`), citazioni o testi/commenti completi delle recensioni; `credits_summary` contiene i soli campi usati dai filtri locali.
+2. **Timeline / Diari / Feed a Cursore**: ogni vista cronologica che cresce nel tempo usa paginazione keyset lato server (mai `OFFSET`), confini `Europe/Rome` calcolati in Python, deduplicazione per ID lato client e salvataggio offline della sola prima pagina.
+
+### B. Pattern da Attivare Quando Serve
+- **Scheda Dettaglio On-Demand (`['trackers', '<modulo>-detail', id]`)**: *quando la scheda ha trame, recensioni complete o sotto-elementi esclusi dal riepilogo*. Header e copertina si mostrano subito dal riepilogo in cache; se la scheda deve funzionare offline per i titoli recenti, impostare `gcTime: 7 giorni` + limite LRU in IndexedDB e mostrare l'avviso offline con `!detailData && (isDetailError || detailFetchStatus === 'paused')`.
+- **Risposte Canoniche delle Mutazioni (`0 GET`)**: *quando le azioni utente (spunta visto, avanzamento lettura, voto rapido) sono frequenti*, l'endpoint restituisce `{ <modulo>_summary, ... }` per allineare le cache in memoria senza refetch.
+- **Coda HTTP FIFO per Singolo Titolo**: *solo quando l'utente può eseguire più tap rapidi consecutivi sullo stesso titolo* (es. episodi di una serie); non aggiungerla dove le azioni ripetute al secondo non sono un caso reale.
+- **Test di Parità**: *quando un calcolo di stato/progresso o ordinamento esiste sia sul server sia nell'aggiornamento ottimistico client*, condividere una fixture JSON unica tra `pytest` e `Vitest`.
+
+---
+
+## 7. Regole Trasversali Obbligatorie
 - **Mobile UI**: vietati dropdown/popover inline → usare sempre modali centrati (`BaseModal` / `SelectModalDialog`).
 - **Input Decimali**: mai `<input type="number">`; usare sempre `type="text" inputMode="decimal"` con `sanitizeDecimalString` / `parseDecimalValue` (`decimalUtils.ts`).
 - **0ms Optimistic UI**: tutte le azioni frequenti aggiornano la cache TanStack Query in `onMutate` con rollback in `onError` e `showTrackerToast` (mai `alert()`/`confirm()`).

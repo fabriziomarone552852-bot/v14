@@ -9,7 +9,8 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 ## 📊 Matrice di Stato Rapida (Attività Aperte & Future)
 
 | ID | Attività / Funzionalità | Target | Ambito | Stato Backend | Stato Frontend | Priorità |
-| **TRACKERS-065** | Pulizia Post-Split Serie TV (rimozione `GET /trackers/series` legacy), Job Sync Server-Side Crediti/Provider & Valutazione Riepilogo Leggero Film | `v15.10.x` | `trackers` / performance | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media** |
+| **TRACKERS-065** | Pulizia Post-Split Serie TV (rimozione `GET /trackers/series` legacy), Job Sync Server-Side Crediti/Provider & Riepilogo Leggero Film (`v15.9.10`) | `v15.9.10 / v15.10.x` | `trackers` / performance | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
+| **TRACKERS-066** | Decisione Conteggio Visioni di Serie Rimosse dalla Libreria (Statistiche vs Diario/Catalogo) | `v15.10.x` | `trackers` / stats | 🔴 Da Decidere | 🔴 Da Decidere | 🟢 **Media-Bassa** |
 | **TRACKERS-056** | Homepage Trackers: Feed Update Amici (Film visti, Serie viste/completate, Libri letti, ecc.) | `v15.x` | `trackers` / social | 🔴 Da Strutturare | 🔴 Da Implementare | 🔴 **Alta** |
 | **TRACKERS-051** | Possesso & Collocazione Media (Film & Libri: Piattaforma/PC/Supporto, Organizer Librerie & Scaffali, Prestiti) | `v15.x / Media` | `trackers` / media | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
 | **TRACKERS-053** | Pagina Profilo Media per Utente (Film, Serie TV, Tracker Futuri, Liste, Preferiti & Copertine Personalizzate) | `v15.x / Media` | `trackers` / social | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
@@ -50,11 +51,17 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
   3. **Valutazione Riepilogo Leggero Film**: misurare se i ~984 KB GZip del catalogo Film su librerie molto ampie beneficiano di un riepilogo leggero analogo a `/series/summary`.
 - **Stato**: 🔴 Da Strutturare / Da Implementare *(Backend & Frontend — Target: `v15.10.x`)*.
 
+### [TRACKERS-066] Decisione Conteggio Visioni di Serie Rimosse dalla Libreria (Statistiche vs Diario/Catalogo) *(Target: v15.10.x)*
+- **Descrizione**: Oggi `delete_series` rimuove solo la riga `user_series_tracking` preservando i vecchi `tv_user_episode_logs` (così se l'utente riaggiunge la serie non perde le visioni passate). Di conseguenza il Diario e il Catalogo filtrano tramite `INNER JOIN user_series_tracking` (es. `10.491` visioni su `signora`), mentre `get_dashboard_stats` e `get_full_stats` interrogano `tv_user_episode_logs` senza join (`10.494` visioni, includendo 3 episodi di serie rimosse come *Silo* e *Ghosts*).
+- **Decisione da prendere**: stabilire se statistiche e contatori annuali/globali debbano **escludere** le visioni di serie rimosse dalla libreria (allineandosi a Diario e Catalogo) oppure mantenerle come storico assoluto dell'utente (o cancellare i log alla rimozione della serie con conferma esplicita).
+- **Stato**: 🔴 Da Decidere *(Target: `v15.10.x`)*.
+
 ### [TRACKERS-056] Homepage Trackers — Feed Attività & Update Amici *(Target: v15.x.x)*
 - **Descrizione**: Pagina principale unificata dell'area Trackers pensata come vetrina e feed sociale in tempo reale delle attività degli amici (nel rispetto dei permessi di visibilità):
   - **Feed Aggiornamenti Amici**: cronologia visiva degli ultimi traguardi e movimenti degli amici su tutti i tracker attivi (es. **quale film hanno visto** e con quale voto/recensione, **che serie TV stanno guardando** o quali episodi/stagioni hanno visto, **che serie hanno completato**, **quale libro hanno letto** o iniziato, ecc.).
   - **Filtri Rapidi & Cross-Tracker**: possibilità di filtrare il feed per tipo di media (Film, Serie TV, Libri, ecc.) o per singolo amico, con accesso diretto alla scheda dettaglio del titolo o al profilo media dell'utente (`TRACKERS-053`).
   - **Integrazione Incrocio Liste**: eventuale box/scorciatoia per il confronto liste miste tra amici (evoluzione di `SeriesMatchModal`).
+  - **Vincolo Architetturale**: implementare fin dal primo giorno un endpoint paginato a cursore keyset (`GET /trackers/feed?cursor=...`, mai `OFFSET`), con confini giorno `Europe/Rome` calcolati in Python e salvataggio offline della sola prima pagina.
 - **Stato**: 🔴 Da Strutturare / Da Implementare *(Desktop & Mobile — Target: `v15.x.x`)*.
 
 ### [TRACKERS-051] Possesso, Provenienza & Collocazione Media (Film & Libri) + Organizer Librerie/Scaffali & Prestiti
@@ -98,6 +105,7 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 
 ### [SHOPPING-004] Ricerca & Visualizzazione Prezzi nel Modale Dettaglio Prodotto (per Brand)
 - **Descrizione**: Aggiunta della barra di ricerca e della griglia/lista di consultazione prezzi all'interno del modale di dettaglio di ciascun prodotto nell'archivio spesa, includendo il raggruppamento dei prezzi registrati suddivisi per Brand/Marca.
+- **Vincolo Architetturale**: caricare i lotti/prezzi on-demand per singolo prodotto (`GET /shopping/products/{id}/batches`, eventuale cursore se numerosi), evitando di scaricare l'intero storico scontrini globale (`fetchAllInventoryBatches`) all'apertura su mobile.
 - **Stato**: 🔴 Da Iniziare *(Desktop & Mobile — Priorità: Media-Alta)*.
 
 > [!NOTE]
@@ -148,6 +156,7 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
      - Ogni volta che si registra lo studio di un argomento, capitolo o blocco di pagine, il sistema genera e suggerisce automaticamente un calendario di **ripasso programmato** a intervalli crescenti: **+1 giorno**, **+3 giorni** e **+7 giorni** dopo la sessione di studio.
   4. **Studio Personale / Libero (Senza Esame)**:
      - Modalità slegata dagli esami per tracciare lo **studio libero di argomenti personali** (es. letture tecniche, lingue, hobby, corsi) e poter comunque usufruire del motore di **Spaced Repetitions** (+1, +3, +7 giorni) e del tracciamento del ritmo.
+  5. **Vincolo Architetturale**: mantenere nel catalogo generale solo il riepilogo `1:1` di esami/materie e paginare a cursore lo storico delle sessioni giornaliere di studio e delle ripetizioni spaziate.
 - **Stato**: 🔴 Da Strutturare / Da Implementare *(Passo Fondamentale — Target: `v16.0.0`)*.
 
 ### [FEAT-011] Sezione Lavoro: Turni di Lavoro Personalizzati & Task Lavorative *(Target: v16.0.0)*
@@ -158,6 +167,7 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
      - Calcolo automatico delle ore lavorate, ore di reperibilità e statistiche mensili/periodiche.
   2. **Task Dedicate al Lavoro**:
      - Spazio/filtro o vista separata per **task e to-do esclusivamente lavorativi**, integrabili con progetti o giornate di turno senza mescolarli con la vita privata.
+  3. **Vincolo Architetturale**: caricare turni e task lavorative su finestre temporali o paginazione a cursore per lo storico passato, evitando liste illimitate all'avvio.
 - **Punti da Definire con Daniela**:
   - Regole pratiche per turni rotanti, straordinari, reperibilità e vista calendario preferita (badge giornalieri vs prospetto mensile).
 - **Stato**: 🔴 Da Definire con Daniela & Strutturare *(Passo Fondamentale — Target: `v16.0.0`)*.
