@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Split Catalogo Serie TV: Riepilogo Leggero, Diario Paginato & Episodi On-Demand',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Apertura istantanea della sezione Serie TV su smartphone e PC: il catalogo scarica ora solo il riepilogo leggero di ogni serie (~111 KB invece di 10 MB), senza dipendere dal numero totale di episodi.',
       'Diario Serie TV Mobile paginato dal server (< 9 KB all\'avvio) con caricamento a blocchi da 50 episodi precedenti senza salti di scorrimento anche nei giorni con migliaia di visioni importate.',
