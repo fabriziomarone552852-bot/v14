@@ -56,6 +56,54 @@ class RankedHistoryRow:
     item: DiaryHistoryItem
 
 
+@dataclass(frozen=True)
+class RankedLogIdRow:
+    rank: RankTuple
+    log_id: int
+
+
+def compute_ranks_for_scalar_rows(
+    rows: Sequence[Tuple[int, datetime, int, int, int]],
+) -> List[RankedLogIdRow]:
+    """
+    Compute exact deterministic display rank from lightweight scalar tuples
+    `(log_id, watched_at, series_tmdb_id, season_number, episode_number)` without
+    loading `TMDBSeries`, text columns, or instantiating Pydantic models.
+    """
+    group_stats: Dict[Tuple[str, int], Tuple[int, int]] = {}
+    pre: List[Tuple[int, str, int, int, int, int]] = []
+
+    for log_id, watched_at, series_tmdb_id, season_num, ep_num in rows:
+        w_utc = ensure_utc_datetime(watched_at)
+        if w_utc is None:
+            continue
+        day_s = rome_day_str(w_utc)
+        ts_ms = to_js_epoch_ms(w_utc)
+        gkey = (day_s, series_tmdb_id)
+        prev = group_stats.get(gkey)
+        if prev is None:
+            group_stats[gkey] = (ts_ms, log_id)
+        else:
+            group_stats[gkey] = (max(prev[0], ts_ms), min(prev[1], log_id))
+        pre.append((log_id, day_s, ts_ms, series_tmdb_id, season_num, ep_num))
+
+    ranked: List[RankedLogIdRow] = []
+    for log_id, day_s, ts_ms, series_tmdb_id, season_num, ep_num in pre:
+        max_ms, min_lid = group_stats[(day_s, series_tmdb_id)]
+        rank: RankTuple = (
+            day_s,
+            max_ms,
+            min_lid,
+            series_tmdb_id,
+            season_num,
+            ep_num,
+            ts_ms,
+            log_id,
+        )
+        ranked.append(RankedLogIdRow(rank=rank, log_id=log_id))
+    return ranked
+
+
 def compute_display_ranks_for_items(
     items: Sequence[DiaryHistoryItem],
 ) -> List[RankedHistoryRow]:
@@ -65,35 +113,21 @@ def compute_display_ranks_for_items(
     `(rome_day, group_max_ms, group_min_log_id, series_tmdb_id, season, episode, ts_ms, log_id)`
     Ascending order = oldest (top of screen) -> newest (bottom, above anchor).
     """
-    group_stats: Dict[Tuple[str, int], Tuple[int, int]] = {}
-    pre: List[Tuple[DiaryHistoryItem, str, int]] = []
-
-    for it in items:
-        day_s = rome_day_str(it.watched_at)
-        ts_ms = to_js_epoch_ms(it.watched_at)
-        gkey = (day_s, it.series.tmdb_id)
-        prev = group_stats.get(gkey)
-        if prev is None:
-            group_stats[gkey] = (ts_ms, it.log_id)
-        else:
-            group_stats[gkey] = (max(prev[0], ts_ms), min(prev[1], it.log_id))
-        pre.append((it, day_s, ts_ms))
-
-    ranked: List[RankedHistoryRow] = []
-    for it, day_s, ts_ms in pre:
-        max_ms, min_lid = group_stats[(day_s, it.series.tmdb_id)]
-        rank: RankTuple = (
-            day_s,
-            max_ms,
-            min_lid,
+    by_id = {it.log_id: it for it in items}
+    scalar_rows = [
+        (
+            it.log_id,
+            it.watched_at,
             it.series.tmdb_id,
             it.episode.season_number,
             it.episode.episode_number,
-            ts_ms,
-            it.log_id,
         )
-        ranked.append(RankedHistoryRow(rank=rank, item=it))
-    return ranked
+        for it in items
+    ]
+    return [
+        RankedHistoryRow(rank=r.rank, item=by_id[r.log_id])
+        for r in compute_ranks_for_scalar_rows(scalar_rows)
+    ]
 
 
 def encode_diary_cursor(payload: Dict[str, Any]) -> str:

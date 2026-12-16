@@ -4,6 +4,7 @@ import axios from 'axios';
 import { getApiBaseUrl } from '@/api/client';
 import { useOutboxStore } from './outboxStore';
 import { useNetworkStore } from './networkManager';
+import type { OutboxItem } from './types';
 import { invalidateAllViews } from '@/utils/queryCacheUtils';
 import { resetAndInvalidateSeriesBulk } from '@/hooks/mutations/seriesCacheUpdates';
 
@@ -12,6 +13,35 @@ let queryClientRef: QueryClient | null = null;
 
 export function registerQueryClientForSync(qc: QueryClient) {
   queryClientRef = qc;
+}
+
+function extractTouchedSeriesTargets(item: OutboxItem): {
+  seriesTmdbId?: number;
+  episodeId?: number;
+} {
+  const seriesMatch = item.url.match(/\/trackers\/series\/(\d+)/);
+  const episodeMatch = item.url.match(/\/trackers\/episodes\/(\d+)/);
+  let seriesTmdbId = seriesMatch ? Number(seriesMatch[1]) : undefined;
+  let episodeId = episodeMatch ? Number(episodeMatch[1]) : undefined;
+
+  if (typeof item.data === 'object' && item.data !== null) {
+    const payload = item.data as {
+      series_tmdb_id?: unknown;
+      tmdb_id?: unknown;
+      episode_id?: unknown;
+    };
+    if (!seriesTmdbId && typeof payload.series_tmdb_id === 'number') {
+      seriesTmdbId = payload.series_tmdb_id;
+    }
+    if (!seriesTmdbId && item.url.includes('/trackers/series') && typeof payload.tmdb_id === 'number') {
+      seriesTmdbId = payload.tmdb_id;
+    }
+    if (!episodeId && typeof payload.episode_id === 'number') {
+      episodeId = payload.episode_id;
+    }
+  }
+
+  return { seriesTmdbId, episodeId };
 }
 
 /**
@@ -30,12 +60,13 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
   const networkStore = useNetworkStore.getState();
   const qc = customQueryClient || queryClientRef;
 
-  // Assicura inizializzazione dello store
   if (!outboxStore.isInitialized) {
     await outboxStore.init();
   }
 
-  const pendingItems = outboxStore.items.filter((item) => item.status === 'pending' || item.status === 'failed');
+  const pendingItems = outboxStore.items.filter(
+    (item) => item.status === 'pending' || item.status === 'failed'
+  );
 
   networkStore.setPendingCount(pendingItems.length);
 
@@ -44,7 +75,6 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
     return { processed: 0, succeeded: 0, failed: 0 };
   }
 
-  // Verifica connettività effettiva prima di procedere
   const isReachable = await networkStore.checkReachability();
   if (!isReachable) {
     networkStore.setSyncState('offline');
@@ -59,9 +89,12 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
   let failed = 0;
 
   const baseUrl = getApiBaseUrl();
-  const token = localStorage.getItem('token');
+  const token =
+    typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
 
   let touchedTrackers = false;
+  const touchedSeriesTmdbIds = new Set<number>();
+  const touchedEpisodeIds = new Set<number>();
 
   for (const item of pendingItems) {
     await outboxStore.updateItem(item.id, { status: 'syncing' });
@@ -84,15 +117,16 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
         timeout: 15000,
       });
 
-      // Rimuovi dalla coda dopo esito positivo
       await outboxStore.dequeue(item.id);
       succeeded++;
       processed++;
       if (item.url.includes('/trackers/')) {
         touchedTrackers = true;
+        const { seriesTmdbId, episodeId } = extractTouchedSeriesTargets(item);
+        if (seriesTmdbId && seriesTmdbId > 0) touchedSeriesTmdbIds.add(seriesTmdbId);
+        if (episodeId && episodeId > 0) touchedEpisodeIds.add(episodeId);
       }
 
-      // Invalida le cache interessate
       if (qc) {
         if (item.queryKeysToInvalidate && item.queryKeysToInvalidate.length > 0) {
           for (const key of item.queryKeysToInvalidate) {
@@ -105,10 +139,12 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
     } catch (err: unknown) {
       processed++;
       const isAxiosError = axios.isAxiosError(err);
-      const isNetworkIssue = !err || isAxiosError && (!err.response || err.code === 'ERR_NETWORK' || err.code === 'ECONNABORTED');
+      const isNetworkIssue =
+        !err ||
+        (isAxiosError &&
+          (!err.response || err.code === 'ERR_NETWORK' || err.code === 'ECONNABORTED'));
 
       if (isNetworkIssue) {
-        // Errore di connessione: blocca la sincronizzazione e attendi riconnessione
         await outboxStore.updateItem(item.id, {
           status: 'pending',
           retryCount: item.retryCount + 1,
@@ -118,32 +154,37 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
         networkStore.setSyncState('offline');
         break;
       } else {
-        // Errore applicativo
         failed++;
-        const errMsg = isAxiosError && err.response?.data && typeof err.response.data === 'object' && 'detail' in err.response.data
-          ? String((err.response.data as { detail: unknown }).detail)
-          : 'Errore durante la richiesta';
+        const errMsg =
+          isAxiosError &&
+          err.response?.data &&
+          typeof err.response.data === 'object' &&
+          'detail' in err.response.data
+            ? String((err.response.data as { detail: unknown }).detail)
+            : 'Errore durante la richiesta';
 
-        // Se l'errore è di tipo 4xx (Client Error come 400, 404, 422), la richiesta non avrà mai successo.
-        // Rimuoviamola dalla coda per evitare un loop infinito di retry inutili.
         const status = isAxiosError && err.response ? err.response.status : 0;
         const hasNegativeTempIdInUrl = /\/-\d+(?:[/?#]|$)/.test(item.url);
         if ((status >= 400 && status < 500) || (hasNegativeTempIdInUrl && status >= 500)) {
-           console.warn(`[SyncEngine] Richiesta irrecuperabile (${status}: ${errMsg}). Rimuovo dalla coda per evitare loop.`);
-           await outboxStore.dequeue(item.id);
+          console.warn(
+            `[SyncEngine] Richiesta irrecuperabile (${status}: ${errMsg}). Rimuovo dalla coda per evitare loop.`
+          );
+          await outboxStore.dequeue(item.id);
         } else {
-           await outboxStore.updateItem(item.id, {
-             status: 'failed',
-             retryCount: item.retryCount + 1,
-             errorMessage: errMsg,
-           });
+          await outboxStore.updateItem(item.id, {
+            status: 'failed',
+            retryCount: item.retryCount + 1,
+            errorMessage: errMsg,
+          });
         }
       }
     }
   }
 
   isSyncing = false;
-  const remainingPending = useOutboxStore.getState().items.filter((i) => i.status === 'pending' || i.status === 'failed');
+  const remainingPending = useOutboxStore
+    .getState()
+    .items.filter((i) => i.status === 'pending' || i.status === 'failed');
   networkStore.setPendingCount(remainingPending.length);
 
   if (succeeded > 0) {
@@ -151,11 +192,14 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
     if (qc) {
       invalidateAllViews(qc);
       if (touchedTrackers) {
-        resetAndInvalidateSeriesBulk(qc);
+        await resetAndInvalidateSeriesBulk(
+          qc,
+          Array.from(touchedSeriesTmdbIds),
+          Array.from(touchedEpisodeIds)
+        );
         void qc.invalidateQueries({ queryKey: ['trackers', 'movies'] });
       }
     }
-    // Emetti evento per notifiche UI
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('offline-sync-completed', {
@@ -167,7 +211,10 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
 
   if (remainingPending.length > 0) {
     const hasOnlyFailed = remainingPending.every((i) => i.status === 'failed');
-    networkStore.setSyncState(hasOnlyFailed ? 'error' : 'idle', hasOnlyFailed ? 'Alcune modifiche non sono state sincronizzate' : null);
+    networkStore.setSyncState(
+      hasOnlyFailed ? 'error' : 'idle',
+      hasOnlyFailed ? 'Alcune modifiche non sono state sincronizzate' : null
+    );
   } else {
     networkStore.setSyncState('idle');
   }

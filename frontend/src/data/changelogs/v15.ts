@@ -3,11 +3,30 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.9.1',
+    version: '15.9.9.1',
+    date: 'Dicembre 2026',
+    title: 'Velocizzazione Pagine Storico Import & Robustezza Code/Offline Serie TV',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Scorrimento istantaneo nello storico del Diario Serie TV anche nei giorni con migliaia di visioni importate (da ~2,8s a poche decine di millisecondi per pagina).',
+      'Rafforzata la gestione di errori su spunte ravvicinate e la pulizia delle schede offline dopo la sincronizzazione in background.',
+    ],
+    features: [],
+    improvements: [
+      'Paginazione Storico Diario (`/diary/history`): calcolo del rango su colonne scalari leggere e idratazione delle sole card della pagina con singola query `IN` sui metadati serie.',
+    ],
+    fixes: [
+      'Code Spunte Episodi & Sync Offline: preservate le spunte successive in coda in caso di errore singolo con riallineamento automatico a fine coda, eliminata una possibile `UnhandledPromiseRejection` e rimosse da IndexedDB le copie stantie delle schede serie sincronizzate dall\'Outbox.',
+    ],
+  },
+  {
     id: 'v15.9.9',
     version: '15.9.9',
     date: 'Dicembre 2026',
     title: 'Split Catalogo Serie TV: Riepilogo Leggero, Diario Paginato & Episodi On-Demand',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Apertura istantanea della sezione Serie TV su smartphone e PC: il catalogo scarica ora solo il riepilogo leggero di ogni serie (~111 KB invece di 10 MB), senza dipendere dal numero totale di episodi.',

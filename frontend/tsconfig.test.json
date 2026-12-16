@@ -5,6 +5,12 @@
     "types": ["vite/client", "node"],
     "resolveJsonModule": true
   },
-  "include": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/hooks/mutations/__fixtures__/*.json", "vitest.config.ts"],
+  "include": [
+    "src/**/*.d.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/hooks/mutations/__fixtures__/*.json",
+    "vitest.config.ts"
+  ],
   "exclude": []
 }

@@ -14,11 +14,12 @@ from sqlalchemy.orm import Session
 from backend.domains.trackers import repository
 from backend.domains.trackers.diary_cursor import (
     MAX_PAGE_ITEMS,
-    RankedHistoryRow,
+    RankedLogIdRow,
     RankTuple,
     build_diary_episode_lite,
     build_diary_series_lite,
     compute_display_ranks_for_items,
+    compute_ranks_for_scalar_rows,
     decode_diary_cursor,
     encode_diary_cursor,
     rome_day_bounds_utc,
@@ -38,6 +39,7 @@ from backend.domains.trackers.schemas import (
     DiaryEpisodeLite,
     DiaryHistoryItem,
     DiaryHistoryPage,
+    DiarySeriesLite,
     TVEpisodeMutationResponse,
     TVEpisodeResponse,
     WatchCalendarItemResponse,
@@ -146,21 +148,19 @@ def get_diary_next(
     return build_diary_cards_for_trackings(db, current_user.id, trackings, progress_map)
 
 
-def _query_history_rows(
+def _probe_watched_timestamps(
     db: Session,
     user_id: int,
     *,
-    start_utc: Optional[datetime] = None,
-    end_utc: Optional[datetime] = None,
-    limit: Optional[int] = None,
-) -> List[DiaryHistoryItem]:
+    end_utc: Optional[datetime],
+    limit: int,
+) -> List[datetime]:
     stmt = (
-        select(UserEpisodeLog, TMDBEpisode, TMDBSeries, UserSeriesTracking)
+        select(UserEpisodeLog.watched_at)
         .join(TMDBEpisode, TMDBEpisode.id == UserEpisodeLog.episode_id)
-        .join(TMDBSeries, TMDBSeries.tmdb_id == TMDBEpisode.series_tmdb_id)
         .join(
             UserSeriesTracking,
-            (UserSeriesTracking.series_tmdb_id == TMDBSeries.tmdb_id)
+            (UserSeriesTracking.series_tmdb_id == TMDBEpisode.series_tmdb_id)
             & (UserSeriesTracking.user_id == UserEpisodeLog.user_id),
         )
         .where(
@@ -168,45 +168,189 @@ def _query_history_rows(
             UserEpisodeLog.watched_at.is_not(None),
         )
     )
-    if start_utc is not None:
-        stmt = stmt.where(UserEpisodeLog.watched_at >= start_utc)
     if end_utc is not None:
         stmt = stmt.where(UserEpisodeLog.watched_at < end_utc)
+    stmt = stmt.order_by(UserEpisodeLog.watched_at.desc(), UserEpisodeLog.id.desc()).limit(limit)
+    out: List[datetime] = []
+    for raw_dt in db.execute(stmt).scalars().all():
+        w_utc = ensure_utc_datetime(raw_dt)
+        if w_utc is not None:
+            out.append(w_utc)
+    return out
 
-    stmt = stmt.order_by(UserEpisodeLog.watched_at.desc(), UserEpisodeLog.id.desc())
-    if limit is not None:
-        stmt = stmt.limit(limit)
 
-    rows = db.execute(stmt).all()
-    if not rows:
+def _query_day_ranked_log_ids(
+    db: Session,
+    user_id: int,
+    start_utc: datetime,
+    end_utc: datetime,
+) -> List[RankedLogIdRow]:
+    """
+    Fetch only the 5 scalar columns needed to rank a Rome day (never touching
+    `TMDBSeries`, JSON columns, or text columns).
+    """
+    stmt = (
+        select(
+            UserEpisodeLog.id,
+            UserEpisodeLog.watched_at,
+            TMDBEpisode.series_tmdb_id,
+            TMDBEpisode.season_number,
+            TMDBEpisode.episode_number,
+        )
+        .join(TMDBEpisode, TMDBEpisode.id == UserEpisodeLog.episode_id)
+        .join(
+            UserSeriesTracking,
+            (UserSeriesTracking.series_tmdb_id == TMDBEpisode.series_tmdb_id)
+            & (UserSeriesTracking.user_id == UserEpisodeLog.user_id),
+        )
+        .where(
+            UserEpisodeLog.user_id == user_id,
+            UserEpisodeLog.watched_at.is_not(None),
+            UserEpisodeLog.watched_at >= start_utc,
+            UserEpisodeLog.watched_at < end_utc,
+        )
+    )
+    rows = [
+        (int(lid), w_at, int(s_id), int(s_num), int(e_num))
+        for lid, w_at, s_id, s_num, e_num in db.execute(stmt).all()
+        if w_at is not None
+    ]
+    return compute_ranks_for_scalar_rows(rows)
+
+
+def _hydrate_history_items_for_log_ids(
+    db: Session,
+    user_id: int,
+    ordered_log_ids: Sequence[int],
+) -> List[DiaryHistoryItem]:
+    """
+    Hydrate only the page's winning `log_id`s (<= 120 rows), loading lite series
+    fields once per distinct `series_tmdb_id` via `WHERE tmdb_id IN (...)`.
+    """
+    if not ordered_log_ids:
         return []
 
-    ep_ids = list({ep.id for _log, ep, _s, _t in rows})
+    log_ep_rows = db.execute(
+        select(
+            UserEpisodeLog.id,
+            UserEpisodeLog.watched_at,
+            UserEpisodeLog.rating,
+            func.length(func.trim(func.coalesce(UserEpisodeLog.notes, ""))),
+            TMDBEpisode.id,
+            TMDBEpisode.series_tmdb_id,
+            TMDBEpisode.season_number,
+            TMDBEpisode.episode_number,
+            TMDBEpisode.title,
+            TMDBEpisode.air_date,
+            TMDBEpisode.still_path,
+        )
+        .join(TMDBEpisode, TMDBEpisode.id == UserEpisodeLog.episode_id)
+        .where(UserEpisodeLog.id.in_(ordered_log_ids), UserEpisodeLog.user_id == user_id)
+    ).all()
+    if not log_ep_rows:
+        return []
+
+    distinct_series_ids = list({int(row[5]) for row in log_ep_rows})
+    distinct_ep_ids = list({int(row[4]) for row in log_ep_rows})
+
+    series_lite_by_tmdb: Dict[int, DiarySeriesLite] = {}
+    series_rows = db.execute(
+        select(
+            UserSeriesTracking.id,
+            TMDBSeries.tmdb_id,
+            TMDBSeries.title,
+            TMDBSeries.poster_path,
+            UserSeriesTracking.custom_poster_path,
+            TMDBSeries.backdrop_path,
+            UserSeriesTracking.custom_backdrop_path,
+            TMDBSeries.tmdb_status,
+            UserSeriesTracking.status,
+            UserSeriesTracking.is_rewatching,
+            UserSeriesTracking.added_at,
+            UserSeriesTracking.updated_at,
+        )
+        .join(TMDBSeries, TMDBSeries.tmdb_id == UserSeriesTracking.series_tmdb_id)
+        .where(
+            UserSeriesTracking.user_id == user_id,
+            TMDBSeries.tmdb_id.in_(distinct_series_ids),
+        )
+    ).all()
+    for (
+        trk_id,
+        tmdb_id,
+        title,
+        poster_path,
+        custom_poster,
+        backdrop_path,
+        custom_backdrop,
+        tmdb_status,
+        status_val,
+        is_rewatching,
+        added_at,
+        updated_at,
+    ) in series_rows:
+        series_lite_by_tmdb[int(tmdb_id)] = DiarySeriesLite(
+            id=trk_id,
+            tmdb_id=int(tmdb_id),
+            title=title,
+            poster_path=custom_poster or poster_path,
+            custom_poster_path=custom_poster,
+            backdrop_path=custom_backdrop or backdrop_path,
+            tmdb_status=tmdb_status,
+            status=status_val,
+            is_rewatching=bool(is_rewatching),
+            added_at=added_at,
+            updated_at=updated_at,
+        )
+
     wc_by_ep: Dict[int, int] = {
-        ep_id: int(cnt or 0)
+        int(ep_id): int(cnt or 0)
         for ep_id, cnt in db.execute(
             select(UserEpisodeLog.episode_id, func.count(UserEpisodeLog.id))
-            .where(UserEpisodeLog.user_id == user_id, UserEpisodeLog.episode_id.in_(ep_ids))
+            .where(UserEpisodeLog.user_id == user_id, UserEpisodeLog.episode_id.in_(distinct_ep_ids))
             .group_by(UserEpisodeLog.episode_id)
         ).all()
     }
 
-    out: List[DiaryHistoryItem] = []
-    for log, ep, series, tracking in rows:
-        w_utc = ensure_utc_datetime(log.watched_at)
-        if w_utc is None:
+    item_by_log_id: Dict[int, DiaryHistoryItem] = {}
+    for (
+        lid,
+        w_raw,
+        rating,
+        notes_len,
+        ep_id,
+        s_tmdb_id,
+        s_num,
+        e_num,
+        ep_title,
+        ep_air_date,
+        ep_still,
+    ) in log_ep_rows:
+        w_utc = ensure_utc_datetime(w_raw)
+        s_lite = series_lite_by_tmdb.get(int(s_tmdb_id))
+        if w_utc is None or s_lite is None:
             continue
-        out.append(
-            DiaryHistoryItem(
-                log_id=log.id,
-                watched_at=w_utc,
-                rating=log.rating,
-                has_notes=bool(log.notes and log.notes.strip()),
-                series=build_diary_series_lite(tracking, series),
-                episode=build_diary_episode_lite(ep, wc_by_ep.get(ep.id, 1)),
-            )
+        wc = wc_by_ep.get(int(ep_id), 1)
+        item_by_log_id[int(lid)] = DiaryHistoryItem(
+            log_id=int(lid),
+            watched_at=w_utc,
+            rating=rating,
+            has_notes=bool((notes_len or 0) > 0),
+            series=s_lite,
+            episode=DiaryEpisodeLite(
+                id=int(ep_id),
+                series_tmdb_id=int(s_tmdb_id),
+                season_number=int(s_num),
+                episode_number=int(e_num),
+                title=ep_title,
+                air_date=ep_air_date,
+                still_path=ep_still,
+                watch_count=wc,
+                is_watched=wc > 0,
+            ),
         )
-    return out
+
+    return [item_by_log_id[lid] for lid in ordered_log_ids if lid in item_by_log_id]
 
 
 def _has_logs_before(db: Session, user_id: int, before_utc: datetime) -> bool:
@@ -254,8 +398,7 @@ def get_diary_history(
             int(raw_rank[7]),
         )
         start_utc, end_utc = rome_day_bounds_utc(target_day)
-        day_items = _query_history_rows(db, current_user.id, start_utc=start_utc, end_utc=end_utc)
-        ranked_day = compute_display_ranks_for_items(day_items)
+        ranked_day = _query_day_ranked_log_ids(db, current_user.id, start_utc, end_utc)
         eligible = sorted(
             (r for r in ranked_day if r.rank < cursor_rank),
             key=lambda r: r.rank,
@@ -281,33 +424,41 @@ def get_diary_history(
         else:
             next_c = None
 
-        return DiaryHistoryPage(items=[r.item for r in reversed(page_slice)], next_cursor=next_c)
+        ordered_ids = [r.log_id for r in reversed(page_slice)]
+        return DiaryHistoryPage(
+            items=_hydrate_history_items_for_log_ids(db, current_user.id, ordered_ids),
+            next_cursor=next_c,
+        )
 
     upper_utc: Optional[datetime] = None
     if decoded and decoded.get("mode") == "before_day":
         prev_day = date.fromisoformat(str(decoded["day"]))
         upper_utc, _ = rome_day_bounds_utc(prev_day)
 
-    probe = _query_history_rows(db, current_user.id, end_utc=upper_utc, limit=eff_limit + 1)
-    if not probe:
+    probe_dts = _probe_watched_timestamps(
+        db, current_user.id, end_utc=upper_utc, limit=eff_limit + 1
+    )
+    if not probe_dts:
         return DiaryHistoryPage(items=[], next_cursor=None)
 
     touched_days_desc: List[date] = []
     seen_days: set[date] = set()
-    for it in probe[:eff_limit]:
-        d = it.watched_at.astimezone(ROME_TZ).date()
+    for w_dt in probe_dts[:eff_limit]:
+        d = w_dt.astimezone(ROME_TZ).date()
         if d not in seen_days:
             seen_days.add(d)
             touched_days_desc.append(d)
 
-    collected_ranked: List[RankedHistoryRow] = []
+    collected_ranked: List[RankedLogIdRow] = []
     next_cursor_out: Optional[str] = None
     last_completed_day: Optional[date] = None
 
     for d in touched_days_desc:
         d_start, d_end = rome_day_bounds_utc(d)
-        day_items = _query_history_rows(db, current_user.id, start_utc=d_start, end_utc=d_end)
-        ranked_day_asc = sorted(compute_display_ranks_for_items(day_items), key=lambda r: r.rank)
+        ranked_day_asc = sorted(
+            _query_day_ranked_log_ids(db, current_user.id, d_start, d_end),
+            key=lambda r: r.rank,
+        )
 
         if len(collected_ranked) + len(ranked_day_asc) <= MAX_PAGE_ITEMS:
             collected_ranked.extend(ranked_day_asc)
@@ -336,8 +487,9 @@ def get_diary_history(
             )
 
     collected_ranked.sort(key=lambda r: r.rank)
+    ordered_ids = [r.log_id for r in collected_ranked]
     return DiaryHistoryPage(
-        items=[r.item for r in collected_ranked],
+        items=_hydrate_history_items_for_log_ids(db, current_user.id, ordered_ids),
         next_cursor=next_cursor_out,
     )
 
