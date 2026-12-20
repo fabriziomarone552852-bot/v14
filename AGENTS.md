@@ -123,10 +123,14 @@ Quando l'utente scrive **"fine"** (o frasi equivalenti come *"abbiamo finito"*, 
    - **Verifica Ambiente Test & Produzione Proxmox**:
      - Usare `alembic-test.bat` per generare e testare le migrazioni sull'ambiente di test (`test-smart`).
      - In produzione (Proxmox), le migrazioni vengono applicate esclusivamente dal container backend in fase di deploy (`deploy_proxmox.sh` / entrypoint container): non lanciare mai migrazioni verso il vecchio NAS QNAP dismesso (`alembic-prod.bat`).
-   - **Sicurezza Segreti, Piani & Worktree Git**:
+   - **Sicurezza Segreti, Piani & Flusso Git su `main` (Senza Worktree)**:
      - **Mai scrivere password o segreti in chiaro** nelle risposte in chat, nei report/artefatti o nei file in `docs/` (usare sempre `***`).
      - **Piani e documenti sempre nel progetto**: salvare sempre tutti i piani progettuali e i documenti di analisi all'interno della cartella del progetto in `docs/plans/` (mai lasciarli solo nella cartella interna dell'assistente).
-     - Creare eventuali `git worktree` **sempre all'interno della cartella del progetto** (es. `scratch/worktree-...`, già ignorata da `.gitignore` e `.dockerignore`), mai in directory esterne.
+     - **Lavoro sempre nella cartella principale su `main` (niente `git worktree`)**:
+       - Si lavora sempre e solo nella cartella principale (`c:\Users\Fabrizio\Desktop\app\smart\v14`), sul branch `main`.
+       - Prima di iniziare una nuova versione, l'assistente chiede all'utente di fare un **commit di partenza** (così da poter sempre tornare indietro in sicurezza).
+       - Mentre l'assistente lavora a una versione, l'utente non lancia build; quando l'assistente ha finito e tutti i test sono verdi, scrive esplicitamente **`"PRONTO PER LA BUILD"`** con l'elenco completo dei file da committare e il messaggio di commit suggerito.
+       - I commit e i merge li esegue sempre l'utente da VS Code (l'assistente non committa autonomamente senza esplicita autorizzazione).
 3. **Allineamento Rotte Nginx & Reverse Proxy**: Ogni nuova rotta API creata nel backend (o in `vite.config.ts`) deve essere TASSATIVAMENTE registrata anche nel reverse proxy di `frontend/nginx.conf`. Lo script `frontend/scripts/checkSync.js` (eseguito automaticamente da `npm run build` e `deploy_build_pc.ps1`) bloccherà il processo segnalando immediatamente qualsiasi rotta mancante.
 
 ---
