@@ -3,11 +3,30 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.10',
+    version: '15.9.10',
+    date: 'Dicembre 2026',
+    title: 'Turbo Serie TV: Indici SQL, Query Core Scalari & Calendario Visioni Leggero',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Apertura istantanea di Catalogo Serie TV, Diario Mobile e Calendario Visioni anche su librerie con decine di migliaia di episodi e mesi ricchi di visioni.',
+      'Azzerate le scansioni sequenziali sul database nelle statistiche rapide e nei ricalcoli delle spunte.',
+    ],
+    features: [],
+    improvements: [
+      'Catalogo & Diario Serie TV (`/series/summary` e `/diary/next`): query SQLAlchemy Core scalari senza idratazione ORM, rimozione dei sort temporanei su disco e serializzazione JSON diretta in Rust con Pydantic v2 `TypeAdapter.dump_json`.',
+      'Calendario Visioni (`/series/watch-calendar`): caricamento scalare leggero dei soli metadati essenziali senza ORM completo né corpi testuali delle note.',
+      'Indici PostgreSQL & Statistiche Rapide (`/series/stats`): indice `UNIQUE (user_id, series_tmdb_id)` con controllo anti-duplicati in migrazione, indice composito `(user_id, episode_id, watched_at)` e predicati range `Index Scan` sulle statistiche annuali e sull\'ultimo episodio.',
+    ],
+    fixes: [],
+  },
+  {
     id: 'v15.9.9.1',
     version: '15.9.9.1',
     date: 'Dicembre 2026',
     title: 'Velocizzazione Pagine Storico Import & Robustezza Code/Offline Serie TV',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Scorrimento istantaneo nello storico del Diario Serie TV anche nei giorni con migliaia di visioni importate (da ~2,8s a poche decine di millisecondi per pagina).',

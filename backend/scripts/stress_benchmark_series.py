@@ -35,7 +35,12 @@ from backend.domains.trackers.diary_cursor import (  # noqa: E402
     encode_diary_cursor,
     rome_day_bounds_utc,
 )
-from backend.domains.trackers.router import get_series_preview  # noqa: E402
+from backend.domains.trackers.router import (  # noqa: E402
+    get_diary_next_endpoint,
+    get_my_series_summary,
+    get_series_preview,
+    get_series_watch_calendar_endpoint,
+)
 from backend.domains.trackers.models import TMDBEpisode, UserEpisodeLog  # noqa: E402
 from backend.domains.users.models import User  # noqa: E402
 from backend.scripts.stress_bench_utils import (  # noqa: E402
@@ -60,7 +65,7 @@ from backend.scripts.stress_history_sweep import (  # noqa: E402
 )
 
 OUTPUT_JSON_PATH = Path(
-    r"C:\Users\Fabrizio\.gemini\antigravity\brain\12ca3f24-4d13-4651-a03a-56b34a7b0b22\scratch\stress_benchmark_results.json"
+    r"C:\Users\Fabrizio\.gemini\antigravity\brain\12ca3f24-4d13-4651-a03a-56b34a7b0b22\scratch\stress_benchmark_after_v15_9_10.json"
 )
 
 
@@ -205,7 +210,7 @@ def main() -> None:
         benchmark_endpoint(
             "GET /trackers/series/summary",
             tracker,
-            _with_session(lambda s, u, _i: series_summary_loader.load_user_series_summary_batch(s, u)),
+            _with_session(lambda s, u, _i: get_my_series_summary(db=s, current_user=u)),
         )
     )
 
@@ -214,7 +219,7 @@ def main() -> None:
         benchmark_endpoint(
             "GET /trackers/diary/next",
             tracker,
-            _with_session(lambda s, u, _i: diary_service.get_diary_next(s, u)),
+            _with_session(lambda s, u, _i: get_diary_next_endpoint(db=s, current_user=u)),
         )
     )
 
@@ -342,8 +347,8 @@ def main() -> None:
             "GET /trackers/series/watch-calendar (2026-11 normal month)",
             tracker,
             _with_session(
-                lambda s, u, _i: diary_service.get_series_watch_calendar(
-                    s, u, date(2026, 11, 1), date(2026, 11, 30)
+                lambda s, u, _i: get_series_watch_calendar_endpoint(
+                    start_date=date(2026, 11, 1), end_date=date(2026, 11, 30), db=s, current_user=u
                 )
             ),
         )
@@ -353,8 +358,8 @@ def main() -> None:
             "GET /trackers/series/watch-calendar (2025-08 with 20k import day)",
             tracker,
             _with_session(
-                lambda s, u, _i: diary_service.get_series_watch_calendar(
-                    s, u, date(2025, 8, 1), date(2025, 8, 31)
+                lambda s, u, _i: get_series_watch_calendar_endpoint(
+                    start_date=date(2025, 8, 1), end_date=date(2025, 8, 31), db=s, current_user=u
                 )
             ),
         )
