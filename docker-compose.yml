@@ -1,7 +1,8 @@
+# FILE LEGACY QNAP DISMESSO - In produzione usare docker-compose.proxmox.yml
 version: '3.8'
 
 services:
-  # Servizio Backend FastAPI
+  # Servizio Backend FastAPI (LEGACY QNAP DISMESSO)
   backend:
     build:
       context: .
@@ -9,7 +10,7 @@ services:
     container_name: vxame14_backend
     restart: always
     environment:
-      - DATABASE_URL=postgresql+psycopg://postgres:postgres@192.168.11.20:5432/family_smart
+      - DATABASE_URL=postgresql+psycopg://QNAP_DISMESSO_NON_USARE@127.0.0.1:1/qnap_dismesso
       - APP_ENV=prod
       - SECRET_KEY=prod-secret-key-change-me-qnap-nas-2026-secure
       - FIREBASE_CREDENTIALS_PATH=/app/firebase-service-account.json

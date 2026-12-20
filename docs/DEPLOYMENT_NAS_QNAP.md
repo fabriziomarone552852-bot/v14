@@ -76,9 +76,9 @@ Da qualsiasi computer, smartphone o tablet connesso alla rete locale (LAN o Wi-F
 - **Host esterno LAN**: `192.168.11.20:5432`
 - **Nome Database**: `family-smart` *(con trattino)*
 - **Utente**: `PostGre` *(con P e G maiuscole)*
-- **Password**: `Password-Robusta`
-- **Stringa di Connessione (SQLAlchemy / Alembic)**:
-  `postgresql+psycopg://PostGre:Password-Robusta@PostGre-Server:5432/family-smart`
+- **Password**: `***`
+- **Stringa di Connessione (SQLAlchemy / Alembic — LEGACY QNAP DISMESSO)**:
+  `postgresql+psycopg://PostGre:***@PostGre-Server:5432/family-smart`
 
 ### Variabili d'Ambiente Backend (`.env.prod`)
 - `APP_ENV=prod`
