@@ -5,8 +5,9 @@ winning `<= 120` page items via lite `IN` queries.
 """
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import date, datetime
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -62,20 +63,21 @@ def _probe_watched_timestamps(
     if end_utc is not None:
         stmt = stmt.where(UserEpisodeLog.watched_at < end_utc)
     stmt = stmt.order_by(UserEpisodeLog.watched_at.desc(), UserEpisodeLog.id.desc()).limit(limit)
+    conn = db.connection()
     out: List[datetime] = []
-    for raw_dt in db.execute(stmt).scalars().all():
+    for raw_dt in conn.execute(stmt).scalars().all():
         w_utc = ensure_utc_datetime(raw_dt)
         if w_utc is not None:
             out.append(w_utc)
     return out
 
 
-def _query_day_ranked_log_ids(
+def _query_range_scalar_rows(
     db: Session,
     user_id: int,
     start_utc: datetime,
     end_utc: datetime,
-) -> List[RankedLogIdRow]:
+) -> List[Tuple[int, datetime, int, int, int]]:
     stmt = (
         select(
             UserEpisodeLog.id,
@@ -97,12 +99,23 @@ def _query_day_ranked_log_ids(
             UserEpisodeLog.watched_at < end_utc,
         )
     )
-    rows = [
-        (int(lid), w_at, int(s_id), int(s_num), int(e_num))
-        for lid, w_at, s_id, s_num, e_num in db.execute(stmt).all()
-        if w_at is not None
-    ]
-    return compute_ranks_for_scalar_rows(rows)
+    out: List[Tuple[int, datetime, int, int, int]] = []
+    for lid, w_at, s_id, s_num, e_num in db.connection().execute(stmt).all():
+        w_utc = ensure_utc_datetime(w_at)
+        if w_utc is not None:
+            out.append((int(lid), w_utc, int(s_id), int(s_num), int(e_num)))
+    return out
+
+
+def _query_day_ranked_log_ids(
+    db: Session,
+    user_id: int,
+    start_utc: datetime,
+    end_utc: datetime,
+) -> List[RankedLogIdRow]:
+    return compute_ranks_for_scalar_rows(
+        _query_range_scalar_rows(db, user_id, start_utc, end_utc)
+    )
 
 
 def _hydrate_history_items_for_log_ids(
@@ -113,7 +126,8 @@ def _hydrate_history_items_for_log_ids(
     if not ordered_log_ids:
         return []
 
-    log_ep_rows = db.execute(
+    conn = db.connection()
+    log_ep_rows = conn.execute(
         select(
             UserEpisodeLog.id,
             UserEpisodeLog.watched_at,
@@ -137,7 +151,7 @@ def _hydrate_history_items_for_log_ids(
     distinct_ep_ids = list({int(row[4]) for row in log_ep_rows})
 
     series_lite_by_tmdb: Dict[int, DiarySeriesLite] = {}
-    series_rows = db.execute(
+    series_rows = conn.execute(
         select(
             UserSeriesTracking.id,
             TMDBSeries.tmdb_id,
@@ -158,37 +172,24 @@ def _hydrate_history_items_for_log_ids(
             TMDBSeries.tmdb_id.in_(distinct_series_ids),
         )
     ).all()
-    for (
-        trk_id,
-        tmdb_id,
-        title,
-        poster_path,
-        custom_poster,
-        backdrop_path,
-        custom_backdrop,
-        tmdb_status,
-        status_val,
-        is_rewatching,
-        added_at,
-        updated_at,
-    ) in series_rows:
-        series_lite_by_tmdb[int(tmdb_id)] = _CONSTRUCT_SERIES_LITE(
-            id=trk_id,
-            tmdb_id=int(tmdb_id),
-            title=title,
-            poster_path=custom_poster or poster_path,
-            custom_poster_path=custom_poster,
-            backdrop_path=custom_backdrop or backdrop_path,
-            tmdb_status=tmdb_status,
-            status=status_val,
-            is_rewatching=bool(is_rewatching),
-            added_at=added_at,
-            updated_at=updated_at,
+    for sr in series_rows:
+        series_lite_by_tmdb[int(sr[1])] = _CONSTRUCT_SERIES_LITE(
+            id=sr[0],
+            tmdb_id=int(sr[1]),
+            title=sr[2],
+            poster_path=sr[4] or sr[3],
+            custom_poster_path=sr[4],
+            backdrop_path=sr[6] or sr[5],
+            tmdb_status=sr[7],
+            status=sr[8],
+            is_rewatching=bool(sr[9]),
+            added_at=sr[10],
+            updated_at=sr[11],
         )
 
     wc_by_ep: Dict[int, int] = {
         int(ep_id): int(cnt or 0)
-        for ep_id, cnt in db.execute(
+        for ep_id, cnt in conn.execute(
             select(UserEpisodeLog.episode_id, func.count())
             .where(UserEpisodeLog.user_id == user_id, UserEpisodeLog.episode_id.in_(distinct_ep_ids))
             .group_by(UserEpisodeLog.episode_id)
@@ -196,19 +197,8 @@ def _hydrate_history_items_for_log_ids(
     }
 
     item_by_log_id: Dict[int, DiaryHistoryItem] = {}
-    for (
-        lid,
-        w_raw,
-        rating,
-        notes_len,
-        ep_id,
-        s_tmdb_id,
-        s_num,
-        e_num,
-        ep_title,
-        ep_air_date,
-        ep_still,
-    ) in log_ep_rows:
+    for lr in log_ep_rows:
+        lid, w_raw, rating, notes_len, ep_id, s_tmdb_id, s_num, e_num, ep_title, ep_air_date, ep_still = lr
         w_utc = ensure_utc_datetime(w_raw)
         s_lite = series_lite_by_tmdb.get(int(s_tmdb_id))
         if w_utc is None or s_lite is None:
@@ -253,7 +243,24 @@ def _has_logs_before(db: Session, user_id: int, before_utc: datetime) -> bool:
         .order_by(UserEpisodeLog.watched_at.desc(), UserEpisodeLog.id.desc())
         .limit(1)
     )
-    return db.execute(stmt).scalar_one_or_none() is not None
+    return db.connection().execute(stmt).scalar_one_or_none() is not None
+
+
+def _probe_implies_logs_before(
+    db: Session,
+    user_id: int,
+    probe_dts: Sequence[datetime],
+    eff_limit: int,
+    boundary_start_utc: datetime,
+) -> bool:
+    """Avoid an extra SQL round-trip whenever `probe_dts` already answers `watched_at < boundary`."""
+    if not probe_dts:
+        return False
+    if probe_dts[-1] < boundary_start_utc:
+        return True
+    if len(probe_dts) <= eff_limit:
+        return False
+    return _has_logs_before(db, user_id, boundary_start_utc)
 
 
 def get_diary_history(
@@ -332,14 +339,23 @@ def get_diary_history(
             seen_days.add(d)
             touched_days_desc.append(d)
 
+    # Single O(1) range query spanning all touched Europe/Rome days instead of 1 query per day
+    oldest_start, _ = rome_day_bounds_utc(touched_days_desc[-1])
+    _, newest_end = rome_day_bounds_utc(touched_days_desc[0])
+    range_end_utc = min(newest_end, upper_utc) if upper_utc is not None else newest_end
+
+    rows_by_day: Dict[date, List[Tuple[int, datetime, int, int, int]]] = defaultdict(list)
+    for row in _query_range_scalar_rows(db, current_user.id, oldest_start, range_end_utc):
+        rows_by_day[row[1].astimezone(ROME_TZ).date()].append(row)
+
     collected_ranked: List[RankedLogIdRow] = []
     next_cursor_out: Optional[str] = None
     last_completed_day: Optional[date] = None
 
     for d in touched_days_desc:
-        d_start, d_end = rome_day_bounds_utc(d)
+        d_start, _ = rome_day_bounds_utc(d)
         ranked_day_asc = sorted(
-            _query_day_ranked_log_ids(db, current_user.id, d_start, d_end),
+            compute_ranks_for_scalar_rows(rows_by_day.get(d, ())),
             key=lambda r: r.rank,
         )
 
@@ -357,14 +373,14 @@ def get_diary_history(
                 next_cursor_out = encode_diary_cursor(
                     {"mode": "intra_day", "day": d.isoformat(), "rank": list(slice_desc[-1].rank)}
                 )
-            elif _has_logs_before(db, current_user.id, d_start):
+            elif _probe_implies_logs_before(db, current_user.id, probe_dts, eff_limit, d_start):
                 next_cursor_out = encode_diary_cursor({"mode": "before_day", "day": d.isoformat()})
             last_completed_day = None
             break
 
     if last_completed_day is not None and next_cursor_out is None:
         lc_start, _ = rome_day_bounds_utc(last_completed_day)
-        if _has_logs_before(db, current_user.id, lc_start):
+        if _probe_implies_logs_before(db, current_user.id, probe_dts, eff_limit, lc_start):
             next_cursor_out = encode_diary_cursor(
                 {"mode": "before_day", "day": last_completed_day.isoformat()}
             )

@@ -64,8 +64,8 @@ from backend.scripts.stress_history_sweep import (  # noqa: E402
     run_parallel_app_open,
 )
 
-OUTPUT_JSON_PATH = Path(
-    r"C:\Users\Fabrizio\.gemini\antigravity\brain\12ca3f24-4d13-4651-a03a-56b34a7b0b22\scratch\stress_benchmark_after_v15_9_10.json"
+OUTPUT_JSON_PATH = (
+    Path(__file__).resolve().parents[2] / "scratch" / "stress_benchmark_after_v15_9_10.json"
 )
 
 

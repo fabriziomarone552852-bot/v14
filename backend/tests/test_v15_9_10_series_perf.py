@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 from backend.core.database import Base
@@ -31,6 +31,7 @@ from backend.domains.trackers.models import (
     UserSeriesTracking,
 )
 from backend.domains.trackers.router import (
+    get_diary_history_endpoint,
     get_diary_next_endpoint,
     get_my_series_summary,
     get_series_watch_calendar_endpoint,
@@ -204,6 +205,52 @@ def test_typeadapter_endpoints_and_lightweight_watch_calendar() -> None:
         assert cal_json[0]["rating"] == 9.0
         assert cal_json[1]["date_str"] == "2026-08-20"
         assert cal_json[1]["episode_id"] == 0
+    finally:
+        db.close()
+        eng.dispose()
+
+
+def test_diary_history_constant_queries_across_25_distinct_days() -> None:
+    eng, db = _make_sqlite_session()
+    try:
+        base_utc = datetime(2026, 10, 1, 18, 0, 0, tzinfo=timezone.utc)
+        u = User(username="hist_o1", email="histo1@test.local", password_hash="x")
+        s = TMDBSeries(tmdb_id=401, title="Daily Show", last_sync_at=base_utc)
+        db.add_all([u, s])
+        db.flush()
+
+        eps = [
+            TMDBEpisode(series_tmdb_id=401, season_number=1, episode_number=i + 1, title=f"Ep {i + 1}")
+            for i in range(40)
+        ]
+        db.add_all(eps)
+        db.flush()
+        db.add(UserSeriesTracking(user_id=u.id, series_tmdb_id=401, status="watching", added_at=base_utc))
+        for i, ep in enumerate(eps):
+            db.add(
+                UserEpisodeLog(
+                    user_id=u.id,
+                    episode_id=ep.id,
+                    watched_at=base_utc + timedelta(days=i),
+                )
+            )
+        db.commit()
+
+        queries_executed = 0
+
+        def _before_cursor_execute(*_args) -> None:
+            nonlocal queries_executed
+            queries_executed += 1
+
+        event.listen(eng, "before_cursor_execute", _before_cursor_execute)
+        resp = get_diary_history_endpoint(cursor=None, limit=30, db=db, current_user=u)
+        event.remove(eng, "before_cursor_execute", _before_cursor_execute)
+
+        payload = json.loads(resp.body.decode("utf-8"))
+        assert len(payload["items"]) == 30
+        assert payload["next_cursor"] is not None
+        # Even across 30 distinct calendar days, query count must be constant O(1) <= 8 (actually 5)
+        assert queries_executed <= 8, f"Expected <= 8 queries, got {queries_executed}"
     finally:
         db.close()
         eng.dispose()

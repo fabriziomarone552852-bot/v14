@@ -65,6 +65,8 @@ export const SeriesCalendarStatsView: React.FC = () => {
       posterPath: item.posterPath,
       rating: item.rating,
       notes: item.notes,
+      seriesId: item.seriesId,
+      seasonNumber: item.seasonNumber,
     }));
   }, [selectedDay]);
 

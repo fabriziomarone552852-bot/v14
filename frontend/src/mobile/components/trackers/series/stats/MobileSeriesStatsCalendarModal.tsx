@@ -49,6 +49,8 @@ export const MobileSeriesStatsCalendarModal: React.FC<MobileSeriesStatsCalendarM
           rating: item.rating,
           notes: item.notes,
           typeFallbackLabel: 'TV',
+          seriesId: item.seriesId,
+          seasonNumber: item.seasonNumber,
         })),
         posters:
           d.seriesList && d.seriesList.length > 0

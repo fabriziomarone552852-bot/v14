@@ -1,11 +1,11 @@
 """
 Profiler (`cProfile`) for `/series/summary` & `/diary/next` on `stress_series`,
-plus full benchmark suite on `signora` (including `/series/watch-calendar` on
-August 2026) on `test-smart` ONLY.
+plus full benchmark suite on the real benchmark user (`dana.darc` on the new PG17
+`test-smart`, with automatic fallback to `signora` or `BENCH_REAL_USER`).
 
 Usage:
-    $env:APP_ENV="test"; python -u -m backend.scripts.stress_profile_and_signora before
     $env:APP_ENV="test"; python -u -m backend.scripts.stress_profile_and_signora after
+    $env:APP_ENV="test"; $env:BENCH_REAL_USER="dana.darc"; python -u -m backend.scripts.stress_profile_and_signora after
 """
 from __future__ import annotations
 
@@ -16,7 +16,9 @@ import os
 import pstats
 import sys
 import time
+from collections import Counter
 from datetime import date
+import calendar
 from pathlib import Path
 from typing import Any, Callable, Dict, List
 
@@ -39,10 +41,12 @@ from backend.domains.trackers.diary_cursor import (  # noqa: E402
 )
 from backend.domains.trackers.models import TMDBEpisode, UserEpisodeLog, UserSeriesTracking  # noqa: E402
 from backend.domains.trackers.router import (  # noqa: E402
+    get_diary_history_endpoint,
     get_diary_next_endpoint,
     get_my_series_summary,
     get_series_watch_calendar_endpoint,
 )
+from backend.domains.trackers.series_progress import ROME_TZ, ensure_utc_datetime  # noqa: E402
 from backend.domains.users.models import User  # noqa: E402
 from backend.scripts.stress_bench_utils import (  # noqa: E402
     ThreadLocalSqlTracker,
@@ -53,9 +57,8 @@ from backend.scripts.stress_bench_utils import (  # noqa: E402
 from backend.scripts.stress_env_guard import STRESS_USERNAME, assert_test_smart_only  # noqa: E402
 from backend.scripts.stress_history_sweep import run_parallel_app_open  # noqa: E402
 
-SCRATCH_DIR = Path(
-    r"C:\Users\Fabrizio\.gemini\antigravity\brain\12ca3f24-4d13-4651-a03a-56b34a7b0b22\scratch"
-)
+SCRATCH_DIR = Path(__file__).resolve().parents[2] / "scratch"
+PREFERRED_REAL_USERS = ("dana.darc", "signora")
 
 
 def _encode_like_endpoint(result: Any) -> tuple[int, int, float]:
@@ -173,19 +176,80 @@ def benchmark_router_Aware(
     }
 
 
-def run_signora_suite(tracker: ThreadLocalSqlTracker) -> Dict[str, Any]:
+def _resolve_real_benchmark_user(db) -> User:
+    explicit = os.environ.get("BENCH_REAL_USER", "").strip()
+    candidates = (explicit,) if explicit else PREFERRED_REAL_USERS
+    for uname in candidates:
+        if not uname:
+            continue
+        found = db.execute(select(User).where(User.username == uname)).scalar_one_or_none()
+        if found is not None:
+            return found
+    raise RuntimeError(
+        f"Real benchmark user not found (checked {candidates!r}). Set BENCH_REAL_USER=<username>."
+    )
+
+
+def run_real_user_suite(tracker: ThreadLocalSqlTracker) -> Dict[str, Any]:
     with SessionLocal() as db:
-        signora = db.execute(select(User).where(User.username == "signora")).scalar_one()
-        uid = signora.id
-        s_start, s_end = rome_day_bounds_utc(date(2026, 8, 7))
-        ranked_aug7 = sorted(
-            diary_service._query_day_ranked_log_ids(db, uid, s_start, s_end),
-            key=lambda r: r.rank,
-            reverse=True,
+        real_u = _resolve_real_benchmark_user(db)
+        uid = real_u.id
+        uname = real_u.username
+
+        # Discover busiest Rome day and busiest month dynamically for this real user
+        watched_dts = (
+            db.connection()
+            .execute(
+                select(UserEpisodeLog.watched_at)
+                .join(TMDBEpisode, TMDBEpisode.id == UserEpisodeLog.episode_id)
+                .join(
+                    UserSeriesTracking,
+                    (UserSeriesTracking.series_tmdb_id == TMDBEpisode.series_tmdb_id)
+                    & (UserSeriesTracking.user_id == UserEpisodeLog.user_id),
+                )
+                .where(UserEpisodeLog.user_id == uid, UserEpisodeLog.watched_at.is_not(None))
+            )
+            .scalars()
+            .all()
         )
-        aug7_cursor = encode_diary_cursor(
-            {"mode": "intra_day", "day": "2026-08-07", "rank": list(ranked_aug7[49].rank)}
-        )
+        day_counts: Counter[date] = Counter()
+        month_counts: Counter[tuple[int, int]] = Counter()
+        for raw_dt in watched_dts:
+            w_utc = ensure_utc_datetime(raw_dt)
+            if w_utc is not None:
+                d_rome = w_utc.astimezone(ROME_TZ).date()
+                day_counts[d_rome] += 1
+                month_counts[(d_rome.year, d_rome.month)] += 1
+
+        if day_counts.get(date(2026, 8, 7), 0) >= 50:
+            heavy_day = date(2026, 8, 7)
+        elif day_counts:
+            heavy_day = day_counts.most_common(1)[0][0]
+        else:
+            heavy_day = date(2026, 8, 7)
+        heavy_day_count = day_counts.get(heavy_day, 0)
+
+        heavy_cursor = None
+        if heavy_day_count > 50:
+            s_start, s_end = rome_day_bounds_utc(heavy_day)
+            ranked_hd = sorted(
+                diary_service._query_day_ranked_log_ids(db, uid, s_start, s_end),
+                key=lambda r: r.rank,
+                reverse=True,
+            )
+            heavy_cursor = encode_diary_cursor(
+                {"mode": "intra_day", "day": heavy_day.isoformat(), "rank": list(ranked_hd[49].rank)}
+            )
+
+        if month_counts.get((2026, 8), 0) >= 500:
+            heavy_ym = (2026, 8)
+        elif month_counts:
+            heavy_ym = month_counts.most_common(1)[0][0]
+        else:
+            heavy_ym = (2026, 8)
+        hy, hm = heavy_ym
+        heavy_m_start = date(hy, hm, 1)
+        heavy_m_end = date(hy, hm, calendar.monthrange(hy, hm)[1])
 
     def _ws(fn):
         def _w(i: int):
@@ -209,24 +273,29 @@ def run_signora_suite(tracker: ThreadLocalSqlTracker) -> Dict[str, Any]:
         benchmark_router_Aware(
             "GET /trackers/diary/history?limit=30 (page 1)",
             tracker,
-            _ws(lambda s, u, _i: diary_service.get_diary_history(s, u, cursor=None, limit=30)),
+            _ws(lambda s, u, _i: get_diary_history_endpoint(cursor=None, limit=30, db=s, current_user=u)),
         ),
-        benchmark_router_Aware(
-            "GET /trackers/diary/history?limit=50 (2026-08-07, 2,207 logs)",
-            tracker,
-            _ws(lambda s, u, _i: diary_service.get_diary_history(s, u, cursor=aug7_cursor, limit=50)),
-        ),
+    ]
+    if heavy_cursor is not None:
+        eps.append(
+            benchmark_router_Aware(
+                f"GET /trackers/diary/history?limit=50 ({heavy_day.isoformat()}, {heavy_day_count} logs)",
+                tracker,
+                _ws(lambda s, u, _i: get_diary_history_endpoint(cursor=heavy_cursor, limit=50, db=s, current_user=u)),
+            )
+        )
+    eps.extend([
         benchmark_router_Aware(
             "GET /trackers/series/stats",
             tracker,
             _ws(lambda s, u, _i: service.get_dashboard_stats(s, u)),
         ),
         benchmark_router_Aware(
-            "GET /trackers/series/watch-calendar (2026-08, multi 1,500+ days)",
+            f"GET /trackers/series/watch-calendar ({hy:04d}-{hm:02d} heavy month)",
             tracker,
             _ws(
                 lambda s, u, _i: get_series_watch_calendar_endpoint(
-                    start_date=date(2026, 8, 1), end_date=date(2026, 8, 31), db=s, current_user=u
+                    start_date=heavy_m_start, end_date=heavy_m_end, db=s, current_user=u
                 )
             ),
         ),
@@ -239,8 +308,8 @@ def run_signora_suite(tracker: ThreadLocalSqlTracker) -> Dict[str, Any]:
                 )
             ),
         ),
-    ]
-    return {"user": "signora", "endpoints": eps}
+    ])
+    return {"user": uname, "endpoints": eps}
 
 
 def main() -> None:
@@ -262,11 +331,11 @@ def main() -> None:
         lambda: (lambda s: (get_diary_next_endpoint(db=s, current_user=s.get(User, stress_uid)), s.close())[0])(SessionLocal()),
     )
 
-    print(f"[Signora/{phase}] Running full signora benchmark suite (incl. Aug 2026 watch-calendar)...")
-    signora_res = run_signora_suite(tracker)
+    print(f"[RealUser/{phase}] Running full real-user benchmark suite (dana.darc / signora)...")
+    real_res = run_real_user_suite(tracker)
 
     SCRATCH_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = SCRATCH_DIR / f"profile_and_signora_{phase}.json"
+    out_path = SCRATCH_DIR / f"profile_and_{real_res['user']}_{phase}.json"
     out_path.write_text(
         json.dumps(
             {
@@ -274,7 +343,7 @@ def main() -> None:
                 "environment": env,
                 "cprofile_summary": prof_summary,
                 "cprofile_diary_next": prof_next,
-                "signora": signora_res,
+                "real_user": real_res,
             },
             indent=2,
         ),

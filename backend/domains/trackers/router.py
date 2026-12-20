@@ -44,6 +44,7 @@ router = APIRouter(prefix="/trackers", tags=["Trackers - Series"])
 
 _SERIES_SUMMARY_LIST_ADAPTER = TypeAdapter(List[SeriesSummaryResponse])
 _DIARY_CARD_LIST_ADAPTER = TypeAdapter(List[DiaryEpisodeCard])
+_DIARY_HISTORY_PAGE_ADAPTER = TypeAdapter(DiaryHistoryPage)
 _WATCH_CALENDAR_LIST_ADAPTER = TypeAdapter(List[WatchCalendarItemResponse])
 
 # --- Series ---
@@ -134,7 +135,11 @@ def get_diary_history_endpoint(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    return diary_service.get_diary_history(db, current_user, cursor=cursor, limit=limit)
+    page = diary_service.get_diary_history(db, current_user, cursor=cursor, limit=limit)
+    return Response(
+        content=_DIARY_HISTORY_PAGE_ADAPTER.dump_json(page),
+        media_type="application/json",
+    )
 
 
 @router.get("/series", response_model=List[TVSeriesResponse])

@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { UndoIcon } from '@/components/shared/utils/Icons';
 import { DayCellPostersGrid } from '@/components/trackers/shared/stats/DayCellPostersGrid';
-import { TrackerRatingBadge } from '@/components/trackers/shared/detail/TrackerRatingBadge';
+import { CalendarDayWatchList } from '@/components/trackers/shared/stats/CalendarDayWatchList';
 
 export interface MobileCalendarItemDetail {
   id: string | number;
@@ -14,6 +14,8 @@ export interface MobileCalendarItemDetail {
   rating?: number | null;
   notes?: string | null;
   typeFallbackLabel?: string;
+  seriesId?: number;
+  seasonNumber?: number;
 }
 
 export interface MobileCalendarDayData {
@@ -43,11 +45,6 @@ export interface MobileTrackerStatsCalendarModalProps {
   itemTypeLabelSingular?: string;
   itemTypeLabelPlural?: string;
 }
-
-const getPosterUrl = (path: string | null | undefined) => {
-  if (!path) return null;
-  return path.startsWith('http') ? path : `https://image.tmdb.org/t/p/w200${path}`;
-};
 
 export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalendarModalProps> = ({
   isOpen,
@@ -287,49 +284,13 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
               </button>
             </div>
 
-            {/* Lista Visioni */}
+            {/* Lista Visioni (piatta fino a 25, raggruppata per serie ed espandibile oltre 25) */}
             <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
-              {selectedDay.items.map((item, idx) => {
-                const poster = getPosterUrl(item.posterPath);
-                return (
-                  <div
-                    key={`cal-item-${idx}-${item.id}`}
-                    className="flex items-center gap-2.5 p-2 rounded-xl border border-slate-100 bg-slate-50"
-                  >
-                    {poster ? (
-                      <img
-                        src={poster}
-                        alt=""
-                        className="w-10 h-14 object-cover rounded-lg shrink-0 shadow-xs"
-                      />
-                    ) : (
-                      <div className="w-10 h-14 rounded-lg bg-slate-200 shrink-0 flex items-center justify-center text-[10px] font-bold text-slate-400">
-                        {item.typeFallbackLabel || 'MEDIA'}
-                      </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <h4 className="text-xs font-black text-slate-800 truncate">
-                        {item.title}
-                      </h4>
-                      {item.subtitle && (
-                        <p className="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
-                          {item.subtitle}
-                        </p>
-                      )}
-                      {item.rating !== null && item.rating !== undefined && item.rating > 0 && (
-                        <div className="mt-1">
-                          <TrackerRatingBadge rating={item.rating} />
-                        </div>
-                      )}
-                      {item.notes && (
-                        <p className="text-[10px] text-slate-400 italic line-clamp-1 mt-0.5">
-                          {item.notes}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              <CalendarDayWatchList
+                key={selectedDay.dateStr}
+                items={selectedDay.items}
+                variant="mobile"
+              />
             </div>
 
             {/* Footer Dialog */}

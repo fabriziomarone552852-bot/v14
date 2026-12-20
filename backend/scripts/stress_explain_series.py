@@ -31,8 +31,8 @@ from backend.scripts.stress_env_guard import (  # noqa: E402
     assert_test_smart_only,
 )
 
-EXPLAIN_JSON_PATH = Path(
-    r"C:\Users\Fabrizio\.gemini\antigravity\brain\12ca3f24-4d13-4651-a03a-56b34a7b0b22\scratch\stress_explain_after_v15_9_10.json"
+EXPLAIN_JSON_PATH = (
+    Path(__file__).resolve().parents[2] / "scratch" / "stress_explain_after_v15_9_10.json"
 )
 
 

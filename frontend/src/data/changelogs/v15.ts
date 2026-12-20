@@ -15,8 +15,8 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     ],
     features: [],
     improvements: [
-      'Catalogo & Diario Serie TV (`/series/summary` e `/diary/next`): query SQLAlchemy Core scalari senza idratazione ORM, rimozione dei sort temporanei su disco e serializzazione JSON diretta in Rust con Pydantic v2 `TypeAdapter.dump_json`.',
-      'Calendario Visioni (`/series/watch-calendar`): caricamento scalare leggero dei soli metadati essenziali senza ORM completo né corpi testuali delle note.',
+      'Catalogo & Diario Serie TV (`/series/summary`, `/diary/next` e `/diary/history`): query SQLAlchemy Core scalari senza idratazione ORM, query a numero costante `O(1)` sulla prima pagina del Diario indipendentemente dai giorni toccati e serializzazione JSON diretta in Rust con Pydantic v2 `TypeAdapter.dump_json`.',
+      'Calendario Visioni (`/series/watch-calendar`, Desktop & Mobile): caricamento scalare leggero senza ORM/note e raggruppamento automatico espandibile per serie (copertina, conteggio episodi e intervallo stagioni `S01–S02`) nei giorni con più di 25 episodi.',
       'Indici PostgreSQL & Statistiche Rapide (`/series/stats`): indice `UNIQUE (user_id, series_tmdb_id)` con controllo anti-duplicati in migrazione, indice composito `(user_id, episode_id, watched_at)` e predicati range `Index Scan` sulle statistiche annuali e sull\'ultimo episodio.',
     ],
     fixes: [],
