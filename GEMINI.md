@@ -24,9 +24,11 @@ Fare sempre riferimento a:
 
 ### Regole di Sviluppo (Sintesi)
 - **NO Mock Data**: Evita dati mock (hardcoded nel frontend). Usa stati vuoti o procedi subito con l'integrazione backend.
-- **DB, Alembic & Idempotenza**:
+- **DB, Alembic, Idempotenza & Compatibilità All'Indietro**:
+  - **Compatibilità con la versione precedente (Expand / Contract)**: ogni migrazione deve essere compatibile con il backend della versione precedente (solo aggiunte retrocompatibili; eventuali rimozioni o rinomine di colonne/tabelle vanno divise obbligatoriamente in due passi separati su versioni diverse).
   - Tutte le migrazioni devono essere difensive e idempotenti (`if_exists=True` su drop index/table, `IF NOT EXISTS` su creazioni). Rimuovere `drop_table` accidentali generate da autogenerate.
-  - Verifica sempre su test (`alembic-test.bat`) e accertati dell'allineamento sul DB di produzione NAS (`alembic-prod.bat upgrade head`).
+  - Verifica sempre su test (`alembic-test.bat`); in produzione (Proxmox) le migrazioni le applica il container al deploy (non usare `alembic-prod.bat` sul vecchio QNAP dismesso).
+- **Segreti, Piani & Worktree**: mai scrivere password/segreti in chiaro nelle risposte o in `docs/` (usare `***`); salvare sempre tutti i piani e documenti nel progetto sotto `docs/plans/` (non solo nella cartella interna dell'agente); creare i `git worktree` sempre dentro la cartella di progetto (es. `scratch/worktree-...`).
 - **Architettura "Mazzo di Carte Leggero" & Frontend-First**:
   - I cataloghi e le liste generali in RAM contengono **solo dati `1:1` di riepilogo per entità** (mai array `1:N` che crescono nel tempo come episodi, sessioni o lotti; mai testi lunghi `overview`; `credits_summary` ridotto ai soli campi usati dai filtri). Filtri, ordinamenti e ricerche sul riepilogo avvengono tutti in React/RAM a 0ms.
   - Allegati e file: **esclusivamente URL testuali**, mai blob o binari nel database.

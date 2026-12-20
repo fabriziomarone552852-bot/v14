@@ -112,14 +112,21 @@ Quando l'utente scrive **"fine"** (o frasi equivalenti come *"abbiamo finito"*, 
 
 ## 🛠️ 5. Regole di Sviluppo: Mock Data & Migrazioni Database
 1. **Nessun Dato Mock**: Evitare categoricamente l'utilizzo di dati mock (dati finti codificati nel frontend), in quanto complicano l'integrazione e il mantenimento. Utilizzare piuttosto dati/stati vuoti (es. liste vuote, stati di caricamento temporanei) o procedere il prima possibile con il collegamento reale alle API del backend.
-2. **Migrazioni Alembic, Idempotenza & Doppio Ambiente (Test vs NAS Produzione)**:
+2. **Migrazioni Alembic, Idempotenza, Compatibilità All'Indietro & Doppio Ambiente (Test vs Produzione Proxmox)**:
+   - **Compatibilità Obbligatoria con la Versione Precedente (Expand / Contract)**: Ogni migrazione Alembic deve essere **sempre compatibile con il backend della versione precedente** (così un eventuale rollback all'immagine backend precedente continua a funzionare senza blocchi sul database già migrato):
+     - Sono consentite **solo modifiche additive e retrocompatibili** (`CREATE TABLE`, `CREATE INDEX`, `ADD COLUMN` nullable o con `SERVER DEFAULT`).
+     - Eventuali **rimozioni o rinomine** di colonne/tabelle (`DROP COLUMN`, `RENAME`, cambio tipo incompatibile) devono avvenire **obbligatoriamente in due passi separati su versioni diverse** (Versione N: aggiunta nuova colonna/tabella + codice che smette di dipendere dalla vecchia; Versione N+1 successiva: rimozione fisica).
    - **Idempotenza Assoluta e Sicurezza DDL**: Le migrazioni Alembic non devono MAI fallire su database che contengono già strutture parziali o indici preesistenti:
      - Su ogni `op.drop_index(...)` o `op.drop_table(...)`, specificare TASSATIVAMENTE `if_exists=True`.
      - Nelle istruzioni SQL o create dirette, utilizzare sempre clausole difensive (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`).
      - Ispezionare SEMPRE il file generato da `--autogenerate` prima di confermarlo: rimuovere categoricamente qualsiasi `drop_table` o `drop_column` accidentale generato da modelli non ancora registrati in memoria nei metadati.
-   - **Verifica Multi-Ambiente (Test e Produzione NAS)**:
+   - **Verifica Ambiente Test & Produzione Proxmox**:
      - Usare `alembic-test.bat` per generare e testare le migrazioni sull'ambiente di test (`test-smart`).
-     - Verificare e applicare l'allineamento sul database reale di produzione del NAS (`family-smart` su `192.168.11.20`) eseguendo `alembic-prod.bat upgrade head` per garantire che il backend in produzione non fallisca con errori 500 (colonne mancanti).
+     - In produzione (Proxmox), le migrazioni vengono applicate esclusivamente dal container backend in fase di deploy (`deploy_proxmox.sh` / entrypoint container): non lanciare mai migrazioni verso il vecchio NAS QNAP dismesso (`alembic-prod.bat`).
+   - **Sicurezza Segreti, Piani & Worktree Git**:
+     - **Mai scrivere password o segreti in chiaro** nelle risposte in chat, nei report/artefatti o nei file in `docs/` (usare sempre `***`).
+     - **Piani e documenti sempre nel progetto**: salvare sempre tutti i piani progettuali e i documenti di analisi all'interno della cartella del progetto in `docs/plans/` (mai lasciarli solo nella cartella interna dell'assistente).
+     - Creare eventuali `git worktree` **sempre all'interno della cartella del progetto** (es. `scratch/worktree-...`, già ignorata da `.gitignore` e `.dockerignore`), mai in directory esterne.
 3. **Allineamento Rotte Nginx & Reverse Proxy**: Ogni nuova rotta API creata nel backend (o in `vite.config.ts`) deve essere TASSATIVAMENTE registrata anche nel reverse proxy di `frontend/nginx.conf`. Lo script `frontend/scripts/checkSync.js` (eseguito automaticamente da `npm run build` e `deploy_build_pc.ps1`) bloccherà il processo segnalando immediatamente qualsiasi rotta mancante.
 
 ---
