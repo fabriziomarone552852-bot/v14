@@ -1,20 +1,21 @@
 """
-O(1) batch loader for `GET /trackers/series/summary` (and single-series summary
-recomputation for canonical episode mutation responses).
-Never loads episode arrays, overviews, season_logs, or nested review comments.
+O(1) SQLAlchemy Core batch loader for `GET /trackers/series/summary` (and
+single-series summary recomputation for canonical episode mutation responses).
+Never loads episode arrays, overviews, season_logs, ORM entities, or nested comments.
 """
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime
-from typing import Dict, List, Optional, Sequence
+from datetime import date, datetime
+from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.domains.trackers import repository, review_tag_service
+from backend.domains.trackers import review_tag_service
 from backend.domains.trackers.models import (
     TMDBEpisode,
+    TMDBSeries,
     UserSeriesLog,
     UserSeriesTracking,
 )
@@ -22,13 +23,51 @@ from backend.domains.trackers.schemas import (
     SeriesSummaryCreditItem,
     SeriesSummaryLogItem,
     SeriesSummaryResponse,
+    SeriesWatchProvider,
+    TrackerReviewTagItem,
     TVEpisodeLiteResponse,
 )
 from backend.domains.trackers.series_progress import (
+    SeriesMetaInput,
     SeriesProgressResult,
-    load_progress_batch,
+    load_progress_and_watch_counts_for_metas,
 )
 from backend.domains.users.models import User
+
+_CONSTRUCT_CREDIT = SeriesSummaryCreditItem.model_construct
+_CONSTRUCT_PROVIDER = SeriesWatchProvider.model_construct
+_CONSTRUCT_TAG = TrackerReviewTagItem.model_construct
+_CONSTRUCT_LOG = SeriesSummaryLogItem.model_construct
+_CONSTRUCT_EP_LITE = TVEpisodeLiteResponse.model_construct
+_CONSTRUCT_SUMMARY = SeriesSummaryResponse.model_construct
+
+
+class _CoreSeriesSummaryRow(NamedTuple):
+    trk_id: int
+    tmdb_id: int
+    title: str
+    original_title: Optional[str]
+    poster_path: Optional[str]
+    backdrop_path: Optional[str]
+    tmdb_status: Optional[str]
+    genres: Optional[str]
+    networks: Optional[str]
+    creators: Optional[str]
+    total_seasons: Optional[int]
+    total_episodes: Optional[int]
+    first_air_date: Optional[date]
+    last_air_date: Optional[date]
+    vote_average: Optional[float]
+    watch_providers: Optional[list]
+    providers_synced_at: Optional[datetime]
+    credits_summary: Optional[list]
+    last_sync_at: datetime
+    trk_status: str
+    is_rewatching: bool
+    custom_poster: Optional[str]
+    custom_backdrop: Optional[str]
+    added_at: datetime
+    updated_at: Optional[datetime]
 
 
 def _compact_credits_summary(
@@ -47,132 +86,190 @@ def _compact_credits_summary(
         cid = item.get("id")
         cname = item.get("name")
         if isinstance(cid, int) and isinstance(cname, str) and cname.strip():
-            compact.append(SeriesSummaryCreditItem(id=cid, name=cname))
+            compact.append(_CONSTRUCT_CREDIT(id=cid, name=cname))
     return compact
 
 
-def load_series_summaries_for_trackings(
+def _compact_watch_providers(
+    raw_providers: Optional[list],
+) -> Optional[List[SeriesWatchProvider]]:
+    if raw_providers is None:
+        return None
+    out: List[SeriesWatchProvider] = []
+    for item in raw_providers:
+        if isinstance(item, SeriesWatchProvider):
+            out.append(item)
+            continue
+        if not isinstance(item, dict):
+            continue
+        pid = item.get("provider_id")
+        pname = item.get("provider_name")
+        if isinstance(pid, int) and isinstance(pname, str):
+            logo = item.get("logo_path")
+            out.append(
+                _CONSTRUCT_PROVIDER(
+                    provider_id=pid,
+                    provider_name=pname,
+                    logo_path=logo if isinstance(logo, str) else None,
+                )
+            )
+    return out
+
+
+def _assemble_summaries_from_core_rows(
     db: Session,
     user_id: int,
-    trackings: Sequence[UserSeriesTracking],
+    core_rows: Sequence[_CoreSeriesSummaryRow],
     *,
     precomputed_progress: Optional[Dict[int, SeriesProgressResult]] = None,
     now_utc: Optional[datetime] = None,
 ) -> List[SeriesSummaryResponse]:
-    """
-    Assemble `SeriesSummaryResponse` rows for the given `trackings` in ~6 constant
-    SQL queries (or ~3 if `precomputed_progress` is passed).
-    """
-    valid_trackings = [t for t in trackings if t.tmdb_series is not None]
-    if not valid_trackings:
+    if not core_rows:
         return []
 
-    series_ids = [t.series_tmdb_id for t in valid_trackings]
-    progress_map = (
-        precomputed_progress
-        if precomputed_progress is not None
-        else load_progress_batch(db, user_id, valid_trackings, now_utc=now_utc)
-    )
+    series_ids = [int(r.tmdb_id) for r in core_rows]
+    if precomputed_progress is not None:
+        progress_map = precomputed_progress
+    else:
+        metas = [
+            SeriesMetaInput(
+                tmdb_id=int(r.tmdb_id),
+                tmdb_status=r.tmdb_status,
+                first_air_date=r.first_air_date,
+                tracking_status=str(r.trk_status),
+                is_rewatching=bool(r.is_rewatching),
+                added_at=r.added_at,
+                updated_at=r.updated_at,
+            )
+            for r in core_rows
+        ]
+        progress_map, _ = load_progress_and_watch_counts_for_metas(
+            db, user_id, metas, now_utc=now_utc, include_platforms=True
+        )
 
-    # Batch-load series-level reviews (without nested friend comments) + tags
-    series_logs_by_tmdb: Dict[int, List[UserSeriesLog]] = defaultdict(list)
+    conn = db.connection()
+    # Core query: series-level reviews (no ORM UserSeriesLog objects, no ORM Session chunks) + tags
+    raw_logs_by_tmdb: Dict[int, List[Tuple[Any, ...]]] = defaultdict(list)
     series_log_ids: List[int] = []
-    logs_stmt = (
-        select(UserSeriesLog)
+    log_rows = conn.execute(
+        select(
+            UserSeriesLog.id,
+            UserSeriesLog.user_id,
+            UserSeriesLog.series_tmdb_id,
+            UserSeriesLog.rating,
+            UserSeriesLog.notes,
+            UserSeriesLog.review_visibility,
+            UserSeriesLog.watched_at,
+            UserSeriesLog.updated_at,
+        )
         .where(
             UserSeriesLog.user_id == user_id,
             UserSeriesLog.series_tmdb_id.in_(series_ids),
         )
         .order_by(UserSeriesLog.updated_at.desc())
-    )
-    for slog in db.execute(logs_stmt).scalars().all():
-        series_logs_by_tmdb[slog.series_tmdb_id].append(slog)
-        series_log_ids.append(slog.id)
+    ).all()
+    for lrow in log_rows:
+        lid = int(lrow[0])
+        raw_logs_by_tmdb[int(lrow[2])].append(lrow)
+        series_log_ids.append(lid)
 
-    series_tags_map = (
+    raw_tags_map = (
         review_tag_service.get_tags_map_for_series_logs(db, series_log_ids)
         if series_log_ids
         else {}
     )
+    series_tags_map: Dict[int, List[TrackerReviewTagItem]] = {
+        lid: [_CONSTRUCT_TAG(**t) if isinstance(t, dict) else t for t in tag_list]
+        for lid, tag_list in raw_tags_map.items()
+    }
 
-    # Batch-load ONLY the `next_episode_id` rows (at most 1 per series)
+    # Core query: ONLY the `next_episode_id` scalar columns (at most 1 per series, no `overview`)
     next_ep_ids = [
         prog.next_episode_id
         for prog in progress_map.values()
         if prog.next_episode_id is not None
     ]
-    next_ep_by_id: Dict[int, TMDBEpisode] = {}
+    next_ep_by_id: Dict[int, TVEpisodeLiteResponse] = {}
     if next_ep_ids:
-        ep_stmt = select(TMDBEpisode).where(TMDBEpisode.id.in_(next_ep_ids))
-        for ep in db.execute(ep_stmt).scalars().all():
-            next_ep_by_id[ep.id] = ep
+        ep_rows = conn.execute(
+            select(
+                TMDBEpisode.id,
+                TMDBEpisode.series_tmdb_id,
+                TMDBEpisode.season_number,
+                TMDBEpisode.episode_number,
+                TMDBEpisode.title,
+                TMDBEpisode.air_date,
+                TMDBEpisode.still_path,
+                TMDBEpisode.vote_average,
+            ).where(TMDBEpisode.id.in_(next_ep_ids))
+        ).all()
+        for eid, stid, snum, enum, etitle, eair, estill, evote in ep_rows:
+            next_ep_by_id[int(eid)] = _CONSTRUCT_EP_LITE(
+                id=int(eid),
+                series_tmdb_id=int(stid),
+                season_number=int(snum),
+                episode_number=int(enum),
+                title=etitle,
+                air_date=eair,
+                still_path=estill,
+                vote_average=evote,
+                is_watched=False,
+                watch_count=0,
+            )
 
     responses: List[SeriesSummaryResponse] = []
-    for tracking in valid_trackings:
-        s = tracking.tmdb_series
-        if s is None:
-            continue
-        prog = progress_map.get(tracking.series_tmdb_id)
+    for r in core_rows:
+        t_int = int(r.tmdb_id)
+        prog = progress_map.get(t_int)
 
         logs_resp = [
-            SeriesSummaryLogItem(
-                id=raw_log.id,
-                user_id=raw_log.user_id,
-                series_tmdb_id=raw_log.series_tmdb_id,
-                rating=raw_log.rating,
-                notes=raw_log.notes,
-                review_visibility=raw_log.review_visibility,
-                watched_at=raw_log.watched_at,
-                updated_at=raw_log.updated_at,
-                tags=series_tags_map.get(raw_log.id, []),
+            _CONSTRUCT_LOG(
+                id=int(lr[0]),
+                user_id=int(lr[1]),
+                series_tmdb_id=int(lr[2]),
+                rating=lr[3],
+                notes=lr[4],
+                review_visibility=str(lr[5]),
+                watched_at=lr[6],
+                updated_at=lr[7],
+                tags=series_tags_map.get(int(lr[0]), []),
             )
-            for raw_log in series_logs_by_tmdb.get(tracking.series_tmdb_id, [])
+            for lr in raw_logs_by_tmdb.get(t_int, ())
         ]
 
-        next_ep_resp: Optional[TVEpisodeLiteResponse] = None
-        if prog and prog.next_episode_id is not None:
-            nep = next_ep_by_id.get(prog.next_episode_id)
-            if nep is not None:
-                next_ep_resp = TVEpisodeLiteResponse(
-                    id=nep.id,
-                    series_tmdb_id=nep.series_tmdb_id,
-                    season_number=nep.season_number,
-                    episode_number=nep.episode_number,
-                    title=nep.title,
-                    air_date=nep.air_date,
-                    still_path=nep.still_path,
-                    vote_average=nep.vote_average,
-                    is_watched=False,
-                    watch_count=0,
-                )
+        next_ep_resp = (
+            next_ep_by_id.get(prog.next_episode_id)
+            if prog is not None and prog.next_episode_id is not None
+            else None
+        )
 
         responses.append(
-            SeriesSummaryResponse(
-                id=tracking.id,
-                tmdb_id=s.tmdb_id,
-                title=s.title,
-                original_title=s.original_title,
-                poster_path=tracking.custom_poster_path or s.poster_path,
-                backdrop_path=tracking.custom_backdrop_path or s.backdrop_path,
-                tmdb_status=s.tmdb_status,
-                genres=s.genres,
-                networks=s.networks,
-                creators=s.creators,
-                total_seasons=s.total_seasons,
-                total_episodes=s.total_episodes,
-                first_air_date=s.first_air_date,
-                last_air_date=s.last_air_date,
-                vote_average=s.vote_average,
-                watch_providers=s.watch_providers,
-                providers_synced_at=s.providers_synced_at,
-                credits_summary=_compact_credits_summary(s.credits_summary),
-                last_sync_at=s.last_sync_at,
-                status=prog.status if prog else tracking.status,
-                is_rewatching=bool(getattr(tracking, "is_rewatching", False)),
-                custom_poster_path=tracking.custom_poster_path,
-                custom_backdrop_path=tracking.custom_backdrop_path,
-                added_at=tracking.added_at,
-                updated_at=tracking.updated_at,
+            _CONSTRUCT_SUMMARY(
+                id=int(r.trk_id),
+                tmdb_id=t_int,
+                title=str(r.title),
+                original_title=r.original_title,
+                poster_path=r.custom_poster or r.poster_path,
+                backdrop_path=r.custom_backdrop or r.backdrop_path,
+                tmdb_status=r.tmdb_status,
+                genres=r.genres,
+                networks=r.networks,
+                creators=r.creators,
+                total_seasons=r.total_seasons,
+                total_episodes=r.total_episodes,
+                first_air_date=r.first_air_date,
+                last_air_date=r.last_air_date,
+                vote_average=r.vote_average,
+                watch_providers=_compact_watch_providers(r.watch_providers),
+                providers_synced_at=r.providers_synced_at,
+                credits_summary=_compact_credits_summary(r.credits_summary),
+                last_sync_at=r.last_sync_at,
+                status=prog.status if prog else str(r.trk_status),
+                is_rewatching=bool(r.is_rewatching),
+                custom_poster_path=r.custom_poster,
+                custom_backdrop_path=r.custom_backdrop,
+                added_at=r.added_at,
+                updated_at=r.updated_at,
                 logs=logs_resp,
                 episodes_total=prog.episodes_total if prog else 0,
                 episodes_aired=prog.episodes_aired if prog else 0,
@@ -187,13 +284,97 @@ def load_series_summaries_for_trackings(
     return responses
 
 
+def load_series_summaries_for_trackings(
+    db: Session,
+    user_id: int,
+    trackings: Sequence[UserSeriesTracking],
+    *,
+    precomputed_progress: Optional[Dict[int, SeriesProgressResult]] = None,
+    now_utc: Optional[datetime] = None,
+) -> List[SeriesSummaryResponse]:
+    """Assemble `SeriesSummaryResponse` rows for pre-loaded ORM `trackings` (e.g. single-series mutation)."""
+    core_rows = [
+        _CoreSeriesSummaryRow(
+            t.id,
+            t.tmdb_series.tmdb_id,
+            t.tmdb_series.title,
+            t.tmdb_series.original_title,
+            t.tmdb_series.poster_path,
+            t.tmdb_series.backdrop_path,
+            t.tmdb_series.tmdb_status,
+            t.tmdb_series.genres,
+            t.tmdb_series.networks,
+            t.tmdb_series.creators,
+            t.tmdb_series.total_seasons,
+            t.tmdb_series.total_episodes,
+            t.tmdb_series.first_air_date,
+            t.tmdb_series.last_air_date,
+            t.tmdb_series.vote_average,
+            t.tmdb_series.watch_providers,
+            t.tmdb_series.providers_synced_at,
+            t.tmdb_series.credits_summary,
+            t.tmdb_series.last_sync_at,
+            t.status,
+            bool(getattr(t, "is_rewatching", False)),
+            t.custom_poster_path,
+            t.custom_backdrop_path,
+            t.added_at,
+            t.updated_at,
+        )
+        for t in trackings
+        if t.tmdb_series is not None
+    ]
+    return _assemble_summaries_from_core_rows(
+        db,
+        user_id,
+        core_rows,
+        precomputed_progress=precomputed_progress,
+        now_utc=now_utc,
+    )
+
+
 def load_user_series_summary_batch(
     db: Session,
     current_user: User,
     *,
     now_utc: Optional[datetime] = None,
 ) -> List[SeriesSummaryResponse]:
-    trackings = [t for t in repository.list_user_series(db, current_user.id) if t.tmdb_series]
-    return load_series_summaries_for_trackings(
-        db, current_user.id, trackings, now_utc=now_utc
+    """
+    Fast SQLAlchemy Core path: single JOIN fetching only summary columns
+    (never hydrating ORM entities and never reading `TMDBSeries.overview`).
+    """
+    raw_rows = db.connection().execute(
+        select(
+            UserSeriesTracking.id,
+            TMDBSeries.tmdb_id,
+            TMDBSeries.title,
+            TMDBSeries.original_title,
+            TMDBSeries.poster_path,
+            TMDBSeries.backdrop_path,
+            TMDBSeries.tmdb_status,
+            TMDBSeries.genres,
+            TMDBSeries.networks,
+            TMDBSeries.creators,
+            TMDBSeries.total_seasons,
+            TMDBSeries.total_episodes,
+            TMDBSeries.first_air_date,
+            TMDBSeries.last_air_date,
+            TMDBSeries.vote_average,
+            TMDBSeries.watch_providers,
+            TMDBSeries.providers_synced_at,
+            TMDBSeries.credits_summary,
+            TMDBSeries.last_sync_at,
+            UserSeriesTracking.status,
+            UserSeriesTracking.is_rewatching,
+            UserSeriesTracking.custom_poster_path,
+            UserSeriesTracking.custom_backdrop_path,
+            UserSeriesTracking.added_at,
+            UserSeriesTracking.updated_at,
+        )
+        .join(TMDBSeries, TMDBSeries.tmdb_id == UserSeriesTracking.series_tmdb_id)
+        .where(UserSeriesTracking.user_id == current_user.id)
+    ).all()
+    core_rows = [_CoreSeriesSummaryRow(*row) for row in raw_rows]
+    return _assemble_summaries_from_core_rows(
+        db, current_user.id, core_rows, now_utc=now_utc
     )

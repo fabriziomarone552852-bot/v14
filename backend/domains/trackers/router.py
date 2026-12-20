@@ -5,9 +5,9 @@ from typing import List, Optional
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query, status, BackgroundTasks, UploadFile, File
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 from datetime import datetime, timezone
 
 from backend.domains.trackers import bingers_sync, letterboxd_sync
@@ -41,6 +41,11 @@ from backend.domains.trackers.people_schemas import (
 from backend.domains.users.models import User
 
 router = APIRouter(prefix="/trackers", tags=["Trackers - Series"])
+
+_SERIES_SUMMARY_LIST_ADAPTER = TypeAdapter(List[SeriesSummaryResponse])
+_DIARY_CARD_LIST_ADAPTER = TypeAdapter(List[DiaryEpisodeCard])
+_DIARY_HISTORY_PAGE_ADAPTER = TypeAdapter(DiaryHistoryPage)
+_WATCH_CALENDAR_LIST_ADAPTER = TypeAdapter(List[WatchCalendarItemResponse])
 
 # --- Series ---
 
@@ -90,7 +95,11 @@ def get_my_series_summary(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    return series_summary_loader.load_user_series_summary_batch(db, current_user)
+    items = series_summary_loader.load_user_series_summary_batch(db, current_user)
+    return Response(
+        content=_SERIES_SUMMARY_LIST_ADAPTER.dump_json(items),
+        media_type="application/json",
+    )
 
 
 @router.get("/series/watch-calendar", response_model=List[WatchCalendarItemResponse])
@@ -100,7 +109,11 @@ def get_series_watch_calendar_endpoint(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    return diary_service.get_series_watch_calendar(db, current_user, start_date, end_date)
+    items = diary_service.get_series_watch_calendar(db, current_user, start_date, end_date)
+    return Response(
+        content=_WATCH_CALENDAR_LIST_ADAPTER.dump_json(items),
+        media_type="application/json",
+    )
 
 
 @router.get("/diary/next", response_model=List[DiaryEpisodeCard])
@@ -108,7 +121,11 @@ def get_diary_next_endpoint(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    return diary_service.get_diary_next(db, current_user)
+    items = diary_service.get_diary_next(db, current_user)
+    return Response(
+        content=_DIARY_CARD_LIST_ADAPTER.dump_json(items),
+        media_type="application/json",
+    )
 
 
 @router.get("/diary/history", response_model=DiaryHistoryPage)
@@ -118,7 +135,11 @@ def get_diary_history_endpoint(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    return diary_service.get_diary_history(db, current_user, cursor=cursor, limit=limit)
+    page = diary_service.get_diary_history(db, current_user, cursor=cursor, limit=limit)
+    return Response(
+        content=_DIARY_HISTORY_PAGE_ADAPTER.dump_json(page),
+        media_type="application/json",
+    )
 
 
 @router.get("/series", response_model=List[TVSeriesResponse])

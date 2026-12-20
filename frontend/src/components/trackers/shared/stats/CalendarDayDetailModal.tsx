@@ -1,5 +1,5 @@
 import React from 'react';
-import { TrackerRatingBadge } from '@/components/trackers/shared/detail/TrackerRatingBadge';
+import { CalendarDayWatchList } from './CalendarDayWatchList';
 
 export interface CalendarDayWatchItem {
   id: string | number;
@@ -10,6 +10,8 @@ export interface CalendarDayWatchItem {
   platformName?: string | null;
   notes?: string | null;
   badgeText?: string | null;
+  seriesId?: number;
+  seasonNumber?: number;
 }
 
 export interface CalendarDayDetailModalProps {
@@ -21,12 +23,8 @@ export interface CalendarDayDetailModalProps {
   itemTypeLabelSingular?: string;
   itemTypeLabelPlural?: string;
   items: CalendarDayWatchItem[];
+  initialExpandedGroupKeys?: ReadonlySet<string>;
 }
-
-const getPosterUrl = (path: string | null | undefined) => {
-  if (!path) return null;
-  return path.startsWith('http') ? path : `https://image.tmdb.org/t/p/w200${path}`;
-};
 
 export const CalendarDayDetailModal: React.FC<CalendarDayDetailModalProps> = ({
   isOpen,
@@ -37,6 +35,7 @@ export const CalendarDayDetailModal: React.FC<CalendarDayDetailModalProps> = ({
   itemTypeLabelSingular = 'visione registrata',
   itemTypeLabelPlural = 'visioni registrate',
   items = [],
+  initialExpandedGroupKeys,
 }) => {
   if (!isOpen) return null;
 
@@ -68,54 +67,14 @@ export const CalendarDayDetailModal: React.FC<CalendarDayDetailModalProps> = ({
           </button>
         </div>
 
-        {/* Lista visioni */}
+        {/* Lista visioni (piatta fino a 25, raggruppata per serie ed espandibile oltre 25) */}
         <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 custom-scrollbar pr-1">
-          {items.map((item, idx) => {
-            const poster = getPosterUrl(item.posterPath);
-            return (
-              <div
-                key={`detail-${idx}-${item.id}`}
-                className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100/80 transition-colors"
-              >
-                {poster ? (
-                  <img
-                    src={poster}
-                    alt=""
-                    className="w-10 h-14 object-cover rounded-lg shrink-0 shadow-xs"
-                  />
-                ) : (
-                  <div className="w-10 h-14 rounded-lg bg-slate-200 shrink-0 flex items-center justify-center text-xs font-bold text-slate-400">
-                    🎬
-                  </div>
-                )}
-                <div className="flex-1 min-w-0">
-                  <h4 className="text-sm font-black text-slate-800 truncate">
-                    {item.title}
-                  </h4>
-                  {item.subtitle && (
-                    <p className="text-xs font-semibold text-slate-500 truncate">
-                      {item.subtitle}
-                    </p>
-                  )}
-                  <div className="flex items-center gap-2 mt-1 flex-wrap">
-                    {item.rating !== undefined && item.rating !== null && item.rating > 0 && (
-                      <TrackerRatingBadge rating={item.rating} />
-                    )}
-                    {item.platformName && (
-                      <span className="text-[9px] font-bold uppercase text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 inline-block">
-                        {item.platformName}
-                      </span>
-                    )}
-                  </div>
-                  {item.notes && (
-                    <p className="text-xs text-slate-600 bg-white p-2 rounded-lg mt-1 italic border border-slate-100">
-                      &ldquo;{item.notes}&rdquo;
-                    </p>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+          <CalendarDayWatchList
+            key={`${year}-${monthName}-${dayNumber}`}
+            items={items}
+            variant="desktop"
+            initialExpandedKeys={initialExpandedGroupKeys}
+          />
         </div>
 
         {/* Footer */}

@@ -15,6 +15,8 @@ export * from './ComfortZoneCard';
 export * from './GuiltyPleasuresCard';
 export * from './ExplorationVsNostalgiaCard';
 export * from './DayCellPostersGrid';
+export * from './calendarDayGrouping';
+export * from './CalendarDayWatchList';
 export * from './CalendarDayDetailModal';
 export * from './MediaStatsCalendarGrid';
 export * from './TrackerStatsPeriodModal';

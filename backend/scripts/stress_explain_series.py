@@ -31,8 +31,8 @@ from backend.scripts.stress_env_guard import (  # noqa: E402
     assert_test_smart_only,
 )
 
-EXPLAIN_JSON_PATH = Path(
-    r"C:\Users\Fabrizio\.gemini\antigravity\brain\12ca3f24-4d13-4651-a03a-56b34a7b0b22\scratch\stress_explain_results.json"
+EXPLAIN_JSON_PATH = (
+    Path(__file__).resolve().parents[2] / "scratch" / "stress_explain_after_v15_9_10.json"
 )
 
 
@@ -81,19 +81,18 @@ def main() -> None:
                 {"uid": uid},
             ),
             (
-                "2. Summary/Next: lightweight episode batch (500 series chunk)",
+                "2. Summary/Next (v15.9.10): lightweight episode batch (all 1,500 series, no SQL sort)",
                 """
                 SELECT id, series_tmdb_id, season_number, episode_number, air_date, runtime
                 FROM tmdb_episodes
                 WHERE series_tmdb_id = ANY(:sids)
-                ORDER BY season_number ASC, episode_number ASC
                 """,
-                {"sids": chunk_500},
+                {"sids": list(range(TMDB_ID_MIN, TMDB_ID_MIN + 1500))},
             ),
             (
-                "3. Summary/Next: GROUP BY episode_id watch_count & max(watched_at) (80.5k logs)",
+                "3. Summary/Next (v15.9.10): GROUP BY episode_id COUNT(*), MAX(watched_at) covering index",
                 """
-                SELECT episode_id, COUNT(id), MAX(watched_at)
+                SELECT episode_id, COUNT(*), MAX(watched_at)
                 FROM tv_user_episode_logs
                 WHERE user_id = :uid
                 GROUP BY episode_id
@@ -140,9 +139,9 @@ def main() -> None:
                 {"tid": LONG_ANIME_TMDB_ID},
             ),
             (
-                "7. Single-series mutation recompute: watched agg for 900000001",
+                "7. Single-series mutation recompute (v15.9.10): watched agg for 900000001",
                 """
-                SELECT l.episode_id, COUNT(l.id), MAX(l.watched_at)
+                SELECT l.episode_id, COUNT(*), MAX(l.watched_at)
                 FROM tv_user_episode_logs l
                 JOIN tmdb_episodes e ON e.id = l.episode_id
                 WHERE l.user_id = :uid AND e.series_tmdb_id = :tid
@@ -151,23 +150,24 @@ def main() -> None:
                 {"uid": uid, "tid": LONG_ANIME_TMDB_ID},
             ),
             (
-                "8. Dashboard Stats: EXTRACT(YEAR FROM watched_at) == current_year",
+                "8. Dashboard Stats (v15.9.10): watched_at UTC range [year_start, next_year)",
                 """
                 SELECT COUNT(id)
                 FROM tv_user_episode_logs
-                WHERE user_id = :uid AND EXTRACT(YEAR FROM watched_at) = :yr
+                WHERE user_id = :uid
+                  AND watched_at IS NOT NULL
+                  AND watched_at >= '2025-12-31 23:00:00+00'::timestamptz
+                  AND watched_at < '2026-12-31 23:00:00+00'::timestamptz
                 """,
-                {"uid": uid, "yr": datetime.now().year},
+                {"uid": uid},
             ),
             (
-                "9. Dashboard Stats: last_ep ORDER BY watched_at DESC NULLS LAST LIMIT 1",
+                "9. Dashboard Stats (v15.9.10): last_ep top-1 index walk watched_at IS NOT NULL",
                 """
-                SELECT ts.title, e.season_number, e.episode_number
-                FROM tmdb_series ts
-                JOIN tmdb_episodes e ON e.series_tmdb_id = ts.tmdb_id
-                JOIN tv_user_episode_logs l ON l.episode_id = e.id
-                WHERE l.user_id = :uid
-                ORDER BY l.watched_at DESC NULLS LAST, l.id DESC
+                SELECT episode_id
+                FROM tv_user_episode_logs
+                WHERE user_id = :uid AND watched_at IS NOT NULL
+                ORDER BY watched_at DESC, id DESC
                 LIMIT 1
                 """,
                 {"uid": uid},

@@ -294,71 +294,109 @@ def get_user_quotes_extended(db: Session, user_id: int) -> List[Tuple[TVQuote, T
 
 
 def get_dashboard_stats(db: Session, user_id: int) -> dict:
-    """Ritorna: statistiche annuali e i 3 indicatori top bar."""
+    """Ritorna: statistiche annuali e i 3 indicatori top bar (100% Index Scan, zero Seq Scan)."""
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
     from sqlalchemy import func
-    from datetime import datetime
-    
-    current_year = datetime.now().year
-    
+
+    rome_tz = ZoneInfo("Europe/Rome")
+    current_year = datetime.now(rome_tz).year
+    year_start_utc = datetime(current_year, 1, 1, 0, 0, 0, tzinfo=rome_tz).astimezone(timezone.utc)
+    next_year_utc = datetime(current_year + 1, 1, 1, 0, 0, 0, tzinfo=rome_tz).astimezone(timezone.utc)
+
     ep_count = db.scalar(
-        select(func.count(UserEpisodeLog.id))
-        .where(
+        select(func.count(UserEpisodeLog.id)).where(
             UserEpisodeLog.user_id == user_id,
-            func.extract('year', UserEpisodeLog.watched_at) == current_year
+            UserEpisodeLog.watched_at.is_not(None),
+            UserEpisodeLog.watched_at >= year_start_utc,
+            UserEpisodeLog.watched_at < next_year_utc,
         )
     ) or 0
-    
+
     series_comp = db.scalar(
-        select(func.count(UserSeriesTracking.id))
-        .where(
+        select(func.count(UserSeriesTracking.id)).where(
             UserSeriesTracking.user_id == user_id,
             UserSeriesTracking.status == "watched",
-            func.extract('year', UserSeriesTracking.updated_at) == current_year
+            UserSeriesTracking.updated_at.is_not(None),
+            UserSeriesTracking.updated_at >= year_start_utc,
+            UserSeriesTracking.updated_at < next_year_utc,
         )
     ) or 0
-    
+
     total_series = db.scalar(
-        select(func.count(UserSeriesTracking.id))
-        .where(UserSeriesTracking.user_id == user_id)
+        select(func.count(UserSeriesTracking.id)).where(UserSeriesTracking.user_id == user_id)
     ) or 0
-    
-    # Ultima Aggiunta
-    last_added = db.execute(
-        select(TMDBSeries.title)
-        .join(UserSeriesTracking, UserSeriesTracking.series_tmdb_id == TMDBSeries.tmdb_id)
+
+    # Ultima Aggiunta (top-1 index lookup su user_series_tracking + PK lookup su tmdb_series)
+    last_added_tmdb_id = db.scalar(
+        select(UserSeriesTracking.series_tmdb_id)
         .where(UserSeriesTracking.user_id == user_id)
         .order_by(UserSeriesTracking.added_at.desc(), UserSeriesTracking.id.desc())
         .limit(1)
-    ).scalar_one_or_none()
-    
-    # Ultimo Episodio
-    last_ep = db.execute(
-        select(TMDBSeries.title, TMDBEpisode.season_number, TMDBEpisode.episode_number)
-        .join(TMDBEpisode, TMDBEpisode.series_tmdb_id == TMDBSeries.tmdb_id)
-        .join(UserEpisodeLog, UserEpisodeLog.episode_id == TMDBEpisode.id)
-        .where(UserEpisodeLog.user_id == user_id)
-        .order_by(UserEpisodeLog.watched_at.desc().nullslast(), UserEpisodeLog.id.desc())
+    )
+    last_added = (
+        db.scalar(select(TMDBSeries.title).where(TMDBSeries.tmdb_id == last_added_tmdb_id))
+        if last_added_tmdb_id is not None
+        else None
+    )
+
+    # Ultimo Episodio (top-1 index walk su ix_tv_ep_logs_user_watched con watched_at IS NOT NULL;
+    # fallback a id DESC solo se l'utente ha unicamente log storici senza data)
+    last_ep_id = db.scalar(
+        select(UserEpisodeLog.episode_id)
+        .where(UserEpisodeLog.user_id == user_id, UserEpisodeLog.watched_at.is_not(None))
+        .order_by(UserEpisodeLog.watched_at.desc(), UserEpisodeLog.id.desc())
         .limit(1)
-    ).first()
-    
+    )
+    if last_ep_id is None:
+        last_ep_id = db.scalar(
+            select(UserEpisodeLog.episode_id)
+            .where(UserEpisodeLog.user_id == user_id)
+            .order_by(UserEpisodeLog.id.desc())
+            .limit(1)
+        )
+    last_ep = (
+        db.execute(
+            select(TMDBSeries.title, TMDBEpisode.season_number, TMDBEpisode.episode_number)
+            .join(TMDBEpisode, TMDBEpisode.series_tmdb_id == TMDBSeries.tmdb_id)
+            .where(TMDBEpisode.id == last_ep_id)
+        ).first()
+        if last_ep_id is not None
+        else None
+    )
     last_ep_str = f"{last_ep[0]} S{last_ep[1]:02}E{last_ep[2]:02}" if last_ep else None
-    
-    # Ultima Completata (include sia serie concluse sia "In attesa", entrambe salvate con status 'watched')
-    last_completed = db.execute(
-        select(TMDBSeries.title)
-        .join(UserSeriesTracking, UserSeriesTracking.series_tmdb_id == TMDBSeries.tmdb_id)
-        .where(UserSeriesTracking.user_id == user_id, UserSeriesTracking.status == "watched")
-        .order_by(UserSeriesTracking.updated_at.desc().nullslast(), UserSeriesTracking.added_at.desc(), UserSeriesTracking.id.desc())
+
+    # Ultima Completata (top-1 index lookup + PK lookup)
+    last_comp_tmdb_id = db.scalar(
+        select(UserSeriesTracking.series_tmdb_id)
+        .where(
+            UserSeriesTracking.user_id == user_id,
+            UserSeriesTracking.status == "watched",
+            UserSeriesTracking.updated_at.is_not(None),
+        )
+        .order_by(UserSeriesTracking.updated_at.desc(), UserSeriesTracking.id.desc())
         .limit(1)
-    ).scalar_one_or_none()
-    
+    )
+    if last_comp_tmdb_id is None:
+        last_comp_tmdb_id = db.scalar(
+            select(UserSeriesTracking.series_tmdb_id)
+            .where(UserSeriesTracking.user_id == user_id, UserSeriesTracking.status == "watched")
+            .order_by(UserSeriesTracking.added_at.desc(), UserSeriesTracking.id.desc())
+            .limit(1)
+        )
+    last_completed = (
+        db.scalar(select(TMDBSeries.title).where(TMDBSeries.tmdb_id == last_comp_tmdb_id))
+        if last_comp_tmdb_id is not None
+        else None
+    )
+
     return {
         "ep_count": ep_count,
         "series_comp": series_comp,
         "total_series": total_series,
         "last_added": last_added,
         "last_ep": last_ep_str,
-        "last_completed": last_completed
+        "last_completed": last_completed,
     }
 
 from backend.domains.trackers.models import MediaList, MediaListItem

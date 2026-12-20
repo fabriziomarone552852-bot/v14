@@ -19,6 +19,7 @@ from datetime import date
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from fastapi.encoders import jsonable_encoder
+from fastapi.responses import Response
 from sqlalchemy import event, func, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -119,10 +120,13 @@ def percentile(sorted_vals: List[float], p: float) -> float:
 
 
 def serialize_and_gzip(payload: Any) -> Tuple[int, int, float]:
-    """Simulate FastAPI JSON response + Starlette GZipMiddleware (level 6)."""
+    """Simulate FastAPI JSON response (or pre-serialized Response) + Starlette GZipMiddleware (level 6)."""
     t0 = time.perf_counter()
-    encoded = jsonable_encoder(payload)
-    raw_bytes = json.dumps(encoded, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    if isinstance(payload, Response):
+        raw_bytes = bytes(payload.body)
+    else:
+        encoded = jsonable_encoder(payload)
+        raw_bytes = json.dumps(encoded, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     gz_bytes = gzip.compress(raw_bytes, compresslevel=6)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return (len(raw_bytes), len(gz_bytes), elapsed_ms)

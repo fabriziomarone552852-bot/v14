@@ -11,7 +11,11 @@ from typing import Any, Dict, List, Tuple
 from sqlalchemy import func, select
 
 from backend.core.database import SessionLocal
-from backend.domains.trackers import diary_service, series_summary_loader
+from backend.domains.trackers import diary_service
+from backend.domains.trackers.router import (
+    get_diary_next_endpoint,
+    get_my_series_summary,
+)
 from backend.domains.trackers.diary_cursor import (
     compute_ranks_for_scalar_rows,
     decode_diary_cursor,
@@ -41,9 +45,9 @@ def run_parallel_app_open(
             assert u is not None
             t0 = time.perf_counter()
             if kind == "summary":
-                data = series_summary_loader.load_user_series_summary_batch(s, u)
+                data = get_my_series_summary(db=s, current_user=u)
             elif kind == "next":
-                data = diary_service.get_diary_next(s, u)
+                data = get_diary_next_endpoint(db=s, current_user=u)
             else:
                 data = diary_service.get_diary_history(s, u, cursor=None, limit=30)
             logic_ms = (time.perf_counter() - t0) * 1000.0
