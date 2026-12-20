@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Velocizzazione Pagine Storico Import & Robustezza Code/Offline Serie TV',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Scorrimento istantaneo nello storico del Diario Serie TV anche nei giorni con migliaia di visioni importate (da ~2,8s a poche decine di millisecondi per pagina).',
       'Rafforzata la gestione di errori su spunte ravvicinate e la pulizia delle schede offline dopo la sincronizzazione in background.',
