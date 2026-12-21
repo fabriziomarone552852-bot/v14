@@ -1,6 +1,10 @@
-# 🚀 Manuale Operativo e Deployment su NAS QNAP (Smart Agenda VxAme14)
+# 🚀 [DISMESSO] Manuale Operativo e Deployment su NAS QNAP (Smart Agenda VxAme14)
 
-Questa guida raccoglie in modo organico e permanente l'intera procedura operativa per il rilascio, la gestione, il monitoraggio e l'aggiornamento dell'applicazione **Smart Agenda (VxAme14)** sull'ambiente di produzione del **NAS QNAP**.
+> [!WARNING]
+> **DISMESSO — Documento storico: la produzione è su Proxmox (vedi [`docs/MIGRAZIONE_PROXMOX.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/MIGRAZIONE_PROXMOX.md) e [`docs/ENVIRONMENTS.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/ENVIRONMENTS.md)).**
+> Il vecchio ambiente di produzione sul NAS QNAP (`192.168.11.20`) e gli script `deploy_nas.sh`, `prod.bat` e `alembic-prod.bat` sono disattivati. Conservato esclusivamente come riferimento storico.
+
+Questa guida raccoglieva la procedura storica per il rilascio dell'applicazione sul vecchio ambiente del **NAS QNAP**.
 
 ---
 

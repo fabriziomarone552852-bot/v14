@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Turbo Serie TV: Indici SQL, Query Core Scalari & Calendario Visioni Leggero',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Apertura istantanea di Catalogo Serie TV, Diario Mobile e Calendario Visioni anche su librerie con decine di migliaia di episodi e mesi ricchi di visioni.',
       'Azzerate le scansioni sequenziali sul database nelle statistiche rapide e nei ricalcoli delle spunte.',

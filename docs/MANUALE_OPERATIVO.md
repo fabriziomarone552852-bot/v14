@@ -1,7 +1,7 @@
-# Manuale Operativo del Progetto VxAme14 — Guida Dettagliata per Dominio
+# Manuale Operativo del Progetto Vita — Guida Dettagliata per Dominio
 
-Il presente documento costituisce il **Manuale Operativo Ufficiale** per la manutenzione, l'estensione e l'esercizio della piattaforma **VxAme14**.  
-L'architettura è strutturata in **19 domini modulari**, ciascuno autonomo nella gestione di modelli, schemi di validazione, repository, servizi di business logic e router HTTP.
+Il presente documento costituisce il **Manuale Operativo Ufficiale** per la manutenzione, l'estensione e l'esercizio della piattaforma **Vita** (workspace [`c:/Users/Fabrizio/Desktop/app/smart/v14`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14)).  
+L'architettura backend è strutturata in **29 domini modulari** sotto [`backend/domains/`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/backend/domains), ciascuno autonomo nella gestione di modelli, schemi di validazione, repository, servizi di business logic e router HTTP.
 
 ---
 
@@ -26,6 +26,8 @@ L'architettura è strutturata in **19 domini modulari**, ciascuno autonomo nella
 17. [Dominio 17: `sync` (Sincronizzazione Dashboard Aggregata)](#17-dominio-sync-sincronizzazione-dashboard-aggregata)
 18. [Dominio 18: `shopping` (Liste Spesa, Prodotti, Fornitori, Lotti)](#18-dominio-shopping-liste-spesa-prodotti-fornitori-lotti)
 19. [Dominio 19: `system_boot` (Diagnostica Avvio & Bootstrap)](#19-dominio-system_boot-diagnostica-avvio--bootstrap)
+20. [Dominio 20: `media` (Gestione Immagini & Upload)](#20-dominio-media-gestione-immagini--upload)
+21. [Domini 21–28: Moduli Evolutivi (`trackers`, `social`, `quotes`, `time_capsules`, `weather`, `google_calendar`, `feedback`, `horoscope`)](#21-domini-evolutivi-2128)
 
 ---
 
@@ -43,7 +45,7 @@ L'architettura è strutturata in **19 domini modulari**, ciascuno autonomo nella
 ## 1. Dominio `auth` (Autenticazione & Sicurezza)
 
 ### Responsabilità
-Gestisce il ciclo di vita delle sessioni, la registrazione, l'emissione dei token JWT (Access/Refresh), la validazione delle password tramite `bcrypt` e la gestione della sicurezza (revoca e blocco token).
+Gestisce il ciclo di vita delle sessioni, la registrazione, l'emissione dei token JWT (Access/Refresh), la validazione delle password tramite **Argon2** (`argon2-cffi` / `PasswordHasher` in [`backend/core/deps.py`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/backend/core/deps.py)) e la gestione della sicurezza (revoca e blocco token).
 
 ### Modelli e Struttura Dati
 - Tabella `users` (chiavi di accesso: `username`, `email`, `password_hash`, `is_superuser`, `must_change_password`, `deleted_at`).
@@ -321,3 +323,19 @@ Per garantire uniformità in tutte le sezioni dell'app che richiedono il caricam
    - L'elemento visibile (es. un `<div>` circolare o la cover) deve reagire all'`onClick` invocando il metodo `.click()` su una `ref` nascosta.
    - Mostrare un'icona di overlay `onHover` (es. icona della macchina fotografica) per far capire all'utente che l'elemento è cliccabile.
    - Prevedere uno stato `isUploadingImage` locale che mostri un `LoadingIcon` mentre la Promise di caricamento è in corso (bloccando ulteriori click).
+
+---
+
+## 21. Domini Evolutivi (21–28)
+
+Oltre ai 20 domini sopra dettagliati (dove il punto 3 accorpa `config` e `catalogs`), completano i **29 domini backend** i seguenti moduli in [`backend/domains/`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/backend/domains):
+
+- **`trackers`** (`backend/domains/trackers`): Tracker Serie TV, Film e Libri con riepiloghi `1:1` leggeri (`/series/summary`), diario paginato a cursore (`/diary/history`, `/diary/next`), dettagli on-demand, statistiche, liste personali, match tra amici e import/export Bingers e Letterboxd.
+- **`social`** (`backend/domains/social`): Gestione amicizie, richieste ricevute/inviate, ricerca utenti e permessi social tra profili.
+- **`quotes`** (`backend/domains/quotes`): Archivio citazioni personali e globali, autori e selezione sincronizzata della citazione del giorno (`/api/v1/quotes/daily`).
+- **`time_capsules`** (`backend/domains/time_capsules`): Capsule del tempo e lettere al futuro cifrate at-rest tramite `Fernet` (`TIME_CAPSULE_SECRET_KEY`) e sigillate lato server fino alla data `unlock_at`.
+- **`weather`** (`backend/domains/weather`): Previsioni meteo fino a 16 giorni, geocoding località e dati astronomici/storici tramite Open-Meteo (`/weather/forecast`).
+- **`google_calendar`** (`backend/domains/google_calendar`): Integrazione OAuth 2.0 e sincronizzazione eventi con Google Calendar.
+- **`feedback`** (`backend/domains/feedback`): Segnalazione bug, idee e suggerimenti in-app con allegati screenshot e gestione stato lato SuperUser.
+- **`horoscope`** (`backend/domains/horoscope`): Modulo self-hosted per il recupero dell'oroscopo giornaliero in italiano (predisposto e attualmente disattivato lato UI).
+
