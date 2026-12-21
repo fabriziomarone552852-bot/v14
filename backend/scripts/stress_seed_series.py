@@ -52,6 +52,7 @@ from backend.scripts.stress_env_guard import (  # noqa: E402
     STRESS_USERNAME,
     TMDB_ID_MIN,
     assert_test_smart_only,
+    enforce_evening_window_confirmation,
 )
 from backend.scripts.stress_seed_catalog import (  # noqa: E402
     build_stress_catalog_rows,
@@ -60,6 +61,7 @@ from backend.scripts.stress_seed_catalog import (  # noqa: E402
 
 
 def seed_stress_series() -> None:
+    enforce_evening_window_confirmation("stress_seed_series")
     t_start = time.perf_counter()
     cleanup_stress_series_data(verbose=True)
 

@@ -9,11 +9,17 @@ Il sistema supporta tre ambienti isolati e distinti (`dev`, `test`, `prod`), cia
 | Ambiente | `APP_ENV` | Configurazione | Target Server Database | Database | Porta DB | Persistenza | Avvio & Migrazioni |
 | :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
 | **Sviluppo (`dev`)** | `dev` | `backend/.env.dev` | PostgreSQL locale (Docker) | `family-smart` | `5433` | Locale / Sviluppo | `dev.bat`, `alembic-dev.bat` |
-| **Test (`test`)** | `test` | `backend/.env.test` | PostgreSQL su NAS QNAP (`192.168.11.20`) | `test-smart` | `5432` → **`5433`** *(nuovo container PG 17 isolato)* | Persistente (Test) | `test.bat`, `alembic-test.bat` |
+| **Test (`test`)** | `test` | `backend/.env.test` | PostgreSQL 17 su LXC Proxmox (`192.168.11.15`, utente isolato `vita_test`) | `test-smart` | `5432` | Persistente (Test isolato) | `test.bat`, `alembic-test.bat` |
 | **Produzione (`prod`)** | `prod` | Variabili container Proxmox ([docker-compose.proxmox.yml](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docker-compose.proxmox.yml) / `/opt/vita/.env`) | PostgreSQL 17 su LXC Proxmox (`192.168.11.15`) | `family-smart` | `5432` | Persistente (Produzione) | [deploy_proxmox.sh](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/deploy_proxmox.sh) *(migrazioni applicate dal container al deploy)* |
 
 > [!WARNING]
 > **Script QNAP Legacy Disattivati**: `prod.bat`, `alembic-prod.bat` e `deploy_nas.sh` puntavano al vecchio ambiente di produzione sul NAS QNAP (`192.168.11.20:5432/family-smart`, dismesso al cutover Proxmox) e sono stati **disattivati intenzionalmente** (escono subito con errore esplicito) per impedire scritture o migrazioni accidentali sul server sbagliato.
+
+> [!IMPORTANT]
+> **Isolamento `vita_test` e `REVOKE CONNECT` da `PUBLIC` su PostgreSQL 17 (`192.168.11.15`)**:
+> - Sul server `192.168.11.15:5432` coesistono `"family-smart"` (produzione, proprietario `"PostGre"`) e `"test-smart"` (test/benchmark, proprietario `vita_test` con `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`).
+> - Su **entrambi** i database è stato eseguito **`REVOKE CONNECT, TEMPORARY ON DATABASE ... FROM PUBLIC;`** (`vita_test` non può connettersi né leggere/scrivere alcuna tabella di `"family-smart"`).
+> - **Regola per nuovi ruoli PostgreSQL**: poiché `PUBLIC` non concede più `CONNECT`, **qualsiasi futuro ruolo** creato su `192.168.11.15` (es. l'utente di sola lettura `vita_readonly` previsto da `INFRA-005`) dovrà ricevere esplicitamente **`GRANT CONNECT ON DATABASE "family-smart" TO <nome_ruolo>;`** (oltre a `GRANT USAGE ON SCHEMA public` e ai permessi sulle tabelle).
 
 ---
 
@@ -36,11 +42,11 @@ Il caricamento delle configurazioni avviene all'avvio in modo deterministico tra
   ```
   Avvia il backend FastAPI e il frontend Vite (`http://localhost:5173`) usando `APP_ENV=dev`.
 
-- **Ambiente di Test (`test-smart` su QNAP)**:
+- **Ambiente di Test (`test-smart` su PostgreSQL 17 Proxmox — utente isolato `vita_test`)**:
   ```cmd
   test.bat
   ```
-  Avvia il backend FastAPI su `http://localhost:8014` (`APP_ENV=test`, collegato a `test-smart` sul QNAP, in transizione dal vecchio PG 11 `:5432` al nuovo container isolato PostgreSQL 17 `:5433`) e il frontend Vite su `http://localhost:5173`.
+  Avvia il backend FastAPI su `http://localhost:8014` (`APP_ENV=test`, collegato a `192.168.11.15:5432/test-smart` tramite il ruolo dedicato non-superuser `vita_test`, senza alcun permesso su `family-smart`) e il frontend Vite su `http://localhost:5173`. Per riallineare `test-smart` a una copia fresca della produzione: `python -m backend.scripts.setup_test_smart_proxmox --refresh`.
 
 - **Ambiente di Produzione (Proxmox `192.168.11.14` + DB `192.168.11.15`)**:
   - Compilazione pacchetti sul PC Windows: `.\build_all.ps1` (Docker `.tar` + APK Android) oppure `.\deploy_build_pc.ps1` (soli `.tar`).

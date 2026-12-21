@@ -54,11 +54,16 @@ from backend.scripts.stress_bench_utils import (  # noqa: E402
     collect_env_and_rtt_info,
     serialize_and_gzip,
 )
-from backend.scripts.stress_env_guard import STRESS_USERNAME, assert_test_smart_only  # noqa: E402
+from backend.scripts.stress_env_guard import (  # noqa: E402
+    DEFAULT_REAL_BENCH_USER,
+    STRESS_USERNAME,
+    assert_test_smart_only,
+    enforce_evening_window_confirmation,
+)
 from backend.scripts.stress_history_sweep import run_parallel_app_open  # noqa: E402
 
 SCRATCH_DIR = Path(__file__).resolve().parents[2] / "scratch"
-PREFERRED_REAL_USERS = ("dana.darc", "signora")
+PREFERRED_REAL_USERS = (DEFAULT_REAL_BENCH_USER,)
 
 
 def _encode_like_endpoint(result: Any) -> tuple[int, int, float]:
@@ -313,25 +318,32 @@ def run_real_user_suite(tracker: ThreadLocalSqlTracker) -> Dict[str, Any]:
 
 
 def main() -> None:
-    phase = sys.argv[1] if len(sys.argv) > 1 else "before"
+    enforce_evening_window_confirmation("stress_profile_and_signora")
+    positional = [a for a in sys.argv[1:] if not a.startswith("--")]
+    phase = positional[0] if positional else "after"
     tracker = ThreadLocalSqlTracker(engine)
     with SessionLocal() as db:
         assert_test_smart_only(db)
         env = collect_env_and_rtt_info(db)
-        stress_u = db.execute(select(User).where(User.username == STRESS_USERNAME)).scalar_one()
-        stress_uid = stress_u.id
+        stress_u = db.execute(select(User).where(User.username == STRESS_USERNAME)).scalar_one_or_none()
+        stress_uid = stress_u.id if stress_u is not None else None
 
-    print(f"[Profile/{phase}] Running cProfile on stress_series (/series/summary & /diary/next)...")
-    prof_summary = _profile_callable(
-        "GET /trackers/series/summary (stress_series)",
-        lambda: (lambda s: (get_my_series_summary(db=s, current_user=s.get(User, stress_uid)), s.close())[0])(SessionLocal()),
-    )
-    prof_next = _profile_callable(
-        "GET /trackers/diary/next (stress_series)",
-        lambda: (lambda s: (get_diary_next_endpoint(db=s, current_user=s.get(User, stress_uid)), s.close())[0])(SessionLocal()),
-    )
+    prof_summary: Dict[str, Any] | None = None
+    prof_next: Dict[str, Any] | None = None
+    if stress_uid is not None:
+        print(f"[Profile/{phase}] Running cProfile on stress_series (/series/summary & /diary/next)...")
+        prof_summary = _profile_callable(
+            "GET /trackers/series/summary (stress_series)",
+            lambda: (lambda s: (get_my_series_summary(db=s, current_user=s.get(User, stress_uid)), s.close())[0])(SessionLocal()),
+        )
+        prof_next = _profile_callable(
+            "GET /trackers/diary/next (stress_series)",
+            lambda: (lambda s: (get_diary_next_endpoint(db=s, current_user=s.get(User, stress_uid)), s.close())[0])(SessionLocal()),
+        )
+    else:
+        print(f"[Profile/{phase}] Utente '{STRESS_USERNAME}' non presente: cProfile sintetico saltato.")
 
-    print(f"[RealUser/{phase}] Running full real-user benchmark suite (dana.darc / signora)...")
+    print(f"[RealUser/{phase}] Running full real-user benchmark suite ({DEFAULT_REAL_BENCH_USER})...")
     real_res = run_real_user_suite(tracker)
 
     SCRATCH_DIR.mkdir(parents=True, exist_ok=True)

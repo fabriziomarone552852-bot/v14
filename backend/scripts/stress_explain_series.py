@@ -29,6 +29,7 @@ from backend.scripts.stress_env_guard import (  # noqa: E402
     STRESS_USERNAME,
     TMDB_ID_MIN,
     assert_test_smart_only,
+    enforce_evening_window_confirmation,
 )
 
 EXPLAIN_JSON_PATH = (
@@ -56,6 +57,7 @@ def _explain(db, name: str, sql: str, params: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def main() -> None:
+    enforce_evening_window_confirmation("stress_explain_series")
     db = SessionLocal()
     try:
         assert_test_smart_only(db)

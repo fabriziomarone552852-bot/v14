@@ -8,7 +8,7 @@ Questo documento traccia l'architettura attiva di **Vita** su **Proxmox** (migra
 
 1. **Ambiente di Produzione Attivo**: Il nuovo **server Proxmox** (`192.168.11.19`) è il server di produzione primario operativo per Web e App Android (via Tailscale `smartagenda.tailf3b58c.ts.net`):
    - LXC App Python / Docker: `192.168.11.14:8181` (`http://192.168.11.14:8181`)
-   - LXC PostgreSQL: `192.168.11.15:5432`
+   - LXC PostgreSQL 17: `192.168.11.15:5432` — ospita `"family-smart"` (produzione, utente `"PostGre"`) e `"test-smart"` (ambiente di test isolato, proprietario esclusivo `vita_test` non-superuser). Su entrambi i database è attivo **`REVOKE CONNECT, TEMPORARY ON DATABASE ... FROM PUBLIC`**: `vita_test` non ha alcun accesso a `"family-smart"`, e **ogni futuro ruolo PostgreSQL** (es. l'utente di sola lettura `INFRA-005`) dovrà ricevere un **`GRANT CONNECT ON DATABASE "family-smart" TO <ruolo>;`** esplicito.
    - LXC Tailscale Gateway: `192.168.11.16` (con inoltro porte `8181`/`8000` verso `192.168.11.14`)
 2. **Ruolo NAS QNAP (`192.168.11.20`)**: Vecchio server dismesso dalla produzione e mantenuto come nodo di **replica esterna per i backup automatici** (strategia 3-2-1).
 

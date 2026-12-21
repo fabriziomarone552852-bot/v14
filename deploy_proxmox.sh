@@ -168,7 +168,7 @@ echo " ✅ Deployment completato!"
 echo ""
 echo " 🌐 Web App:   http://192.168.11.14:8181"
 echo " 📚 API Docs:  http://192.168.11.14:8000/docs"
-echo " 🔒 Tailscale: http://tailproxfg.tailf3b58c.ts.net:8181"
+echo " 🔒 Tailscale: http://smartagenda.tailf3b58c.ts.net:8181"
 echo " ⏪ Rollback:  bash rollback_proxmox.sh"
 echo ""
 docker compose -f "$COMPOSE_FILE" ps

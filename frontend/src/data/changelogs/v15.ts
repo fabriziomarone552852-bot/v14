@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Aggiornamenti & Avvio Sicuro del Server senza Interruzioni',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Aggiornamenti del server a zero disservizio: le verifiche e le migrazioni del database avvengono prima del riavvio, lasciando attiva la versione precedente in caso di imprevisti.',
       'Avvio protetto e compatibilità all\'indietro: mascheramento automatico delle credenziali nei log e supporto al ripristino immediato di una versione backend precedente.',

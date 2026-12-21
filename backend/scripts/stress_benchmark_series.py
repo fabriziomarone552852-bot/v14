@@ -58,6 +58,7 @@ from backend.scripts.stress_env_guard import (  # noqa: E402
     STRESS_USERNAME,
     TMDB_ID_MIN,
     assert_test_smart_only,
+    enforce_evening_window_confirmation,
 )
 from backend.scripts.stress_history_sweep import (  # noqa: E402
     run_full_history_sweep,
@@ -152,6 +153,7 @@ def _measure_mutation_pair(
 
 
 def main() -> None:
+    enforce_evening_window_confirmation("stress_benchmark_series")
     tracker = ThreadLocalSqlTracker(engine)
     with SessionLocal() as db:
         assert_test_smart_only(db)
