@@ -14,38 +14,23 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 from backend.core.database import Base
+from backend.core.models import import_all_models
 from backend.core.settings import get_settings
 
-import backend.domains.audit.models
-import backend.domains.bingo.models
-import backend.domains.categories.models
-import backend.domains.config.models
-import backend.domains.countdowns.models
-import backend.domains.events.models
-import backend.domains.feedback.models
-import backend.domains.google_calendar.models
-import backend.domains.habits.models
-import backend.domains.monthly_entries.models
-import backend.domains.notifications.models
-import backend.domains.planning.models
-import backend.domains.shopping.models
-import backend.domains.social.models
-import backend.domains.system_boot.models
-import backend.domains.tasks.models
-import backend.domains.trackers.models
-import backend.domains.users.models
-import backend.domains.yearly_entries.models
+import_all_models()
 
 config = context.config
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-settings = get_settings()
 target_metadata = Base.metadata
 
 
 def get_url() -> str:
-    return settings.database_url
+    override_url = config.attributes.get("target_url")
+    if override_url:
+        return str(override_url)
+    return get_settings().database_url
 
 
 def run_migrations_offline() -> None:

@@ -21,7 +21,7 @@ import backend.domains.monthly_entries.service  # noqa: F401
 import backend.domains.shopping.service  # noqa: F401
 
 from .checks import SystemBootChecks
-from .migrations import run_alembic_upgrade
+from .migrations import run_alembic_upgrade, stamp_alembic_head
 from .constants import (
     BOOT_STATUS_EMPTY,
     BOOT_STATUS_ERROR,
@@ -182,7 +182,7 @@ class SystemBootService:
             import_all_models()
             Base.metadata.create_all(bind=self.db.get_bind())
             self.db.commit()  # Rilascia la transazione per evitare deadlock con la connessione Alembic
-            run_alembic_upgrade()
+            stamp_alembic_head()
 
             # Attiva la registrazione dei seeder
             import backend.core.bootstrap_seeders  # noqa: F401

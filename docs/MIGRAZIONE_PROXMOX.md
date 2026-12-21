@@ -14,6 +14,14 @@ Questo documento traccia l'architettura attiva di **Vita** su **Proxmox** (migra
 
 ---
 
+## ⏪ Rollback Rapido alla Versione Precedente (`rollback_proxmox.sh`)
+
+Ogni esecuzione di `deploy_proxmox.sh` salva automaticamente i container in uso sotto i tag `vxame14_backend:previous` e `vxame14_frontend:previous` prima di caricare i nuovi `.tar`.  
+Per tornare subito alla versione precedente dall'LXC App (`192.168.11.14`), spostarsi nella cartella dell'app (`/opt/docker-apps/vita`) ed eseguire `bash rollback_proxmox.sh`.  
+Lo script ripristina `:previous` come `:latest`, riavvia i container e verifica `/docs` senza toccare il database (il backend precedente si avvia automaticamente in modalità `[BOOT][COMPAT]`).
+
+---
+
 ## 🌟 Storico Procedura di Cutover (Riferimento)
 
 Al momento stabilito per la messa in servizio definitiva (orario notturno a minimo disservizio):

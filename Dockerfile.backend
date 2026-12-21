@@ -18,5 +18,5 @@ COPY . .
 
 EXPOSE 8000
 
-# Avvio del server FastAPI (la gestione di schema, migrazioni e seeding è gestita dal dominio system_boot)
-CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Avvio sicuro del backend: verifica/migrazione Alembic pre-Uvicorn e supporto [BOOT][COMPAT]
+CMD ["python", "-m", "backend.scripts.container_entrypoint"]

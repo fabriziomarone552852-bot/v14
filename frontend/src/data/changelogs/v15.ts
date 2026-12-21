@@ -3,11 +3,28 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.10.1',
+    version: '15.9.10.1',
+    date: 'Dicembre 2026',
+    title: 'Aggiornamenti & Avvio Sicuro del Server senza Interruzioni',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Aggiornamenti del server a zero disservizio: le verifiche e le migrazioni del database avvengono prima del riavvio, lasciando attiva la versione precedente in caso di imprevisti.',
+      'Avvio protetto e compatibilità all\'indietro: mascheramento automatico delle credenziali nei log e supporto al ripristino immediato di una versione backend precedente.',
+    ],
+    features: [],
+    improvements: [
+      'Entrypoint Sicuro Backend (`container_entrypoint.py`) & Deploy/Rollback Proxmox (`deploy_proxmox.sh`, `rollback_proxmox.sh`): attesa automatica del database fino a 60s ai riavvii del server, pre-flight `--migrate-only` prima dello switch dei container, salvataggio tag `:previous` per rollback istantaneo in modalità `[BOOT][COMPAT]`, blocco anti-corruzione su migrazioni fallite e controllo automatico di salute HTTP post-avvio.',
+    ],
+    fixes: [],
+  },
+  {
     id: 'v15.9.10',
     version: '15.9.10',
     date: 'Dicembre 2026',
     title: 'Turbo Serie TV: Indici SQL, Query Core Scalari & Calendario Visioni Leggero',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Apertura istantanea di Catalogo Serie TV, Diario Mobile e Calendario Visioni anche su librerie con decine di migliaia di episodi e mesi ricchi di visioni.',
