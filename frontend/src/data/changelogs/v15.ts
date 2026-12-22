@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Statistiche Serie TV Istantanee in SQL & Allineamento Ora Italiana',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Apertura istantanea della finestra Statistiche Serie TV su librerie di qualsiasi dimensione grazie al nuovo calcolo aggregato direttamente sul database.',
       'Statistiche, fasce orarie e giorno record ora allineati all\'ora italiana e alle sole serie presenti nella propria libreria.',
