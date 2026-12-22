@@ -183,16 +183,25 @@ Quando l'utente scrive **"fine"** (o frasi equivalenti come *"abbiamo finito"*, 
      - Raccogliere prima tutti gli ID necessari, caricare in blocco le tabelle collegate tramite `IN (...)`, `joinedload` / `selectinload` mirati o `GROUP BY`, e assemblare le risposte in RAM usando dizionari (`dict` / `defaultdict`) a lookup `O(1)`.
      - Evitare `lazy="selectin"` su relazioni inverse sui modelli SQLAlchemy (es. `prodotto -> tutti gli acquisti storici`) che scatenano cascate incontrollate sul database: dichiarare gli eager-load in modo esplicito solo dove servono.
 
-8. **Principi di Scalabilità per Grandi Volumi, Storici & Dati Semi-Statici**:
-   - **Obbligatori per tutti i moduli**:
-     1. *Catalogo `1:1` snello*: vedi Regola 6.1 (le dimensioni in KB sono segnali da verificare con misure reali, non soglie dogmatiche).
-     2. *Paginazione a cursore su tutto ciò che cresce nel tempo*: diari, timeline, storici, feed social e archivi usano sempre keyset pagination lato server (`useInfiniteQuery`, **mai `OFFSET`**), calcolando i confini del giorno `Europe/Rome` in Python (convertiti in UTC prima della query SQL, mai `DATE(... AT TIME ZONE ...)` in SQL). Su IndexedDB si persiste al massimo la prima pagina; nelle azioni di massa si usa `resetQueries` sullo storico infinito.
-     3. *Compressione, Cache Lunga & IndexedDB Protetto*: GZip attivo su backend (`GZipMiddleware`) e Nginx (`gzip on`), `Cache-Control: immutable` su `/uploads`, `staleTime` lungo (≥ 15 min per cataloghi utente, 24h per anagrafiche/generi/provider) con `refetchOnWindowFocus: false`, ed esclusione delle query volatili/polling da `shouldPersistQuery` ([indexedDbPersister.ts](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/src/offline/indexedDbPersister.ts)) con debounce e scrittura in `requestIdleCallback` + flush su `visibilitychange`/`pagehide`.
-   - **Strumenti da applicare *quando serve***:
-     - *Dettaglio on-demand su chiave separata `['<dominio>', '<entità>-detail', id]`*: **quando** la scheda contiene dati pesanti o sotto-elementi `1:N` esclusi dal riepilogo (chiave fuori dal prefisso del catalogo per evitare invalidazioni a cascata).
-     - *Persistenza offline 7 giorni (`gcTime`) con limite LRU*: **quando** le schede aperte di recente devono restare consultabili offline. La condizione standard per mostrare l'avviso *"Disponibile quando torni online"* è `!data && (isError || fetchStatus === 'paused')`.
-     - *Risposte canoniche delle mutazioni (`0 GET`)*: **quando** le mutazioni sono frequenti e aggiornano contatori o stati condivisi tra più viste (il server restituisce la riga di riepilogo aggiornata e l'eventuale voce di storico).
-     - *Coda FIFO per singola entità*: **solo quando** sono probabili azioni rapide ripetute sulla stessa entità (es. spunte ravvicinate di più episodi), lasciando in parallelo le azioni su entità diverse.
+8. **Principi di Scalabilità a Tre Livelli per Grandi Volumi, Storici & Trackers**:
+   - Gli strumenti di scalabilità sono organizzati in **tre livelli progressivi** (accompagnati sempre da GZip attivo su backend/Nginx, `Cache-Control: immutable` su `/uploads`, `staleTime` ≥ 15 min per cataloghi e 24h per anagrafiche con `refetchOnWindowFocus: false`, ed esclusione delle query volatili da `shouldPersistQuery` in [`indexedDbPersister.ts`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/src/offline/indexedDbPersister.ts)):
+   - **Livello 1 — Base (obbligatorio per tutti i tracker e moduli con cataloghi/storici)**:
+     1. *Catalogo `1:1` leggero*: vedi Regola 6.1 (nessun array `1:N`, nessun testo lungo `overview`/recensioni estese, `credits_summary` ridotto ai soli campi dei filtri; le soglie in KB sono segnali da verificare con misure reali).
+     2. *Dettaglio on-demand su chiave separata `['<dominio>', '<entità>-detail', id]`*: fuori dal prefisso del catalogo per evitare invalidazioni a cascata (se le schede recenti servono offline: `gcTime` 7 giorni + limite LRU in IndexedDB e condizione standard avviso offline `!data && (isError || fetchStatus === 'paused')`).
+     3. *Storici a cursore*: diari, timeline, storici, feed social e archivi usano sempre keyset pagination lato server (`useInfiniteQuery`, **mai `OFFSET`**), confini del giorno `Europe/Rome` calcolati in Python (convertiti in UTC prima della query SQL, mai `DATE(... AT TIME ZONE ...)` in SQL), sola 1ª pagina in IndexedDB, deduplica per ID e `resetQueries` sulle azioni di massa.
+   - **Livello 2 — Azioni rapide (quando ci sono azioni frequenti o ripetute sullo stesso titolo)**:
+     - *Aggiornamento ottimistico a `0ms`* (`onMutate`, Regola 6.6) + *Risposte canoniche `0 GET`* (il server restituisce la riga di riepilogo aggiornata e l'eventuale voce di storico applicate direttamente in cache in `onSuccess`, senza `invalidateQueries` in `onSettled`) + *Coda FIFO per singola entità* (quando sono probabili tap rapidi consecutivi sullo stesso titolo, lasciando in parallelo entità diverse).
+   - **Livello 3 — Conti pre-calcolati (`SOLO` quando lo stato di un titolo richiede di contare migliaia di elementi figli che cambiano anche da fonti esterne, come gli episodi Serie TV da TMDB)**:
+     - ⚠️ **Il Livello 3 non va MAI introdotto senza misure reali (benchmark / stress test) che lo giustifichino.**
+     - Include: tabella di progresso con **soli dati indipendenti dalla data**, trigger di dirty marking minimali (`INSERT ... ON CONFLICT` + `IS DISTINCT FROM`) con interruttore d'emergenza, modalità `shadow` / `table` (con fallback automatico anti-500 a `legacy`) / `legacy`, controllo notturno di coerenza e riquadro diagnostico nel pannello Admin. Riferimento: implementazione `v15.9.11` delle Serie TV ([`docs/plans/v15_9_11_user_series_progress_plan.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/plans/v15_9_11_user_series_progress_plan.md)).
+   - **Tabella di riferimento per i Tracker**:
+     | Modulo Tracker | Livello Applicato | Motivazione |
+     | :--- | :--- | :--- |
+     | **Serie TV** | **1 + 2 + 3** | Migliaia di episodi figli aggiornati anche da sync TMDB esterna (giustificato da misure su 100k episodi, rif. `v15.9.11`). |
+     | **Film** | **1 (+ 2 per la spunta)** | Nessun elemento figlio da contare; risposta canonica `0 GET` / ottimistico sulla spunta visto. |
+     | **Libri** | **1 + 2** | Avanzamento pagine/% e sessioni di lettura frequenti sullo stesso titolo. |
+     | **Videogiochi** | **1 (+ 2)** | Aggiornamenti rapidi di stato/progressi utente senza migliaia di figli esterni. |
+     | **Manga / Fumetti** | **1 + 2 (valutare 3)** | Da valutare il Livello 3 **solo con misure reali** se i capitoli arrivano e mutano da API esterne. |
 
 ---
 

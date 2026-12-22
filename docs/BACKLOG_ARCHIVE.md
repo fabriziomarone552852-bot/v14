@@ -8,6 +8,9 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-067** | Tabella Progressi Serie TV `O(1)` v15.9.11 (`user_series_progress` con dati indipendenti dalla data, 10 Trigger Minimali di Dirty Marking con doppio interruttore d'emergenza, Modalità Shadow a `now_utc` condiviso, Fallback anti-500, Advisory Lock `3s`, Job `04:15` & Diagnostica Admin Desktop con Checklist Promozione) | `trackers` & `admin` / perf | 🟢 Completato | 🟢 Completato (Admin Desktop) | Dicembre 2026 |
+| **INFRA-009** | Deploy & Avvio Sicuro Proxmox v15.9.10.1 (`container_entrypoint.py` con attesa DB 60s, `--migrate-only`, `[BOOT][COMPAT]`, tag `:previous` + `rollback_proxmox.sh`), Disattivazione Config QNAP Produzione & Nuovo DB di Test Isolato `test-smart` su PostgreSQL 17 Proxmox (`vita_test`) | `infra` / deploy & db | 🟢 Completato | 🟢 Supportato | Dicembre 2026 |
+| **PERF-002** | Turbo Serie TV & Stress Test 100k Episodi v15.9.9.1–v15.9.10 (Indici SQL `9f10b2c4e6a8`, Query Core Scalari + `TypeAdapter.dump_json`, Prima Pagina Diario `O(1)`, Pagine `intra_day` veloci, Code Spunte `dirtyAfterError` & Calendario Visioni Raggruppato `> 25` ep Desktop/Mobile) | `trackers` / fullstack & perf | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-064** | Split Catalogo Serie TV v15.9.9 (`/series/summary` 111 KB, `/diary/next` + `/diary/history` paginato con cursore ibrido anti-salto, Episodi On-Demand Offline 7gg, `/series/watch-calendar`, Mutazioni Canoniche Multi-Cache con Code per Serie & Persister Per-Query v15.9.8) | `trackers` / fullstack & perf | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **PERF-001** | Ottimizzazioni Batch Globali v15.9.6 (Zero N+1 su Catalogo Serie TV, Notifiche, Spesa, `/sync/day`, Social, Recensioni Amici & Admin) + Fix Stato Serie TV Import Bingers | `backend` / perf & `trackers` | 🟢 Completato | 🟢 Supportato | Dicembre 2026 |
 | **TRACKERS-063** | Standardizzazione Linee Guida Trackers (`TRACKERS_STYLE_GUIDE.md`), Uniformazione Dettaglio Libri & Fix Cross-Tracker (Emoji `😢`, Dashboard Mobile Film Posseduto & Anti-Flash Statistiche/Calendario) | `trackers` / UI & docs | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
@@ -140,6 +143,43 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-067] Tabella Progressi Serie TV `O(1)` (`user_series_progress`), Modalità Shadow & Diagnostica Admin (🟢 Completato — v15.9.11)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Schema Additivo & 10 Trigger Minimali di Dirty Marking (`c1d2e3f4a5b6`, `progress_models.py`, `progress_triggers_ddl.py`)**:
+  - Tabella `user_series_progress` con **soli fatti indipendenti dal calendario** (contatori episodi regolari, minuti visti, `last_watched_at`, primo episodio non visto + `air_date`, stato rewatch, sentinelle `regular_max_air_date` / `regular_undated_count`, `episode_platforms` in `JSON` compatibile `SQL_ASCII`), così il passaggio della mezzanotte `Europe/Rome` non invalida mai la tabella.
+  - 10 trigger statement-level con transition tables (`IS DISTINCT FROM` sulle sole colonne rilevanti: `0` righe dirty su sync TMDB invariata, marcatura `OLD + NEW` sugli spostamenti, `ON DELETE SET NULL` delle piattaforme coperto da `AFTER UPDATE` sui log) e doppio interruttore d'emergenza (GUC in RAM `vita.progress_triggers_enabled` + CLI `series_progress_triggers_ctl.py --status|--disable|--enable`).
+- **Lettura `O(1)`, Concorrenza, Modalità Shadow & Fallback Anti-500 (`series_progress_store.py`, `series_progress_reader.py`)**:
+  - Coordinamento letture parallele `/series/summary` + `/diary/next` con `pg_try_advisory_xact_lock(20261511, user_id)` e `lock_timeout = 3s` non bloccante (in caso di scadenza calcola in RAM senza errori e senza cancellare i dirty).
+  - Modalità `shadow` predefinita a `now_utc` condiviso con logging deduplicato per `(rome_day, user_id, series_tmdb_id)`, fallback automatico `table → legacy` anti-500 su qualsiasi errore, pulizia orfani immediata in lettura e job notturno di coerenza alle `04:15 Europe/Rome` (`series_progress_jobs.py`) + CLI `backfill_series_progress.py`.
+  - **Misure A/B su PostgreSQL 17 `test-smart` (0 differenze bit-per-bit)**: su `dana.darc` (`216` serie) `summary` `463,8 → 228,1 ms` (`-50,8%`) e `diary/next` `229,2 → 82,1 ms` (`-64,2%`); su `stress_series` (`1.500` serie / `100.000` ep / `80.500` log) `summary` `2.360,8 → 1.210,8 ms` (`< 2 s`) e `diary/next` `1.207,7 → 392,3 ms` (`< 500 ms`, `3,08×`).
+- **Pannello Diagnostico Admin Desktop (`AdminSeriesProgressCard.tsx`, `series_progress_router.py`)**:
+  - Riquadro *"Progressi Serie TV"* in *Admin → Diagnostica & System Health* con stato dei 10 trigger, copertura tabella, differenze Shadow (7gg/30gg), contatore fallback, ultimo controllo `04:15`, checklist a 5 punti `Shadow → Table`, pulsante *"⚡ Popola / Verifica Ora"* e cambio modalità runtime con conferma inline.
+
+---
+
+### [INFRA-009] Deploy/Rollback Sicuro Proxmox, Disattivazione Config QNAP & Nuovo DB `test-smart` su PG17 (🟢 Completato — v15.9.10.1)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Entrypoint Backend Sicuro & Deploy Zero-Downtime (`container_entrypoint.py`, `deploy_proxmox.sh`, `rollback_proxmox.sh`)**:
+  - Attesa automatica del database fino a 60s ai riavvii del server Proxmox, mascheramento credenziali nei log `[BOOT]`, pre-flight `--migrate-only` prima dello switch dei container (il vecchio container resta attivo se una migrazione fallisce), tag `:previous` automatici e `rollback_proxmox.sh` istantaneo supportato dalla modalità `[BOOT][COMPAT]` (migrazioni Expand/Contract).
+- **Messa in Sicurezza Configurazioni QNAP & Nuovo `test-smart` Isolato su Proxmox PG17 (`setup_test_smart_proxmox.py`)**:
+  - Disattivati `prod.bat`, `alembic-prod.bat` e i vecchi file `.ini`/`.env.prod` che puntavano al QNAP dismesso, con blocco esplicito e messaggio chiaro; unificato il flusso di lavoro sulla sola cartella principale (`main`, senza `git worktree`).
+  - Creato su PostgreSQL 17 (`192.168.11.15:5432`) il database `"test-smart"` (`SQL_ASCII`, copia 1:1 delle 58 tabelle di produzione) con proprietario dedicato non-superuser `vita_test`, `REVOKE CONNECT, TEMPORARY ON DATABASE "family-smart" FROM PUBLIC` verificato con prove reali di isolamento e doppia guardia `(current_database() == 'test-smart' AND current_user == 'vita_test')` + guardia oraria `22:00–08:00` su `alembic-test.bat` e script di stress.
+
+---
+
+### [PERF-002] Turbo Serie TV, Stress Test 100k Episodi & Calendario Visioni Raggruppato (🟢 Completato — v15.9.9.1 & v15.9.10)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Robustezza Code Spunte, Sync Offline & Pagine Storico Import (`v15.9.9.1`)**:
+  - Regola `dirtyAfterError` sulle code spunte episodio per serie (preservate le spunte successive in caso di errore singolo con refetch mirato a fine coda), rimozione da IndexedDB delle schede `series-detail` coinvolte nell'Outbox offline e query scalare leggera sulle pagine `intra_day` dello storico Diario (da ~2,8s a poche decine di millisecondi nei giorni con migliaia di visioni importate).
+- **Stress Test 100k Episodi, Indici SQL, Query Core Scalari & Calendario Visioni (`v15.9.10`, migrazione `9f10b2c4e6a8`)**:
+  - Suite riproducibile `stress_seed_series.py` / `stress_cleanup_series.py` (`stress_series`: `1.500` serie, `100.000` episodi, `80.500` visioni incluso giorno da `20.000` episodi) e formalizzazione in `AGENTS.md`, `GEMINI.md` e `TRACKERS_STYLE_GUIDE.md` dei principi di scalabilità per grandi volumi.
+  - Indice `UNIQUE (user_id, series_tmdb_id)` con guardia anti-duplicati, indice covering `(user_id, episode_id, watched_at)`, query SQLAlchemy Core senza idratazione ORM + serializzazione Pydantic v2 `TypeAdapter.dump_json`, prima pagina Diario portata a query costanti `O(1)` (`24 → 6` query) e `/series/watch-calendar` scalare con raggruppamento espandibile per serie (`CALENDAR_DAY_GROUP_THRESHOLD = 25`) su Desktop e Mobile.
+
+---
 
 ### [TRACKERS-064] Split Catalogo Serie TV, Diario Paginato & Persistenza Per-Query (🟢 Completato — v15.9.8 & v15.9.9)
 

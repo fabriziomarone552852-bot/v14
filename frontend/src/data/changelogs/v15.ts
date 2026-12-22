@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Tabella Progressi Serie TV O(1), Modalità Shadow & Diagnostica Admin',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Apertura ancora più rapida e scalabile di Catalogo Serie TV e Diario Mobile su librerie molto grandi grazie alla nuova tabella pre-calcolata dei progressi per serie.',
       'Rilascio progressivo a zero rischi: verifica automatica in modalità Shadow, fallback trasparente al calcolo precedente e pannello diagnostico Admin con cambio modalità senza riavvio.',

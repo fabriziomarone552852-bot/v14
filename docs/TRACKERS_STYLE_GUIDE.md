@@ -120,19 +120,39 @@ Prima di scrivere qualsiasi UI per un nuovo tracker, riutilizzare sempre i matto
 
 ---
 
-## 6. Principi Architetturali Dati, Cache & Offline per i Trackers
+## 6. Architettura Dati, Cache & Scalabilità a Tre Livelli per i Trackers
 
-Ogni tracker (esistente o futuro) segue due regole strutturali fisse e attiva gli strumenti avanzati solo quando il dominio lo richiede:
+Gli strumenti architetturali dei Trackers sono organizzati in **tre livelli progressivi**, così ogni modulo adotta solo la complessità realmente necessaria al proprio dominio:
 
-### A. Regole Obbligatorie per Tutti i Trackers
-1. **Riepilogo Catalogo `1:1`**: l'endpoint di catalogo (`/trackers/<modulo>/summary`) restituisce una sola riga leggera per titolo. Vietato includere sotto-elementi `1:N` (episodi, sessioni giornaliere, capitoli), trame lunghe (`overview`), citazioni o testi/commenti completi delle recensioni; `credits_summary` contiene i soli campi usati dai filtri locali.
-2. **Timeline / Diari / Feed a Cursore**: ogni vista cronologica che cresce nel tempo usa paginazione keyset lato server (mai `OFFSET`), confini `Europe/Rome` calcolati in Python, deduplicazione per ID lato client e salvataggio offline della sola prima pagina.
+### Livello 1 — Base (Obbligatorio per Tutti i Trackers)
+1. **Catalogo `1:1` Leggero**: l'endpoint di catalogo (`/trackers/<modulo>/summary`) restituisce una sola riga snella per titolo. Vietato includere sotto-elementi `1:N` (episodi, sessioni giornaliere, capitoli), trame lunghe (`overview`), citazioni o testi/commenti completi delle recensioni; `credits_summary` mantiene i soli campi letti dai filtri locali.
+2. **Scheda Dettaglio On-Demand (`['trackers', '<modulo>-detail', id]`)**: trame, recensioni complete, citazioni ed eventuali sotto-elementi `1:N` si caricano solo all'apertura della scheda su chiave separata dal catalogo (header e copertina compaiono subito a 0ms dal riepilogo in cache). Se le schede aperte di recente devono essere consultabili offline, usare `gcTime: 7 giorni` + limite LRU in IndexedDB e mostrare l'avviso offline con `!detailData && (isDetailError || detailFetchStatus === 'paused')`.
+3. **Storici / Diari / Timeline / Feed a Cursore**: ogni vista cronologica che cresce nel tempo usa paginazione keyset lato server (`useInfiniteQuery`, **mai `OFFSET`**), confini del giorno `Europe/Rome` calcolati in Python, deduplicazione per ID lato client, salvataggio offline della sola prima pagina e `resetQueries` sulle azioni di massa.
 
-### B. Pattern da Attivare Quando Serve
-- **Scheda Dettaglio On-Demand (`['trackers', '<modulo>-detail', id]`)**: *quando la scheda ha trame, recensioni complete o sotto-elementi esclusi dal riepilogo*. Header e copertina si mostrano subito dal riepilogo in cache; se la scheda deve funzionare offline per i titoli recenti, impostare `gcTime: 7 giorni` + limite LRU in IndexedDB e mostrare l'avviso offline con `!detailData && (isDetailError || detailFetchStatus === 'paused')`.
-- **Risposte Canoniche delle Mutazioni (`0 GET`)**: *quando le azioni utente (spunta visto, avanzamento lettura, voto rapido) sono frequenti*, l'endpoint restituisce `{ <modulo>_summary, ... }` per allineare le cache in memoria senza refetch.
-- **Coda HTTP FIFO per Singolo Titolo**: *solo quando l'utente può eseguire più tap rapidi consecutivi sullo stesso titolo* (es. episodi di una serie); non aggiungerla dove le azioni ripetute al secondo non sono un caso reale.
-- **Test di Parità**: *quando un calcolo di stato/progresso o ordinamento esiste sia sul server sia nell'aggiornamento ottimistico client*, condividere una fixture JSON unica tra `pytest` e `Vitest`.
+### Livello 2 — Azioni Rapide (Quando ci sono azioni frequenti e ripetute sullo stesso titolo)
+- **Aggiornamento Ottimistico a `0ms`**: aggiornamento istantaneo delle cache coinvolte in `onMutate` con rollback (o riallineamento a fine coda `dirtyAfterError`) in `onError`.
+- **Risposte Canoniche `0 GET`**: l'endpoint di mutazione restituisce `{ <modulo>_summary, ... }` (ed eventuale voce di storico/diario) applicati direttamente in cache in `onSuccess`, senza `invalidateQueries` in `onSettled`.
+- **Coda HTTP FIFO per Singola Entità**: serializza le richieste ravvicinate sullo stesso titolo lasciando viaggiare in parallelo quelle su titoli diversi (accompagnata da fixture JSON di parità condivisa `pytest` ↔ `Vitest` quando il calcolo vive su entrambi i lati).
+
+### Livello 3 — Conti Pre-Calcolati (`SOLO` per migliaia di elementi figli aggiornati anche da fonti esterne)
+> [!IMPORTANT]
+> **Il Livello 3 non va MAI introdotto senza misure reali (benchmark / stress test) che lo giustifichino.** Serve esclusivamente quando lo stato di un titolo dipende dal conteggio di migliaia di elementi figli che mutano anche da sincronizzazioni esterne (come gli episodi Serie TV da TMDB).
+
+Quando giustificato dai numeri, il Livello 3 adotta lo schema di riferimento della **`v15.9.11` Serie TV** ([`docs/plans/v15_9_11_user_series_progress_plan.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/plans/v15_9_11_user_series_progress_plan.md)):
+- **Tabella di progresso con soli dati indipendenti dalla data** (gli stati/sezioni che dipendono dalla data odierna si derivano in lettura a 0 scritture al cambio giorno).
+- **Trigger di dirty marking minimali** (`INSERT ... ON CONFLICT` nella sola tabella `dirty` con confronto `IS DISTINCT FROM` sulle colonne rilevanti) dotati di **interruttore d'emergenza** (`DISABLE/ENABLE TRIGGER` + GUC).
+- **Tre modalità runtime senza deploy (`shadow` / `table` / `legacy`)**, con `now_utc` condiviso in `shadow` e **fallback automatico anti-500** da `table` a `legacy` in caso di errore o timeout.
+- **Controllo notturno periodico** di coerenza/pulizia orfani + **riquadro diagnostico nel pannello Admin** con checklist di promozione `shadow → table`.
+
+### Mappa di Applicazione per Tracker (Esempi)
+
+| Tracker | Livello | Note Applicative |
+| :--- | :--- | :--- |
+| **Serie TV** | **1 + 2 + 3** | Migliaia di episodi figli aggiornati anche da TMDB (validato con stress test da 100.000 episodi in `v15.9.11`). |
+| **Film** | **1 (+ 2 per la spunta)** | Nessun elemento figlio; livello 2 limitato all'aggiornamento ottimistico e risposta canonica `0 GET` sulla spunta visto. |
+| **Libri** | **1 + 2** | Avanzamento frequente di pagine/% e sessioni di lettura ripetute sullo stesso libro. |
+| **Videogiochi** | **1 (+ 2)** | Aggiornamenti rapidi di stato/sessioni utente senza migliaia di sotto-elementi esterni. |
+| **Manga / Fumetti** | **1 + 2 *(da valutare se 3)*** | Valutare il Livello 3 **solo dopo misure reali**, qualora migliaia di capitoli arrivino e si aggiornino da API esterne. |
 
 ---
 
