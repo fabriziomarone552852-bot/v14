@@ -851,3 +851,9 @@ from backend.domains.trackers.book_models import (  # noqa: E402, F401
     UserBookReadingSession,
     UserBookTracking,
 )
+from backend.domains.trackers.progress_models import (  # noqa: E402, F401
+    SeriesProgressCheckRun,
+    SeriesProgressMismatchLog,
+    UserSeriesProgress,
+    UserSeriesProgressDirty,
+)

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, selectinload
 from backend.core import deps
 from backend.core.sequence_sync import sync_all_table_sequences
 from backend.domains.admin import service
+from backend.domains.admin.series_progress_router import series_progress_admin_router
 from backend.domains.categories.models import UserCategory
 from backend.domains.config.models import Config
 from backend.domains.countdowns.models import Countdown
@@ -39,6 +40,7 @@ router = APIRouter(
     tags=["admin"],
     dependencies=[Depends(deps.require_superuser)],
 )
+router.include_router(series_progress_admin_router)
 
 
 class AdminUserItem(BaseModel):

@@ -119,6 +119,20 @@ def load_progress_and_watch_counts_for_metas(
                 )
                 .group_by(UserEpisodeLog.episode_id)
             )
+        elif len(series_ids) <= 400:
+            agg_stmt = (
+                select(
+                    UserEpisodeLog.episode_id,
+                    func.count(),
+                    func.max(UserEpisodeLog.watched_at),
+                )
+                .join(TMDBEpisode, TMDBEpisode.id == UserEpisodeLog.episode_id)
+                .where(
+                    UserEpisodeLog.user_id == user_id,
+                    TMDBEpisode.series_tmdb_id.in_(series_ids),
+                )
+                .group_by(UserEpisodeLog.episode_id)
+            )
         else:
             agg_stmt = (
                 select(

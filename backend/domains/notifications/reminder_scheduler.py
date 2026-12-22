@@ -26,6 +26,9 @@ from backend.domains.notifications.reminder_types import (
 from backend.domains.tasks.models import Task
 from backend.domains.time_capsules.models import TimeCapsule
 from backend.domains.time_capsules.service import deliver_due_capsules_for_user
+from backend.domains.trackers.series_progress_jobs import (
+    maybe_run_nightly_series_progress_check,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -291,6 +294,12 @@ def _run_tick_sync() -> None:
             )
     except Exception as exc:
         logger.warning("[SCHEDULER] Errore nel ciclo promemoria: %s", exc)
+        db.rollback()
+
+    try:
+        maybe_run_nightly_series_progress_check(db)
+    except Exception as exc:
+        logger.warning("[SCHEDULER] Errore nel controllo notturno progressi Serie TV: %s", exc)
         db.rollback()
     finally:
         db.close()

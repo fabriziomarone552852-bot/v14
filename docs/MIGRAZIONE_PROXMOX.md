@@ -14,6 +14,28 @@ Questo documento traccia l'architettura attiva di **Vita** su **Proxmox** (migra
 
 ---
 
+## 🚀 Deploy Ordinario Aggiornamenti & Backfill Progressi Serie TV (`v15.9.11+`)
+
+Per ogni rilascio ordinario sull'LXC App (`192.168.11.14`), dopo aver copiato i nuovi `vxame14_backend.tar` e `vxame14_frontend.tar` in `/opt/docker-apps/vita`:
+```bash
+cd /opt/docker-apps/vita
+bash deploy_proxmox.sh
+```
+
+### Backfill Una Tantum post-deploy `v15.9.11` (`user_series_progress`)
+Subito dopo il deploy della `v15.9.11` (in PuTTY sull'LXC App `192.168.11.14`, oppure cliccando **"⚡ Popola / Verifica Ora"** nel riquadro **"Progressi Serie TV"** in *Admin → Diagnostica & System Health*):
+```bash
+docker exec vita_backend python -m backend.scripts.backfill_series_progress
+```
+Output atteso (`< 1 s`):
+```text
+[Backfill Progressi Serie TV] Avvio controllo e popolamento completo...
+[Backfill Progressi Serie TV] Completato in 0.XX s | Utenti: N | Serie controllate/popolate: ... | Discrepanze corrette: ... | Orfani rimossi: ...
+[Backfill Progressi Serie TV] OK (esito registrato in series_progress_check_runs).
+```
+
+---
+
 ## ⏪ Rollback Rapido alla Versione Precedente (`rollback_proxmox.sh`)
 
 Ogni esecuzione di `deploy_proxmox.sh` salva automaticamente i container in uso sotto i tag `vxame14_backend:previous` e `vxame14_frontend:previous` prima di caricare i nuovi `.tar`.  

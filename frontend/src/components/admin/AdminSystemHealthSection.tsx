@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import type { SystemDiagnosticsData } from '@/api/adminApi';
 import { fetchSystemDiagnosticsAdmin } from '@/api/adminApi';
 import { extractErrorMessage } from '@/utils/errorUtils';
+import { AdminSeriesProgressCard } from './health/AdminSeriesProgressCard';
 
 export const AdminSystemHealthSection: React.FC = () => {
   const [diagData, setDiagData] = useState<SystemDiagnosticsData | null>(null);
@@ -98,6 +99,9 @@ export const AdminSystemHealthSection: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Progressi Serie TV (v15.9.11: Shadow / Table O(1) / Legacy) */}
+      <AdminSeriesProgressCard />
 
       {/* Info Server & Piattaforma */}
       <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">

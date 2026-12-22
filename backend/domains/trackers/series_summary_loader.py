@@ -30,7 +30,9 @@ from backend.domains.trackers.schemas import (
 from backend.domains.trackers.series_progress import (
     SeriesMetaInput,
     SeriesProgressResult,
-    load_progress_and_watch_counts_for_metas,
+)
+from backend.domains.trackers.series_progress_reader import (
+    load_progress_for_metas_configured,
 )
 from backend.domains.users.models import User
 
@@ -123,8 +125,19 @@ def _assemble_summaries_from_core_rows(
     *,
     precomputed_progress: Optional[Dict[int, SeriesProgressResult]] = None,
     now_utc: Optional[datetime] = None,
+    is_full_library: bool = True,
 ) -> List[SeriesSummaryResponse]:
     if not core_rows:
+        if precomputed_progress is None and is_full_library:
+            load_progress_for_metas_configured(
+                db,
+                user_id,
+                [],
+                endpoint_name="series_summary",
+                now_utc=now_utc,
+                include_platforms=True,
+                is_full_library=True,
+            )
         return []
 
     series_ids = [int(r.tmdb_id) for r in core_rows]
@@ -143,8 +156,14 @@ def _assemble_summaries_from_core_rows(
             )
             for r in core_rows
         ]
-        progress_map, _ = load_progress_and_watch_counts_for_metas(
-            db, user_id, metas, now_utc=now_utc, include_platforms=True
+        progress_map, _ = load_progress_for_metas_configured(
+            db,
+            user_id,
+            metas,
+            endpoint_name="series_summary",
+            now_utc=now_utc,
+            include_platforms=True,
+            is_full_library=is_full_library,
         )
 
     conn = db.connection()
@@ -330,6 +349,7 @@ def load_series_summaries_for_trackings(
         core_rows,
         precomputed_progress=precomputed_progress,
         now_utc=now_utc,
+        is_full_library=False,
     )
 
 

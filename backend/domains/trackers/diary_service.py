@@ -43,8 +43,10 @@ from backend.domains.trackers.series_progress import (
     SeriesProgressResult,
     WatchStatsMap,
     ensure_utc_datetime,
-    load_progress_and_watch_counts_for_metas,
     load_progress_batch,
+)
+from backend.domains.trackers.series_progress_reader import (
+    load_progress_for_metas_configured,
 )
 from backend.domains.trackers.series_summary_loader import (
     load_series_summaries_for_trackings,
@@ -209,6 +211,15 @@ def get_diary_next(
         .where(UserSeriesTracking.user_id == current_user.id)
     ).all()
     if not rows:
+        load_progress_for_metas_configured(
+            db,
+            current_user.id,
+            [],
+            endpoint_name="diary_next",
+            now_utc=now_utc,
+            include_platforms=False,
+            is_full_library=True,
+        )
         return []
 
     metas: List[SeriesMetaInput] = []
@@ -257,12 +268,14 @@ def get_diary_next(
             )
         )
 
-    progress_map, watch_stats = load_progress_and_watch_counts_for_metas(
+    progress_map, watch_stats = load_progress_for_metas_configured(
         db,
         current_user.id,
         metas,
+        endpoint_name="diary_next",
         now_utc=now_utc,
         include_platforms=False,
+        is_full_library=True,
     )
     return _assemble_diary_cards_from_lite_series(
         db,

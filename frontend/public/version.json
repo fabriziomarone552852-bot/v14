@@ -1,5 +1,5 @@
 {
-    "version":  "15.9.10.1",
-    "driveUrl":  "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
-    "notes":  "Aggiornamenti del server resi piÃ¹ sicuri e senza interruzioni, con protezione automatica del database"
+  "version": "15.9.11",
+  "driveUrl": "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
+  "notes": "Apertura di Catalogo Serie TV e Diario Mobile ancora più rapida su librerie grandi grazie alla nuova tabella dei progressi pre-calcolati con verifica automatica e diagnostica Admin"
 }

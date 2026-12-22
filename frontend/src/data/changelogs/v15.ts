@@ -3,11 +3,30 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.11',
+    version: '15.9.11',
+    date: 'Dicembre 2026',
+    title: 'Tabella Progressi Serie TV O(1), Modalità Shadow & Diagnostica Admin',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Apertura ancora più rapida e scalabile di Catalogo Serie TV e Diario Mobile su librerie molto grandi grazie alla nuova tabella pre-calcolata dei progressi per serie.',
+      'Rilascio progressivo a zero rischi: verifica automatica in modalità Shadow, fallback trasparente al calcolo precedente e pannello diagnostico Admin con cambio modalità senza riavvio.',
+    ],
+    features: [
+      'Diagnostica Admin "Progressi Serie TV" (`AdminSystemHealthSection`): stato live dei 10 trigger DB, copertura `user_series_progress`, contatori differenze Shadow e fallback, esito dell\'ultimo controllo notturno (`04:15`), checklist di promozione `Shadow → Table`, pulsante di verifica/backfill immediata e selettore modalità runtime (`shadow` / `table` / `legacy`) con conferma.',
+    ],
+    improvements: [
+      'Tabella `user_series_progress` & Trigger Minimali di Dirty Marking (`c1d2e3f4a5b6`): salvataggio dei soli fatti indipendenti dal calendario, trigger statement-level `IS DISTINCT FROM` con doppio interruttore d\'emergenza, coordinamento concorrente `advisory_xact_lock` con `lock_timeout` non bloccante (3s), pulizia automatica degli orfani e job notturno di coerenza alle `04:15 Europe/Rome`.',
+    ],
+    fixes: [],
+  },
+  {
     id: 'v15.9.10.1',
     version: '15.9.10.1',
     date: 'Dicembre 2026',
     title: 'Aggiornamenti & Avvio Sicuro del Server senza Interruzioni',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Aggiornamenti del server a zero disservizio: le verifiche e le migrazioni del database avvengono prima del riavvio, lasciando attiva la versione precedente in caso di imprevisti.',
