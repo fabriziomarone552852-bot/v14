@@ -293,19 +293,40 @@ def get_user_quotes_extended(db: Session, user_id: int) -> List[Tuple[TVQuote, T
     return list(db.execute(stmt).all())
 
 
-def get_dashboard_stats(db: Session, user_id: int) -> dict:
-    """Ritorna: statistiche annuali e i 3 indicatori top bar (100% Index Scan, zero Seq Scan)."""
+def get_dashboard_stats(
+    db: Session,
+    user_id: int,
+    *,
+    now_utc: Optional[datetime] = None,
+) -> dict:
+    """Ritorna: statistiche annuali e i 3 indicatori top bar (100% Index Scan, solo serie in libreria)."""
     from datetime import datetime, timezone
     from zoneinfo import ZoneInfo
     from sqlalchemy import func
 
     rome_tz = ZoneInfo("Europe/Rome")
-    current_year = datetime.now(rome_tz).year
+    ref_now = (
+        now_utc.astimezone(rome_tz)
+        if now_utc is not None and now_utc.tzinfo is not None
+        else (
+            now_utc.replace(tzinfo=timezone.utc).astimezone(rome_tz)
+            if now_utc is not None
+            else datetime.now(rome_tz)
+        )
+    )
+    current_year = ref_now.year
     year_start_utc = datetime(current_year, 1, 1, 0, 0, 0, tzinfo=rome_tz).astimezone(timezone.utc)
     next_year_utc = datetime(current_year + 1, 1, 1, 0, 0, 0, tzinfo=rome_tz).astimezone(timezone.utc)
 
     ep_count = db.scalar(
-        select(func.count(UserEpisodeLog.id)).where(
+        select(func.count(UserEpisodeLog.id))
+        .join(TMDBEpisode, TMDBEpisode.id == UserEpisodeLog.episode_id)
+        .join(
+            UserSeriesTracking,
+            (UserSeriesTracking.user_id == UserEpisodeLog.user_id)
+            & (UserSeriesTracking.series_tmdb_id == TMDBEpisode.series_tmdb_id),
+        )
+        .where(
             UserEpisodeLog.user_id == user_id,
             UserEpisodeLog.watched_at.is_not(None),
             UserEpisodeLog.watched_at >= year_start_utc,
@@ -340,30 +361,36 @@ def get_dashboard_stats(db: Session, user_id: int) -> dict:
         else None
     )
 
-    # Ultimo Episodio (top-1 index walk su ix_tv_ep_logs_user_watched con watched_at IS NOT NULL;
-    # fallback a id DESC solo se l'utente ha unicamente log storici senza data)
-    last_ep_id = db.scalar(
-        select(UserEpisodeLog.episode_id)
+    # Ultimo Episodio su serie attualmente in libreria (TRACKERS-066: JOIN user_series_tracking)
+    last_ep = db.execute(
+        select(TMDBSeries.title, TMDBEpisode.season_number, TMDBEpisode.episode_number)
+        .select_from(UserEpisodeLog)
+        .join(TMDBEpisode, TMDBEpisode.id == UserEpisodeLog.episode_id)
+        .join(
+            UserSeriesTracking,
+            (UserSeriesTracking.user_id == UserEpisodeLog.user_id)
+            & (UserSeriesTracking.series_tmdb_id == TMDBEpisode.series_tmdb_id),
+        )
+        .join(TMDBSeries, TMDBSeries.tmdb_id == TMDBEpisode.series_tmdb_id)
         .where(UserEpisodeLog.user_id == user_id, UserEpisodeLog.watched_at.is_not(None))
         .order_by(UserEpisodeLog.watched_at.desc(), UserEpisodeLog.id.desc())
         .limit(1)
-    )
-    if last_ep_id is None:
-        last_ep_id = db.scalar(
-            select(UserEpisodeLog.episode_id)
+    ).first()
+    if last_ep is None:
+        last_ep = db.execute(
+            select(TMDBSeries.title, TMDBEpisode.season_number, TMDBEpisode.episode_number)
+            .select_from(UserEpisodeLog)
+            .join(TMDBEpisode, TMDBEpisode.id == UserEpisodeLog.episode_id)
+            .join(
+                UserSeriesTracking,
+                (UserSeriesTracking.user_id == UserEpisodeLog.user_id)
+                & (UserSeriesTracking.series_tmdb_id == TMDBEpisode.series_tmdb_id),
+            )
+            .join(TMDBSeries, TMDBSeries.tmdb_id == TMDBEpisode.series_tmdb_id)
             .where(UserEpisodeLog.user_id == user_id)
             .order_by(UserEpisodeLog.id.desc())
             .limit(1)
-        )
-    last_ep = (
-        db.execute(
-            select(TMDBSeries.title, TMDBEpisode.season_number, TMDBEpisode.episode_number)
-            .join(TMDBEpisode, TMDBEpisode.series_tmdb_id == TMDBSeries.tmdb_id)
-            .where(TMDBEpisode.id == last_ep_id)
         ).first()
-        if last_ep_id is not None
-        else None
-    )
     last_ep_str = f"{last_ep[0]} S{last_ep[1]:02}E{last_ep[2]:02}" if last_ep else None
 
     # Ultima Completata (top-1 index lookup + PK lookup)

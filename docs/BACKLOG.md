@@ -16,8 +16,8 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 | **INFRA-006** | Esclusione file `.env*` dall'immagine `vxame14_backend` via `.dockerignore` (coordinata con `INFRA-003` e `/opt/vita/.env`) | **`v15.9.1x`** | `infra` / security | 🔴 Da Eseguire | — | 🔴 **Alta** |
 | **INFRA-007** | Endpoint dedicato `GET /health` per controlli di salute & valutazione disattivazione `/docs` in produzione | **`v15.9.1x`** | `infra` / backend | 🔴 Da Implementare | — | 🟡 **Media** |
 | **INFRA-008** | Backup Sicuro Keystore Firma APK (`smartagenda.keystore`), Rimozione Credenziali da `build.gradle` & Valutazione Build Release | **`v15.9.1x`** | `mobile` / security | — | 🔴 Da Eseguire | 🔴 **Alta** |
-| **TRACKERS-066** | Riscrittura SQL `full-stats` & Esclusione Visioni di Serie Rimosse dalla Libreria da `/series/stats` e `/series/full-stats` *(Decisione presa)* | **`v15.9.12`** | `trackers` / stats | 🔴 Da Implementare | — | 🟡 **Media-Alta** |
 | **TRACKERS-068** | Cache 24h Generi/Provider TMDB (Film & Serie) con Fallback Anti-500, Timeout Uniformi & Logging Esplicito Backfill Runtime | `Versione Film` | `trackers` / tmdb | 🔴 Da Implementare | — | 🟡 **Media-Alta** |
+| **TRACKERS-069** | Statistiche Film (`movie_stats_service.py`): Conversione Fuso `Europe/Rome`, Esclusione Mezzanotti Sintetiche (`00:00:00.000`) da `by_hour` & Esclusione Film Rimossi | `Versione Film` | `trackers` / movies | 🔴 Da Implementare | — | 🟡 **Media-Alta** |
 | **TRACKERS-065** | Pulizia Post-Split Serie TV (rimozione `GET /trackers/series` legacy), Job Sync Server-Side Crediti/Provider & Riepilogo Leggero Film + Notifiche | `v15.9.1x / v15.10.0` | `trackers` / performance | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
 | **TRACKERS-056** | Homepage Trackers: Feed Update Amici (Film visti, Serie viste/completate, Libri letti, ecc.) | `v15.x` | `trackers` / social | 🔴 Da Strutturare | 🔴 Da Implementare | 🔴 **Alta** |
 | **TRACKERS-051** | Possesso & Collocazione Media (Film & Libri: Piattaforma/PC/Supporto, Organizer Librerie & Scaffali, Prestiti) | `v15.x / Media` | `trackers` / media | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
@@ -50,7 +50,7 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 
 ## 📺 1. Media & Trackers (Libri, Serie TV & Funzionalità Evolutive)
 
-> 🗄️ **Moduli Serie TV, Film, Libri & Ottimizzazioni Scalabilità Serie TV Completati**: I moduli completi delle **Serie TV**, dei **Film** e dei **Libri** (`FEAT-004 (Libri)`), tutte le standardizzazioni Trackers (`TRACKERS-062`, `TRACKERS-063` — [`docs/TRACKERS_STYLE_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/TRACKERS_STYLE_GUIDE.md)) e l'intero ciclo di scalabilità fino a 100.000 episodi — **Split Catalogo & Diario Paginato** (`TRACKERS-064`, `v15.9.9`), **Query Core Scalari, Indici SQL & Calendario Visioni Raggruppato** (`PERF-002`, `v15.9.9.1`–`v15.9.10`) e **Tabella Progressi Serie TV `O(1)` (`user_series_progress`) con Dirty Marking, Modalità Shadow & Diagnostica Admin** (`TRACKERS-067`, `v15.9.11`) — sono stati completati con successo e archiviati in dettaglio in [`docs/BACKLOG_ARCHIVE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/BACKLOG_ARCHIVE.md).
+> 🗄️ **Moduli Serie TV, Film, Libri & Ottimizzazioni Scalabilità Serie TV Completati**: I moduli completi delle **Serie TV**, dei **Film** e dei **Libri** (`FEAT-004 (Libri)`), tutte le standardizzazioni Trackers (`TRACKERS-062`, `TRACKERS-063` — [`docs/TRACKERS_STYLE_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/TRACKERS_STYLE_GUIDE.md)) e l'intero ciclo di scalabilità fino a 100.000 episodi — **Split Catalogo & Diario Paginato** (`TRACKERS-064`, `v15.9.9`), **Query Core Scalari, Indici SQL & Calendario Visioni Raggruppato** (`PERF-002`, `v15.9.9.1`–`v15.9.10`), **Tabella Progressi Serie TV `O(1)` (`user_series_progress`) con Dirty Marking, Modalità Shadow & Diagnostica Admin** (`TRACKERS-067`, `v15.9.11`) e **Riscrittura SQL `O(1)` Statistiche Serie TV `full-stats`, Esclusione Serie Rimosse & Allineamento Fuso `Europe/Rome`** (`TRACKERS-066`, `v15.9.12`) — sono stati completati con successo e archiviati in dettaglio in [`docs/BACKLOG_ARCHIVE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/BACKLOG_ARCHIVE.md).
 
 ### [TRACKERS-068] Cache 24h Generi/Piattaforme TMDB, Resilienza Timeout & Log Esplicito Backfill Runtime *(Target: Futura Versione Film)*
 - **Descrizione**: Durante una perdita temporanea di raggiungibilità verso `api.themoviedb.org`, `GET /trackers/movies/genres` e `GET /trackers/movies/providers` (così come gli equivalenti Serie TV) rispondono `500 Internal Server Error` (`httpx.ConnectTimeout`), e il job di backfill durate logga `Backfill runtime fallito per serie <id>:` con messaggio vuoto (poiché `str(ConnectTimeout)` è `""`):
@@ -59,17 +59,19 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
   3. **Log Diagnostici Espliciti nel Backfill**: registrare `f"{type(exc).__name__}: {exc!r}"` nei warning del backfill runtime e degli altri sync TMDB così che la causa del fallimento sia sempre leggibile nei log.
 - **Stato**: 🔴 Da Implementare *(Backend — Target: futura versione Film)*.
 
+### [TRACKERS-069] Statistiche Film (`movie_stats_service.py`): Fuso Orario `Europe/Rome` & Esclusione Mezzanotti Sintetiche *(Target: Futura Versione Film)*
+- **Descrizione**: La verifica in sola lettura su [`backend/domains/trackers/movie_stats_service.py`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/backend/domains/trackers/movie_stats_service.py) ha confermato gli stessi problemi di fuso orario corretti in `v15.9.12` per le Serie TV:
+  1. **Fuso Orario `Europe/Rome`**: `get_movie_dashboard_stats` e `get_movie_full_stats` (`normalize_period_bounds`, `by_hour`, `by_day` / `strftime("%A")`, `personal_records`, `time_trend` e `watchlist_forecast`) operano oggi in `UTC` anziché in `Europe/Rome` (ora legale compresa).
+  2. **Visioni Senza Orario Reale (`00:00:00.000`)**: i film importati da Letterboxd o inseriti con sola data `YYYY-MM-DD` (salvati a `00:00:00.000 UTC` o `Europe/Rome`) vanno esclusi da `viewing_habits.by_hour` mantenendoli in giorni, mesi, totali e record.
+  3. **Allineamento Libreria & Query SQL**: valutare contestualmente allineamento su `user_movie_tracking` e aggregazione leggera nello split Film (`MovieSummary`).
+- **Stato**: 🔴 Da Implementare *(Backend — Target: futura versione Film)*.
+
 ### [TRACKERS-065] Pulizia Post-Split Serie TV, Job Sync Server-Side & Riepilogo Film *(Target: v15.10.x)*
 - **Descrizione**: Dopo il completamento dello split catalogo/Diario Serie TV (`TRACKERS-064` in `v15.9.9`, archiviato in [`docs/BACKLOG_ARCHIVE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/BACKLOG_ARCHIVE.md)), completare le evoluzioni successive:
   1. **Rimozione Endpoint Legacy**: eliminare `GET /trackers/series` monolitico una volta consolidata la `v15.9.9` su tutti i dispositivi.
   2. **Sync Crediti & Piattaforme Lato Server**: spostare il backfill periodico di `credits_summary` e `watch_providers` in un job schedulato del backend anziché guidarlo dal client mobile.
   3. **Valutazione Riepilogo Leggero Film**: misurare se i ~984 KB GZip del catalogo Film su librerie molto ampie beneficiano di un riepilogo leggero analogo a `/series/summary`.
 - **Stato**: 🔴 Da Strutturare / Da Implementare *(Backend & Frontend — Target: `v15.10.x`)*.
-
-### [TRACKERS-066] Riscrittura SQL `full-stats` & Esclusione Visioni di Serie Rimosse dalla Libreria *(Target: v15.9.12 — Decisione Presa)*
-- **Decisione confermata**: **Le visioni delle serie rimosse dalla libreria utente NON devono essere contate nelle statistiche** (né in `GET /trackers/series/stats` né in `GET /trackers/series/full-stats`), allineando i contatori statistici a Diario e Catalogo (`INNER JOIN user_series_tracking`), pur continuando a preservare i record grezzi in `tv_user_episode_logs` nel caso l'utente riaggiunga la serie in futuro.
-- **Implementazione prevista**: nella **`v15.9.12`** insieme alla riscrittura in aggregazioni SQL di `GET /trackers/series/full-stats`, accompagnata da test automatici di parità vecchio/nuovo sui profili `dana.darc` e `stress_series` su `test-smart` (PostgreSQL 17).
-- **Stato**: 🔴 Da Implementare *(Backend — Target: `v15.9.12`)*.
 
 ### [TRACKERS-056] Homepage Trackers — Feed Attività & Update Amici *(Target: v15.x.x)*
 - **Descrizione**: Pagina principale unificata dell'area Trackers pensata come vetrina e feed sociale in tempo reale delle attività degli amici (nel rispetto dei permessi di visibilità):

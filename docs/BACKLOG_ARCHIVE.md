@@ -8,6 +8,7 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-066** | Riscrittura SQL `O(1)` Statistiche Serie TV v15.9.12 (`GET /trackers/series/full-stats` a 8 query aggregate costanti e zero ORM, Esclusione Visioni di Serie Rimosse da `/series/stats` e `/series/full-stats`, Allineamento Fuso `Europe/Rome` & Esclusione Mezzanotti Sintetiche `00:00:00.000` da `by_time`) | `trackers` / stats & perf | 🟢 Completato | 🟢 Supportato | Dicembre 2026 |
 | **TRACKERS-067** | Tabella Progressi Serie TV `O(1)` v15.9.11 (`user_series_progress` con dati indipendenti dalla data, 10 Trigger Minimali di Dirty Marking con doppio interruttore d'emergenza, Modalità Shadow a `now_utc` condiviso, Fallback anti-500, Advisory Lock `3s`, Job `04:15` & Diagnostica Admin Desktop con Checklist Promozione) | `trackers` & `admin` / perf | 🟢 Completato | 🟢 Completato (Admin Desktop) | Dicembre 2026 |
 | **INFRA-009** | Deploy & Avvio Sicuro Proxmox v15.9.10.1 (`container_entrypoint.py` con attesa DB 60s, `--migrate-only`, `[BOOT][COMPAT]`, tag `:previous` + `rollback_proxmox.sh`), Disattivazione Config QNAP Produzione & Nuovo DB di Test Isolato `test-smart` su PostgreSQL 17 Proxmox (`vita_test`) | `infra` / deploy & db | 🟢 Completato | 🟢 Supportato | Dicembre 2026 |
 | **PERF-002** | Turbo Serie TV & Stress Test 100k Episodi v15.9.9.1–v15.9.10 (Indici SQL `9f10b2c4e6a8`, Query Core Scalari + `TypeAdapter.dump_json`, Prima Pagina Diario `O(1)`, Pagine `intra_day` veloci, Code Spunte `dirtyAfterError` & Calendario Visioni Raggruppato `> 25` ep Desktop/Mobile) | `trackers` / fullstack & perf | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
@@ -143,6 +144,19 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-066] Riscrittura SQL `O(1)` Statistiche Serie TV (`full-stats`), Esclusione Serie Rimosse & Allineamento `Europe/Rome` (🟢 Completato — v15.9.12)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Riscrittura SQL `O(1)` Senza Idratazione ORM (`series_stats_queries.py`, `series_stats_rewatch_queries.py`, `series_stats_temporal.py`, `series_stats_service.py`)**:
+  - `GET /trackers/series/full-stats` riscritto in **8 query SQL aggregate costanti (`O(1)`)** compatibili PostgreSQL 17 e SQLite 3, zero `AT TIME ZONE` in SQL e zero caricamento di oggetti ORM `TMDBEpisode` / `UserEpisodeLog`.
+  - **Misure A/B a 3 giri alternati su PG17 `test-smart` (parità `21/21` campi bit-per-bit)**: su `dana.darc` (`216` serie / `10.489` visioni) `5.556,9 → 752,6 ms` (`-86,5%`, `7,38×`, RAM `44,8 → 0,5 MB`); su `stress_series` (`1.500` serie / `100.000` episodi / `80.500` visioni) `26.712,5 → 1.956,6 ms` (`-92,7%`, `13,65×`, `< 2.000 ms` anche in Wi-Fi, RAM `295,1 → 6,9 MB`).
+- **Esclusione Serie Rimosse dalla Libreria (`repository.py` + `series_stats_queries.py`)**:
+  - `INNER JOIN user_series_tracking` applicato sia a `GET /trackers/series/stats` sia a `GET /trackers/series/full-stats`, allineando tutti i contatori a Diario e Catalogo pur preservando i log grezzi nel database.
+- **Fuso Orario `Europe/Rome` & Esclusione Mezzanotti Sintetiche**:
+  - Raggruppamento per ora UTC in SQL + conversione Python `ZoneInfo("Europe/Rome")` (ora legale inclusa) su `viewing_habits`, `time_trend`, `personal_records`, `graveyard.abandoned_date`, `watchlist_forecast` e confini `start_date`/`end_date` (`rome_day_bounds_utc`), escludendo da `viewing_habits.by_time` le sole mezzanotti sintetiche (`00:00:00.000000` UTC o `Europe/Rome`).
+
+---
 
 ### [TRACKERS-067] Tabella Progressi Serie TV `O(1)` (`user_series_progress`), Modalità Shadow & Diagnostica Admin (🟢 Completato — v15.9.11)
 

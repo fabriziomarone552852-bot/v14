@@ -3,11 +3,30 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.12',
+    version: '15.9.12',
+    date: 'Dicembre 2026',
+    title: 'Statistiche Serie TV Istantanee in SQL & Allineamento Ora Italiana',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Apertura istantanea della finestra Statistiche Serie TV su librerie di qualsiasi dimensione grazie al nuovo calcolo aggregato direttamente sul database.',
+      'Statistiche, fasce orarie e giorno record ora allineati all\'ora italiana e alle sole serie presenti nella propria libreria.',
+    ],
+    features: [],
+    improvements: [
+      'Statistiche Serie TV (`GET /trackers/series/full-stats` & `/series/stats`): riscrittura completa con aggregazioni SQL a numero costante di query (`O(1)`, zero caricamento ORM di episodi e visioni) ed esclusione automatica delle visioni appartenenti a serie rimosse dalla libreria (`TRACKERS-066`).',
+    ],
+    fixes: [
+      'Statistiche Serie TV: fasce orarie, giorni della settimana, andamento mensile, giorno record e filtro per periodo ora calcolati in ora italiana (`Europe/Rome`, ora legale inclusa), escludendo dalle fasce orarie le visioni importate o registrate con la sola data senza orario reale.',
+    ],
+  },
+  {
     id: 'v15.9.11',
     version: '15.9.11',
     date: 'Dicembre 2026',
     title: 'Tabella Progressi Serie TV O(1), Modalità Shadow & Diagnostica Admin',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Apertura ancora più rapida e scalabile di Catalogo Serie TV e Diario Mobile su librerie molto grandi grazie alla nuova tabella pre-calcolata dei progressi per serie.',

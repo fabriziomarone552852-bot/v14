@@ -1,7 +1,7 @@
 # Piano `v15.9.12` — Riscrittura SQL `full-stats` & Esclusione Serie Rimosse (`TRACKERS-066`)
 
-**Stato**: In attesa di approvazione e commit di partenza su `main`  
-**Versione Target**: `15.9.12` (PATCH di performance & allineamento statistiche su modulo esistente)  
+**Stato**: Approvato (Rev. 2 — include correzione fuso orario `Europe/Rome` + esclusione mezzanotti sintetiche da `by_time`)  
+**Versione Target**: `15.9.12` (PATCH di performance, fix fuso orario & allineamento statistiche su modulo esistente)  
 **Branch / Cartella**: `main` in `c:\Users\Fabrizio\Desktop\app\smart\v14` (nessun `git worktree`)  
 **Migrazioni Alembic**: **Nessuna (`0` migrazioni)** — riusa integralmente gli indici già presenti in produzione (`uq_user_series_tracking_user_series`, `ix_tv_ep_logs_user_episode`, `ix_tv_ep_logs_user_watched`, `ix_tmdb_episodes_series_season_ep`).
 
@@ -63,7 +63,15 @@ Prima di progettare i test di parità, è stata eseguita una verifica **in sola 
 
 ### B. `GET /trackers/series/full-stats` (nuovi moduli `series_stats_queries.py` + `series_stats_service.py`)
 
-Fuso orario verificato su PostgreSQL 17 (`SHOW timezone` = `Etc/UTC`): tutte le aggregazioni data/ora su `watched_at` usano `AT TIME ZONE 'UTC'` su PostgreSQL (e `STRFTIME` UTC su SQLite) per garantire equivalenza esatta con `ensure_utc(log.watched_at)` del vecchio codice e indipendenza dalla configurazione locale del server.
+#### Correzione Fuso Orario `UTC → Europe/Rome` & Visioni Senza Orario Reale (`00:00:00.000`)
+- **Audit del vecchio calcolo ORM (`v15.9.11`)**: mentre `/series/watch-calendar` e `/series/stats` usavano già `Europe/Rome`, in `/series/full-stats` `viewing_habits` (`by_time`, `by_day`, `by_day_episodes`), `time_trend`, `personal_records`, `graveyard.abandoned_date`, `watchlist_forecast` (`today` + `estimated_date`) e i confini del filtro `start_date`/`end_date` (`normalize_period_bounds`) venivano calcolati in `UTC` (`PG TimeZone = Etc/UTC`).
+  - Su `dana.darc` (`10.489` visioni, tutte con secondi/millisecondi reali), il passaggio a `Europe/Rome` corregge la fascia oraria di `3.153` visioni e riallinea il giorno record da `2026-08-13` (`2.689` ep UTC) a **`2026-08-07` (`2.207` ep `Europe/Rome`)**, identico a Calendario Visioni e Diario.
+- **Implementazione senza `AT TIME ZONE` in SQL**:
+  - I confini del filtro `start_date`/`end_date` sono calcolati in Python con `rome_day_bounds_utc` (`[start_utc, end_utc_excl)`).
+  - In SQL si raggruppa per ora UTC intera (`date_trunc('hour', l.watched_at)` su PostgreSQL 17, `STRFTIME('%Y-%m-%dT%H:00:00+00:00', l.watched_at)` su SQLite) senza mai usare `AT TIME ZONE` in SQL, e in Python ogni bucket orario viene convertito in `ZoneInfo("Europe/Rome")` per sommare ora, giorno, giorno della settimana, mese e anno (ora legale inclusa).
+- **Esclusione Mezzanotti Sintetiche (`00:00:00.000`) da `viewing_habits.by_time`**:
+  - Le visioni inserite scegliendo solo una data passata `YYYY-MM-DD` (o importate con sola data) hanno `watched_at` salvato a `00:00:00.000000 UTC` (es. `20` visioni su `54` datate per `fap_distro`; `0` per `dana.darc`) o `00:00:00.000000 Europe/Rome`, mentre le spunte reali dall'app hanno sempre secondi/microsecondi diversi da zero.
+  - La Query 4 conta anche `exact_zero_cnt` (`l.watched_at = date_trunc('hour', l.watched_at)` su PG / `STRFTIME('%M:%f', l.watched_at) = '00:00.000'` su SQLite): quando `utc_dt.hour == 0` oppure `rome_dt.hour == 0`, tali visioni vengono **escluse unicamente da `viewing_habits.by_time`**, continuando a contare regolarmente in giorni, mesi, totali, record e previsioni.
 
 Le 182.500 entità ORM vengono sostituite da **7 query SQL scalari/aggregate a numero fisso**:
 
@@ -77,9 +85,9 @@ Le 182.500 entità ORM vengono sostituite da **7 query SQL scalari/aggregate a n
      - `unwatched_released_minutes = SUM(...)` sugli episodi regolari non visti già usciti secondo `is_episode_released_for_forecast` *(per `watchlist_forecast`)*.
 3. **Query 3 — Totali Rolling (`30d` / `365d`), Minuti Senza Data & Serie Viste nel Periodo**:
    - Singola query aggregata `SUM(CASE WHEN ...)` su `tv_user_episode_logs JOIN tmdb_episodes JOIN user_series_tracking` per `episodes_last_month`, `episodes_last_year`, `minutes_last_year`, e minuti dei log con `watched_at IS NULL` (quando `not period_active`), più `SELECT DISTINCT e.series_tmdb_id` nel periodo quando `period_active = True`.
-4. **Query 4 — Rollup Giorno × Ora UTC (`GROUP BY utc_date, utc_hour`, `<= ~3.000` tuple su 5 anni invece di `80.500` log)**:
-   - Restituisce `(utc_date, utc_hour, ep_count, sum_minutes, MIN(l.id) AS first_log_id)` sui log datati (filtrati sul periodo se `period_active`).
-   - Alimenta in `< 1 ms` in RAM: `time_trend` (tutti i 12 mesi `Gen..Dic` per ogni anno), `viewing_habits` (`by_day`, `by_day_episodes`, `by_time`, `compute_effective_period_days`, `compute_weekday_averages_ita`), `personal_records` (`max_episodes_in_day`, `max_episodes_day` con tie-break identico sull'ordine di primo inserimento `MIN(first_log_id)`) e la quota datata di `total_watch_time`.
+4. **Query 4 — Rollup Ora UTC (`GROUP BY date_trunc('hour', watched_at)`, `<= ~3.500` tuple su 5 anni, zero `AT TIME ZONE` in SQL)**:
+   - Restituisce `(hour_bucket_utc, ep_count, sum_minutes, MIN(l.id) AS first_log_id, exact_zero_cnt)` sui log datati (filtrati su `[start_utc, end_utc_excl)` se `period_active`), e converte ogni bucket in Python con `ZoneInfo("Europe/Rome")`.
+   - Alimenta in `< 1 ms` in RAM: `time_trend` (tutti i 12 mesi `Gen..Dic` per ogni anno italiano), `viewing_habits` (`by_day`, `by_day_episodes` in `Europe/Rome`, e `by_time` escludendo le mezzanotti sintetiche `00:00:00.000` `UTC`/`Europe/Rome`), `personal_records` (`max_episodes_in_day`, `max_episodes_day` in `Europe/Rome`) e la quota datata di `total_watch_time`.
 5. **Query 5 — Rollup Prima Visione vs Rewatch (`CTE per_episode` con `GROUP BY l.episode_id`)**:
    - Per ogni episodio visto di serie tracciate calcola `cnt_all`, `cnt_period`, `eff_rt`, `has_null_watched` e `min_watched_at`:
      - Poiché l'ordinamento storico è `(NULLS FIRST, watched_at ASC, id ASC)` e `eff_rt` è costante per episodio, la prima visione assoluta (`rn = 1`) cade nel periodo se e solo se `(not period_active)` oppure `(has_null_watched = 0 AND min_watched_at BETWEEN :start_dt AND :end_dt)`.
