@@ -14,7 +14,7 @@ Questo documento traccia l'architettura attiva di **Vita** su **Proxmox** (migra
 
 ---
 
-## 🚀 Deploy Ordinario Aggiornamenti & Backfill Progressi Serie TV (`v15.9.11+`)
+## 🚀 Deploy Ordinario Aggiornamenti & Passi Post-Deploy sui Dati
 
 Per ogni rilascio ordinario sull'LXC App (`192.168.11.14`), dopo aver copiato i nuovi `vxame14_backend.tar` e `vxame14_frontend.tar` in `/opt/docker-apps/vita`:
 ```bash
@@ -22,7 +22,13 @@ cd /opt/docker-apps/vita
 bash deploy_proxmox.sh
 ```
 
-### Backfill Una Tantum post-deploy `v15.9.11` (`user_series_progress`)
+> ⚠️ **Regola Operativa — Script sui Dati Post-Deploy (`DOPO IL DEPLOY — PASSI OBBLIGATORI`)**:  
+> `deploy_proxmox.sh` carica le nuove immagini Docker ed esegue automaticamente le sole migrazioni schema di Alembic (`alembic upgrade head`), ma **non esegue da solo eventuali script sui dati** (pulizie, backfill, ricalcoli).  
+> Quando una versione richiede operazioni sui dati dopo il deploy, il messaggio **`"PRONTO PER LA BUILD"`** riporta sempre una sezione ben visibile **`"DOPO IL DEPLOY — PASSI OBBLIGATORI"`** contenente:
+> 1. I **comandi esatti da eseguire in PuTTY** sull'LXC App (`192.168.11.14`) e **cosa devono stampare** a ogni passo;
+> 2. Uno **script finale di verifica in sola lettura** (es. `docker exec vita_backend python -m backend.scripts.verify_...`) che conferma con **`"TUTTO OK"`** (oppure segnala cosa manca) che tutti i passi post-deploy sono stati completati.
+
+### Esempio storico: Backfill Una Tantum post-deploy `v15.9.11` (`user_series_progress`)
 Subito dopo il deploy della `v15.9.11` (in PuTTY sull'LXC App `192.168.11.14`, oppure cliccando **"⚡ Popola / Verifica Ora"** nel riquadro **"Progressi Serie TV"** in *Admin → Diagnostica & System Health*):
 ```bash
 docker exec vita_backend python -m backend.scripts.backfill_series_progress
