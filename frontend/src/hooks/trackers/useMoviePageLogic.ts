@@ -3,6 +3,7 @@ import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { userGoalsApi } from '@/api/userGoalsApi';
 import { useConfirm } from '@/context/ConfirmContext';
 import { useAuth } from '@/context/AuthContext';
+import { movieKeys } from '@/hooks/queries/movieKeys';
 import {
   useMyMovies,
   useMovieDashboardStats,
@@ -32,7 +33,7 @@ import { useDebounce } from '@/hooks/useDebounce';
 import { parsePeopleTokens } from '@/utils/trackerPeopleUtils';
 import { useAutoSyncTrackerCredits } from './useAutoSyncTrackerCredits';
 
-const MOVIES_QUERY_KEY = ['trackers', 'movies'] as const;
+const MOVIES_SUMMARY_QUERY_KEY = movieKeys.summary();
 
 export interface UseMoviePageLogicOptions {
   /** Se false (es. viste mobile dove il catalogo ha il proprio filtro), salta il calcolo di `displayMovies`. */
@@ -49,8 +50,9 @@ export const useMoviePageLogic = (options?: UseMoviePageLogicOptions) => {
   useAutoSyncTrackerCredits(
     movies,
     '/trackers/movies/sync-credits',
-    MOVIES_QUERY_KEY,
-    Boolean(movies && movies.length > 0)
+    MOVIES_SUMMARY_QUERY_KEY,
+    Boolean(movies && movies.length > 0),
+    { compactCredits: true }
   );
   const { data: statsData } = useMovieDashboardStats();
   const { data: myQuotes } = useMovieQuotes();
@@ -337,7 +339,7 @@ export const useMoviePageLogic = (options?: UseMoviePageLogicOptions) => {
   };
 
   const handleRetry = () => {
-    queryClient.invalidateQueries({ queryKey: ['trackers', 'movies'] });
+    void queryClient.invalidateQueries({ queryKey: movieKeys.summary() });
   };
 
   return {

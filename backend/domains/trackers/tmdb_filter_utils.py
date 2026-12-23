@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from backend.core.settings import get_settings
 from backend.domains.trackers.models import TMDBMovie, TMDBSeries
+from backend.domains.trackers.tmdb_resilience import TMDB_TIMEOUT, raise_tmdb_unavailable
 
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 
@@ -404,61 +405,64 @@ async def fetch_filtered_tmdb_search_pages(
     start_tmdb_page = (page - 1) * pages_per_chunk + 1
     target_tmdb_pages = [start_tmdb_page, start_tmdb_page + 1]
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        first_resp = await client.get(
-            endpoint,
-            headers=headers,
-            params={
-                "query": query,
-                "include_adult": "false",
-                "language": "it-IT",
-                "page": str(target_tmdb_pages[0]),
-            },
-        )
-        if first_resp.status_code != 200:
-            return [], 0, 0
-
-        first_data = first_resp.json()
-        raw_total_pages = int(first_data.get("total_pages") or 0)
-        raw_items: List[Dict[str, Any]] = list(first_data.get("results") or [])
-
-        if target_tmdb_pages[1] <= raw_total_pages:
-            second_resp = await client.get(
+    try:
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            first_resp = await client.get(
                 endpoint,
                 headers=headers,
                 params={
                     "query": query,
                     "include_adult": "false",
                     "language": "it-IT",
-                    "page": str(target_tmdb_pages[1]),
+                    "page": str(target_tmdb_pages[0]),
                 },
             )
-            if second_resp.status_code == 200:
-                raw_items.extend(second_resp.json().get("results") or [])
+            if first_resp.status_code != 200:
+                return [], 0, 0
 
-        seen_ids: Set[int] = set()
-        candidates: List[Dict[str, Any]] = []
-        for item in raw_items:
-            iid = item.get("id")
-            if not isinstance(iid, int) or iid in seen_ids:
-                continue
-            seen_ids.add(iid)
-            if item_matches_genres_and_year(
-                item, include_genres, genre_mode, exclude_genres, clean_year, date_field
-            ):
-                candidates.append(item)
+            first_data = first_resp.json()
+            raw_total_pages = int(first_data.get("total_pages") or 0)
+            raw_items: List[Dict[str, Any]] = list(first_data.get("results") or [])
 
-        if provider_ids or tv_statuses:
-            candidates = await filter_candidates_by_providers_and_status(
-                client=client,
-                base_url=base_url,
-                headers=headers,
-                media_type=media_type,
-                candidates=candidates,
-                provider_ids=provider_ids,
-                tv_statuses=tv_statuses,
-                db=db,
-            )
+            if target_tmdb_pages[1] <= raw_total_pages:
+                second_resp = await client.get(
+                    endpoint,
+                    headers=headers,
+                    params={
+                        "query": query,
+                        "include_adult": "false",
+                        "language": "it-IT",
+                        "page": str(target_tmdb_pages[1]),
+                    },
+                )
+                if second_resp.status_code == 200:
+                    raw_items.extend(second_resp.json().get("results") or [])
+
+            seen_ids: Set[int] = set()
+            candidates: List[Dict[str, Any]] = []
+            for item in raw_items:
+                iid = item.get("id")
+                if not isinstance(iid, int) or iid in seen_ids:
+                    continue
+                seen_ids.add(iid)
+                if item_matches_genres_and_year(
+                    item, include_genres, genre_mode, exclude_genres, clean_year, date_field
+                ):
+                    candidates.append(item)
+
+            if provider_ids or tv_statuses:
+                candidates = await filter_candidates_by_providers_and_status(
+                    client=client,
+                    base_url=base_url,
+                    headers=headers,
+                    media_type=media_type,
+                    candidates=candidates,
+                    provider_ids=provider_ids,
+                    tv_statuses=tv_statuses,
+                    db=db,
+                )
+    except httpx.HTTPError as exc:
+        raise_tmdb_unavailable(exc, f"ricerca filtrata {media_type}")
 
     candidates = sort_raw_tmdb_items(candidates, sort_by, title_field, date_field)
     virtual_total_pages = math.ceil(raw_total_pages / pages_per_chunk) if raw_total_pages > 0 else 0
@@ -504,7 +508,7 @@ async def execute_tmdb_discover_variants(
     ]
 
     sem = asyncio.Semaphore(6)
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
         if len(param_combinations) == 1 and not filter_exact_years:
             resp = await client.get(url, headers=headers, params=param_combinations[0])
             if resp.status_code != 200:

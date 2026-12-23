@@ -1,24 +1,31 @@
 import { useQuery, useQueries, useInfiniteQuery } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
+import { movieKeys } from './movieKeys';
 import type {
-  Movie,
+  MovieSummary,
+  MovieDetail,
+  MediaTagGroupedReviewsPayload,
   TMDBPaginatedMovieSearch,
   UpcomingMovie,
   MovieDashboardStats,
   MovieFullStats,
+  MovieWatchCalendarItem,
   MovieExtras,
   FriendMovieLog,
   MovieQuote,
 } from '@/types/movies';
 
+const FIFTEEN_MINUTES_MS = 1000 * 60 * 15;
+const SEVEN_DAYS_MS = 1000 * 60 * 60 * 24 * 7;
+
 export const useMyMovies = () => {
-  return useQuery<Movie[]>({
-    queryKey: ['trackers', 'movies'],
+  return useQuery<MovieSummary[]>({
+    queryKey: movieKeys.summary(),
     queryFn: async () => {
-      const data = await api.get<Movie[]>('/trackers/movies');
-      return (data || []) as Movie[];
+      const data = await api.get<MovieSummary[]>('/trackers/movies/summary');
+      return (data || []) as MovieSummary[];
     },
-    staleTime: 1000 * 60 * 15, // 15 minuti (le mutazioni aggiornano ottimisticamente a 0ms)
+    staleTime: FIFTEEN_MINUTES_MS, // 15 minuti (le mutazioni aggiornano ottimisticamente e applicano risposte canoniche a 0 GET)
     refetchOnWindowFocus: false,
   });
 };
@@ -153,12 +160,13 @@ export const useInfiniteDiscoverTMDBMovies = (
 
 export const useTMDBMovieGenres = () => {
   return useQuery<{ id: number; name: string }[]>({
-    queryKey: ['trackers', 'movies', 'genres'],
+    queryKey: movieKeys.genres(),
     queryFn: async () => {
       const data = await api.get<{ id: number; name: string }[]>('/trackers/movies/genres');
       return data || [];
     },
     staleTime: 1000 * 60 * 60 * 24, // 24 ore
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -172,12 +180,13 @@ export interface TMDBCatalogProviderItem {
 
 export const useTMDBMovieProviders = () => {
   return useQuery<TMDBCatalogProviderItem[]>({
-    queryKey: ['trackers', 'movies', 'providers'],
+    queryKey: movieKeys.providersCatalog(),
     queryFn: async () => {
       const data = await api.get<TMDBCatalogProviderItem[]>('/trackers/movies/providers');
       return data || [];
     },
     staleTime: 1000 * 60 * 60 * 24, // 24 ore
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -189,7 +198,7 @@ export interface MovieProvidersResponse {
 
 export const useMovieProviders = (tmdbId?: number, enabled: boolean = true) => {
   return useQuery<MovieProvidersResponse | null>({
-    queryKey: ['trackers', 'movies', tmdbId, 'single-providers'],
+    queryKey: movieKeys.singleProviders(tmdbId),
     queryFn: async () => {
       if (!tmdbId) return null;
       try {
@@ -201,12 +210,13 @@ export const useMovieProviders = (tmdbId?: number, enabled: boolean = true) => {
     },
     enabled: enabled && !!tmdbId,
     staleTime: 1000 * 60 * 60 * 24, // 24 ore
+    refetchOnWindowFocus: false,
   });
 };
 
 export const useUpcomingMovies = (startDate?: string, endDate?: string) => {
   return useQuery<UpcomingMovie[]>({
-    queryKey: ['trackers', 'movies', 'upcoming', startDate, endDate],
+    queryKey: movieKeys.upcoming(startDate, endDate),
     queryFn: async () => {
       const params: Record<string, string> = {};
       if (startDate) params.start_date = startDate;
@@ -214,16 +224,20 @@ export const useUpcomingMovies = (startDate?: string, endDate?: string) => {
       const data = await api.get<UpcomingMovie[]>('/trackers/movies/upcoming', { params });
       return data || [];
     },
+    staleTime: FIFTEEN_MINUTES_MS,
+    refetchOnWindowFocus: false,
   });
 };
 
 export const useMovieDashboardStats = () => {
   return useQuery<MovieDashboardStats>({
-    queryKey: ['trackers', 'movies', 'stats'],
+    queryKey: movieKeys.stats(),
     queryFn: async () => {
       const data = await api.get<MovieDashboardStats>('/trackers/movies/stats');
       return data as MovieDashboardStats;
     },
+    staleTime: FIFTEEN_MINUTES_MS,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -231,7 +245,7 @@ export const useMovieFullStats = (period?: { startDate?: string | null; endDate?
   const startDate = period?.startDate ?? null;
   const endDate = period?.endDate ?? null;
   return useQuery<MovieFullStats>({
-    queryKey: ['trackers', 'movies', 'full-stats', startDate, endDate],
+    queryKey: movieKeys.fullStats(startDate, endDate),
     queryFn: async () => {
       const params: Record<string, string> = {};
       if (startDate) params.start_date = startDate;
@@ -239,13 +253,34 @@ export const useMovieFullStats = (period?: { startDate?: string | null; endDate?
       const data = await api.get<MovieFullStats>('/trackers/movies/full-stats', { params });
       return data as MovieFullStats;
     },
+    staleTime: FIFTEEN_MINUTES_MS,
+    refetchOnWindowFocus: false,
+  });
+};
+
+export const useMovieWatchCalendarQuery = (
+  startDate: string,
+  endDate: string,
+  enabled: boolean = true
+) => {
+  return useQuery<MovieWatchCalendarItem[]>({
+    queryKey: movieKeys.watchCalendar(startDate, endDate),
+    queryFn: async () => {
+      const data = await api.get<MovieWatchCalendarItem[]>('/trackers/movies/watch-calendar', {
+        params: { start_date: startDate, end_date: endDate },
+      });
+      return data || [];
+    },
+    enabled: enabled && Boolean(startDate) && Boolean(endDate),
+    staleTime: FIFTEEN_MINUTES_MS,
+    refetchOnWindowFocus: false,
   });
 };
 
 export const MOVIE_EXTRAS_STALE_TIME = 1000 * 60 * 60 * 12; // 12 ore
 
 export const getMovieExtrasQueryOptions = (tmdbId: number) => ({
-  queryKey: ['trackers', 'movies', tmdbId, 'extras'] as const,
+  queryKey: movieKeys.extras(tmdbId),
   queryFn: async (): Promise<MovieExtras> => {
     if (!tmdbId) {
       return { cast: [], recommendations: [], collection: null };
@@ -254,6 +289,7 @@ export const getMovieExtrasQueryOptions = (tmdbId: number) => ({
     return data as MovieExtras;
   },
   staleTime: MOVIE_EXTRAS_STALE_TIME,
+  refetchOnWindowFocus: false,
 });
 
 export const useMovieExtras = (tmdbId?: number, enabled: boolean = true) => {
@@ -273,40 +309,62 @@ export const useMultipleMovieExtras = (tmdbIds: number[]) => {
 };
 
 export const useMovieDetail = (tmdbId?: number, enabled: boolean = true) => {
-  return useQuery<Movie | null>({
-    queryKey: ['trackers', 'movies', tmdbId, 'detail'],
+  return useQuery<MovieDetail | null>({
+    queryKey: movieKeys.detail(tmdbId),
     queryFn: async () => {
       if (!tmdbId) return null;
-      try {
-        const data = await api.get<Movie>(`/trackers/movies/${tmdbId}`);
-        return data || null;
-      } catch {
-        return null;
-      }
+      const data = await api.get<MovieDetail>(`/trackers/movies/${tmdbId}`);
+      return data || null;
     },
     enabled: enabled && !!tmdbId && tmdbId > 0,
-    staleTime: 1000 * 60 * 10, // 10 minuti
+    staleTime: FIFTEEN_MINUTES_MS,
+    gcTime: SEVEN_DAYS_MS,
+    networkMode: 'offlineFirst',
+    refetchOnWindowFocus: false,
   });
 };
 
 export const useFriendsMovieReviews = (tmdbId?: number, enabled: boolean = true) => {
   return useQuery<FriendMovieLog[]>({
-    queryKey: ['trackers', 'movies', tmdbId, 'friends-reviews'],
+    queryKey: movieKeys.friendsReviews(tmdbId),
     queryFn: async () => {
       if (!tmdbId) return [];
       const data = await api.get<FriendMovieLog[]>(`/trackers/movies/${tmdbId}/friends-reviews`);
       return (data || []) as FriendMovieLog[];
     },
     enabled: enabled && !!tmdbId,
+    refetchOnWindowFocus: false,
   });
 };
 
 export const useMovieQuotes = () => {
   return useQuery<MovieQuote[]>({
-    queryKey: ['trackers', 'movies', 'quotes'],
+    queryKey: movieKeys.quotes(),
     queryFn: async () => {
       const data = await api.get<MovieQuote[]>('/trackers/movies/quotes');
       return data || [];
     },
+    staleTime: FIFTEEN_MINUTES_MS,
+    refetchOnWindowFocus: false,
+  });
+};
+
+export const useTagGroupedReviews = (tagId?: number | null, enabled: boolean = true) => {
+  return useQuery<MediaTagGroupedReviewsPayload>({
+    queryKey: movieKeys.tagReviews(tagId),
+    queryFn: async () => {
+      const data = await api.get<MediaTagGroupedReviewsPayload>(`/trackers/tags/${tagId}/reviews`);
+      return (
+        data || {
+          tag_id: tagId ?? 0,
+          movie_groups: [],
+          series_groups: [],
+          total_reviews_count: 0,
+        }
+      );
+    },
+    enabled: enabled && typeof tagId === 'number' && tagId > 0,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
   });
 };

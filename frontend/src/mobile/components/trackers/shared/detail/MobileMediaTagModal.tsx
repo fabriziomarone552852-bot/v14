@@ -4,9 +4,8 @@ import { createPortal } from 'react-dom';
 import { Hash, Search, X } from 'lucide-react';
 import type { TrackerReviewTagItem } from '@/types/trackers';
 import type { MediaTagModalUiSnapshot } from '@/context/TrackerModalStackContext';
-import { useMyMovies } from '@/hooks/queries/useMovieQueries';
-import { useSeriesSummary } from '@/hooks/queries/useTrackersQueries';
-import { useMediaTagGroupedReviews } from '@/hooks/trackers/useMediaTagGroupedReviews';
+import { useTagGroupedReviews } from '@/hooks/queries/useMovieQueries';
+import { useFilteredTagReviewsPayload } from '@/hooks/trackers/useMediaTagGroupedReviews';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { MobileMediaTagSection } from './MobileMediaTagSection';
 
@@ -50,13 +49,10 @@ const MobileMediaTagModalContent: React.FC<MobileMediaTagModalContentProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const hasRestoredScrollRef = useRef(false);
 
-  const { data: myMovies = [] } = useMyMovies();
-  const { data: mySeries = [] } = useSeriesSummary();
+  const { data: tagPayload, isLoading: isTagLoading } = useTagGroupedReviews(tag.id, true);
 
-  const { movieGroups, seriesGroups, totalReviewsCount } = useMediaTagGroupedReviews(
-    tag.id,
-    myMovies,
-    mySeries,
+  const { movieGroups, seriesGroups, totalReviewsCount } = useFilteredTagReviewsPayload(
+    tagPayload,
     searchQuery
   );
 
@@ -177,7 +173,11 @@ const MobileMediaTagModalContent: React.FC<MobileMediaTagModalContentProps> = ({
         className="flex-1 min-h-0 w-full overflow-y-auto no-scrollbar [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] bg-gray-50/40 pt-1 pb-12"
       >
         <div className="w-full max-w-lg mx-auto px-3">
-          {!hasAnyGroup ? (
+          {isTagLoading ? (
+            <div className="py-16 flex items-center justify-center text-xs text-gray-400 font-medium">
+              Caricamento recensioni...
+            </div>
+          ) : !hasAnyGroup ? (
             <div className="py-16 flex flex-col items-center justify-center text-center gap-3">
               <p className="text-xs text-gray-500 font-medium">
                 {hasSearch

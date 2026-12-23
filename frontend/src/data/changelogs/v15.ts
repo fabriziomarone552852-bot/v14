@@ -3,11 +3,33 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.13',
+    version: '15.9.13',
+    date: 'Dicembre 2026',
+    title: 'Catalogo Film Leggero, Statistiche Film in Ora Italiana, Notifiche Paginate & Resilienza TMDB',
+    isLatest: true,
+    published: true,
+    highlights: [
+      'Apertura molto più rapida e leggera della sezione Film e delle sue Statistiche su smartphone e PC, con le ultime 25 schede film aperte consultabili anche offline.',
+      'Notifiche più reattive sulla campanella con caricamento progressivo dello storico in Archivio e maggiore continuità di ricerca/filtri anche quando TMDB rallenta.',
+    ],
+    features: [],
+    improvements: [
+      'Catalogo Film Leggero & Dettaglio On-Demand (`GET /trackers/movies/summary`, `movie-detail`): riepilogo 1:1 compatto (`-68,5%` di peso GZip, voto medio su tutte le recensioni votate, piattaforme e tag conteggiati), cache offline 7 giorni con tetto LRU a 25 schede, risposte canoniche a `0 GET` sulle spunte visto e caricamento on-demand delle recensioni per tag (`GET /trackers/tags/{id}/reviews`).',
+      'Statistiche & Calendario Visioni Film in SQL `O(1)` (`GET /trackers/movies/stats`, `/full-stats`, `/watch-calendar`): interrogazioni scalari senza caricamento ORM ed esclusione automatica delle visioni appartenenti a film rimossi dalla libreria (`TRACKERS-069`).',
+      'Notifiche & Resilienza TMDB (`e3f4a5b6c7d8`, `TRACKERS-068`): campanella limitata alle ultime 50 notifiche (`staleTime` 3 min), pulsante `"Mostra precedenti"` a cursore `before_id` in `/archivio/notifiche`, cache 24h con fallback anti-500 su generi e piattaforme TMDB (Film e Serie TV), timeout uniformi e log diagnostici espliciti sul backfill durate.',
+    ],
+    fixes: [
+      'Statistiche & Calendario Film: fasce orarie, giorni della settimana, giorno record, andamento mensile e filtro periodo ora calcolati in ora italiana (`Europe/Rome`, ora legale inclusa), escludendo dalle fasce orarie le visioni registrate con sola data senza orario reale.',
+      'Importazione Film Bingers & Letterboxd: bloccata la creazione di film segnaposto su ID TMDB inesistenti (con ricerca automatica titolo+anno o riepilogo `skipped_unmatched_movies`), evitati falsi rewatch nell\'aggiornamento voti Bingers e risolto un errore 500 in Letterboxd in caso di timeout sul dettaglio TMDB.',
+    ],
+  },
+  {
     id: 'v15.9.12.1',
     version: '15.9.12.1',
     date: 'Dicembre 2026',
     title: 'Fix Episodi Fantasma Import Bingers, Abbinamento Stagioni Anime & Vincolo Univocità',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Risolta la comparsa di episodi vuoti senza titolo né trama sulle Serie TV importate da Bingers con numerazione diversa da TMDB.',

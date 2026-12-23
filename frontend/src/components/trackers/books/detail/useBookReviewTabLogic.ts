@@ -11,7 +11,7 @@ import {
 import type { ReviewComment, UnifiedReviewData } from '@/types/trackers';
 import { useBookMutations } from '@/hooks/mutations/useBookMutations';
 import { BOOKS_QUERY_KEY, useBookFriendsReviews } from '@/hooks/queries/useBookQueries';
-import { useNotifications } from '@/hooks/useNotifications';
+import { useCreateInteractionMutation } from '@/hooks/useNotifications';
 import { useAuth } from '@/context/AuthContext';
 import { useConfirm } from '@/context/ConfirmContext';
 import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
@@ -45,7 +45,7 @@ export const useBookReviewTabLogic = ({
 
   const bookId = book.book_id;
   const { data: friendsLogsData = [] } = useBookFriendsReviews(bookId, true);
-  const { createInteraction } = useNotifications();
+  const createInteraction = useCreateInteractionMutation();
   const commentMentions = useCommentMentions();
 
   const quoteState = useBookReviewQuotes({

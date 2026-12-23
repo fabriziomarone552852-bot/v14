@@ -115,6 +115,8 @@ async def process_bingers_import(
         "ratings_imported": 0,
         "lists_created": 0,
         "movies_skipped": 0,
+        "skipped_unmatched_movies_count": 0,
+        "skipped_unmatched_movies": [],
         "skipped_unmatched_episodes_count": 0,
         "skipped_unmatched_episodes": [],
         "warnings": [],
@@ -137,7 +139,7 @@ async def process_bingers_import(
     # 0. Risoluzione righe senza tmdb_id tramite tvdb_id + Prefetch parallelo TMDB
     await resolve_missing_tmdb_ids_by_tvdb(all_row_lists)
     movie_rows_by_id, series_rows_by_id = _collect_tmdb_refs(all_row_lists)
-    series_cache, movie_cache, newly_created_series_ids = (
+    series_cache, movie_cache, newly_created_series_ids, movie_id_remaps = (
         await prefetch_bingers_tmdb_catalog(db, movie_rows_by_id, series_rows_by_id)
     )
 
@@ -214,6 +216,7 @@ async def process_bingers_import(
                     fav_movie_holder,
                     fav_movie_ids,
                     result,
+                    movie_id_remaps=movie_id_remaps,
                 )
             else:
                 await import_series_library_row(
@@ -254,7 +257,7 @@ async def process_bingers_import(
                 existing_ep_logs[log.episode_id].append(log)
 
     existing_movie_logs: Dict[int, List[UserMovieLog]] = defaultdict(list)
-    all_movie_ids = list(movie_rows_by_id.keys())
+    all_movie_ids = sorted(set(movie_rows_by_id.keys()) | set(movie_id_remaps.values()))
     for chunk in _chunked(all_movie_ids):
         for mlog in db.execute(
             select(UserMovieLog)
@@ -294,6 +297,7 @@ async def process_bingers_import(
                     result,
                     movie_watches_map,
                     movie_watches_timestamps,
+                    movie_id_remaps=movie_id_remaps,
                 )
             elif season_str.isdigit() and episode_str.isdigit():
                 s_num, e_num = int(season_str), int(episode_str)
@@ -345,6 +349,7 @@ async def process_bingers_import(
                     result,
                     movie_watches_map,
                     movie_watches_timestamps,
+                    movie_id_remaps=movie_id_remaps,
                 )
             else:
                 sn_r = (row.get("season_number") or "").strip()
@@ -405,7 +410,13 @@ async def process_bingers_import(
     # 4. Ingestione lists.csv (Liste Personali Miste Serie TV + Film)
     if lists_rows:
         await import_mixed_lists_rows(
-            db, user, lists_rows, series_cache, movie_cache, result
+            db,
+            user,
+            lists_rows,
+            series_cache,
+            movie_cache,
+            result,
+            movie_id_remaps=movie_id_remaps,
         )
 
     # 4b. Ricalcola lo stato reale (to_watch / watching / watched) di tutte le serie importate

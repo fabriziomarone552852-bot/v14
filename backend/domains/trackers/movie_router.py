@@ -6,11 +6,14 @@ Prefix: /trackers/movies
 from datetime import date
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
+from fastapi.responses import Response
+from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
 
 from backend.core.deps import get_db, get_current_app_user
 from backend.domains.users.models import User
 from backend.domains.trackers import movie_service as service
+from backend.domains.trackers import movie_summary_loader
 from backend.domains.trackers import movie_repository as repo
 from backend.domains.trackers import cinema_service
 from backend.domains.trackers import people_service
@@ -24,6 +27,7 @@ from backend.domains.trackers.movie_schemas import (
     MovieCreate,
     MovieUpdate,
     MovieResponse,
+    MovieSummaryResponse,
     UserMovieLogCreate,
     UserMovieLogUpdate,
     MovieQuoteCreate,
@@ -34,13 +38,30 @@ from backend.domains.trackers.movie_schemas import (
     UpcomingMovieResponse,
     MovieDashboardStats,
     MovieFullStats,
+    MovieWatchCalendarItemResponse,
     MovieExtrasResponse,
 )
 
 router = APIRouter(prefix="/trackers/movies", tags=["Trackers - Movies"])
 
+_MOVIE_SUMMARY_LIST_ADAPTER = TypeAdapter(List[MovieSummaryResponse])
+_MOVIE_CALENDAR_LIST_ADAPTER = TypeAdapter(List[MovieWatchCalendarItemResponse])
+
 
 # --- Catalogo Personale ---
+
+@router.get("/summary", response_model=List[MovieSummaryResponse])
+def get_my_movies_summary(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Restituisce il riepilogo 1:1 leggero del catalogo Film (zero overview, logs, quotes o commenti)."""
+    rows = movie_summary_loader.load_user_movie_summary_batch(db, current_user)
+    return Response(
+        content=_MOVIE_SUMMARY_LIST_ADAPTER.dump_json(rows),
+        media_type="application/json",
+    )
+
 
 @router.get("", response_model=List[MovieResponse])
 def get_my_movies(
@@ -127,18 +148,20 @@ async def discover_movies(
 
 @router.get("/genres")
 async def get_movie_genres(
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Restituisce la lista ufficiale dei generi film TMDB."""
-    return await service.get_tmdb_movie_genres()
+    """Restituisce la lista ufficiale dei generi film TMDB (con cache 24h e fallback anti-500)."""
+    return await service.get_tmdb_movie_genres(db=db)
 
 
 @router.get("/providers")
 async def get_movie_providers(
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Restituisce i provider streaming attivi in Italia per i film."""
-    return await service.get_tmdb_movie_providers()
+    """Restituisce i provider streaming attivi in Italia per i film (con cache 24h e fallback anti-500)."""
+    return await service.get_tmdb_movie_providers(db=db)
 
 
 @router.post("/sync-providers")
@@ -199,6 +222,25 @@ def get_full_stats(
         current_user,
         start_date=start_date,
         end_date=end_date,
+    )
+
+
+@router.get("/watch-calendar", response_model=List[MovieWatchCalendarItemResponse])
+def get_watch_calendar(
+    start_date: date = Query(..., description="Data iniziale (YYYY-MM-DD, Europe/Rome)"),
+    end_date: date = Query(..., description="Data finale inclusa (YYYY-MM-DD, Europe/Rome)"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Restituisce le visioni Film nel periodo richiesto raggruppabili per giorno italiano Europe/Rome."""
+    from backend.domains.trackers import movie_stats_service
+
+    items = movie_stats_service.get_movie_watch_calendar(
+        db, current_user, start_date=start_date, end_date=end_date
+    )
+    return Response(
+        content=_MOVIE_CALENDAR_LIST_ADAPTER.dump_json(items),
+        media_type="application/json",
     )
 
 

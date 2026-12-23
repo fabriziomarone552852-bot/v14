@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from backend.domains.trackers.models import TMDBMovie
 from backend.domains.trackers import movie_service
+from backend.domains.trackers.tmdb_resilience import TMDB_TIMEOUT, format_tmdb_error
 
 logger = logging.getLogger(__name__)
 
@@ -253,17 +254,24 @@ async def resolve_and_sync_letterboxd_movies(
     if not unique_films:
         return resolved, unmatched
 
-    # 1. Pre-match against already cached local tmdb_movies
-    local_movies = db.execute(select(TMDBMovie)).scalars().all()
+    # 1. Pre-match against already cached local tmdb_movies (scalar O(1) projection, zero full ORM blobs)
+    local_rows = db.execute(
+        select(
+            TMDBMovie.tmdb_id,
+            TMDBMovie.title,
+            TMDBMovie.original_title,
+            TMDBMovie.release_date,
+        )
+    ).all()
     local_index: Dict[FilmLookupKey, int] = {}
     existing_tmdb_ids: Set[int] = set()
-    for m in local_movies:
-        existing_tmdb_ids.add(m.tmdb_id)
-        yr = str(m.release_date.year) if m.release_date else ""
-        if m.title:
-            local_index[(normalize_title(m.title), yr)] = m.tmdb_id
-        if m.original_title:
-            local_index[(normalize_title(m.original_title), yr)] = m.tmdb_id
+    for mid, m_title, m_orig, m_rel in local_rows:
+        existing_tmdb_ids.add(int(mid))
+        yr = str(m_rel.year) if m_rel else ""
+        if m_title:
+            local_index[(normalize_title(m_title), yr)] = int(mid)
+        if m_orig:
+            local_index[(normalize_title(m_orig), yr)] = int(mid)
 
     to_search: List[Tuple[FilmLookupKey, str, str]] = []
     for key, (raw_name, raw_year) in unique_films.items():
@@ -310,20 +318,28 @@ async def resolve_and_sync_letterboxd_movies(
 
                 return key, name, year_str, best_id
             except Exception as exc:
-                logger.warning(f"Errore ricerca TMDB Letterboxd per '{name}' ({year_str}): {exc}")
+                logger.warning(
+                    "Errore ricerca TMDB Letterboxd per '%s' (%s): %s",
+                    name,
+                    year_str,
+                    format_tmdb_error(exc),
+                )
                 return key, name, year_str, None
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
         search_results = await asyncio.gather(
             *[_search_one(client, key, name, yr) for key, name, yr in to_search]
         )
 
         ids_to_fetch: Set[int] = set()
+        pending_matches: List[Tuple[FilmLookupKey, str, str, int]] = []
         for key, name, yr, matched_id in search_results:
             if matched_id is not None:
-                resolved[key] = matched_id
-                if matched_id not in existing_tmdb_ids:
+                if matched_id in existing_tmdb_ids:
+                    resolved[key] = matched_id
+                else:
                     ids_to_fetch.add(matched_id)
+                    pending_matches.append((key, name, yr, matched_id))
             else:
                 label = f"{name} ({yr})" if yr else name
                 unmatched.append(label)
@@ -341,9 +357,14 @@ async def resolve_and_sync_letterboxd_movies(
                     if resp.status_code == 200:
                         return tmdb_id, resp.json()
                 except Exception as exc:
-                    logger.warning(f"Errore fetch dettagli TMDB film {tmdb_id}: {exc}")
+                    logger.warning(
+                        "Errore fetch dettagli TMDB film %s: %s",
+                        tmdb_id,
+                        format_tmdb_error(exc),
+                    )
                 return tmdb_id, None
 
+        persisted_ids: Set[int] = set()
         if ids_to_fetch:
             detail_results = await asyncio.gather(
                 *[_fetch_detail(tid) for tid in ids_to_fetch]
@@ -361,6 +382,15 @@ async def resolve_and_sync_letterboxd_movies(
                     )
                     db.add(existing)
                 movie_service.populate_tmdb_movie_from_raw(existing, raw_data)
+                persisted_ids.add(tid)
             db.flush()
+
+        # Record in `resolved` ONLY movies confirmed present in `tmdb_movies` (prevents FK IntegrityError!)
+        for key, name, yr, matched_id in pending_matches:
+            if matched_id in persisted_ids or matched_id in existing_tmdb_ids:
+                resolved[key] = matched_id
+            else:
+                label = f"{name} ({yr})" if yr else name
+                unmatched.append(label)
 
     return resolved, unmatched

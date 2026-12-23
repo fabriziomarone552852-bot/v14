@@ -1,12 +1,11 @@
 import { useState, useMemo, useCallback } from 'react';
-import { useMyMovies } from '@/hooks/queries/useMovieQueries';
+import { useMovieWatchCalendarQuery } from '@/hooks/queries/useMovieQueries';
 import {
   getFirstDayIndex,
   getDaysInMonth,
   generateWeeksGrid,
   nomiMesiLungo,
 } from '@/utils/dateUtils';
-import type { Movie } from '@/types/movies';
 
 export interface CalendarMovieItem {
   movieId: number;
@@ -28,9 +27,12 @@ export interface DayMovieSummary {
   uniqueMovieTitles: string[];
 }
 
-export const useMovieWatchCalendar = (initialMovies?: Movie[]) => {
-  const { data: fetchedMovies, isLoading } = useMyMovies();
-  const movies = initialMovies || fetchedMovies || [];
+export interface UseMovieWatchCalendarOptions {
+  enabled?: boolean;
+}
+
+export const useMovieWatchCalendar = (options?: UseMovieWatchCalendarOptions) => {
+  const enabled = options?.enabled ?? true;
 
   const [currentDate, setCurrentDate] = useState<Date>(() => {
     const now = new Date();
@@ -39,6 +41,28 @@ export const useMovieWatchCalendar = (initialMovies?: Movie[]) => {
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
+
+  const daysInCurrentMonth = useMemo(() => getDaysInMonth(year, month), [year, month]);
+  const firstDayIndex = useMemo(() => getFirstDayIndex(year, month), [year, month]);
+
+  const monthStartStr = useMemo(
+    () => `${year}-${String(month + 1).padStart(2, '0')}-01`,
+    [year, month]
+  );
+  const monthEndStr = useMemo(
+    () =>
+      `${year}-${String(month + 1).padStart(2, '0')}-${String(daysInCurrentMonth).padStart(
+        2,
+        '0'
+      )}`,
+    [year, month, daysInCurrentMonth]
+  );
+
+  const { data: calendarItems = [], isLoading } = useMovieWatchCalendarQuery(
+    monthStartStr,
+    monthEndStr,
+    enabled
+  );
 
   const goToPrevMonth = useCallback(() => {
     setCurrentDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
@@ -53,60 +77,36 @@ export const useMovieWatchCalendar = (initialMovies?: Movie[]) => {
     setCurrentDate(new Date(now.getFullYear(), now.getMonth(), 1));
   }, []);
 
-  // Mappa di tutte le visioni registrate per data YYYY-MM-DD
+  // Raggruppa per data `Europe/Rome` (`date_str` calcolata dal backend)
   const watchesByDate = useMemo(() => {
     const map: Record<string, CalendarMovieItem[]> = {};
-
-    movies.forEach((m) => {
-      const moviePoster = m.custom_poster_path || m.poster_path || null;
-      const logs = m.logs || [];
-
-      if (logs.length > 0) {
-        logs.forEach((log) => {
-          if (!log.watched_at) return;
-          const datePart = log.watched_at.substring(0, 10);
-          if (!map[datePart]) {
-            map[datePart] = [];
-          }
-
-          map[datePart].push({
-            movieId: m.tmdb_id,
-            movieTitle: m.title,
-            posterPath: moviePoster,
-            watchedAt: log.watched_at,
-            rating: log.rating,
-            notes: log.notes,
-            platformName: log.viewing_platform_name,
-          });
-        });
-      } else if (m.status === 'watched' && m.my_last_watched_at) {
-        const datePart = m.my_last_watched_at.substring(0, 10);
-        if (!map[datePart]) {
-          map[datePart] = [];
-        }
-        map[datePart].push({
-          movieId: m.tmdb_id,
-          movieTitle: m.title,
-          posterPath: moviePoster,
-          watchedAt: m.my_last_watched_at,
-          rating: m.my_rating,
-          notes: null,
-          platformName: null,
-        });
+    for (const entry of calendarItems) {
+      const dateKey = entry.date_str;
+      if (!dateKey) continue;
+      if (!map[dateKey]) {
+        map[dateKey] = [];
       }
-    });
-
+      map[dateKey].push({
+        movieId: entry.movie_tmdb_id,
+        movieTitle: entry.movie_title,
+        posterPath: entry.poster_path ?? null,
+        watchedAt: entry.watched_at,
+        rating: entry.rating,
+        notes: entry.notes,
+        platformName: entry.platform_name,
+      });
+    }
     return map;
-  }, [movies]);
-
-  const daysInCurrentMonth = useMemo(() => getDaysInMonth(year, month), [year, month]);
-  const firstDayIndex = useMemo(() => getFirstDayIndex(year, month), [year, month]);
+  }, [calendarItems]);
 
   const currentMonthDaysMap = useMemo(() => {
     const map: Record<number, DayMovieSummary> = {};
 
     for (let day = 1; day <= daysInCurrentMonth; day++) {
-      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(
+        2,
+        '0'
+      )}`;
       const items = watchesByDate[dateStr] || [];
       const posters = Array.from(
         new Set(items.map((i) => i.posterPath).filter(Boolean) as string[])
@@ -127,9 +127,10 @@ export const useMovieWatchCalendar = (initialMovies?: Movie[]) => {
     return map;
   }, [year, month, daysInCurrentMonth, watchesByDate]);
 
-  const weeks = useMemo(() => {
-    return generateWeeksGrid(firstDayIndex, daysInCurrentMonth);
-  }, [firstDayIndex, daysInCurrentMonth]);
+  const weeks = useMemo(
+    () => generateWeeksGrid(firstDayIndex, daysInCurrentMonth),
+    [firstDayIndex, daysInCurrentMonth]
+  );
 
   const monthStats = useMemo(() => {
     let totalMoviesWatched = 0;

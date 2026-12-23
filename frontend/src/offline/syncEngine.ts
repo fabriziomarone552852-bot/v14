@@ -7,6 +7,7 @@ import { useNetworkStore } from './networkManager';
 import type { OutboxItem } from './types';
 import { invalidateAllViews } from '@/utils/queryCacheUtils';
 import { resetAndInvalidateSeriesBulk } from '@/hooks/mutations/seriesCacheUpdates';
+import { resetAndInvalidateMoviesBulk } from '@/hooks/mutations/movieCacheUpdates';
 
 let isSyncing = false;
 let queryClientRef: QueryClient | null = null;
@@ -18,15 +19,19 @@ export function registerQueryClientForSync(qc: QueryClient) {
 function extractTouchedSeriesTargets(item: OutboxItem): {
   seriesTmdbId?: number;
   episodeId?: number;
+  movieTmdbId?: number;
 } {
   const seriesMatch = item.url.match(/\/trackers\/series\/(\d+)/);
   const episodeMatch = item.url.match(/\/trackers\/episodes\/(\d+)/);
+  const movieMatch = item.url.match(/\/trackers\/movies\/(\d+)/);
   let seriesTmdbId = seriesMatch ? Number(seriesMatch[1]) : undefined;
   let episodeId = episodeMatch ? Number(episodeMatch[1]) : undefined;
+  let movieTmdbId = movieMatch ? Number(movieMatch[1]) : undefined;
 
   if (typeof item.data === 'object' && item.data !== null) {
     const payload = item.data as {
       series_tmdb_id?: unknown;
+      movie_tmdb_id?: unknown;
       tmdb_id?: unknown;
       episode_id?: unknown;
     };
@@ -36,12 +41,18 @@ function extractTouchedSeriesTargets(item: OutboxItem): {
     if (!seriesTmdbId && item.url.includes('/trackers/series') && typeof payload.tmdb_id === 'number') {
       seriesTmdbId = payload.tmdb_id;
     }
+    if (!movieTmdbId && typeof payload.movie_tmdb_id === 'number') {
+      movieTmdbId = payload.movie_tmdb_id;
+    }
+    if (!movieTmdbId && item.url.includes('/trackers/movies') && typeof payload.tmdb_id === 'number') {
+      movieTmdbId = payload.tmdb_id;
+    }
     if (!episodeId && typeof payload.episode_id === 'number') {
       episodeId = payload.episode_id;
     }
   }
 
-  return { seriesTmdbId, episodeId };
+  return { seriesTmdbId, episodeId, movieTmdbId };
 }
 
 /**
@@ -95,6 +106,7 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
   let touchedTrackers = false;
   const touchedSeriesTmdbIds = new Set<number>();
   const touchedEpisodeIds = new Set<number>();
+  const touchedMovieTmdbIds = new Set<number>();
 
   for (const item of pendingItems) {
     await outboxStore.updateItem(item.id, { status: 'syncing' });
@@ -122,9 +134,10 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
       processed++;
       if (item.url.includes('/trackers/')) {
         touchedTrackers = true;
-        const { seriesTmdbId, episodeId } = extractTouchedSeriesTargets(item);
+        const { seriesTmdbId, episodeId, movieTmdbId } = extractTouchedSeriesTargets(item);
         if (seriesTmdbId && seriesTmdbId > 0) touchedSeriesTmdbIds.add(seriesTmdbId);
         if (episodeId && episodeId > 0) touchedEpisodeIds.add(episodeId);
+        if (movieTmdbId && movieTmdbId > 0) touchedMovieTmdbIds.add(movieTmdbId);
       }
 
       if (qc) {
@@ -197,7 +210,7 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
           Array.from(touchedSeriesTmdbIds),
           Array.from(touchedEpisodeIds)
         );
-        void qc.invalidateQueries({ queryKey: ['trackers', 'movies'] });
+        await resetAndInvalidateMoviesBulk(qc, Array.from(touchedMovieTmdbIds));
       }
     }
     if (typeof window !== 'undefined') {

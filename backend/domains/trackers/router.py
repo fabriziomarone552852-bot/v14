@@ -16,7 +16,13 @@ from backend.core.deps import get_db, get_current_app_user
 from backend.domains.trackers import repository
 from backend.domains.trackers.service import sync_tmdb_series_lazy, _build_series_response_with_next
 from backend.domains.trackers.models import UserSeriesTracking
-from backend.domains.trackers import service, season_service, diary_service, series_summary_loader
+from backend.domains.trackers import (
+    service,
+    season_service,
+    diary_service,
+    series_summary_loader,
+    tag_reviews_service,
+)
 from backend.domains.trackers.schemas import (
     TMDBPaginatedSearch,
     TVSeriesCreate,
@@ -46,6 +52,20 @@ _SERIES_SUMMARY_LIST_ADAPTER = TypeAdapter(List[SeriesSummaryResponse])
 _DIARY_CARD_LIST_ADAPTER = TypeAdapter(List[DiaryEpisodeCard])
 _DIARY_HISTORY_PAGE_ADAPTER = TypeAdapter(DiaryHistoryPage)
 _WATCH_CALENDAR_LIST_ADAPTER = TypeAdapter(List[WatchCalendarItemResponse])
+
+
+@router.get(
+    "/tags/{tag_id}/reviews",
+    response_model=tag_reviews_service.MediaTagGroupedReviewsResponse,
+)
+def get_tag_grouped_reviews(
+    tag_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Restituisce on-demand le recensioni Film e Serie TV dell'utente associate a un singolo tag media."""
+    return tag_reviews_service.get_grouped_reviews_for_tag(db, current_user, tag_id)
+
 
 # --- Series ---
 
@@ -621,15 +641,17 @@ def mark_all_episodes_watched_endpoint(
 
 @router.get("/tmdb/genres")
 async def get_tmdb_genres(
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    return await service.get_tmdb_genres()
+    return await service.get_tmdb_genres(db=db)
 
 @router.get("/tmdb/providers")
 async def get_tmdb_providers(
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    return await service.get_tmdb_providers()
+    return await service.get_tmdb_providers(db=db)
 
 @router.get("/tmdb/discover", response_model=TMDBPaginatedSearch)
 async def discover_tmdb_series(

@@ -13,7 +13,7 @@ import type {
 } from '@/types/trackers';
 import { useFriendsSeasonReviews } from '@/hooks/queries/useTrackersQueries';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
-import { useNotifications } from '@/hooks/useNotifications';
+import { useCreateInteractionMutation } from '@/hooks/useNotifications';
 import { useConfirm } from '@/context/ConfirmContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
@@ -67,7 +67,7 @@ export const useSeasonDetailLogic = ({
 
   const { user } = useAuth();
   const { data: friendsLogsData = [] } = useFriendsSeasonReviews(tmdbSeries.tmdb_id, seasonNumber);
-  const { createInteraction } = useNotifications();
+  const createInteraction = useCreateInteractionMutation();
   const { confirm } = useConfirm();
   const queryClient = useQueryClient();
 

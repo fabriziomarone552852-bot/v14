@@ -8,6 +8,7 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **TRACKERS-068 / 069** | Split Catalogo Film v15.9.13 (`/movies/summary` `-68,5%` GZip, `movie-detail` Offline 7gg LRU 25, Risposte Canoniche `0 GET`, `/tags/{id}/reviews`), Statistiche & Calendario Film SQL `O(1)` in `Europe/Rome`, Notifiche Paginate (`before_id`, `limit=50`, `staleTime` 3m), Cache 24h TMDB Anti-500 & Bonifica Film Segnaposto Opzione 5A | `trackers` & `notifications` / fullstack | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-066** | Riscrittura SQL `O(1)` Statistiche Serie TV v15.9.12 (`GET /trackers/series/full-stats` a 8 query aggregate costanti e zero ORM, Esclusione Visioni di Serie Rimosse da `/series/stats` e `/series/full-stats`, Allineamento Fuso `Europe/Rome` & Esclusione Mezzanotti Sintetiche `00:00:00.000` da `by_time`) | `trackers` / stats & perf | 🟢 Completato | 🟢 Supportato | Dicembre 2026 |
 | **TRACKERS-067** | Tabella Progressi Serie TV `O(1)` v15.9.11 (`user_series_progress` con dati indipendenti dalla data, 10 Trigger Minimali di Dirty Marking con doppio interruttore d'emergenza, Modalità Shadow a `now_utc` condiviso, Fallback anti-500, Advisory Lock `3s`, Job `04:15` & Diagnostica Admin Desktop con Checklist Promozione) | `trackers` & `admin` / perf | 🟢 Completato | 🟢 Completato (Admin Desktop) | Dicembre 2026 |
 | **INFRA-009** | Deploy & Avvio Sicuro Proxmox v15.9.10.1 (`container_entrypoint.py` con attesa DB 60s, `--migrate-only`, `[BOOT][COMPAT]`, tag `:previous` + `rollback_proxmox.sh`), Disattivazione Config QNAP Produzione & Nuovo DB di Test Isolato `test-smart` su PostgreSQL 17 Proxmox (`vita_test`) | `infra` / deploy & db | 🟢 Completato | 🟢 Supportato | Dicembre 2026 |
@@ -144,6 +145,20 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [TRACKERS-068 / TRACKERS-069] Split Catalogo Film, Statistiche Film SQL `Europe/Rome`, Notifiche Paginate & Resilienza TMDB 24h (🟢 Completato — v15.9.13)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Catalogo Film `1:1` Leggero & Dettaglio On-Demand (`movie_summary_loader.py`, `tag_reviews_service.py`, `movieCacheUpdates.ts`, `persisterDetailLru.ts`)**:
+  - `GET /trackers/movies/summary` in 3 query SQLAlchemy Core scalari `O(1)` (`971,6 → 306,3 KB` GZip `-68,5%` su `dana.darc` `762` film; `86,5 → 29,1 KB` GZip `-66,4%` su `fap_distro` `73` film), con `my_rating` come media aritmetica dei log votati, `viewing_platforms`, `review_tags` conteggiati e `GET /trackers/tags/{id}/reviews` on-demand.
+  - Scheda `movie-detail` su chiave isolata `['trackers', 'movie-detail', tmdbId]` con persistenza offline 7 giorni (LRU 25 schede in IndexedDB) e risposte canoniche `0 GET` sulle spunte visto/log senza coda FIFO.
+- **Statistiche & Calendario Visioni Film SQL `O(1)` in `Europe/Rome` (`movie_stats_queries.py`, `movie_stats_service.py`, `movie_stats_aggregators.py`)**:
+  - `GET /trackers/movies/stats`, `/full-stats` (2 query scalari costanti) e nuovo `GET /trackers/movies/watch-calendar` (1 query scalare) con `JOIN user_movie_tracking` (esclusione film rimossi), fuso `ZoneInfo("Europe/Rome")` senza `AT TIME ZONE` in SQL ed esclusione delle mezzanotti sintetiche (`00:00:00.000 UTC` / `Europe/Rome`) da `viewing_habits.by_hour`.
+- **Notifiche Paginate, Cache 24h TMDB Anti-500 & Bonifica Import Film (`e3f4a5b6c7d8`, `tmdb_resilience.py`, `bingers_movie_resolver.py`, `movie_placeholder_cleanup.py`)**:
+  - Campanella con `limit=50` e `staleTime` 3 min, hook `useCreateInteractionMutation` separato dai 5 tab recensioni e paginazione keyset `before_id` + pulsante `"Mostra precedenti"` in `/archivio/notifiche` (`ix_interactions_recipient_created_id`).
+  - Cache duale RAM + tabella `config` (`24h` + fallback stale-on-error anti-500) per generi e provider TMDB (Film e Serie TV), `TMDB_TIMEOUT` uniforme, `format_tmdb_error` nei log di backfill, prevenzione film segnaposto/FK error in Bingers e Letterboxd e script post-deploy `cleanup_bingers_placeholder_movies.py` + `verify_movies_cleanup_prod.py` (Opzione 5A).
+
+---
 
 ### [TRACKERS-066] Riscrittura SQL `O(1)` Statistiche Serie TV (`full-stats`), Esclusione Serie Rimosse & Allineamento `Europe/Rome` (🟢 Completato — v15.9.12)
 

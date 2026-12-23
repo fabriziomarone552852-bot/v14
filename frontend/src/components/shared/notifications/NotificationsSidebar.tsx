@@ -22,6 +22,7 @@ export const NotificationsSidebar: React.FC = () => {
     hasUnreadNotifiche,
     hasUnreadMessaggi,
     hasUnread,
+    hasMoreInArchive,
     validFriends,
     friends,
     pendingRequests,
@@ -30,6 +31,7 @@ export const NotificationsSidebar: React.FC = () => {
     handleNotificationClick,
     handleSendMessage,
     handleOpenTimeCapsules,
+    handleOpenFullArchive,
     handleClose,
   } = useNotificationsInbox({
     isOpen,
@@ -90,6 +92,8 @@ export const NotificationsSidebar: React.FC = () => {
               handleNotificationClick={handleNotificationClick}
               acceptRequest={acceptRequest}
               removeFriendship={removeFriendship}
+              hasMoreInArchive={hasMoreInArchive}
+              onOpenFullArchive={handleOpenFullArchive}
             />
           )}
 

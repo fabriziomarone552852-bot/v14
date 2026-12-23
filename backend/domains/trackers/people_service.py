@@ -39,6 +39,11 @@ from backend.domains.trackers.tmdb_filter_utils import (
     parse_tv_status_tokens,
     sort_raw_tmdb_items,
 )
+from backend.domains.trackers.tmdb_resilience import (
+    TMDB_TIMEOUT,
+    format_tmdb_error,
+    raise_tmdb_unavailable,
+)
 from backend.domains.users.models import User
 
 T = TypeVar("T")
@@ -297,8 +302,11 @@ async def search_tmdb_people(query: str, page: int = 1) -> TMDBPaginatedPersonSe
         "include_adult": "false",
     }
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(url, headers=get_tmdb_headers(), params=params)
+    try:
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            response = await client.get(url, headers=get_tmdb_headers(), params=params)
+    except httpx.HTTPError as exc:
+        raise_tmdb_unavailable(exc, "ricerca persone")
 
     if response.status_code != 200:
         raise HTTPException(
@@ -331,10 +339,13 @@ async def _fetch_person_summary_by_id(person_id: int) -> Optional[TMDBPersonSear
         return cached
 
     url = f"{TMDB_BASE_URL}/person/{person_id}"
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        resp = await client.get(
-            url, headers=get_tmdb_headers(), params={"language": "it-IT"}
-        )
+    try:
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            resp = await client.get(
+                url, headers=get_tmdb_headers(), params={"language": "it-IT"}
+            )
+    except httpx.HTTPError:
+        return None
     if resp.status_code != 200:
         return None
     raw = resp.json()
@@ -353,27 +364,33 @@ async def get_person_detail(person_id: int) -> PersonDetailResponse:
         "append_to_response": "combined_credits",
     }
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(url, headers=get_tmdb_headers(), params=params)
-        if response.status_code == 404:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Persona non trovata su TMDB",
-            )
-        if response.status_code != 200:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Errore TMDB nel recupero scheda persona",
-            )
-        data = response.json()
+    try:
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            response = await client.get(url, headers=get_tmdb_headers(), params=params)
+            if response.status_code == 404:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Persona non trovata su TMDB",
+                )
+            if response.status_code != 200:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Errore TMDB nel recupero scheda persona",
+                )
+            data = response.json()
 
-        biography = (data.get("biography") or "").strip()
-        if not biography:
-            resp_en = await client.get(
-                url, headers=get_tmdb_headers(), params={"language": "en-US"}
-            )
-            if resp_en.status_code == 200:
-                biography = (resp_en.json().get("biography") or "").strip()
+            biography = (data.get("biography") or "").strip()
+            if not biography:
+                try:
+                    resp_en = await client.get(
+                        url, headers=get_tmdb_headers(), params={"language": "en-US"}
+                    )
+                    if resp_en.status_code == 200:
+                        biography = (resp_en.json().get("biography") or "").strip()
+                except httpx.HTTPError:
+                    pass
+    except httpx.HTTPError as exc:
+        raise_tmdb_unavailable(exc, f"scheda persona {person_id}")
 
     combined = data.get("combined_credits") or {}
     movies_by_id: Dict[int, PersonCreditMovieItem] = {}
@@ -583,10 +600,13 @@ async def fetch_person_media_credits_map(
         return cached
 
     url = f"{TMDB_BASE_URL}/person/{person_id}/{media_type}_credits"
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        resp = await client.get(
-            url, headers=get_tmdb_headers(), params={"language": "it-IT"}
-        )
+    try:
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            resp = await client.get(
+                url, headers=get_tmdb_headers(), params={"language": "it-IT"}
+            )
+    except httpx.HTTPError as exc:
+        raise_tmdb_unavailable(exc, f"crediti {media_type} persona {person_id}")
 
     if resp.status_code != 200:
         raise HTTPException(
@@ -712,17 +732,20 @@ async def search_or_discover_media_by_people(
         if not page_slice:
             return [], virtual_total_pages, 0, resolved
 
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            filtered_slice = await filter_candidates_by_providers_and_status(
-                client=client,
-                base_url=TMDB_BASE_URL,
-                headers=get_tmdb_headers(),
-                media_type=media_type,
-                candidates=page_slice,
-                provider_ids=provider_ids,
-                tv_statuses=tv_statuses,
-                db=db,
-            )
+        try:
+            async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+                filtered_slice = await filter_candidates_by_providers_and_status(
+                    client=client,
+                    base_url=TMDB_BASE_URL,
+                    headers=get_tmdb_headers(),
+                    media_type=media_type,
+                    candidates=page_slice,
+                    provider_ids=provider_ids,
+                    tv_statuses=tv_statuses,
+                    db=db,
+                )
+        except httpx.HTTPError as exc:
+            raise_tmdb_unavailable(exc, f"filtro provider/stato {media_type}")
         return filtered_slice, virtual_total_pages, len(filtered_slice), resolved
 
     per_page = 20
@@ -777,11 +800,17 @@ async def sync_missing_user_movie_credits(db: Session, current_user: User) -> Di
                     return tmdb_id, extract_movie_credits_summary(resp.json())
                 if resp.status_code == 404:
                     return tmdb_id, []
-            except Exception:
-                pass
+            except Exception as exc:
+                import logging
+
+                logging.debug(
+                    "Sync credits film %s fallito: %s",
+                    tmdb_id,
+                    format_tmdb_error(exc),
+                )
             return tmdb_id, None
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
         results = await asyncio.gather(*(_fetch_one(client, m.tmdb_id) for m in batch))
 
     movie_map = {m.tmdb_id: m for m in batch}
@@ -847,11 +876,17 @@ async def sync_missing_user_series_credits(db: Session, current_user: User) -> D
                     return tmdb_id, extract_series_credits_summary(payload), creators_str or None
                 if resp.status_code == 404:
                     return tmdb_id, [], None
-            except Exception:
-                pass
+            except Exception as exc:
+                import logging
+
+                logging.debug(
+                    "Sync credits serie %s fallito: %s",
+                    tmdb_id,
+                    format_tmdb_error(exc),
+                )
             return tmdb_id, None, None
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
         results = await asyncio.gather(*(_fetch_one(client, s.tmdb_id) for s in batch))
 
     series_map = {s.tmdb_id: s for s in batch}

@@ -174,8 +174,12 @@ async def ensure_tmdb_movie(
     tmdb_id: int,
     row: Dict[str, str],
     cache: Dict[int, TMDBMovie],
-) -> TMDBMovie:
-    """Ensure TMDBMovie exists locally, syncing lazily from TMDB with fallback."""
+) -> Optional[TMDBMovie]:
+    """
+    Ensure TMDBMovie exists locally by syncing from TMDB if needed.
+    Never inserts synthetic placeholder `TMDBMovie` rows (`v15.9.13`): returns `None`
+    when the movie does not exist on TMDB or cannot be fetched.
+    """
     if tmdb_id in cache:
         return cache[tmdb_id]
 
@@ -188,23 +192,14 @@ async def ensure_tmdb_movie(
         try:
             tmdb_movie = await movie_service.sync_tmdb_movie_metadata(db, tmdb_id)
         except Exception as e:
-            logger.warning(f"Impossibile sincronizzare film TMDB id {tmdb_id}: {e}")
-            title = row.get("title") or row.get("original_title") or f"Film {tmdb_id}"
-            year_str = (row.get("year") or "").strip()
-            fallback_release = (
-                date(int(year_str), 1, 1)
-                if year_str.isdigit() and 1880 <= int(year_str) <= 2100
-                else None
+            from backend.domains.trackers.tmdb_resilience import format_tmdb_error
+
+            logger.warning(
+                "Impossibile sincronizzare film TMDB id %s (nessun segnaposto creato): %s",
+                tmdb_id,
+                format_tmdb_error(e),
             )
-            tmdb_movie = TMDBMovie(
-                tmdb_id=tmdb_id,
-                title=title,
-                original_title=row.get("original_title"),
-                release_date=fallback_release,
-                last_sync_at=datetime.now(timezone.utc),
-            )
-            db.add(tmdb_movie)
-            db.flush()
+            return None
 
     cache[tmdb_id] = tmdb_movie
     return tmdb_movie

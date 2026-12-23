@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { resetAndInvalidateSeriesBulk } from '@/hooks/mutations/seriesCacheUpdates';
+import { resetAndInvalidateMoviesBulk } from '@/hooks/mutations/movieCacheUpdates';
 import { apiClient } from '@/api/client';
 import {
   extractSyncReportError,
@@ -17,6 +18,13 @@ export interface SkippedBingersEpisode {
   source: string;
 }
 
+export interface SkippedBingersMovie {
+  tmdb_id: number;
+  title: string;
+  year?: string | null;
+  source: string;
+}
+
 export interface BingersImportReport {
   success: boolean;
   series_imported: number;
@@ -26,6 +34,8 @@ export interface BingersImportReport {
   ratings_imported: number;
   lists_created: number;
   movies_skipped: number;
+  skipped_unmatched_movies_count?: number;
+  skipped_unmatched_movies?: SkippedBingersMovie[];
   skipped_unmatched_episodes_count?: number;
   skipped_unmatched_episodes?: SkippedBingersEpisode[];
   warnings: string[];
@@ -88,17 +98,18 @@ export const useBingersSync = () => {
       if (typedReport.success) {
         const totalWatches = (typedReport.episodes_logged || 0) + (typedReport.movie_watches_logged || 0);
         const skippedEpCnt = typedReport.skipped_unmatched_episodes_count || 0;
-        const skippedSuffix =
-          skippedEpCnt > 0
-            ? ` (${skippedEpCnt} episodi fuori numerazione TMDB ignorati)`
-            : '';
+        const skippedMovieCnt = typedReport.movies_skipped || typedReport.skipped_unmatched_movies_count || 0;
+        const skippedParts: string[] = [];
+        if (skippedEpCnt > 0) skippedParts.push(`${skippedEpCnt} episodi fuori numerazione TMDB ignorati`);
+        if (skippedMovieCnt > 0) skippedParts.push(`${skippedMovieCnt} film non presenti su TMDB ignorati`);
+        const skippedSuffix = skippedParts.length > 0 ? ` (${skippedParts.join(', ')})` : '';
         setMessage({
           type: 'success',
           text: `Sincronizzazione completata! ${typedReport.series_imported} serie, ${typedReport.movies_imported || 0} film, ${totalWatches} visioni e ${typedReport.lists_created} liste importate${skippedSuffix}.`,
         });
         // Resetta lo storico infinito alla prima pagina e invalida Serie TV, Film e Liste
-        resetAndInvalidateSeriesBulk(queryClient);
-        void queryClient.invalidateQueries({ queryKey: ['trackers', 'movies'] });
+        void resetAndInvalidateSeriesBulk(queryClient);
+        void resetAndInvalidateMoviesBulk(queryClient);
         void queryClient.invalidateQueries({ queryKey: ['trackers', 'lists'] });
         void queryClient.invalidateQueries({ queryKey: ['trackers', 'quotes'] });
       } else {

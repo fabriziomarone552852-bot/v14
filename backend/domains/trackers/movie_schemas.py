@@ -187,6 +187,54 @@ class MovieWatchProvider(BaseModel):
     logo_path: Optional[str] = None
 
 
+class MovieSummaryCreditItem(BaseModel):
+    id: int
+    name: str
+
+
+class MovieSummaryTagCountItem(BaseModel):
+    id: int
+    category_name: str
+    colore: Optional[str] = None
+    count: int = 1
+
+
+class MovieSummaryResponse(ORMBaseModel):
+    """Riga 1:1 leggera per il catalogo Film (`GET /trackers/movies/summary`, zero overview/logs/quotes)."""
+    id: int
+    tmdb_id: int
+    title: str
+    original_title: Optional[str] = None
+    poster_path: Optional[str] = None
+    backdrop_path: Optional[str] = None
+    custom_poster_path: Optional[str] = None
+    custom_backdrop_path: Optional[str] = None
+    genres: Optional[str] = None
+    runtime: Optional[int] = None
+    release_date: Optional[date] = None
+    italy_release_date: Optional[date] = None
+    vote_average: Optional[float] = None
+    collection_id: Optional[int] = None
+    collection_name: Optional[str] = None
+    collection_poster_path: Optional[str] = None
+    watch_providers: Optional[List[MovieWatchProvider]] = None
+    providers_synced_at: Optional[datetime] = None
+    credits_summary: Optional[List[MovieSummaryCreditItem]] = None
+
+    status: str = "to_watch"
+    is_rewatching: bool = False
+    obtained_at: Optional[datetime] = None
+    is_obtained: bool = False
+    added_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    watch_count: int = 0
+    reviews_count: int = 0
+    my_rating: Optional[float] = None
+    my_last_watched_at: Optional[datetime] = None
+    viewing_platforms: List[str] = Field(default_factory=list)
+    review_tags: List[MovieSummaryTagCountItem] = Field(default_factory=list)
+
+
 class MovieResponse(ORMBaseModel):
     """Risposta completa per un Film, con catalogo TMDB e tracking personale."""
     id: int  # ID tracking personale (o 0 se anteprima)
@@ -264,6 +312,18 @@ class MovieDashboardStats(BaseModel):
     movies_in_watchlist: int
     last_added_movie: Optional[str] = None
     last_watched_movie: Optional[str] = None
+
+
+class MovieWatchCalendarItemResponse(ORMBaseModel):
+    log_id: int
+    date_str: str
+    movie_tmdb_id: int
+    movie_title: str
+    poster_path: Optional[str] = None
+    watched_at: datetime
+    rating: Optional[float] = None
+    notes: Optional[str] = None
+    platform_name: Optional[str] = None
 
 
 class MovieRatingDistributionItem(BaseModel):

@@ -6,7 +6,7 @@ Il dominio **`system_boot`** gestisce l'inizializzazione autonoma, la diagnostic
 
 ## 🛡️ Guardia HTTP (`system_boot_guard`)
 
-Il middleware `system_boot_guard` ([backend/domains/system_boot/guards.py](file:///c:/Users/user/Documents/PYTHON/VxAme14/backend/domains/system_boot/guards.py)) intercetta tutte le richieste HTTP in arrivo e verifica lo stato del sistema:
+Il middleware `system_boot_guard` ([backend/domains/system_boot/guards.py](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/backend/domains/system_boot/guards.py)) intercetta tutte le richieste HTTP in arrivo e verifica lo stato del sistema:
 
 * **`ERROR`**: Il server PostgreSQL non è raggiungibile sulla rete/porta configurata.
 * **`EMPTY`**: Tabelle di sistema assenti.
@@ -20,7 +20,7 @@ Il middleware `system_boot_guard` ([backend/domains/system_boot/guards.py](file:
 
 ## 🔄 Seeder Registry Dinamico
 
-Il seeding dei dati predefiniti di sistema è implementato tramite il **Central Seeder Registry** ([backend/core/seeders.py](file:///c:/Users/user/Documents/PYTHON/VxAme14/backend/core/seeders.py)).
+Il seeding dei dati predefiniti di sistema è implementato tramite il **Central Seeder Registry** ([backend/core/seeders.py](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/backend/core/seeders.py)).
 
 ### Come Registrare i Dati di Default per un Nuovo Dominio:
 Ogni dominio che necessita di popolare dati iniziali al bootstrap definisce una funzione di seeding e la decora con `@register_seeder`:
@@ -46,7 +46,7 @@ All'invocazione di `/api/system-boot/run`, il metodo `SystemBootService.run_boot
 ## 👤 Creazione SuperUser Iniziale e Seeding Dataset
 
 La creazione del SuperUser iniziale tramite `/api/system-boot/superuser` (Fase 2 del boot) provvede automaticamente a:
-1. Creare l'account SuperUser con password protetta da hash `bcrypt`.
+1. Creare l'account SuperUser con password protetta da hash **Argon2** (`argon2-cffi`).
 2. Assegnare le **9 categorie utente di base** (*Lavoro, Famiglia, Salute, Studio, Gioia, Tristezza, Rabbia, Disgusto, Paura*) da `user_categories.csv`.
 3. Popolare l'intero catalogo **fornitori e marchi** da `shopping_suppliers.csv`.
 4. Popolare il catalogo **prodotti shopping predefiniti** da `shopping_products.csv`.

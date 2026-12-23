@@ -28,6 +28,7 @@ interface ArchiveTableContainerProps {
   currentPage?: number;
   totalPages?: number;
   onPageChange?: (page: number) => void;
+  footerExtra?: React.ReactNode;
 
   // Contenuto Righe
   children: React.ReactNode;
@@ -52,6 +53,7 @@ export const ArchiveTableContainer: React.FC<ArchiveTableContainerProps> = ({
   currentPage,
   totalPages = 1,
   onPageChange,
+  footerExtra,
   children,
   className = '',
   bodyRef,
@@ -116,14 +118,17 @@ export const ArchiveTableContainer: React.FC<ArchiveTableContainerProps> = ({
         </div>
       </div>
 
-      {/* Footer con Paginazione */}
-      {totalPages > 1 && currentPage && onPageChange && (
-        <div className="p-2.5 border-t border-slate-100 shrink-0 flex items-center justify-center bg-slate-50/50">
-          <Pagination
-            current={currentPage}
-            total={totalPages}
-            onChange={onPageChange}
-          />
+      {/* Footer con Paginazione / Azioni Storico */}
+      {((totalPages > 1 && currentPage && onPageChange) || footerExtra) && (
+        <div className="p-2.5 border-t border-slate-100 shrink-0 flex flex-wrap items-center justify-center gap-3 bg-slate-50/50">
+          {totalPages > 1 && currentPage && onPageChange && (
+            <Pagination
+              current={currentPage}
+              total={totalPages}
+              onChange={onPageChange}
+            />
+          )}
+          {footerExtra}
         </div>
       )}
     </main>

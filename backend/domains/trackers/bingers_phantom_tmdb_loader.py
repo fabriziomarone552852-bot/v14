@@ -23,6 +23,7 @@ from backend.domains.trackers.bingers_episode_matcher import (
 )
 from backend.domains.trackers.models import TMDBEpisode
 from backend.domains.trackers.series_stats_utils import extract_series_episode_runtime_fallback
+from backend.domains.trackers.tmdb_resilience import TMDB_TIMEOUT
 
 
 @dataclass(frozen=True)
@@ -222,7 +223,7 @@ async def prepare_bingers_csv_episodes_and_remaps(
                     )
                     return sid, details
 
-            async with httpx.AsyncClient(timeout=15.0) as client:
+            async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
                 loaded = await asyncio.gather(*[_load_grp(client, s) for s in series_needing_groups])
             groups_by_series = dict(loaded)
         except Exception:

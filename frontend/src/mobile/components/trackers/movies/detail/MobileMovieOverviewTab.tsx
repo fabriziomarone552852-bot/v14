@@ -21,6 +21,7 @@ export interface MobileMovieOverviewTabProps {
   cast?: MovieCastMember[];
   recommendations?: MovieRecommendation[];
   isLoadingExtras?: boolean;
+  isOfflineUnavailable?: boolean;
   isUserTracked: boolean;
   handleClickTrack: () => void;
   providersData?: MovieProvidersResponse | null;
@@ -40,6 +41,7 @@ export const MobileMovieOverviewTab: React.FC<MobileMovieOverviewTabProps> = ({
   cast = [],
   recommendations = [],
   isLoadingExtras = false,
+  isOfflineUnavailable = false,
   isUserTracked,
   handleClickTrack,
   providersData,
@@ -173,6 +175,10 @@ export const MobileMovieOverviewTab: React.FC<MobileMovieOverviewTabProps> = ({
             </div>
           ) : overview ? (
             <p>{overview}</p>
+          ) : isOfflineUnavailable ? (
+            <p className="italic text-xs text-gray-500">
+              Trama disponibile quando torni online (film non presente nella memoria offline recente).
+            </p>
           ) : (
             <p className="italic text-xs text-gray-400">
               Nessuna trama disponibile in italiano.

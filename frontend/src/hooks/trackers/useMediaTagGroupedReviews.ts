@@ -1,7 +1,11 @@
 // src/hooks/trackers/useMediaTagGroupedReviews.ts
 import { useMemo } from 'react';
-import type { Movie, UserMovieLog } from '@/types/movies';
-import type { SeriesSummary, TVSeries, TrackerReviewTagItem, UserSeriesLog } from '@/types/trackers';
+import type {
+  MediaTagGroupResponse,
+  MediaTagGroupedReviewsPayload,
+  Movie,
+} from '@/types/movies';
+import type { TrackerReviewTagItem } from '@/types/trackers';
 import type { FilterSelectOption } from '@/utils/trackerFilterUtils';
 import { resolveImageUrl } from '@/utils/imageUtils';
 
@@ -37,15 +41,9 @@ const resolvePosterUrl = (
   return `https://image.tmdb.org/t/p/w300${raw}`;
 };
 
-const extractYear = (dateStr?: string | null): string | null =>
-  dateStr && dateStr.length >= 4 ? dateStr.slice(0, 4) : null;
-
-const getTimestamp = (dateStr?: string | null): number =>
-  dateStr ? new Date(dateStr).getTime() : 0;
-
 /**
  * Estrae le opzioni filtro dei tag effettivamente utilizzati nelle recensioni
- * di una lista di Film o Serie TV.
+ * di una lista di Serie TV (dai `logs`) o Film (da `review_tags` con fallback `logs`).
  */
 export function extractUsedMediaTagOptions(
   logsCollections: ReadonlyArray<ReadonlyArray<{ tags?: TrackerReviewTagItem[] }> | undefined>
@@ -68,8 +66,34 @@ export function extractUsedMediaTagOptions(
     .sort((a, b) => a.label.localeCompare(b.label, 'it'));
 }
 
+export function extractUsedMovieTagOptions(movies: ReadonlyArray<Movie>): FilterSelectOption[] {
+  const tagMap = new Map<string, string>();
+  for (const movie of movies) {
+    if (Array.isArray(movie.review_tags) && movie.review_tags.length > 0) {
+      for (const tag of movie.review_tags) {
+        const key = String(tag.id);
+        if (!tagMap.has(key)) {
+          tagMap.set(key, `#${tag.category_name}`);
+        }
+      }
+      continue;
+    }
+    for (const log of movie.logs || []) {
+      for (const tag of log.tags || []) {
+        const key = String(tag.id);
+        if (!tagMap.has(key)) {
+          tagMap.set(key, `#${tag.category_name}`);
+        }
+      }
+    }
+  }
+  return Array.from(tagMap.entries())
+    .map(([value, label]) => ({ value, label }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'it'));
+}
+
 /**
- * Estrae tutti gli ID dei tag presenti nelle recensioni di un singolo titolo.
+ * Estrae tutti gli ID dei tag presenti nelle recensioni di un singolo titolo Serie TV.
  */
 export function collectLogTagIds(
   logs?: ReadonlyArray<{ tags?: TrackerReviewTagItem[] }>
@@ -85,6 +109,17 @@ export function collectLogTagIds(
   return Array.from(ids);
 }
 
+/**
+ * Estrae tutti gli ID dei tag presenti su un Film (`MovieSummary.review_tags` con fallback su `logs`).
+ */
+export function collectMovieTagIds(movie?: Pick<Movie, 'review_tags' | 'logs'> | null): string[] {
+  if (!movie) return [];
+  if (Array.isArray(movie.review_tags) && movie.review_tags.length > 0) {
+    return movie.review_tags.map((t) => String(t.id));
+  }
+  return collectLogTagIds(movie.logs);
+}
+
 const matchesQuery = (
   title: string,
   reviews: readonly MediaTagReviewEntry[],
@@ -95,14 +130,37 @@ const matchesQuery = (
   return reviews.some((rev) => rev.notes.toLowerCase().includes(normalizedQuery));
 };
 
+function mapServerGroupToUi(
+  group: MediaTagGroupResponse,
+  normalizedQuery: string
+): MediaTagTitleGroup | null {
+  const reviews: MediaTagReviewEntry[] = group.reviews.map((rev) => ({
+    logId: rev.log_id,
+    rating: (rev.rating || 0) / 2,
+    notes: rev.notes || '',
+    updatedAt: rev.updated_at || null,
+    reviewVisibility: rev.review_visibility,
+    viewingPlatformName: rev.viewing_platform_name,
+    tags: rev.tags || [],
+  }));
+  if (!matchesQuery(group.title, reviews, normalizedQuery)) return null;
+  return {
+    mediaType: group.media_type,
+    tmdbId: group.tmdb_id,
+    title: group.title,
+    year: group.year ?? null,
+    posterUrl: resolvePosterUrl(group.custom_poster_path, group.poster_path),
+    status: group.status ?? null,
+    tmdbStatus: group.tmdb_status ?? null,
+    reviews,
+  };
+}
+
 /**
- * Aggrega e raggruppa in RAM tutte le recensioni di Film e Serie TV
- * associate a un determinato tag, senza duplicare le locandine per lo stesso titolo.
+ * Filtra in RAM (a 0ms durante la digitazione) la risposta on-demand di `GET /trackers/tags/{id}/reviews`.
  */
-export function useMediaTagGroupedReviews(
-  tagId: number | null,
-  movies: Movie[] | undefined,
-  series: ReadonlyArray<SeriesSummary | TVSeries> | undefined,
+export function useFilteredTagReviewsPayload(
+  payload: MediaTagGroupedReviewsPayload | undefined,
   searchQuery = ''
 ) {
   return useMemo(() => {
@@ -110,92 +168,30 @@ export function useMediaTagGroupedReviews(
     const movieGroups: MediaTagTitleGroup[] = [];
     const seriesGroups: MediaTagTitleGroup[] = [];
 
-    if (!tagId) {
-      return {
-        movieGroups,
-        seriesGroups,
-        totalReviewsCount: 0,
-      };
+    if (!payload) {
+      return { movieGroups, seriesGroups, totalReviewsCount: 0 };
     }
 
     let totalReviewsCount = 0;
-
-    if (movies) {
-      for (const movie of movies) {
-        const matchingLogs = (movie.logs || []).filter((log: UserMovieLog) =>
-          log.tags?.some((t) => t.id === tagId)
-        );
-        if (matchingLogs.length === 0) continue;
-
-        const reviews: MediaTagReviewEntry[] = matchingLogs
-          .map((log) => ({
-            logId: log.id,
-            rating: (log.rating || 0) / 2,
-            notes: log.notes || '',
-            updatedAt: log.updated_at || log.watched_at || null,
-            reviewVisibility: log.review_visibility,
-            viewingPlatformName: log.viewing_platform_name,
-            tags: log.tags || [],
-          }))
-          .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
-
-        if (!matchesQuery(movie.title, reviews, normalizedQuery)) continue;
-
-        totalReviewsCount += reviews.length;
-        movieGroups.push({
-          mediaType: 'movie',
-          tmdbId: movie.tmdb_id,
-          title: movie.title,
-          year: extractYear(movie.italy_release_date || movie.release_date),
-          posterUrl: resolvePosterUrl(movie.custom_poster_path, movie.poster_path),
-          status: movie.status ?? null,
-          tmdbStatus: null,
-          reviews,
-        });
+    for (const grp of payload.movie_groups) {
+      const mapped = mapServerGroupToUi(grp, normalizedQuery);
+      if (mapped) {
+        totalReviewsCount += mapped.reviews.length;
+        movieGroups.push(mapped);
       }
     }
-
-    if (series) {
-      for (const s of series) {
-        const matchingLogs = (s.logs || []).filter((log: UserSeriesLog) =>
-          log.tags?.some((t) => t.id === tagId)
-        );
-        if (matchingLogs.length === 0) continue;
-
-        const reviews: MediaTagReviewEntry[] = matchingLogs
-          .map((log) => ({
-            logId: log.id,
-            rating: (log.rating || 0) / 2,
-            notes: log.notes || '',
-            updatedAt: log.updated_at || log.watched_at || null,
-            reviewVisibility: log.review_visibility,
-            tags: log.tags || [],
-          }))
-          .sort((a, b) => getTimestamp(b.updatedAt) - getTimestamp(a.updatedAt));
-
-        if (!matchesQuery(s.title, reviews, normalizedQuery)) continue;
-
-        totalReviewsCount += reviews.length;
-        seriesGroups.push({
-          mediaType: 'tv',
-          tmdbId: s.tmdb_id,
-          title: s.title,
-          year: extractYear(s.first_air_date),
-          posterUrl: resolvePosterUrl(s.custom_poster_path, s.poster_path),
-          status: s.status ?? null,
-          tmdbStatus: s.tmdb_status ?? null,
-          reviews,
-        });
+    for (const grp of payload.series_groups) {
+      const mapped = mapServerGroupToUi(grp, normalizedQuery);
+      if (mapped) {
+        totalReviewsCount += mapped.reviews.length;
+        seriesGroups.push(mapped);
       }
     }
-
-    movieGroups.sort((a, b) => a.title.localeCompare(b.title, 'it'));
-    seriesGroups.sort((a, b) => a.title.localeCompare(b.title, 'it'));
 
     return {
       movieGroups,
       seriesGroups,
       totalReviewsCount,
     };
-  }, [tagId, movies, series, searchQuery]);
+  }, [payload, searchQuery]);
 }

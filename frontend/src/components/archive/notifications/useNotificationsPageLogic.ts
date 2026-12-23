@@ -2,7 +2,12 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNotifications } from '@/hooks/useNotifications';
+import {
+  ARCHIVE_NOTIFICATIONS_PAGE_SIZE,
+  flattenUniqueNotifications,
+  useInfiniteArchiveNotifications,
+  useReadInteractionMutation,
+} from '@/hooks/useNotifications';
 import { useModal } from '@/hooks/useModals';
 import { useDynamicPageSize } from '@/hooks/useDynamicPageSize';
 import { useArchiveHeader } from '@/context/ArchiveHeaderContext';
@@ -28,11 +33,20 @@ export const useNotificationsPageLogic = () => {
   const queryClient = useQueryClient();
 
   const {
-    allNotifications,
-    isLoadingAll,
-    isErrorAll,
-    readInteraction,
-  } = useNotifications();
+    data: archiveInfiniteData,
+    isLoading: isLoadingArchive,
+    isError: isErrorArchive,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteArchiveNotifications(ARCHIVE_NOTIFICATIONS_PAGE_SIZE);
+
+  const readInteraction = useReadInteractionMutation();
+
+  const allNotifications = useMemo(
+    () => flattenUniqueNotifications(archiveInfiniteData?.pages),
+    [archiveInfiniteData?.pages]
+  );
 
   const [filters, setFilters] = useState<NotificationFilterState>(initialNotificationFilterState);
   const [sortField, setSortField] = useState<NotificationSortField>('created');
@@ -112,10 +126,16 @@ export const useNotificationsPageLogic = () => {
     }
   };
 
+  const handleLoadMoreHistory = () => {
+    if (hasNextPage && !isFetchingNextPage) {
+      void fetchNextPage();
+    }
+  };
+
   return {
     queryClient,
-    loading: isLoadingAll,
-    isError: isErrorAll,
+    loading: isLoadingArchive,
+    isError: isErrorArchive,
     stats,
     totalPermanentCount,
     filters,
@@ -130,6 +150,9 @@ export const useNotificationsPageLogic = () => {
     totalPages,
     activeFiltersCount,
     hasActiveFilters,
+    hasMoreHistory: Boolean(hasNextPage),
+    isFetchingMoreHistory: isFetchingNextPage,
+    handleLoadMoreHistory,
     handleFilterChange,
     handleResetFilters,
     handleSort,

@@ -3,7 +3,7 @@ from typing import List, Optional
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 
 from backend.domains.notifications.models import (
     DevicePushToken,
@@ -18,21 +18,40 @@ def list_for_user(
     user_id: int,
     unread_only: bool = False,
     limit: Optional[int] = None,
+    before_id: Optional[int] = None,
 ) -> List[Interaction]:
     query = db.query(Interaction).filter(
-        or_(
-            Interaction.recipient_id == user_id,
-            # Se ci sono altri criteri di visibilità, es. messaggi pubblici
-        ),
+        Interaction.recipient_id == user_id,
         or_(
             Interaction.author_id != user_id,
-            Interaction.author_id.is_(None)
-        )
+            Interaction.author_id.is_(None),
+        ),
     )
     if unread_only:
         query = query.filter(Interaction.read_at.is_(None))
 
-    query = query.order_by(Interaction.created_at.desc())
+    if before_id is not None:
+        anchor_ts = (
+            db.query(Interaction.created_at)
+            .filter(
+                Interaction.id == before_id,
+                Interaction.recipient_id == user_id,
+            )
+            .scalar()
+        )
+        if anchor_ts is None:
+            return []
+        query = query.filter(
+            or_(
+                Interaction.created_at < anchor_ts,
+                and_(
+                    Interaction.created_at == anchor_ts,
+                    Interaction.id < before_id,
+                ),
+            )
+        )
+
+    query = query.order_by(Interaction.created_at.desc(), Interaction.id.desc())
     if limit is not None:
         query = query.limit(limit)
     return query.all()

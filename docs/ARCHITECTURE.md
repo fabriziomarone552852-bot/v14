@@ -26,7 +26,7 @@
                                   ▼
  ┌─────────────────────────────────────────────────────────────────┐
  │                       PostgreSQL Server                         │
- │     (Dev locale, Test QNAP PG 17 :5433, Prod Proxmox PG 17)     │
+ │  (Dev locale, Test Proxmox PG 17 test-smart, Prod Proxmox PG17) │
  └─────────────────────────────────────────────────────────────────┘
 ```
 

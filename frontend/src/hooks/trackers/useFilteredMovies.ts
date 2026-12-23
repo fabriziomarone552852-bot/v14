@@ -16,7 +16,7 @@ import {
   compareMoviesByLastReviewDesc,
   getMovieAddedTimestamp,
 } from '@/utils/trackerReviewSortUtils';
-import { collectLogTagIds } from './useMediaTagGroupedReviews';
+import { collectMovieTagIds } from './useMediaTagGroupedReviews';
 
 const EMPTY_MOVIES: Movie[] = [];
 
@@ -54,7 +54,7 @@ export const useFilteredMovies = (
       }
 
       // 3b. Tag Recensioni (Includi con E / O + Escludi NO)
-      if (!matchesTagFilterRule(collectLogTagIds(m.logs), filters.tags)) {
+      if (!matchesTagFilterRule(collectMovieTagIds(m), filters.tags)) {
         return false;
       }
 

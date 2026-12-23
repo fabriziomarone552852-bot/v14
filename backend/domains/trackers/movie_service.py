@@ -44,6 +44,12 @@ from backend.domains.trackers.movie_schemas import (
 )
 from backend.domains.trackers import movie_repository as repo
 from backend.domains.trackers import review_tag_service
+from backend.domains.trackers.tmdb_resilience import (
+    TMDB_TIMEOUT,
+    format_tmdb_error,
+    get_cached_tmdb_static_catalog,
+    raise_tmdb_unavailable,
+)
 from backend.domains.users.models import User
 
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
@@ -175,8 +181,11 @@ async def search_tmdb_movies(
     url = f"{TMDB_BASE_URL}/search/movie"
     params = {"query": query, "page": page, "language": "it-IT"}
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(url, headers=get_tmdb_headers(), params=params)
+    try:
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            response = await client.get(url, headers=get_tmdb_headers(), params=params)
+    except httpx.HTTPError as exc:
+        raise_tmdb_unavailable(exc, "ricerca film")
 
     if response.status_code != 200:
         raise HTTPException(
@@ -272,6 +281,8 @@ async def discover_tmdb_movies(
             title_field="title",
             date_field="release_date",
         )
+    except httpx.HTTPError as exc:
+        raise_tmdb_unavailable(exc, "esplora film")
     except RuntimeError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -302,28 +313,46 @@ async def discover_tmdb_movies(
     )
 
 
-async def get_tmdb_movie_genres() -> List[dict]:
-    url = f"{TMDB_BASE_URL}/genre/movie/list"
-    params = {"language": "it-IT"}
+async def get_tmdb_movie_genres(db: Optional[Session] = None) -> List[dict]:
+    async def _fetch() -> List[dict]:
+        url = f"{TMDB_BASE_URL}/genre/movie/list"
+        params = {"language": "it-IT"}
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            response = await client.get(url, headers=get_tmdb_headers(), params=params)
+        if response.status_code != 200:
+            raise RuntimeError(f"TMDB /genre/movie/list HTTP {response.status_code}")
+        genres = response.json().get("genres")
+        if not isinstance(genres, list):
+            raise RuntimeError("Formato generi film TMDB non valido")
+        return genres
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(url, headers=get_tmdb_headers(), params=params)
+    return await get_cached_tmdb_static_catalog(
+        cache_name="movie_genres",
+        fetcher=_fetch,
+        empty_fallback=[],
+        db=db,
+    )
 
-    if response.status_code != 200:
-        return []
-    return response.json().get("genres", [])
 
+async def get_tmdb_movie_providers(db: Optional[Session] = None) -> List[dict]:
+    async def _fetch() -> List[dict]:
+        url = f"{TMDB_BASE_URL}/watch/providers/movie"
+        params = {"language": "it-IT", "watch_region": "IT"}
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            response = await client.get(url, headers=get_tmdb_headers(), params=params)
+        if response.status_code != 200:
+            raise RuntimeError(f"TMDB /watch/providers/movie HTTP {response.status_code}")
+        results = response.json().get("results")
+        if not isinstance(results, list):
+            raise RuntimeError("Formato provider film TMDB non valido")
+        return results
 
-async def get_tmdb_movie_providers() -> List[dict]:
-    url = f"{TMDB_BASE_URL}/watch/providers/movie"
-    params = {"language": "it-IT", "watch_region": "IT"}
-
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(url, headers=get_tmdb_headers(), params=params)
-
-    if response.status_code != 200:
-        return []
-    return response.json().get("results", [])
+    return await get_cached_tmdb_static_catalog(
+        cache_name="movie_providers_it",
+        fetcher=_fetch,
+        empty_fallback=[],
+        db=db,
+    )
 
 
 def _extract_italy_watch_providers_from_it_dict(it_data: Optional[dict]) -> List[dict]:
@@ -349,9 +378,19 @@ def _extract_italy_watch_providers_from_it_dict(it_data: Optional[dict]) -> List
 
 
 async def fetch_tmdb_movie_providers(tmdb_id: int, db: Optional[Session] = None) -> dict:
+    import logging
+
     url = f"{TMDB_BASE_URL}/movie/{tmdb_id}/watch/providers"
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(url, headers=get_tmdb_headers())
+    try:
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            response = await client.get(url, headers=get_tmdb_headers())
+    except httpx.HTTPError as exc:
+        logging.warning(
+            "Provider TMDB film %s non disponibili: %s",
+            tmdb_id,
+            format_tmdb_error(exc),
+        )
+        return {}
 
     if response.status_code != 200:
         return {}
@@ -377,8 +416,11 @@ async def fetch_tmdb_movie_detail_raw(tmdb_id: int) -> dict:
         "append_to_response": "release_dates,credits,recommendations,watch/providers",
     }
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(url, headers=get_tmdb_headers(), params=params)
+    try:
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            response = await client.get(url, headers=get_tmdb_headers(), params=params)
+    except httpx.HTTPError as exc:
+        raise_tmdb_unavailable(exc, f"dettagli film {tmdb_id}")
 
     if response.status_code == 404:
         raise HTTPException(
@@ -553,26 +595,44 @@ async def sync_missing_user_movie_providers(db: Session, current_user: User) -> 
                 if resp.status_code == 200:
                     it_dict = resp.json().get("results", {}).get("IT", {})
                     return tmdb_id, _extract_italy_watch_providers_from_it_dict(it_dict)
-            except Exception:
-                pass
+                if resp.status_code == 404:
+                    return tmdb_id, []
+            except Exception as exc:
+                import logging
+
+                logging.debug(
+                    "Sync provider film %s fallito: %s",
+                    tmdb_id,
+                    format_tmdb_error(exc),
+                )
             return tmdb_id, None
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
         results = await asyncio.gather(*[_fetch_one(client, m.tmdb_id) for m in batch])
 
     movie_map = {m.tmdb_id: m for m in batch}
     synced_count = 0
+    updated_items: Dict[str, dict] = {}
+    now_iso = now.isoformat()
     for tmdb_id, providers_list in results:
         if providers_list is not None and tmdb_id in movie_map:
             target = movie_map[tmdb_id]
             target.watch_providers = providers_list
             target.providers_synced_at = now
             synced_count += 1
+            updated_items[str(tmdb_id)] = {
+                "watch_providers": providers_list,
+                "providers_synced_at": now_iso,
+            }
 
     if synced_count > 0:
         db.commit()
 
-    return {"synced_count": synced_count, "remaining_count": remaining}
+    return {
+        "synced_count": synced_count,
+        "remaining_count": remaining,
+        "updated_items": updated_items,
+    }
 
 
 # ==========================================
@@ -632,41 +692,57 @@ async def get_tmdb_movie_extras(
         url = f"{TMDB_BASE_URL}/collection/{coll_id}"
         params = {"language": "it-IT"}
 
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            c_resp = await client.get(url, headers=get_tmdb_headers(), params=params)
+        c_resp: Optional[httpx.Response] = None
+        try:
+            async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+                c_resp = await client.get(url, headers=get_tmdb_headers(), params=params)
+        except httpx.HTTPError as exc:
+            import logging
 
-        if c_resp.status_code == 200:
+            logging.warning(
+                "Recupero collezione TMDB %s per film %s fallito: %s",
+                coll_id,
+                tmdb_id,
+                format_tmdb_error(exc),
+            )
+
+        if c_resp is not None and c_resp.status_code == 200:
             c_data = c_resp.json()
             parts_raw = c_data.get("parts", [])
 
-            # Recupera tracking e voti dell'utente per tutti i film della saga
+            # Recupera tracking e voti dell'utente SOLO per i film della saga (O(1), senza caricare tutto il catalogo)
             part_ids = [p["id"] for p in parts_raw if "id" in p]
-            user_trackings = {
-                t.movie_tmdb_id: t
-                for t in repo.list_user_movie_trackings(db, current_user_id)
-                if t.movie_tmdb_id in part_ids
-            }
-            user_logs = repo.get_user_movie_logs(db, current_user_id)
-            user_logs_map: Dict[int, List[UserMovieLog]] = {}
-            for l in user_logs:
-                user_logs_map.setdefault(l.movie_tmdb_id, []).append(l)
+            user_trackings: Dict[int, str] = {}
+            user_ratings_map: Dict[int, List[float]] = {}
+            if part_ids:
+                for mid_row, st_row in db.execute(
+                    select(UserMovieTracking.movie_tmdb_id, UserMovieTracking.status).where(
+                        UserMovieTracking.user_id == current_user_id,
+                        UserMovieTracking.movie_tmdb_id.in_(part_ids),
+                    )
+                ).all():
+                    user_trackings[int(mid_row)] = str(st_row)
+                for mid_row, r_row in db.execute(
+                    select(UserMovieLog.movie_tmdb_id, UserMovieLog.rating)
+                    .where(
+                        UserMovieLog.user_id == current_user_id,
+                        UserMovieLog.movie_tmdb_id.in_(part_ids),
+                        UserMovieLog.rating.is_not(None),
+                    )
+                    .order_by(UserMovieLog.watched_at.desc().nulls_last(), UserMovieLog.id.desc())
+                ).all():
+                    if r_row is not None and float(r_row) > 0:
+                        user_ratings_map.setdefault(int(mid_row), []).append(float(r_row))
+
+            from backend.domains.trackers.movie_summary_loader import compute_movie_average_rating
 
             collection_parts: List[MovieCollectionPart] = []
             for p in parts_raw:
                 p_id = p["id"]
-                tracking = user_trackings.get(p_id)
-                logs_for_p = user_logs_map.get(p_id, [])
-
-                p_status = tracking.status if tracking else None
+                p_status = user_trackings.get(p_id)
                 is_watched = p_status == "watched"
                 in_watchlist = p_status == "to_watch"
-
-                # Voto più recente se presente
-                my_rating = None
-                for log_item in logs_for_p:
-                    if log_item.rating is not None:
-                        my_rating = log_item.rating
-                        break
+                my_rating = compute_movie_average_rating(user_ratings_map.get(p_id, ()))
 
                 collection_parts.append(
                     MovieCollectionPart(
@@ -744,16 +820,25 @@ def _build_movie_response(
     comments_map: Optional[Dict[int, List[dict]]] = None,
     tags_map: Optional[Dict[int, List[dict]]] = None,
 ) -> MovieResponse:
+    from backend.domains.trackers.movie_summary_loader import compute_movie_average_rating
+    from backend.domains.trackers.stats_period_utils import ensure_utc
+
     log_responses: List[UserMovieLogResponse] = []
-    my_rating: Optional[float] = None
+    rated_values: List[float] = []
     my_last_watched_at: Optional[datetime] = None
 
     for l in logs:
         platform_name = l.viewing_platform.name if l.viewing_platform else None
-        if my_rating is None and l.rating is not None:
-            my_rating = l.rating
-        if my_last_watched_at is None and l.watched_at:
-            my_last_watched_at = l.watched_at
+        if l.rating is not None and float(l.rating) > 0:
+            rated_values.append(float(l.rating))
+        if l.watched_at is not None:
+            if my_last_watched_at is None:
+                my_last_watched_at = l.watched_at
+            else:
+                cur_u = ensure_utc(l.watched_at)
+                prev_u = ensure_utc(my_last_watched_at)
+                if cur_u is not None and (prev_u is None or cur_u > prev_u):
+                    my_last_watched_at = l.watched_at
 
         log_responses.append(
             UserMovieLogResponse(
@@ -772,6 +857,8 @@ def _build_movie_response(
                 tags=tags_map.get(l.id, []) if tags_map else [],
             )
         )
+
+    my_rating = compute_movie_average_rating(rated_values)
 
     quote_responses = [
         MovieQuoteResponse(

@@ -7,9 +7,8 @@ import type {
   MediaTagModalUiSnapshot,
   PersonCreditFilterTab,
 } from '@/context/TrackerModalStackContext';
-import { useMyMovies } from '@/hooks/queries/useMovieQueries';
-import { useSeriesSummary } from '@/hooks/queries/useTrackersQueries';
-import { useMediaTagGroupedReviews } from '@/hooks/trackers/useMediaTagGroupedReviews';
+import { useTagGroupedReviews } from '@/hooks/queries/useMovieQueries';
+import { useFilteredTagReviewsPayload } from '@/hooks/trackers/useMediaTagGroupedReviews';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { MediaTagSection } from './MediaTagSection';
@@ -52,13 +51,10 @@ const MediaTagModalContent: React.FC<MediaTagModalContentProps> = ({
   const hasRestoredScrollRef = useRef(false);
   const { handleScroll, scrollbarClass } = useFadeScrollbar(800);
 
-  const { data: myMovies = [] } = useMyMovies();
-  const { data: mySeries = [] } = useSeriesSummary();
+  const { data: tagPayload, isLoading: isTagLoading } = useTagGroupedReviews(tag.id, true);
 
-  const { movieGroups, seriesGroups, totalReviewsCount } = useMediaTagGroupedReviews(
-    tag.id,
-    myMovies,
-    mySeries,
+  const { movieGroups, seriesGroups, totalReviewsCount } = useFilteredTagReviewsPayload(
+    tagPayload,
     searchQuery
   );
 
@@ -199,7 +195,11 @@ const MediaTagModalContent: React.FC<MediaTagModalContentProps> = ({
             onScroll={handleScroll}
             className={`flex-1 min-h-0 overflow-y-auto p-4 space-y-5 bg-gray-50/40 ${scrollbarClass}`}
           >
-            {!hasAnyGroup ? (
+            {isTagLoading ? (
+              <div className="py-12 flex items-center justify-center text-sm text-gray-400 font-medium">
+                Caricamento recensioni...
+              </div>
+            ) : !hasAnyGroup ? (
               <div className="py-12 flex flex-col items-center justify-center text-center gap-3">
                 <p className="text-sm text-gray-500 font-medium">
                   {hasSearch

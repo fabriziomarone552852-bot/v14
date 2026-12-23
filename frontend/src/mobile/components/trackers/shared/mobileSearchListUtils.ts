@@ -209,7 +209,7 @@ export const filterMoviesListForSearchModal = (params: {
       existing?.italy_release_date ||
       item.movie?.release_date ||
       null;
-    const overview = existing?.overview || null;
+    const overview = null;
     const tmdbId = item.movie_tmdb_id || existing?.tmdb_id || 0;
 
     const result: TMDBMovieSearchResult = {

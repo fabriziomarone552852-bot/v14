@@ -46,9 +46,18 @@ export function useMediaTagArchiveData({
     const seriesCountByTag = new Map<number, number>();
 
     for (const m of movies) {
-      for (const log of m.logs || []) {
-        for (const tag of log.tags || []) {
-          movieCountByTag.set(tag.id, (movieCountByTag.get(tag.id) || 0) + 1);
+      if (Array.isArray(m.review_tags)) {
+        for (const tag of m.review_tags) {
+          movieCountByTag.set(
+            tag.id,
+            (movieCountByTag.get(tag.id) || 0) + (tag.count || 1)
+          );
+        }
+      } else {
+        for (const log of m.logs || []) {
+          for (const tag of log.tags || []) {
+            movieCountByTag.set(tag.id, (movieCountByTag.get(tag.id) || 0) + 1);
+          }
         }
       }
     }

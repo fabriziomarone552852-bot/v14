@@ -9,6 +9,7 @@ import csv
 import io
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
+from zoneinfo import ZoneInfo
 
 from fastapi import UploadFile
 from sqlalchemy import select
@@ -37,6 +38,8 @@ from backend.domains.users.models import User
 
 __all__ = ["process_letterboxd_import", "generate_letterboxd_export_archive"]
 
+ROME_TZ = ZoneInfo("Europe/Rome")
+
 
 def _parse_date_utc(date_str: Optional[str]) -> Optional[datetime]:
     """Parse Letterboxd YYYY-MM-DD (or ISO) date into UTC datetime."""
@@ -50,7 +53,7 @@ def _same_calendar_day(dt1: Optional[datetime], dt2: Optional[datetime]) -> bool
     u2 = ensure_utc(dt2)
     if u1 is None or u2 is None:
         return False
-    return u1.date() == u2.date()
+    return u1.astimezone(ROME_TZ).date() == u2.astimezone(ROME_TZ).date()
 
 
 def _collect_unique_films(
@@ -148,7 +151,7 @@ def _build_diary_and_review_entries(
         vita_rating = converted[1] if converted else None
 
         review_text = (row.get("Review") or "").strip() if has_review_col else ""
-        day_key = (tmdb_id, watched_dt.strftime("%Y-%m-%d"))
+        day_key = (tmdb_id, watched_dt.astimezone(ROME_TZ).strftime("%Y-%m-%d"))
 
         if day_key in entries_by_key:
             existing = entries_by_key[day_key]

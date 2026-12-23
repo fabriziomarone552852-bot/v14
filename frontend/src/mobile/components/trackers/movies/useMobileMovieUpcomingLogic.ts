@@ -2,6 +2,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
+import { movieKeys } from '@/hooks/queries/movieKeys';
 import { useUpcomingMovies } from '@/hooks/queries/useMovieQueries';
 import {
   useCinemaProvinces,
@@ -102,10 +103,16 @@ export const useMobileMovieUpcomingLogic = (movies: Movie[]) => {
 
   useEffect(() => {
     if (!movies || movies.length === 0) return;
-    if (syncInFlightRef.current || syncBatchesCountRef.current >= 4) return;
+    if (syncInFlightRef.current || syncBatchesCountRef.current >= 1) return;
+    try {
+      if (sessionStorage.getItem('vita_sync_movie_providers_cooldown') === '1') return;
+    } catch {
+      // ignore storage restrictions
+    }
 
     const nowMs = Date.now();
     const needsSync = movies.some((m) => {
+      if (m.id < 0) return false;
       if (m.watch_providers === null || m.watch_providers === undefined) return true;
       if (!m.providers_synced_at) return true;
       const syncedTime = new Date(m.providers_synced_at).getTime();
@@ -114,22 +121,66 @@ export const useMobileMovieUpcomingLogic = (movies: Movie[]) => {
 
     if (!needsSync) return;
 
-    syncInFlightRef.current = true;
-    syncBatchesCountRef.current += 1;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled || syncInFlightRef.current || syncBatchesCountRef.current >= 1) return;
+      syncInFlightRef.current = true;
+      syncBatchesCountRef.current += 1;
 
-    api
-      .post<SyncProvidersResponse>('/trackers/movies/sync-providers', {})
-      .then((res) => {
-        if (res && res.synced_count > 0) {
-          void queryClient.invalidateQueries({ queryKey: ['trackers', 'movies'] });
-        }
-      })
-      .catch(() => {
-        // Silenzioso in background: riproverà alla prossima sessione se offline
-      })
-      .finally(() => {
-        syncInFlightRef.current = false;
-      });
+      api
+        .post<
+          SyncProvidersResponse & {
+            updated_items?: Record<
+              string,
+              { watch_providers: Movie['watch_providers']; providers_synced_at: string }
+            >;
+          }
+        >('/trackers/movies/sync-providers', {})
+        .then((res) => {
+          if (cancelled || !res) return;
+          const updatedItems = res.updated_items;
+          if (updatedItems && Object.keys(updatedItems).length > 0) {
+            queryClient.setQueryData<Movie[]>(movieKeys.summary(), (old) => {
+              if (!old) return old;
+              let changed = false;
+              const next = old.map((item) => {
+                const patch = updatedItems[String(item.tmdb_id)];
+                if (!patch) return item;
+                changed = true;
+                return {
+                  ...item,
+                  watch_providers: patch.watch_providers,
+                  providers_synced_at: patch.providers_synced_at,
+                };
+              });
+              return changed ? next : old;
+            });
+          } else if (res.synced_count > 0) {
+            void queryClient.invalidateQueries({ queryKey: movieKeys.summary() });
+          } else {
+            try {
+              sessionStorage.setItem('vita_sync_movie_providers_cooldown', '1');
+            } catch {
+              // ignore
+            }
+          }
+        })
+        .catch(() => {
+          try {
+            sessionStorage.setItem('vita_sync_movie_providers_cooldown', '1');
+          } catch {
+            // ignore
+          }
+        })
+        .finally(() => {
+          syncInFlightRef.current = false;
+        });
+    }, 3000);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [movies, queryClient]);
 
   // Mappa film ComingSoon per matching sale cinematografiche

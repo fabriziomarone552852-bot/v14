@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNotifications } from '@/hooks/useNotifications';
+import { BELL_NOTIFICATIONS_LIMIT, useNotifications } from '@/hooks/useNotifications';
 import { useSocial } from '@/hooks/useSocial';
 import { useAuth } from '@/context/AuthContext';
 import type { NotificationResponse } from '@/types/notifications';
@@ -157,6 +157,13 @@ export const useNotificationsInbox = (options?: UseNotificationsInboxOptions) =>
     handleClose();
   };
 
+  const handleOpenFullArchive = () => {
+    navigate('/archivio/notifiche');
+    handleClose();
+  };
+
+  const hasMoreInArchive = safeAllNotifications.length >= BELL_NOTIFICATIONS_LIMIT;
+
   return {
     activeTab,
     setActiveTab,
@@ -175,6 +182,7 @@ export const useNotificationsInbox = (options?: UseNotificationsInboxOptions) =>
     hasUnreadNotifiche,
     hasUnreadMessaggi,
     hasUnread,
+    hasMoreInArchive,
     validFriends,
     friends: safeFriends,
     pendingRequests: safePendingRequests,
@@ -183,6 +191,7 @@ export const useNotificationsInbox = (options?: UseNotificationsInboxOptions) =>
     handleNotificationClick,
     handleSendMessage,
     handleOpenTimeCapsules,
+    handleOpenFullArchive,
     handleClose,
     isNavigating,
     navigatingMessage,

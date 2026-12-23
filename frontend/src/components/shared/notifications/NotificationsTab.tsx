@@ -15,11 +15,18 @@ interface Props {
   handleNotificationClick: (n: NotificationResponse) => void;
   acceptRequest: { mutate: (id: number) => void };
   removeFriendship: { mutate: (id: number) => void };
+  hasMoreInArchive?: boolean;
+  onOpenFullArchive?: () => void;
 }
 
 export const NotificationsTab: React.FC<Props> = ({
-  regularNotifications, pendingRequests, handleNotificationClick,
-  acceptRequest, removeFriendship
+  regularNotifications,
+  pendingRequests,
+  handleNotificationClick,
+  acceptRequest,
+  removeFriendship,
+  hasMoreInArchive = false,
+  onOpenFullArchive,
 }) => {
   return (
     <div className="flex flex-col gap-2 h-full">
@@ -102,6 +109,17 @@ export const NotificationsTab: React.FC<Props> = ({
                       </li>
                     );
                   })}
+                  {hasMoreInArchive && onOpenFullArchive && (
+                    <li className="pt-1 pb-2">
+                      <button
+                        type="button"
+                        onClick={onOpenFullArchive}
+                        className="w-full py-2 px-3 text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-xl border border-blue-100 transition-colors cursor-pointer"
+                      >
+                        Apri archivio completo →
+                      </button>
+                    </li>
+                  )}
                 </ul>
               )}
             </div>

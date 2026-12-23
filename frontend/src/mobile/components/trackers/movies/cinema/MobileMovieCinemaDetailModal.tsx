@@ -1,9 +1,11 @@
 // src/mobile/components/trackers/movies/cinema/MobileMovieCinemaDetailModal.tsx
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useIsRestoring } from '@tanstack/react-query';
 import { extractMovieTmdbId, type Movie, type MovieDetailTarget } from '@/types/movies';
 import type { MovieInCinemaSummary } from '@/types/cinema';
 import {
+  useMovieDetail,
   useMovieExtras,
   useMovieProviders,
   useMyMovies,
@@ -70,10 +72,28 @@ export const MobileMovieCinemaDetailModal: React.FC<MobileMovieCinemaDetailModal
 
   const { data: myMovies } = useMyMovies();
   const { data: provinces = [] } = useCinemaProvinces();
+  const isRestoring = useIsRestoring();
+  const {
+    data: movieDetail,
+    isLoading: isMovieDetailLoading,
+    isError: isMovieDetailError,
+    fetchStatus: movieDetailFetchStatus,
+  } = useMovieDetail(tmdbId, isOpen && Boolean(tmdbId));
+  const isMovieDetailOfflineUnavailable =
+    !isRestoring &&
+    !movieDetail &&
+    (isMovieDetailError || movieDetailFetchStatus === 'paused');
+
   const userMovie = useMemo(() => {
-    if (!tmdbId || !myMovies) return movie;
-    return myMovies.find((m) => m.tmdb_id === tmdbId) || movie;
-  }, [myMovies, tmdbId, movie]);
+    const base = (!tmdbId || !myMovies ? undefined : myMovies.find((m) => m.tmdb_id === tmdbId)) || movie;
+    if (!movieDetail) return base;
+    return {
+      ...base,
+      overview: movieDetail.overview ?? base.overview,
+      logs: movieDetail.logs,
+      quotes: movieDetail.quotes,
+    };
+  }, [myMovies, tmdbId, movie, movieDetail]);
 
   const { data: extras, isLoading: isExtrasLoading } = useMovieExtras(tmdbId, isOpen);
   const { data: providersData } = useMovieProviders(tmdbId, isOpen);
@@ -161,13 +181,16 @@ export const MobileMovieCinemaDetailModal: React.FC<MobileMovieCinemaDetailModal
     movie.release_date ||
     userMovie?.italy_release_date ||
     userMovie?.release_date;
-  const runtime = movie.runtime || userMovie?.runtime || null;
-  const overview = movie.overview || userMovie?.overview || null;
-  const userLogs = userMovie?.logs || [];
+  const runtime = movie.runtime || userMovie?.runtime || movieDetail?.runtime || null;
+  const overview = movieDetail?.overview || movie.overview || userMovie?.overview || null;
+  const userLogs = movieDetail?.logs ?? userMovie?.logs ?? [];
+  const reviewsCount = movieDetail
+    ? userLogs.length
+    : userMovie?.reviews_count ?? userMovie?.watch_count ?? userLogs.length;
 
   const tabs = useMemo(
-    () => buildCinemaModalTabs(activeTab, hasCollection, userLogs.length),
-    [activeTab, hasCollection, userLogs.length]
+    () => buildCinemaModalTabs(activeTab, hasCollection, reviewsCount),
+    [activeTab, hasCollection, reviewsCount]
   );
 
   if (!isOpen || !movie) return null;
@@ -196,7 +219,7 @@ export const MobileMovieCinemaDetailModal: React.FC<MobileMovieCinemaDetailModal
             director={extras?.director}
             overview={overview}
             cast={extras?.cast}
-            isExtrasLoading={isExtrasLoading}
+            isExtrasLoading={isExtrasLoading || (isMovieDetailLoading && !overview)}
             providersData={providersData}
             onPlatformClick={onPlatformClick}
           />
@@ -225,14 +248,24 @@ export const MobileMovieCinemaDetailModal: React.FC<MobileMovieCinemaDetailModal
           />
         )}
 
-        {activeTab === 'review' && (
-          <MobileMovieReviewTab
-            movieTmdbId={tmdbId || 0}
-            movie={movie}
-            userMovie={userMovie}
-            onAddTracking={handleToggleLibrary}
-          />
-        )}
+        {activeTab === 'review' &&
+          (isMovieDetailOfflineUnavailable ? (
+            <div className="flex flex-col items-center justify-center py-16 px-5 text-center rounded-2xl bg-white border border-gray-200/80">
+              <p className="text-sm font-semibold text-gray-800">
+                Recensioni e diario disponibili quando torni online
+              </p>
+              <p className="mt-1 text-xs text-gray-500 max-w-xs">
+                Questo film non è ancora salvato nella memoria offline recente del dispositivo.
+              </p>
+            </div>
+          ) : (
+            <MobileMovieReviewTab
+              movieTmdbId={tmdbId || 0}
+              movie={userMovie}
+              userMovie={userMovie}
+              onAddTracking={handleToggleLibrary}
+            />
+          ))}
       </div>
 
       <MobileTrackerDetailBottomBar

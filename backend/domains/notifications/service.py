@@ -29,15 +29,23 @@ def list_interactions(
     current_user: User,
     unread_only: bool = False,
     limit: Optional[int] = None,
+    before_id: Optional[int] = None,
 ) -> List[schemas.InteractionResponse]:
-    try:
-        from backend.domains.time_capsules.service import deliver_due_capsules_for_user
+    if before_id is None:
+        try:
+            from backend.domains.time_capsules.service import deliver_due_capsules_for_user
 
-        deliver_due_capsules_for_user(db, current_user.id)
-    except Exception:
-        db.rollback()
+            deliver_due_capsules_for_user(db, current_user.id)
+        except Exception:
+            db.rollback()
 
-    interactions = repo.list_for_user(db, current_user.id, unread_only=unread_only, limit=limit)
+    interactions = repo.list_for_user(
+        db,
+        current_user.id,
+        unread_only=unread_only,
+        limit=limit,
+        before_id=before_id,
+    )
     return hydrate_interactions_batch(db, interactions)
 
 

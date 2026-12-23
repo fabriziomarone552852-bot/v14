@@ -51,6 +51,7 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
     regularNotifications,
     hasUnreadNotifiche,
     hasUnreadMessaggi,
+    hasMoreInArchive,
     validFriends,
     friends,
     pendingRequests,
@@ -59,6 +60,7 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
     handleNotificationClick,
     handleSendMessage,
     handleOpenTimeCapsules,
+    handleOpenFullArchive,
     handleClose,
     isNavigating,
     navigatingMessage,
@@ -155,6 +157,8 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
               handleNotificationClick={handleNotificationClick}
               acceptRequest={acceptRequest}
               removeFriendship={removeFriendship}
+              hasMoreInArchive={hasMoreInArchive}
+              onOpenFullArchive={handleOpenFullArchive}
             />
           )}
 

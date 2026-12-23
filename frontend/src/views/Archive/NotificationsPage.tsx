@@ -56,6 +56,18 @@ export const NotificationsPage: React.FC = () => {
         currentPage={logic.currentPage}
         totalPages={logic.totalPages}
         onPageChange={logic.setCurrentPage}
+        footerExtra={
+          logic.hasMoreHistory ? (
+            <button
+              type="button"
+              onClick={logic.handleLoadMoreHistory}
+              disabled={logic.isFetchingMoreHistory}
+              className="px-3.5 py-1.5 text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 rounded-xl border border-blue-200 transition cursor-pointer"
+            >
+              {logic.isFetchingMoreHistory ? 'Caricamento...' : 'Mostra precedenti'}
+            </button>
+          ) : null
+        }
         bodyRef={logic.containerRef}
         className={ARCHIVE_PANEL_CLASS}
       >

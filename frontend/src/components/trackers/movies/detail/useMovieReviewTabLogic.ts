@@ -9,9 +9,10 @@ import type {
 } from '@/types/movies';
 import type { UnifiedReviewData, ReviewComment } from '@/types/trackers';
 import { useMovieMutations } from '@/hooks/mutations/useMovieMutations';
+import { movieKeys } from '@/hooks/queries/movieKeys';
 import { useFriendsMovieReviews } from '@/hooks/queries/useMovieQueries';
 import { useTVPlatforms } from '@/hooks/queries/useTrackersQueries';
-import { useNotifications } from '@/hooks/useNotifications';
+import { useCreateInteractionMutation } from '@/hooks/useNotifications';
 import { useAuth } from '@/context/AuthContext';
 import { useConfirm } from '@/context/ConfirmContext';
 import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
@@ -58,7 +59,7 @@ export const useMovieReviewTabLogic = ({
   } = useMovieMutations();
 
   const { data: friendsLogsData = [] } = useFriendsMovieReviews(movieTmdbId, true);
-  const { createInteraction } = useNotifications();
+  const createInteraction = useCreateInteractionMutation();
 
   const commentMentions = useCommentMentions();
 
@@ -409,7 +410,7 @@ export const useMovieReviewTabLogic = ({
 
     // 3. Aggiornamento ottimistico cache recensioni amici
     queryClient.setQueryData<FriendMovieLog[]>(
-      ['trackers', 'movies', movieTmdbId, 'friends-reviews'],
+      movieKeys.friendsReviews(movieTmdbId),
       (old) => {
         if (!old) return old;
         return old.map((log) => {
@@ -424,28 +425,23 @@ export const useMovieReviewTabLogic = ({
       }
     );
 
-    // 4. Aggiornamento ottimistico cache catalogo film personale
-    queryClient.setQueryData<Movie[]>(
-      ['trackers', 'movies'],
+    // 4. Aggiornamento ottimistico cache dettaglio film personale (zero riscrittura del catalogo)
+    queryClient.setQueryData<Movie | null>(
+      movieKeys.detail(movieTmdbId),
       (old) => {
         if (!old) return old;
-        return old.map((m) => {
-          if (m.tmdb_id === movieTmdbId) {
-            return {
-              ...m,
-              logs: m.logs?.map((l) => {
-                if (l.id === selectedReview.id) {
-                  return {
-                    ...l,
-                    comments: [...(l.comments || []), newComment],
-                  };
-                }
-                return l;
-              }),
-            };
-          }
-          return m;
-        });
+        return {
+          ...old,
+          logs: old.logs?.map((l) => {
+            if (l.id === selectedReview.id) {
+              return {
+                ...l,
+                comments: [...(l.comments || []), newComment],
+              };
+            }
+            return l;
+          }),
+        };
       }
     );
 
@@ -460,7 +456,6 @@ export const useMovieReviewTabLogic = ({
       {
         onError: () => {
           showTrackerToast('Impossibile inviare il commento. Riprova.', 'warning');
-          // Rollback dallo stato locale
           setSelectedReview((prev) =>
             prev
               ? {
@@ -469,15 +464,15 @@ export const useMovieReviewTabLogic = ({
                 }
               : null
           );
-          queryClient.invalidateQueries({ queryKey: ['trackers', 'movies'] });
-          queryClient.invalidateQueries({
-            queryKey: ['trackers', 'movies', movieTmdbId, 'friends-reviews'],
+          void queryClient.invalidateQueries({ queryKey: movieKeys.detail(movieTmdbId) });
+          void queryClient.invalidateQueries({
+            queryKey: movieKeys.friendsReviews(movieTmdbId),
           });
         },
         onSettled: () => {
-          queryClient.invalidateQueries({ queryKey: ['trackers', 'movies'] });
-          queryClient.invalidateQueries({
-            queryKey: ['trackers', 'movies', movieTmdbId, 'friends-reviews'],
+          void queryClient.invalidateQueries({ queryKey: movieKeys.detail(movieTmdbId) });
+          void queryClient.invalidateQueries({
+            queryKey: movieKeys.friendsReviews(movieTmdbId),
           });
         },
       }

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useCallback } from 'react';
+import { useIsRestoring } from '@tanstack/react-query';
 import {
   useMyMovies,
   useMovieDetail,
@@ -14,7 +15,6 @@ import { useConfirm } from '@/context/ConfirmContext';
 import { resolveImageUrl } from '@/utils/imageUtils';
 import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
 import {
-  hasCompleteMovieDetailMetadata,
   resolveMovieDetailMetadata,
 } from './movieDetailMetadataUtils';
 import type {
@@ -73,12 +73,22 @@ export const useMovieDetailModalLogic = ({
     return myMovies.find((m) => m.tmdb_id === tmdbId);
   }, [myMovies, tmdbId]);
 
-  const hasCompleteMetadataInProp = hasCompleteMovieDetailMetadata(movie);
+  const isRestoring = useIsRestoring();
+  const {
+    data: movieDetail,
+    isLoading: isMovieDetailLoading,
+    isError: isMovieDetailError,
+    fetchStatus: movieDetailFetchStatus,
+  } = useMovieDetail(tmdbId, isOpen && Boolean(tmdbId));
 
-  const { data: movieDetail, isLoading: isMovieDetailLoading } = useMovieDetail(
-    tmdbId,
-    isOpen && Boolean(tmdbId) && !userMovie && !hasCompleteMetadataInProp
-  );
+  const isMovieDetailOfflineUnavailable =
+    !isRestoring &&
+    !movieDetail &&
+    (isMovieDetailError || movieDetailFetchStatus === 'paused');
+  const isDetailInitialLoading =
+    !movieDetail &&
+    (isMovieDetailLoading || isRestoring) &&
+    !isMovieDetailOfflineUnavailable;
 
   const { data: extras, isLoading: isExtrasLoading } = useMovieExtras(tmdbId, isOpen);
   const { data: friendsReviews = [], isLoading: isFriendsLoading } = useFriendsMovieReviews(
@@ -167,11 +177,6 @@ export const useMovieDetailModalLogic = ({
         tabSelection.key !== movieKey
       ? 'overview'
       : rawSelectedTab;
-
-  const resolvedMovie = useMemo<MovieDetailTarget>(
-    () => userMovie || movieDetail || movie,
-    [userMovie, movieDetail, movie]
-  );
 
   // Click per aggiungere o rimuovere dalla libreria
   const handleToggleLibrary = () => {
@@ -339,14 +344,45 @@ export const useMovieDetailModalLogic = ({
     </svg>
   );
 
-  const logs: UserMovieLog[] = userMovie?.logs || [];
-  const quotes: MovieQuote[] = userMovie?.quotes || [];
+  const logs: UserMovieLog[] = useMemo(
+    () => movieDetail?.logs ?? userMovie?.logs ?? [],
+    [movieDetail?.logs, userMovie?.logs]
+  );
+  const quotes: MovieQuote[] = useMemo(
+    () => movieDetail?.quotes ?? userMovie?.quotes ?? [],
+    [movieDetail?.quotes, userMovie?.quotes]
+  );
+  const reviewsCount: number = movieDetail
+    ? logs.length
+    : userMovie?.reviews_count ?? userMovie?.watch_count ?? 0;
+
+  const detailUserMovie: Movie | undefined = useMemo(() => {
+    if (userMovie) {
+      return {
+        ...userMovie,
+        overview: movieDetail?.overview ?? userMovie.overview,
+        logs,
+        quotes,
+      };
+    }
+    if (movieDetail && movieDetail.id > 0) {
+      return movieDetail;
+    }
+    return undefined;
+  }, [userMovie, movieDetail, logs, quotes]);
+
+  const resolvedMovie = useMemo<MovieDetailTarget>(
+    () => detailUserMovie || movieDetail || movie,
+    [detailUserMovie, movieDetail, movie]
+  );
 
   return {
     tmdbId,
-    userMovie,
+    userMovie: detailUserMovie,
     resolvedMovie,
-    isMovieDetailLoading,
+    isMovieDetailLoading: isDetailInitialLoading,
+    isMovieDetailOfflineUnavailable,
+    reviewsCount,
     extras,
     isExtrasLoading,
     friendsReviews,

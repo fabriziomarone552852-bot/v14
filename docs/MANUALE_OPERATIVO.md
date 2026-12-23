@@ -48,8 +48,8 @@ L'architettura backend è strutturata in **29 domini modulari** sotto [`backend/
 Gestisce il ciclo di vita delle sessioni, la registrazione, l'emissione dei token JWT (Access/Refresh), la validazione delle password tramite **Argon2** (`argon2-cffi` / `PasswordHasher` in [`backend/core/deps.py`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/backend/core/deps.py)) e la gestione della sicurezza (revoca e blocco token).
 
 ### Modelli e Struttura Dati
-- Tabella `users` (chiavi di accesso: `username`, `email`, `password_hash`, `is_superuser`, `must_change_password`, `deleted_at`).
-- Tabella `auth_tokens` / blacklist token revocati.
+- Tabella `users` (chiavi di accesso: `username`, `email`, `password_hash`, `is_superuser`, `is_active`, `must_change_password`, `deleted_at`).
+- Token JWT stateless (Access Token a breve scadenza + Refresh Token per rinnovo sessione con verifica live su `users`).
 
 ### Endpoint Principali
 | Metodo | Rotta | Descrizione | Autenticazione |
@@ -108,7 +108,7 @@ Manutenzione delle costanti di sistema (`config`), chiavi applicative e codici t
 Gestione delle categorie utente per la classificazione trasversale di attività, eventi di calendario e abitudini.
 
 ### Modelli
-- `UserCategory` (`id`, `user_id`, `category_name_normalized`, `color`, `icon`, `sort_order`, `active`, `created_at`).
+- `UserCategory` (`id`, `user_id`, `category_name`, `colore`, `genre` con `CategoryGenre`: `TASKS=1`, `EVENTS=2`, `COMMON=3`, `MOOD=4`, `TAG=5`, `MEDIA_TAG=6`).
 
 ### Regole Operative
 - Il nome viene normalizzato in minuscolo senza spazi multipli prima del salvataggio.
@@ -211,21 +211,26 @@ Lavagna 5x5 (esattamente 25 celle) associata a un anno solare, per il tracciamen
 
 ---
 
-## 13. Dominio `notifications` (Notifiche In-App)
+## 13. Dominio `notifications` (Notifiche, Commenti & Messaggi Unificati — `/interactions`)
 
 ### Responsabilità
-Sistema di messaggistica e alert in-app con supporto per tipi di notifica configurabili, lettura cumulativa e soft-delete.
+Sistema unificato per notifiche permanenti di sistema/social, commenti e menzioni `@username` sulle recensioni, messaggi effimeri (*Burn After Reading*), avvisi broadcast globali e token push FCM Android, con paginazione keyset (`before_id`) sullo storico.
 
 ### Modelli
-- `Notification` (`id`, `user_id`, `notification_type_id`, `title`, `message`, `read_at`, `created_at`, `updated_at`, `deleted_at`).
+- `Interaction` (`id`, `interaction_type`, `author_id`, `recipient_id`, `reference_id`, `content`, `created_at`, `read_at`).
+- `SystemBroadcast` (`id`, `title`, `message`, `level`, `show_popup`, `is_active`, `created_at`, `expires_at`, `created_by_id`).
+- `DevicePushToken` (`id`, `user_id`, `token`, `platform`, `device_name`, `is_active`, `created_at`, `updated_at`, `last_used_at`).
+- `ReminderDispatch` (`id`, `entity_type`, `entity_id`, `occurrence_key`, `target_at`, `sent_at`).
 
 ### Endpoint
 | Metodo | Rotta | Descrizione |
 |---|---|---|
-| `GET` | `/notifications` | Lista notifiche attive non eliminate |
-| `PATCH` | `/notifications/{id}/read` | Segna notifica singola come letta |
-| `POST` | `/notifications/read-all` | Segna tutte le notifiche dell'utente come lette |
-| `DELETE` | `/notifications/{id}` | Soft-delete della notifica |
+| `GET` | `/interactions` | Lista notifiche/interazioni (`unread_only`, `limit`, cursore `before_id`) |
+| `POST` | `/interactions` | Crea commento, menzione o messaggio effimero |
+| `GET` | `/interactions/{id}` | Segna l'interazione come letta (e autodistrugge se `EPHEMERAL_MSG`) |
+| `DELETE` | `/interactions/{id}` | Elimina manualmente una interazione |
+| `GET` | `/interactions/broadcast/active` | Recupera l'eventuale avviso di sistema attivo |
+| `GET/POST/DELETE` | `/interactions/push-tokens` | Gestione token push FCM per i dispositivi Android |
 
 ---
 
@@ -313,7 +318,7 @@ Per garantire uniformità in tutte le sezioni dell'app che richiedono il caricam
    - Il metodo si occupa dell'invio come `FormData` all'endpoint `/media/upload`.
    - Il server risponde con l'oggetto contenente l'URL pubblico (es. `{ url: '/uploads/profiles/...webp' }`).
 
-2. **Risoluzione URL Immagini (esolveImageUrl)**:
+2. **Risoluzione URL Immagini (`resolveImageUrl`)**:
    - Utilizzare **sempre** l'helper `resolveImageUrl(url, fallback)` da `@/utils/imageUtils` prima di passare l'URL a un tag `<img>`.
    - Questo assicura che i percorsi relativi restituiti dal server (`/uploads/...`) vengano correttamente concatenati all'API URL base (fondamentale per far funzionare le immagini su mobile).
    - In caso l'URL sia `null` o assente, passa un fallback (es. `'/default_avatar.png'` che si aspetta di trovarsi in `frontend/public/`).
@@ -330,7 +335,7 @@ Per garantire uniformità in tutte le sezioni dell'app che richiedono il caricam
 
 Oltre ai 20 domini sopra dettagliati (dove il punto 3 accorpa `config` e `catalogs`), completano i **29 domini backend** i seguenti moduli in [`backend/domains/`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/backend/domains):
 
-- **`trackers`** (`backend/domains/trackers`): Tracker Serie TV, Film e Libri con riepiloghi `1:1` leggeri (`/series/summary`), diario paginato a cursore (`/diary/history`, `/diary/next`), dettagli on-demand, statistiche, liste personali, match tra amici e import/export Bingers e Letterboxd.
+- **`trackers`** (`backend/domains/trackers`): Tracker Serie TV, Film e Libri con riepiloghi `1:1` leggeri (`/series/summary`, `/movies/summary`), diario paginato a cursore (`/diary/history`, `/diary/next`), dettagli on-demand con supporto offline 7gg, statistiche SQL `O(1)` in `Europe/Rome`, liste personali, match tra amici e import/export Bingers e Letterboxd.
 - **`social`** (`backend/domains/social`): Gestione amicizie, richieste ricevute/inviate, ricerca utenti e permessi social tra profili.
 - **`quotes`** (`backend/domains/quotes`): Archivio citazioni personali e globali, autori e selezione sincronizzata della citazione del giorno (`/api/v1/quotes/daily`).
 - **`time_capsules`** (`backend/domains/time_capsules`): Capsule del tempo e lettere al futuro cifrate at-rest tramite `Fernet` (`TIME_CAPSULE_SECRET_KEY`) e sigillate lato server fino alla data `unlock_at`.

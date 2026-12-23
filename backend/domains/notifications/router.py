@@ -17,6 +17,11 @@ router = APIRouter(prefix="/interactions", tags=["Interactions"])
 def get_interactions(
     unread_only: bool = Query(False, description="Filtra solo gli elementi non letti"),
     limit: Optional[int] = Query(None, ge=1, le=1000),
+    before_id: Optional[int] = Query(
+        None,
+        ge=1,
+        description="Cursore keyset: restituisce le interazioni precedenti a questo ID",
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -26,6 +31,7 @@ def get_interactions(
         current_user=current_user,
         unread_only=unread_only,
         limit=limit,
+        before_id=before_id,
     )
 
 

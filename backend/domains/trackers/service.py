@@ -13,6 +13,12 @@ from sqlalchemy.orm import Session
 
 from backend.core.settings import get_settings
 from backend.domains.trackers import repository
+from backend.domains.trackers.tmdb_resilience import (
+    TMDB_TIMEOUT,
+    format_tmdb_error,
+    get_cached_tmdb_static_catalog,
+    raise_tmdb_unavailable,
+)
 from backend.domains.trackers.rating_utils import (
     build_half_star_distribution,
     compute_average_star_rating,
@@ -235,8 +241,11 @@ async def get_tmdb_series_extras(tmdb_id: int, db: Optional[Session] = None) -> 
         "append_to_response": "aggregate_credits,credits,recommendations"
     }
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(url, headers=get_tmdb_headers(), params=params)
+    try:
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            response = await client.get(url, headers=get_tmdb_headers(), params=params)
+    except httpx.HTTPError as exc:
+        raise_tmdb_unavailable(exc, f"extra serie {tmdb_id}")
 
     if response.status_code == 404:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Serie non trovata su TMDB")
@@ -297,7 +306,7 @@ async def get_tmdb_series_extras(tmdb_id: int, db: Optional[Session] = None) -> 
     en_seasons_map: dict[int, dict[str, Optional[str]]] = {}
     if needs_en:
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client_en:
+            async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client_en:
                 resp_en = await client_en.get(
                     url,
                     headers=get_tmdb_headers(),
@@ -437,8 +446,11 @@ async def search_tmdb_series(
         "page": str(page),
     }
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(url, headers=get_tmdb_headers(), params=params)
+    try:
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            response = await client.get(url, headers=get_tmdb_headers(), params=params)
+    except httpx.HTTPError as exc:
+        raise_tmdb_unavailable(exc, "ricerca serie")
 
     if response.status_code != 200:
         raise HTTPException(
@@ -453,8 +465,11 @@ async def fetch_tmdb_series_details(tmdb_id: int) -> dict:
     url = f"{TMDB_BASE_URL}/tv/{tmdb_id}"
     params = {"language": "it-IT", "append_to_response": "watch/providers,aggregate_credits"}
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(url, headers=get_tmdb_headers(), params=params)
+    try:
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            response = await client.get(url, headers=get_tmdb_headers(), params=params)
+    except httpx.HTTPError as exc:
+        raise_tmdb_unavailable(exc, f"dettagli serie {tmdb_id}")
 
     if response.status_code == 404:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Serie non trovata su TMDB")
@@ -464,12 +479,15 @@ async def fetch_tmdb_series_details(tmdb_id: int) -> dict:
     data = response.json()
     if is_missing_overview(data.get("overview")):
         params_en = {"language": "en-US"}
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp_en = await client.get(url, headers=get_tmdb_headers(), params=params_en)
-            if resp_en.status_code == 200:
-                data_en = resp_en.json()
-                if not is_missing_overview(data_en.get("overview")):
-                    data["overview"] = data_en["overview"]
+        try:
+            async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+                resp_en = await client.get(url, headers=get_tmdb_headers(), params=params_en)
+                if resp_en.status_code == 200:
+                    data_en = resp_en.json()
+                    if not is_missing_overview(data_en.get("overview")):
+                        data["overview"] = data_en["overview"]
+        except httpx.HTTPError:
+            pass
 
     return data
 
@@ -477,8 +495,18 @@ async def fetch_tmdb_series_providers(tmdb_id: int, db: Optional[Session] = None
     from backend.domains.trackers.movie_service import _extract_italy_watch_providers_from_it_dict
 
     url = f"{TMDB_BASE_URL}/tv/{tmdb_id}/watch/providers"
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(url, headers=get_tmdb_headers())
+    try:
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            response = await client.get(url, headers=get_tmdb_headers())
+    except httpx.HTTPError as exc:
+        import logging
+
+        logging.warning(
+            "Provider TMDB serie %s non disponibili: %s",
+            tmdb_id,
+            format_tmdb_error(exc),
+        )
+        return {}
     
     if response.status_code != 200:
         return {}
@@ -626,7 +654,7 @@ async def sync_missing_user_series_providers(db: Session, current_user: User) ->
                 pass
             return tmdb_id, None
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
         results = await asyncio.gather(*[_fetch_one(client, s.tmdb_id) for s in batch])
 
     series_map = {s.tmdb_id: s for s in batch}
@@ -666,7 +694,7 @@ async def sync_tmdb_episodes_for_seasons(
         async def fetch_season(sn: int):
             url = f"{TMDB_BASE_URL}/tv/{tmdb_id}/season/{sn}"
             params = {"language": "it-IT"}
-            async with httpx.AsyncClient(timeout=15.0) as client:
+            async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
                 resp = await client.get(url, headers=get_tmdb_headers(), params=params)
                 if resp.status_code == 200:
                     data = resp.json().get("episodes", [])
@@ -754,7 +782,11 @@ async def background_full_sync_series(tmdb_id: int):
                 fallback_episode_runtime=getattr(series, "_fallback_episode_runtime", None),
             )
     except Exception as e:
-        logging.error(f"Error in background full sync for {tmdb_id}: {e}")
+        logging.error(
+            "Error in background full sync for %s: %s",
+            tmdb_id,
+            format_tmdb_error(e),
+        )
     finally:
         db.close()
 
@@ -840,7 +872,11 @@ async def background_sync_missing_episode_runtimes(series_tmdb_ids: List[int]) -
                         ),
                     )
             except Exception as exc:
-                logging.warning("Backfill runtime fallito per serie %s: %s", tmdb_id, exc)
+                logging.warning(
+                    "Backfill runtime fallito per serie %s: %s",
+                    tmdb_id,
+                    format_tmdb_error(exc),
+                )
             finally:
                 db.close()
 
@@ -1800,23 +1836,46 @@ def get_full_stats(
     )
 
 
-async def get_tmdb_genres():
-    url = f"{TMDB_BASE_URL}/genre/tv/list"
-    params = {"language": "it-IT"}
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.get(url, headers=get_tmdb_headers(), params=params)
-    if response.status_code == 200:
-        return response.json()
-    return {"genres": []}
+async def get_tmdb_genres(db: Optional[Session] = None) -> dict:
+    async def _fetch() -> dict:
+        url = f"{TMDB_BASE_URL}/genre/tv/list"
+        params = {"language": "it-IT"}
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            response = await client.get(url, headers=get_tmdb_headers(), params=params)
+        if response.status_code != 200:
+            raise RuntimeError(f"TMDB /genre/tv/list HTTP {response.status_code}")
+        payload = response.json()
+        if not isinstance(payload, dict) or not isinstance(payload.get("genres"), list):
+            raise RuntimeError("Formato generi serie TMDB non valido")
+        return payload
 
-async def get_tmdb_providers():
-    url = f"{TMDB_BASE_URL}/watch/providers/tv"
-    params = {"language": "it-IT", "watch_region": "IT"}
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.get(url, headers=get_tmdb_headers(), params=params)
-    if response.status_code == 200:
-        return response.json()
-    return {"results": []}
+    return await get_cached_tmdb_static_catalog(
+        cache_name="tv_genres",
+        fetcher=_fetch,
+        empty_fallback={"genres": []},
+        db=db,
+    )
+
+
+async def get_tmdb_providers(db: Optional[Session] = None) -> dict:
+    async def _fetch() -> dict:
+        url = f"{TMDB_BASE_URL}/watch/providers/tv"
+        params = {"language": "it-IT", "watch_region": "IT"}
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            response = await client.get(url, headers=get_tmdb_headers(), params=params)
+        if response.status_code != 200:
+            raise RuntimeError(f"TMDB /watch/providers/tv HTTP {response.status_code}")
+        payload = response.json()
+        if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+            raise RuntimeError("Formato provider serie TMDB non valido")
+        return payload
+
+    return await get_cached_tmdb_static_catalog(
+        cache_name="tv_providers_it",
+        fetcher=_fetch,
+        empty_fallback={"results": []},
+        db=db,
+    )
 
 async def discover_tmdb_series(
     with_genres: Optional[str] = None,
@@ -1898,6 +1957,8 @@ async def discover_tmdb_series(
             title_field="name",
             date_field="first_air_date",
         )
+    except httpx.HTTPError as exc:
+        raise_tmdb_unavailable(exc, "esplora serie")
     except RuntimeError:
         raise HTTPException(status_code=502, detail="Errore da TMDB API")
 

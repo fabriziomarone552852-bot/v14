@@ -8,7 +8,7 @@ import type {
   UnifiedReviewData,
   ReviewComment,
 } from '@/types/trackers';
-import { useNotifications } from '@/hooks/useNotifications';
+import { useCreateInteractionMutation } from '@/hooks/useNotifications';
 import { useAuth } from '@/context/AuthContext';
 import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
@@ -41,7 +41,7 @@ export const useEpisodeReviewComments = ({
   initialReviewLogId,
 }: UseEpisodeReviewCommentsProps) => {
   const { user } = useAuth();
-  const { createInteraction } = useNotifications();
+  const createInteraction = useCreateInteractionMutation();
   const queryClient = useQueryClient();
   const commentMentions = useCommentMentions();
 

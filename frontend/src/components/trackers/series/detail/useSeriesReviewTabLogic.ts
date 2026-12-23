@@ -12,7 +12,7 @@ import type {
 } from '@/types/trackers';
 import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
 import { useFriendsSeriesReviews } from '@/hooks/queries/useTrackersQueries';
-import { useNotifications } from '@/hooks/useNotifications';
+import { useCreateInteractionMutation } from '@/hooks/useNotifications';
 import { useAuth } from '@/context/AuthContext';
 import { useConfirm } from '@/context/ConfirmContext';
 import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
@@ -45,7 +45,7 @@ export const useSeriesReviewTabLogic = ({
   const { confirm } = useConfirm();
   const { addSeriesLog, updateSeriesLog, deleteSeriesLog } = useTrackersMutations();
   const { data: friendsLogsData = [] } = useFriendsSeriesReviews(tmdbSeries.tmdb_id);
-  const { createInteraction } = useNotifications();
+  const createInteraction = useCreateInteractionMutation();
 
   const commentMentions = useCommentMentions();
 

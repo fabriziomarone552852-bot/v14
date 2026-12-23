@@ -8,7 +8,7 @@ import {
   isGenreFilterActive,
 } from '@/utils/trackerFilterUtils';
 import { TRACKER_STAR_FILTER_OPTIONS } from '@/utils/ratingUtils';
-import { extractUsedMediaTagOptions } from './useMediaTagGroupedReviews';
+import { extractUsedMovieTagOptions } from './useMediaTagGroupedReviews';
 
 export const DEFAULT_MOVIE_FILTERS: MovieFilters = {
   keyword: '',
@@ -136,6 +136,11 @@ export const useMovieFilterOptions = ({
           watchProviderNames.push(wp.provider_name);
         }
       });
+      m.viewing_platforms?.forEach((plat) => {
+        if (plat) {
+          logPlatformNames.push(plat);
+        }
+      });
       m.logs?.forEach((log) => {
         if (log.viewing_platform_name) {
           logPlatformNames.push(log.viewing_platform_name);
@@ -159,7 +164,7 @@ export const useMovieFilterOptions = ({
   }, [movies]);
 
   const availableTags = useMemo(
-    () => extractUsedMediaTagOptions(movies.map((m) => m.logs)),
+    () => extractUsedMovieTagOptions(movies),
     [movies]
   );
 

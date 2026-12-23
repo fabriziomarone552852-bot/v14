@@ -14,6 +14,15 @@ export interface MovieWatchProvider {
   logo_path?: string | null;
 }
 
+export interface MovieSummaryCredit {
+  id: number;
+  name: string;
+}
+
+export interface MovieSummaryTagCount extends TrackerReviewTagItem {
+  count: number;
+}
+
 export interface TMDBMovie {
   tmdb_id: number;
   title: string;
@@ -65,7 +74,7 @@ export interface MovieQuote {
 
 export interface UserMovieTracking {
   id: number;
-  movie_tmdb_id: number;
+  movie_tmdb_id?: number;
   status: 'to_watch' | 'watched' | string;
   is_rewatching: boolean;
   obtained_at?: string | null;
@@ -75,14 +84,52 @@ export interface UserMovieTracking {
   added_at?: string | null;
   updated_at?: string | null;
   watch_count: number;
-  /** Scala DB 1..10 del log più recente. Usare calculateMovieRating / dbRatingToStars per la scala UI 0.5..5.0. */
+  reviews_count?: number;
+  /** Media dei voti validi in scala DB 1..10. Usare calculateMovieRating / dbRatingToStars per la scala UI 0.5..5.0. */
   my_rating?: number | null;
   my_last_watched_at?: string | null;
+  viewing_platforms?: string[];
+  review_tags?: MovieSummaryTagCount[];
+  logs?: UserMovieLog[];
+  quotes?: MovieQuote[];
+}
+
+export type Movie = TMDBMovie & UserMovieTracking;
+export type MovieSummary = Movie;
+
+export interface MovieDetail extends Movie {
   logs: UserMovieLog[];
   quotes: MovieQuote[];
 }
 
-export type Movie = TMDBMovie & UserMovieTracking;
+export interface MediaTagReviewItemResponse {
+  log_id: number;
+  rating?: number | null;
+  notes: string;
+  updated_at?: string | null;
+  review_visibility: string;
+  viewing_platform_name?: string | null;
+  tags: TrackerReviewTagItem[];
+}
+
+export interface MediaTagGroupResponse {
+  media_type: 'movie' | 'tv';
+  tmdb_id: number;
+  title: string;
+  year?: string | null;
+  poster_path?: string | null;
+  custom_poster_path?: string | null;
+  status?: string | null;
+  tmdb_status?: string | null;
+  reviews: MediaTagReviewItemResponse[];
+}
+
+export interface MediaTagGroupedReviewsPayload {
+  tag_id: number;
+  movie_groups: MediaTagGroupResponse[];
+  series_groups: MediaTagGroupResponse[];
+  total_reviews_count: number;
+}
 
 export interface MovieCastMember {
   id: number;
@@ -184,6 +231,18 @@ export interface MovieDashboardStats {
   movies_in_watchlist: number;
   last_added_movie?: string | null;
   last_watched_movie?: string | null;
+}
+
+export interface MovieWatchCalendarItem {
+  log_id: number;
+  date_str: string;
+  movie_tmdb_id: number;
+  movie_title: string;
+  poster_path?: string | null;
+  watched_at: string;
+  rating?: number | null;
+  notes?: string | null;
+  platform_name?: string | null;
 }
 
 export interface MovieFullStats {

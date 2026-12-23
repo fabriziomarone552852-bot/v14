@@ -3,27 +3,31 @@ import { get, set, del, entries as idbEntries } from 'idb-keyval';
 import type { Query, QueryClient } from '@tanstack/react-query';
 import {
   experimental_createQueryPersister,
-  type AsyncStorage,
   type PersistedQuery,
 } from '@tanstack/react-query-persist-client';
+import {
+  MOVIE_DETAIL_KEY_SUBSTRING,
+  PER_QUERY_IDB_PREFIX,
+  SERIES_DETAIL_KEY_SUBSTRING,
+  evictMovieDetailsFromStorages,
+  evictSeriesDetailsFromStorages,
+  pruneMovieDetailLru,
+  pruneSeriesDetailLru,
+  type ManagedPerKeyStorage,
+  type PersisterKvAdapter,
+} from './persisterDetailLru';
+
+export { PER_QUERY_IDB_PREFIX };
+export type { PersisterKvAdapter };
 
 export const LEGACY_IDB_QUERY_CACHE_KEY = 'SMART_AGENDA_QUERY_CACHE_V14';
-export const PER_QUERY_IDB_PREFIX = 'vita_rq_v15';
-export const QUERY_CACHE_BUSTER = 'v15.9.9.1';
+export const QUERY_CACHE_BUSTER = 'v15.9.13';
 
 const LEGACY_FULL_SERIES_PER_QUERY_KEY = `${PER_QUERY_IDB_PREFIX}-["trackers","series"]`;
-const SERIES_DETAIL_KEY_SUBSTRING = '"series-detail"';
-const MAX_PERSISTED_SERIES_DETAILS = 25;
+const LEGACY_FULL_MOVIES_PER_QUERY_KEY = `${PER_QUERY_IDB_PREFIX}-["trackers","movies"]`;
 
 const PERSIST_DEBOUNCE_MS = 2500;
 const SEVEN_DAYS_MS = 1000 * 60 * 60 * 24 * 7;
-
-export interface PersisterKvAdapter {
-  get: <T>(key: string) => Promise<T | undefined>;
-  set: (key: string, value: PersistedQuery) => Promise<void>;
-  del: (key: string) => Promise<void>;
-  entries: () => Promise<Array<[string, PersistedQuery]>>;
-}
 
 const defaultIdbKvAdapter: PersisterKvAdapter = {
   get: <T>(key: string) => get<T>(key),
@@ -31,11 +35,6 @@ const defaultIdbKvAdapter: PersisterKvAdapter = {
   del: (key: string) => del(key),
   entries: () => idbEntries<string, PersistedQuery>(),
 };
-
-interface ManagedPerKeyStorage extends AsyncStorage<PersistedQuery> {
-  flushAllNow: () => Promise<void>;
-  entries: () => Promise<Array<[string, PersistedQuery]>>;
-}
 
 const activeStorages = new Set<ManagedPerKeyStorage>();
 
@@ -55,6 +54,7 @@ const VOLATILE_TRACKER_SEGMENTS = new Set<string>([
   'cinema',
   'people',
   'detail',
+  'tag-reviews',
 ]);
 
 export function shouldPersistQuery(query: Query): boolean {
@@ -121,6 +121,10 @@ function createDebouncedPerKeyIdbStorage(
           scheduleIdleWrite(() => {
             void pruneSeriesDetailLru(kv);
           });
+        } else if (key.includes(MOVIE_DETAIL_KEY_SUBSTRING)) {
+          scheduleIdleWrite(() => {
+            void pruneMovieDetailLru(kv);
+          });
         }
       } catch (err) {
         console.warn('[OfflinePersister] Impossibile salvare la chiave su IndexedDB:', key, err);
@@ -137,7 +141,6 @@ function createDebouncedPerKeyIdbStorage(
   };
 
   const flushAllNow = async (): Promise<void> => {
-    // Attende il microtask `await serialize(...)` di eventuali `persistQuery` appena emessi
     await Promise.resolve();
     const keys = Array.from(pendingValues.keys());
     await Promise.all(keys.map((key) => writeKeyNow(key, false)));
@@ -229,69 +232,23 @@ export async function flushAllPendingPersisterWrites(): Promise<void> {
   await Promise.all(Array.from(activeStorages).map((s) => s.flushAllNow()));
 }
 
-function persistedSeriesDetailMatchesEviction(
-  persisted: PersistedQuery | undefined,
-  tmdbIdSet: Set<number>,
-  episodeIdSet: Set<number>,
-  evictAll: boolean
-): boolean {
-  if (evictAll) return true;
-  const qk = persisted?.queryKey;
-  if (Array.isArray(qk) && qk[0] === 'trackers' && qk[1] === 'series-detail') {
-    const keyTmdbId = Number(qk[2]);
-    if (Number.isFinite(keyTmdbId) && tmdbIdSet.has(keyTmdbId)) {
-      return true;
-    }
-  }
-
-  const data = persisted?.state?.data as
-    | {
-        tmdb_id?: number;
-        episodes?: Array<{ id?: number; logs?: Array<{ id?: number }> }>;
-      }
-    | undefined;
-  if (!data) return false;
-  if (typeof data.tmdb_id === 'number' && tmdbIdSet.has(data.tmdb_id)) return true;
-
-  for (const ep of data.episodes ?? []) {
-    if (typeof ep.id === 'number' && episodeIdSet.has(ep.id)) return true;
-    if (ep.logs?.some((l) => typeof l.id === 'number' && l.id < 0)) return true;
-  }
-  return false;
+function getTargetStorages(): ManagedPerKeyStorage[] {
+  return activeStorages.size > 0
+    ? Array.from(activeStorages)
+    : [createDebouncedPerKeyIdbStorage(defaultIdbKvAdapter)];
 }
 
-/**
- * Rimuove da IndexedDB (e dai buffer di debounce in attesa) le chiavi `series-detail`
- * coinvolte in un sync offline o in un'azione bulk, così un riavvio dell'app non
- * ripristina mai copie stantie contenenti `tempLogId` negativi.
- */
 export async function evictPersistedSeriesDetails(options?: {
   seriesTmdbIds?: ReadonlyArray<number>;
   episodeIds?: ReadonlyArray<number>;
 }): Promise<void> {
-  const tmdbIdSet = new Set<number>(options?.seriesTmdbIds ?? []);
-  const episodeIdSet = new Set<number>(options?.episodeIds ?? []);
-  const evictAll =
-    options === undefined || (tmdbIdSet.size === 0 && episodeIdSet.size === 0);
+  await evictSeriesDetailsFromStorages(getTargetStorages(), options);
+}
 
-  const storages =
-    activeStorages.size > 0
-      ? Array.from(activeStorages)
-      : [createDebouncedPerKeyIdbStorage(defaultIdbKvAdapter)];
-
-  for (const storage of storages) {
-    const allEntries = await storage.entries();
-    for (const [key, persisted] of allEntries) {
-      if (
-        typeof key === 'string' &&
-        key.startsWith(`${PER_QUERY_IDB_PREFIX}-`) &&
-        key.includes(SERIES_DETAIL_KEY_SUBSTRING) &&
-        persistedSeriesDetailMatchesEviction(persisted, tmdbIdSet, episodeIdSet, evictAll)
-      ) {
-        await storage.removeItem(key);
-      }
-    }
-  }
+export async function evictPersistedMovieDetails(options?: {
+  movieTmdbIds?: ReadonlyArray<number>;
+}): Promise<void> {
+  await evictMovieDetailsFromStorages(getTargetStorages(), options);
 }
 
 export type PerQueryIndexedDBPersister = ReturnType<
@@ -326,29 +283,6 @@ export function trimDiaryHistoryToFirstPage(persistedQuery: PersistedQuery): Per
     }
   }
   return persistedQuery;
-}
-
-async function pruneSeriesDetailLru(kv: PersisterKvAdapter = defaultIdbKvAdapter): Promise<void> {
-  try {
-    const stored = await kv.entries();
-    const detailEntries = stored.filter(
-      ([k]) =>
-        typeof k === 'string' &&
-        k.startsWith(`${PER_QUERY_IDB_PREFIX}-`) &&
-        k.includes(SERIES_DETAIL_KEY_SUBSTRING)
-    );
-    if (detailEntries.length <= MAX_PERSISTED_SERIES_DETAILS) return;
-
-    detailEntries.sort(
-      (a, b) => (b[1]?.state?.dataUpdatedAt ?? 0) - (a[1]?.state?.dataUpdatedAt ?? 0)
-    );
-    const toEvict = detailEntries.slice(MAX_PERSISTED_SERIES_DETAILS);
-    for (const [evictKey] of toEvict) {
-      await kv.del(evictKey);
-    }
-  } catch {
-    // Best-effort LRU pruning
-  }
 }
 
 export function createPerQueryIndexedDBPersister(
@@ -405,7 +339,9 @@ export async function cleanupLegacyMonolithicCache(): Promise<void> {
   try {
     await del(LEGACY_IDB_QUERY_CACHE_KEY);
     await del(LEGACY_FULL_SERIES_PER_QUERY_KEY);
-    await pruneSeriesDetailLru();
+    await del(LEGACY_FULL_MOVIES_PER_QUERY_KEY);
+    await pruneSeriesDetailLru(defaultIdbKvAdapter);
+    await pruneMovieDetailLru(defaultIdbKvAdapter);
   } catch {
     // Best-effort cleanup
   }

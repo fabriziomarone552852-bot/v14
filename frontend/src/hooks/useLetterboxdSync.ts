@@ -1,6 +1,7 @@
 // src/hooks/useLetterboxdSync.ts
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { resetAndInvalidateMoviesBulk } from '@/hooks/mutations/movieCacheUpdates';
 import { apiClient } from '@/api/client';
 import type { SyncMessage } from './useBingersSync';
 import {
@@ -79,7 +80,8 @@ export const useLetterboxdSync = () => {
           type: 'success',
           text: `Import Letterboxd completato! ${typedReport.movies_imported} film sincronizzati, ${typedReport.watches_logged} visioni e ${typedReport.ratings_imported} voti importati.`,
         });
-        queryClient.invalidateQueries({ queryKey: ['trackers'] });
+        void resetAndInvalidateMoviesBulk(queryClient);
+        void queryClient.invalidateQueries({ queryKey: ['trackers', 'lists'] });
       } else {
         setMessage({
           type: 'error',

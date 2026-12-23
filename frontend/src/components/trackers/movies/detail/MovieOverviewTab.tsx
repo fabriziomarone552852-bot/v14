@@ -19,6 +19,7 @@ interface MovieOverviewTabProps {
   recommendations?: MovieRecommendation[];
   isLoadingExtras?: boolean;
   isLoadingDetails?: boolean;
+  isOfflineUnavailable?: boolean;
   onSelectRecommendation?: (movie: MovieDetailTarget) => void;
   onPersonClick?: (person: MediaCreditPerson) => void;
 }
@@ -35,6 +36,7 @@ export const MovieOverviewTab: React.FC<MovieOverviewTabProps> = ({
   recommendations = [],
   isLoadingExtras = false,
   isLoadingDetails = false,
+  isOfflineUnavailable = false,
   onSelectRecommendation,
   onPersonClick,
 }) => {
@@ -95,6 +97,10 @@ export const MovieOverviewTab: React.FC<MovieOverviewTabProps> = ({
             </div>
           ) : overview ? (
             <p>{overview}</p>
+          ) : isOfflineUnavailable ? (
+            <p className="italic text-gray-500">
+              Trama disponibile quando torni online (film non presente nella memoria offline recente).
+            </p>
           ) : (
             <p className="italic text-gray-400">Nessuna trama disponibile in italiano.</p>
           )}

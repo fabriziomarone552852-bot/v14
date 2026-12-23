@@ -55,6 +55,8 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
     userMovie,
     resolvedMovie,
     isMovieDetailLoading,
+    isMovieDetailOfflineUnavailable,
+    reviewsCount,
     extras,
     isExtrasLoading,
     providersData,
@@ -74,7 +76,6 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
     isObtained,
     obtainedAt,
     watchCount,
-    logs,
     activeTab,
     setActiveTab,
     showFriendsPanel,
@@ -199,7 +200,7 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
               (extras?.collection?.parts && extras.collection.parts.length > 0) ||
                 activeTab === 'saga'
             )}
-            reviewsCount={logs.length}
+            reviewsCount={reviewsCount}
             posterRef={posterRef}
           />
 
@@ -221,6 +222,7 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
                 recommendations={extras?.recommendations}
                 isLoadingExtras={isExtrasLoading}
                 isLoadingDetails={isMovieDetailLoading}
+                isOfflineUnavailable={isMovieDetailOfflineUnavailable}
                 onSelectRecommendation={handleSelectRelatedMovie}
                 onPersonClick={handlePersonClick}
               />
@@ -238,16 +240,26 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
               />
             )}
 
-            {activeTab === 'review' && (
-              <MovieReviewTab
-                movieTmdbId={tmdbId || 0}
-                movie={resolvedMovie}
-                userMovie={userMovie}
-                initialReviewLogId={initialReviewLogId}
-                onAddTracking={handleToggleLibrary}
-                onWritingReviewChange={setIsWritingReview}
-              />
-            )}
+            {activeTab === 'review' &&
+              (isMovieDetailOfflineUnavailable ? (
+                <div className="flex flex-col items-center justify-center py-16 px-6 text-center rounded-2xl bg-white/80 border border-gray-200/80">
+                  <p className="text-sm font-semibold text-gray-800">
+                    Recensioni e diario disponibili quando torni online
+                  </p>
+                  <p className="mt-1 text-xs text-gray-500 max-w-sm">
+                    Questo film non è ancora salvato nella memoria offline recente del dispositivo.
+                  </p>
+                </div>
+              ) : (
+                <MovieReviewTab
+                  movieTmdbId={tmdbId || 0}
+                  movie={resolvedMovie}
+                  userMovie={userMovie}
+                  initialReviewLogId={initialReviewLogId}
+                  onAddTracking={handleToggleLibrary}
+                  onWritingReviewChange={setIsWritingReview}
+                />
+              ))}
 
             {activeTab === 'cinema' && (
               <MovieCinemaShowtimesTab

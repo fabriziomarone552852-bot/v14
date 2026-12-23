@@ -235,6 +235,17 @@ export const matchesMoviePlatformFilter = (
     });
     if (matchesWatchProvider) return true;
 
+    if (Array.isArray(movie.viewing_platforms) && movie.viewing_platforms.length > 0) {
+      const matchesSummaryPlatform = movie.viewing_platforms.some((plat) => {
+        const logPlat = plat.trim().toLowerCase();
+        return (
+          Boolean(logPlat) &&
+          aliases.some((alias) => logPlat === alias || logPlat.includes(alias))
+        );
+      });
+      if (matchesSummaryPlatform) return true;
+    }
+
     const matchesLogPlatform = movie.logs?.some((log) => {
       const logPlat = log.viewing_platform_name?.trim().toLowerCase();
       if (!logPlat) return false;

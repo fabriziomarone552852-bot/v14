@@ -213,7 +213,7 @@ export function useMobileMovieSearchModalLogic({
         id: m.tmdb_id,
         title: m.title,
         original_title: m.original_title || null,
-        overview: m.overview || null,
+        overview: null,
         poster_path: m.custom_poster_path || m.poster_path || null,
         backdrop_path: m.backdrop_path || null,
         release_date: m.release_date || m.italy_release_date || null,

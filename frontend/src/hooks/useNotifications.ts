@@ -1,41 +1,60 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query';
 import { api } from '@/api/apiService';
-import type { NotificationResponse, NotificationCreate } from '@/types/notifications';
+import type { NotificationCreate, NotificationResponse } from '@/types/notifications';
+
+export const NOTIFICATIONS_STALE_TIME_MS = 3 * 60 * 1000; // 3 minuti
+export const BELL_NOTIFICATIONS_LIMIT = 50;
+export const ARCHIVE_NOTIFICATIONS_PAGE_SIZE = 50;
 
 interface NotificationsSnapshot {
   prevAll?: NotificationResponse[];
   prevUnread?: NotificationResponse[];
+  prevArchive?: Array<[readonly unknown[], InfiniteData<NotificationResponse[]> | undefined]>;
 }
 
-export const useNotifications = () => {
+export function flattenUniqueNotifications(
+  pages: ReadonlyArray<ReadonlyArray<NotificationResponse>> | undefined
+): NotificationResponse[] {
+  if (!pages || pages.length === 0) return [];
+  const seenIds = new Set<number>();
+  const result: NotificationResponse[] = [];
+  for (const page of pages) {
+    if (!Array.isArray(page)) continue;
+    for (const item of page) {
+      if (!seenIds.has(item.id)) {
+        seenIds.add(item.id);
+        result.push(item);
+      }
+    }
+  }
+  return result;
+}
+
+export const useCreateInteractionMutation = () => {
   const queryClient = useQueryClient();
 
-  const { data: unreadNotifications = [] as NotificationResponse[], isLoading: isLoadingUnread } = useQuery<NotificationResponse[]>({
-    queryKey: ['interactions', 'unread'],
-    queryFn: async () => {
-      const res = await api.get<NotificationResponse[]>('/interactions?unread_only=true');
-      return Array.isArray(res) ? res : [];
+  return useMutation<NotificationResponse, Error, NotificationCreate>({
+    mutationFn: async (payload) => {
+      const res = await api.post<NotificationResponse>('/interactions', payload);
+      if (!res) throw new Error('No response');
+      return res;
     },
-    staleTime: 0,
-    refetchOnMount: 'always',
-  });
-
-  const {
-    data: allNotifications = [] as NotificationResponse[],
-    isLoading: isLoadingAll,
-    isError: isErrorAll,
-  } = useQuery<NotificationResponse[]>({
-    queryKey: ['interactions', 'all'],
-    queryFn: async () => {
-      const res = await api.get<NotificationResponse[]>('/interactions');
-      return Array.isArray(res) ? res : [];
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['interactions'] });
     },
-    staleTime: 0,
-    refetchOnMount: 'always',
   });
+};
 
-  // Read a single interaction (0ms optimistic update; triggers burn-after-reading on server for ephemeral messages)
-  const readInteraction = useMutation<NotificationResponse, Error, number, NotificationsSnapshot>({
+export const useReadInteractionMutation = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<NotificationResponse, Error, number, NotificationsSnapshot>({
     mutationFn: async (interactionId: number) => {
       const res = await api.get<NotificationResponse>(`/interactions/${interactionId}`);
       if (!res) throw new Error('No response');
@@ -45,15 +64,16 @@ export const useNotifications = () => {
       await queryClient.cancelQueries({ queryKey: ['interactions'] });
       const prevAll = queryClient.getQueryData<NotificationResponse[]>(['interactions', 'all']);
       const prevUnread = queryClient.getQueryData<NotificationResponse[]>(['interactions', 'unread']);
+      const prevArchive = queryClient.getQueriesData<InfiniteData<NotificationResponse[]>>({
+        queryKey: ['interactions', 'archive'],
+      });
       const nowIso = new Date().toISOString();
 
       if (prevAll) {
         queryClient.setQueryData<NotificationResponse[]>(
           ['interactions', 'all'],
           prevAll.map((item) =>
-            item.id === interactionId && !item.read_at
-              ? { ...item, read_at: nowIso }
-              : item
+            item.id === interactionId && !item.read_at ? { ...item, read_at: nowIso } : item
           )
         );
       }
@@ -63,17 +83,101 @@ export const useNotifications = () => {
           prevUnread.filter((item) => item.id !== interactionId)
         );
       }
+      queryClient.setQueriesData<InfiniteData<NotificationResponse[]>>(
+        { queryKey: ['interactions', 'archive'] },
+        (old) =>
+          old
+            ? {
+                ...old,
+                pages: old.pages.map((page) =>
+                  page.map((item) =>
+                    item.id === interactionId && !item.read_at ? { ...item, read_at: nowIso } : item
+                  )
+                ),
+              }
+            : old
+      );
 
-      return { prevAll, prevUnread };
+      return { prevAll, prevUnread, prevArchive };
     },
     onError: (_err, _id, context) => {
       if (context?.prevAll) queryClient.setQueryData(['interactions', 'all'], context.prevAll);
       if (context?.prevUnread) queryClient.setQueryData(['interactions', 'unread'], context.prevUnread);
+      if (context?.prevArchive) {
+        for (const [key, data] of context.prevArchive) {
+          queryClient.setQueryData(key, data);
+        }
+      }
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['interactions'] });
+      void queryClient.invalidateQueries({ queryKey: ['interactions'] });
     },
   });
+};
+
+export const useInfiniteArchiveNotifications = (pageSize: number = ARCHIVE_NOTIFICATIONS_PAGE_SIZE) => {
+  return useInfiniteQuery<
+    NotificationResponse[],
+    Error,
+    InfiniteData<NotificationResponse[]>,
+    readonly ['interactions', 'archive', number],
+    number | undefined
+  >({
+    queryKey: ['interactions', 'archive', pageSize] as const,
+    initialPageParam: undefined,
+    queryFn: async ({ pageParam }) => {
+      const params: Record<string, number> = { limit: pageSize };
+      if (typeof pageParam === 'number' && pageParam > 0) {
+        params.before_id = pageParam;
+      }
+      const res = await api.get<NotificationResponse[]>('/interactions', { params });
+      return Array.isArray(res) ? res : [];
+    },
+    getNextPageParam: (lastPage) => {
+      if (!Array.isArray(lastPage) || lastPage.length < pageSize) {
+        return undefined;
+      }
+      return lastPage[lastPage.length - 1]?.id;
+    },
+    staleTime: NOTIFICATIONS_STALE_TIME_MS,
+    refetchOnWindowFocus: false,
+  });
+};
+
+export const useNotifications = () => {
+  const queryClient = useQueryClient();
+
+  const { data: unreadNotifications = [] as NotificationResponse[], isLoading: isLoadingUnread } =
+    useQuery<NotificationResponse[]>({
+      queryKey: ['interactions', 'unread'],
+      queryFn: async () => {
+        const res = await api.get<NotificationResponse[]>('/interactions', {
+          params: { unread_only: true, limit: BELL_NOTIFICATIONS_LIMIT },
+        });
+        return Array.isArray(res) ? res : [];
+      },
+      staleTime: NOTIFICATIONS_STALE_TIME_MS,
+      refetchOnWindowFocus: false,
+    });
+
+  const {
+    data: allNotifications = [] as NotificationResponse[],
+    isLoading: isLoadingAll,
+    isError: isErrorAll,
+  } = useQuery<NotificationResponse[]>({
+    queryKey: ['interactions', 'all'],
+    queryFn: async () => {
+      const res = await api.get<NotificationResponse[]>('/interactions', {
+        params: { limit: BELL_NOTIFICATIONS_LIMIT },
+      });
+      return Array.isArray(res) ? res : [];
+    },
+    staleTime: NOTIFICATIONS_STALE_TIME_MS,
+    refetchOnWindowFocus: false,
+  });
+
+  const readInteraction = useReadInteractionMutation();
+  const createInteraction = useCreateInteractionMutation();
 
   const deleteNotification = useMutation<void, Error, number, NotificationsSnapshot>({
     mutationFn: async (interactionId: number) => {
@@ -104,18 +208,7 @@ export const useNotifications = () => {
       if (context?.prevUnread) queryClient.setQueryData(['interactions', 'unread'], context.prevUnread);
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['interactions'] });
-    },
-  });
-
-  const createInteraction = useMutation<NotificationResponse, Error, NotificationCreate>({
-    mutationFn: async (payload) => {
-      const res = await api.post<NotificationResponse>('/interactions', payload);
-      if (!res) throw new Error('No response');
-      return res;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['interactions'] });
+      void queryClient.invalidateQueries({ queryKey: ['interactions'] });
     },
   });
 

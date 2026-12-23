@@ -59,6 +59,8 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
     userMovie,
     resolvedMovie,
     isMovieDetailLoading,
+    isMovieDetailOfflineUnavailable,
+    reviewsCount,
     extras,
     isExtrasLoading,
     providersData,
@@ -77,7 +79,6 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
     isObtained,
     obtainedAt,
     watchCount,
-    logs,
     activeTab,
     setActiveTab,
     showFriendsPanel,
@@ -141,9 +142,9 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
         activeTab,
         showCinemaTab,
         showSagaTab,
-        reviewsCount: logs.length,
+        reviewsCount,
       }),
-    [activeTab, showCinemaTab, showSagaTab, logs.length]
+    [activeTab, showCinemaTab, showSagaTab, reviewsCount]
   );
 
   // Gestione Tasto Indietro Hardware Android (i drawer/modali figli registrano il proprio handler LIFO)
@@ -219,6 +220,7 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
             cast={extras?.cast}
             recommendations={extras?.recommendations}
             isLoadingExtras={isExtrasLoading || (isMovieDetailLoading && !overview)}
+            isOfflineUnavailable={isMovieDetailOfflineUnavailable}
             isUserTracked={isTracked}
             handleClickTrack={handleClickTrack}
             providersData={providersData}
@@ -251,16 +253,26 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
           />
         )}
 
-        {activeTab === 'review' && (
-          <MobileMovieReviewTab
-            movieTmdbId={tmdbId || 0}
-            movie={resolvedMovie}
-            userMovie={userMovie}
-            initialReviewLogId={initialReviewLogId}
-            onAddTracking={handleToggleLibrary}
-            onWritingReviewChange={setIsWritingReview}
-          />
-        )}
+        {activeTab === 'review' &&
+          (isMovieDetailOfflineUnavailable ? (
+            <div className="flex flex-col items-center justify-center py-16 px-5 text-center rounded-2xl bg-white border border-gray-200/80">
+              <p className="text-sm font-semibold text-gray-800">
+                Recensioni e diario disponibili quando torni online
+              </p>
+              <p className="mt-1 text-xs text-gray-500 max-w-xs">
+                Questo film non è ancora salvato nella memoria offline recente del dispositivo.
+              </p>
+            </div>
+          ) : (
+            <MobileMovieReviewTab
+              movieTmdbId={tmdbId || 0}
+              movie={resolvedMovie}
+              userMovie={userMovie}
+              initialReviewLogId={initialReviewLogId}
+              onAddTracking={handleToggleLibrary}
+              onWritingReviewChange={setIsWritingReview}
+            />
+          ))}
       </div>
 
       {/* 3. BARRA DI NAVIGAZIONE INFERIORE */}
