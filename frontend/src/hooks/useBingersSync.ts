@@ -9,6 +9,14 @@ import {
   isValidSyncReport,
 } from '@/utils/syncImportErrorUtils';
 
+export interface SkippedBingersEpisode {
+  tmdb_id: number;
+  title: string;
+  season_number: number;
+  episode_number: number;
+  source: string;
+}
+
 export interface BingersImportReport {
   success: boolean;
   series_imported: number;
@@ -18,6 +26,8 @@ export interface BingersImportReport {
   ratings_imported: number;
   lists_created: number;
   movies_skipped: number;
+  skipped_unmatched_episodes_count?: number;
+  skipped_unmatched_episodes?: SkippedBingersEpisode[];
   warnings: string[];
   errors: string[];
 }
@@ -77,9 +87,14 @@ export const useBingersSync = () => {
 
       if (typedReport.success) {
         const totalWatches = (typedReport.episodes_logged || 0) + (typedReport.movie_watches_logged || 0);
+        const skippedEpCnt = typedReport.skipped_unmatched_episodes_count || 0;
+        const skippedSuffix =
+          skippedEpCnt > 0
+            ? ` (${skippedEpCnt} episodi fuori numerazione TMDB ignorati)`
+            : '';
         setMessage({
           type: 'success',
-          text: `Sincronizzazione completata! ${typedReport.series_imported} serie, ${typedReport.movies_imported || 0} film, ${totalWatches} visioni e ${typedReport.lists_created} liste importate.`,
+          text: `Sincronizzazione completata! ${typedReport.series_imported} serie, ${typedReport.movies_imported || 0} film, ${totalWatches} visioni e ${typedReport.lists_created} liste importate${skippedSuffix}.`,
         });
         // Resetta lo storico infinito alla prima pagina e invalida Serie TV, Film e Liste
         resetAndInvalidateSeriesBulk(queryClient);

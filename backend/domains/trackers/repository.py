@@ -59,16 +59,28 @@ def upsert_tmdb_series(db: Session, series: TMDBSeries) -> TMDBSeries:
 
 
 def upsert_tmdb_episodes(db: Session, episodes: List[TMDBEpisode]) -> None:
+    if not episodes:
+        return
+
+    # Deduplicate incoming episodes by (series_tmdb_id, season_number, episode_number)
+    deduped: dict[Tuple[int, int, int], TMDBEpisode] = {}
     for ep in episodes:
-        # Simplistic merge for now, or could use dialet-specific insert ON CONFLICT
-        # We will check if it exists by series_tmdb_id, season_number, episode_number
-        stmt = select(TMDBEpisode).where(
-            TMDBEpisode.series_tmdb_id == ep.series_tmdb_id,
-            TMDBEpisode.season_number == ep.season_number,
-            TMDBEpisode.episode_number == ep.episode_number
-        )
-        existing = db.execute(stmt).scalar_one_or_none()
-        if existing:
+        deduped[(ep.series_tmdb_id, ep.season_number, ep.episode_number)] = ep
+
+    series_ids = sorted({sid for (sid, _sn, _en) in deduped})
+    existing_rows = (
+        db.execute(select(TMDBEpisode).where(TMDBEpisode.series_tmdb_id.in_(series_ids)))
+        .scalars()
+        .all()
+    )
+    existing_by_key: dict[Tuple[int, int, int], TMDBEpisode] = {
+        (row.series_tmdb_id, row.season_number, row.episode_number): row
+        for row in existing_rows
+    }
+
+    for key, ep in deduped.items():
+        existing = existing_by_key.get(key)
+        if existing is not None:
             existing.title = ep.title
             existing.overview = ep.overview
             existing.air_date = ep.air_date

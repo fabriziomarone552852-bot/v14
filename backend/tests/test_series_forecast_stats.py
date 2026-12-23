@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import unittest
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
@@ -44,7 +45,7 @@ class SeriesForecastStatsTests(unittest.TestCase):
         self.engine.dispose()
 
     def test_zero_episodes_in_last_365_days_returns_none_forecast(self) -> None:
-        today = date.today()
+        today = datetime.now(timezone.utc).astimezone(ZoneInfo("Europe/Rome")).date()
         series = TMDBSeries(
             tmdb_id=10,
             title="Show Backlog",
@@ -86,8 +87,8 @@ class SeriesForecastStatsTests(unittest.TestCase):
         self.assertEqual(stats.total_watch_time.minutes, 22)
 
     def test_365_day_window_real_runtime_and_excludes_future_tba_and_specials(self) -> None:
-        today = date.today()
         now = datetime.now(timezone.utc)
+        today = now.astimezone(ZoneInfo("Europe/Rome")).date()
 
         # Series with inflated total_episodes (includes future season/episodes), specials, and real runtimes
         series = TMDBSeries(
@@ -158,8 +159,8 @@ class SeriesForecastStatsTests(unittest.TestCase):
         self.assertEqual(stats.watchlist_forecast.daily_pace, round(60 / 365.0, 1))
         self.assertIsNotNone(stats.watchlist_forecast.estimated_date)
 
-        # Since remaining == 60 min and minutes_last_year == 60 min, estimated_days == 365
-        expected_date = (now + timedelta(days=365)).strftime("%Y-%m-%d")
+        # Since remaining == 60 min and minutes_last_year == 60 min, estimated_days == 365 (Europe/Rome)
+        expected_date = (today + timedelta(days=365)).strftime("%Y-%m-%d")
         self.assertEqual(stats.watchlist_forecast.estimated_date, expected_date)
 
 

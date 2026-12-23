@@ -70,8 +70,11 @@ Per ogni `(tmdb_id, season_number, episode_number)` del CSV:
 - **Dry-run in sola lettura di default** (nessuna scrittura senza `--apply` + conferma interattiva `SI`).
 - Selettori CLI:
   - `--series <tmdb_id>` per analizzare/pulire una singola serie, oppure tutte se omesso;
-  - `--include-specials` per includere nella pulizia anche i `352` segnaposto `S00` (`season_number = 0`) assenti su TMDB `Season 0` (di default opera sulle `21` serie con i `428` episodi regolari `season_number > 0`, o su entrambi se confermi `--include-specials`);
-  - `--apply` per eseguire in **un'unica transazione atomica** rimappatura log + eliminazione episodi fantasma + riallineamento stato serie e `user_series_progress`.
+  - **Speciali `Stagione 0` (`S00`) inclusi con regola prudente**: se il segnaposto `S00` corrisponde in modo sicuro a uno speciale reale TMDB (`Season 0` o `episode_groups`), viene aggiornato in-place o rimappato; **se non c'è un abbinamento sicuro su TMDB, NON viene cancellato** e viene lasciato intatto (`KEEP_UNMATCHED_S00`) segnalandolo nel report, così nessuna visione va persa;
+  - `--apply` per eseguire in **un'unica transazione atomica** rimappatura log + eliminazione dei soli episodi fantasma sicuri + ricalcolo `user_series_tracking.status` (stessa logica di fine import Bingers) + riallineamento `user_series_progress`.
+- **Regola anti-doppia visione in rimappatura**:
+  - Se l'episodio reale di destinazione non è ancora visto dall'utente (`R = 0`), sposta i log (`MOVE_TO_UNWATCHED` / `MOVE_REWATCH_PLAYS`).
+  - Se l'episodio reale è già visto dall'utente (`R >= 1`), **non crea un secondo log**: mantiene `max(R, P)` visioni (cioè `1` solo log con la **`watched_at` più vecchia** quando `P = 1` e `R = 1`, `MERGE_KEEP_OLDEST_DATE`, preservando più log solo quando `P >= 2` o `R >= 2` indica una vera rivisione `plays >= 2`, `MERGE_PRESERVE_REWATCH_PLAYS`). La regola applicata è mostrata nell'anteprima serie per serie.
 
 ### 3.2 Classificazione verificata sulle `21` serie regolari in produzione (`428` episodi fantasma, tutti con `0` voti e `0` note sui log fantasma)
 

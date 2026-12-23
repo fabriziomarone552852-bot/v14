@@ -58,20 +58,24 @@ def _postgresql_ddl_statements() -> list[str]:
     stmts.extend([
         f"""
         CREATE OR REPLACE FUNCTION public.fn_ust_progress_dirty_ins() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE
+            v_now timestamptz := clock_timestamp();
         BEGIN
             {_PG_GUARD}
             INSERT INTO public.user_series_progress_dirty (user_id, series_tmdb_id, marked_at)
-            SELECT DISTINCT pairs.uid, pairs.sid, clock_timestamp()
+            SELECT DISTINCT pairs.uid, pairs.sid, v_now
             FROM (SELECT n.user_id AS uid, n.series_tmdb_id AS sid FROM new_rows n) pairs
             {_PG_UPSERT_TAIL}
         END; $$;
         """,
         f"""
         CREATE OR REPLACE FUNCTION public.fn_ust_progress_dirty_upd() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE
+            v_now timestamptz := clock_timestamp();
         BEGIN
             {_PG_GUARD}
             INSERT INTO public.user_series_progress_dirty (user_id, series_tmdb_id, marked_at)
-            SELECT DISTINCT pairs.uid, pairs.sid, clock_timestamp()
+            SELECT DISTINCT pairs.uid, pairs.sid, v_now
             FROM (
                 SELECT n.user_id AS uid, n.series_tmdb_id AS sid
                 FROM old_rows o JOIN new_rows n ON n.id = o.id
@@ -90,10 +94,12 @@ def _postgresql_ddl_statements() -> list[str]:
         """,
         f"""
         CREATE OR REPLACE FUNCTION public.fn_ust_progress_dirty_del() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE
+            v_now timestamptz := clock_timestamp();
         BEGIN
             {_PG_GUARD}
             INSERT INTO public.user_series_progress_dirty (user_id, series_tmdb_id, marked_at)
-            SELECT DISTINCT pairs.uid, pairs.sid, clock_timestamp()
+            SELECT DISTINCT pairs.uid, pairs.sid, v_now
             FROM (SELECT o.user_id AS uid, o.series_tmdb_id AS sid FROM old_rows o) pairs
             {_PG_UPSERT_TAIL}
         END; $$;
@@ -107,10 +113,12 @@ def _postgresql_ddl_statements() -> list[str]:
     stmts.extend([
         f"""
         CREATE OR REPLACE FUNCTION public.fn_ep_logs_progress_dirty_ins() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE
+            v_now timestamptz := clock_timestamp();
         BEGIN
             {_PG_GUARD}
             INSERT INTO public.user_series_progress_dirty (user_id, series_tmdb_id, marked_at)
-            SELECT DISTINCT pairs.uid, pairs.sid, clock_timestamp()
+            SELECT DISTINCT pairs.uid, pairs.sid, v_now
             FROM (
                 SELECT n.user_id AS uid, e.series_tmdb_id AS sid
                 FROM new_rows n JOIN public.tmdb_episodes e ON e.id = n.episode_id
@@ -120,10 +128,12 @@ def _postgresql_ddl_statements() -> list[str]:
         """,
         f"""
         CREATE OR REPLACE FUNCTION public.fn_ep_logs_progress_dirty_upd() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE
+            v_now timestamptz := clock_timestamp();
         BEGIN
             {_PG_GUARD}
             INSERT INTO public.user_series_progress_dirty (user_id, series_tmdb_id, marked_at)
-            SELECT DISTINCT pairs.uid, pairs.sid, clock_timestamp()
+            SELECT DISTINCT pairs.uid, pairs.sid, v_now
             FROM (
                 SELECT raw_p.uid, e.series_tmdb_id AS sid
                 FROM (
@@ -146,10 +156,12 @@ def _postgresql_ddl_statements() -> list[str]:
         """,
         f"""
         CREATE OR REPLACE FUNCTION public.fn_ep_logs_progress_dirty_del() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE
+            v_now timestamptz := clock_timestamp();
         BEGIN
             {_PG_GUARD}
             INSERT INTO public.user_series_progress_dirty (user_id, series_tmdb_id, marked_at)
-            SELECT DISTINCT pairs.uid, pairs.sid, clock_timestamp()
+            SELECT DISTINCT pairs.uid, pairs.sid, v_now
             FROM (
                 SELECT o.user_id AS uid, e.series_tmdb_id AS sid
                 FROM old_rows o JOIN public.tmdb_episodes e ON e.id = o.episode_id
@@ -166,10 +178,12 @@ def _postgresql_ddl_statements() -> list[str]:
     stmts.extend([
         f"""
         CREATE OR REPLACE FUNCTION public.fn_tmdb_ep_progress_dirty_ins() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE
+            v_now timestamptz := clock_timestamp();
         BEGIN
             {_PG_GUARD}
             INSERT INTO public.user_series_progress_dirty (user_id, series_tmdb_id, marked_at)
-            SELECT DISTINCT pairs.uid, pairs.sid, clock_timestamp()
+            SELECT DISTINCT pairs.uid, pairs.sid, v_now
             FROM (
                 SELECT ust.user_id AS uid, ust.series_tmdb_id AS sid
                 FROM (SELECT DISTINCT series_tmdb_id FROM new_rows) s
@@ -180,10 +194,12 @@ def _postgresql_ddl_statements() -> list[str]:
         """,
         f"""
         CREATE OR REPLACE FUNCTION public.fn_tmdb_ep_progress_dirty_upd() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE
+            v_now timestamptz := clock_timestamp();
         BEGIN
             {_PG_GUARD}
             INSERT INTO public.user_series_progress_dirty (user_id, series_tmdb_id, marked_at)
-            SELECT DISTINCT pairs.uid, pairs.sid, clock_timestamp()
+            SELECT DISTINCT pairs.uid, pairs.sid, v_now
             FROM (
                 SELECT ust.user_id AS uid, ust.series_tmdb_id AS sid
                 FROM (
@@ -206,10 +222,12 @@ def _postgresql_ddl_statements() -> list[str]:
         """,
         f"""
         CREATE OR REPLACE FUNCTION public.fn_tmdb_ep_progress_dirty_del() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE
+            v_now timestamptz := clock_timestamp();
         BEGIN
             {_PG_GUARD}
             INSERT INTO public.user_series_progress_dirty (user_id, series_tmdb_id, marked_at)
-            SELECT DISTINCT pairs.uid, pairs.sid, clock_timestamp()
+            SELECT DISTINCT pairs.uid, pairs.sid, v_now
             FROM (
                 SELECT ust.user_id AS uid, ust.series_tmdb_id AS sid
                 FROM (SELECT DISTINCT series_tmdb_id FROM old_rows) s
@@ -227,10 +245,12 @@ def _postgresql_ddl_statements() -> list[str]:
     stmts.extend([
         f"""
         CREATE OR REPLACE FUNCTION public.fn_platforms_progress_dirty_upd() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE
+            v_now timestamptz := clock_timestamp();
         BEGIN
             {_PG_GUARD}
             INSERT INTO public.user_series_progress_dirty (user_id, series_tmdb_id, marked_at)
-            SELECT DISTINCT pairs.uid, pairs.sid, clock_timestamp()
+            SELECT DISTINCT pairs.uid, pairs.sid, v_now
             FROM (
                 SELECT l.user_id AS uid, e.series_tmdb_id AS sid
                 FROM old_rows o

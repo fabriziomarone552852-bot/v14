@@ -18,12 +18,39 @@ from backend.domains.trackers.models import (
     MediaList,
     MediaListItem,
 )
+from backend.domains.trackers.bingers_status_recompute import (
+    recompute_imported_series_statuses,
+)
 from backend.domains.trackers.bingers_utils import (
     ensure_tmdb_series,
+    ensure_utc,
     parse_iso_datetime,
     timestamps_match_within,
 )
 from backend.domains.users.models import User
+
+
+def _record_skipped_unmatched_episode(
+    result: Dict[str, Any],
+    tmdb_id: int,
+    series_title: str,
+    season_num: int,
+    ep_num: int,
+    source: str,
+) -> None:
+    result["skipped_unmatched_episodes_count"] = int(
+        result.get("skipped_unmatched_episodes_count", 0)
+    ) + 1
+    skipped_list = result.setdefault("skipped_unmatched_episodes", [])
+    skipped_list.append(
+        {
+            "tmdb_id": tmdb_id,
+            "title": series_title,
+            "season_number": season_num,
+            "episode_number": ep_num,
+            "source": source,
+        }
+    )
 
 
 async def import_series_library_row(
@@ -113,15 +140,21 @@ async def import_episode_watch_row(
     result: Dict[str, Any],
     watches_map: Dict[Tuple[int, int, int], List[UserEpisodeLog]],
     watches_timestamps: Dict[Tuple[int, int, int], datetime],
+    resolved_coord: Optional[Tuple[int, int]] = None,
 ) -> None:
-    """Import a single TV episode watch entry from watches.csv."""
-    await ensure_tmdb_series(db, tmdb_id, row, series_cache)
-    key = (tmdb_id, season_num, ep_num)
+    """Import a single TV episode watch entry from watches.csv without ever creating phantom episodes."""
+    series_obj = await ensure_tmdb_series(db, tmdb_id, row, series_cache)
+    raw_key = (tmdb_id, season_num, ep_num)
 
     first_watched = parse_iso_datetime(row.get("first_watched_at"))
     last_watched = parse_iso_datetime(row.get("last_watched_at"))
     watched_at = last_watched or first_watched or datetime.now(timezone.utc)
-    watches_timestamps[key] = watched_at
+    oldest_incoming_ts = first_watched or watched_at
+    if first_watched and last_watched:
+        u_first = ensure_utc(first_watched)
+        u_last = ensure_utc(last_watched)
+        if u_first and u_last:
+            oldest_incoming_ts = u_first if u_first <= u_last else u_last
 
     # Ensure series is tracked in user's library (even if watches.csv is uploaded standalone)
     tracking = existing_series_trackings.get(tmdb_id)
@@ -130,7 +163,7 @@ async def import_episode_watch_row(
             user_id=user.id,
             series_tmdb_id=tmdb_id,
             status="watching" if season_num > 0 else "to_watch",
-            added_at=first_watched or watched_at,
+            added_at=oldest_incoming_ts,
         )
         db.add(tracking)
         existing_series_trackings[tmdb_id] = tracking
@@ -139,35 +172,47 @@ async def import_episode_watch_row(
         tracking.status = "watching"
         tracking.updated_at = datetime.now(timezone.utc)
 
-    ep = episodes_cache.get(key)
-    if not ep:
-        ep = TMDBEpisode(
-            series_tmdb_id=tmdb_id,
-            season_number=season_num,
-            episode_number=ep_num,
-            title=f"Episodio {ep_num}",
+    target_coord = resolved_coord if resolved_coord is not None else (season_num, ep_num)
+    target_key = (tmdb_id, target_coord[0], target_coord[1])
+    ep = episodes_cache.get(target_key)
+    if ep is None:
+        _record_skipped_unmatched_episode(
+            result,
+            tmdb_id=tmdb_id,
+            series_title=series_obj.title or (row.get("title") or f"Serie {tmdb_id}"),
+            season_num=season_num,
+            ep_num=ep_num,
+            source="watches",
         )
-        db.add(ep)
-        db.flush()
-        episodes_cache[key] = ep
+        return
+
+    watches_timestamps[raw_key] = watched_at
+    watches_timestamps[target_key] = watched_at
 
     plays_str = (row.get("plays") or "1").strip()
     plays = max(1, int(plays_str) if plays_str.isdigit() else 1)
 
     ep_logs = existing_ep_logs.setdefault(ep.id, [])
-    watches_map.setdefault(key, [])
+    watches_map.setdefault(raw_key, [])
+    watches_map.setdefault(target_key, [])
 
-    matching_last = next(
-        (el for el in ep_logs if timestamps_match_within(el.watched_at, watched_at)),
-        None,
-    )
-    has_first = bool(
-        first_watched
-        and any(timestamps_match_within(el.watched_at, first_watched) for el in ep_logs)
-    )
+    if ep_logs:
+        # Episode already watched: never create a duplicate log unless `plays` indicates a real rewatch.
+        # Keep the oldest watched_at on the earliest existing log.
+        dated_existing = [el for el in ep_logs if el.watched_at is not None]
+        if dated_existing:
+            oldest_log = min(dated_existing, key=lambda el: ensure_utc(el.watched_at) or watched_at)
+            ex_utc = ensure_utc(oldest_log.watched_at)
+            inc_utc = ensure_utc(oldest_incoming_ts)
+            if ex_utc and inc_utc and inc_utc < ex_utc:
+                oldest_log.watched_at = inc_utc
+        elif ep_logs[0].watched_at is None and oldest_incoming_ts is not None:
+            ep_logs[0].watched_at = oldest_incoming_ts
 
-    if matching_last:
-        watches_map[key].append(matching_last)
+        watches_map[raw_key].append(ep_logs[0])
+        if target_key != raw_key:
+            watches_map[target_key].append(ep_logs[0])
+
         missing_count = max(0, plays - len(ep_logs))
         for _ in range(missing_count):
             new_log = UserEpisodeLog(
@@ -177,14 +222,14 @@ async def import_episode_watch_row(
             )
             db.add(new_log)
             ep_logs.append(new_log)
-            watches_map[key].append(new_log)
+            watches_map[raw_key].append(new_log)
+            if target_key != raw_key:
+                watches_map[target_key].append(new_log)
             result["episodes_logged"] += 1
     else:
-        count_to_create = max(1, plays - len(ep_logs)) if has_first else plays
-        initial_ts = first_watched or watched_at
-        for idx in range(count_to_create):
-            use_first_ts = (not has_first) and count_to_create > 1 and idx == 0
-            log_ts = initial_ts if use_first_ts else watched_at
+        for idx in range(plays):
+            use_first_ts = plays > 1 and idx == 0
+            log_ts = oldest_incoming_ts if use_first_ts else watched_at
             new_log = UserEpisodeLog(
                 user_id=user.id,
                 episode_id=ep.id,
@@ -192,7 +237,9 @@ async def import_episode_watch_row(
             )
             db.add(new_log)
             ep_logs.append(new_log)
-            watches_map[key].append(new_log)
+            watches_map[raw_key].append(new_log)
+            if target_key != raw_key:
+                watches_map[target_key].append(new_log)
             result["episodes_logged"] += 1
 
 
@@ -209,36 +256,30 @@ async def import_episode_or_series_rating_row(
     result: Dict[str, Any],
     watches_map: Dict[Tuple[int, int, int], List[UserEpisodeLog]],
     watches_timestamps: Dict[Tuple[int, int, int], datetime],
+    resolved_coord: Optional[Tuple[int, int]] = None,
 ) -> None:
-    """Import a rating for either a specific TV episode or a whole TV series."""
+    """Import a rating for either a specific TV episode or a whole TV series (never creating phantom episodes)."""
     season_str = (row.get("season_number") or "").strip()
     episode_str = (row.get("episode_number") or "").strip()
 
     if season_str.isdigit() and episode_str.isdigit():
         season_num = int(season_str)
         ep_num = int(episode_str)
-        key = (tmdb_id, season_num, ep_num)
+        target_coord = resolved_coord if resolved_coord is not None else (season_num, ep_num)
+        key = (tmdb_id, target_coord[0], target_coord[1])
 
         ep = episodes_cache.get(key)
         if not ep:
-            ep = db.execute(
-                select(TMDBEpisode).where(
-                    TMDBEpisode.series_tmdb_id == tmdb_id,
-                    TMDBEpisode.season_number == season_num,
-                    TMDBEpisode.episode_number == ep_num,
-                )
-            ).scalar_one_or_none()
-            if not ep:
-                await ensure_tmdb_series(db, tmdb_id, row, series_cache)
-                ep = TMDBEpisode(
-                    series_tmdb_id=tmdb_id,
-                    season_number=season_num,
-                    episode_number=ep_num,
-                    title=f"Episodio {ep_num}",
-                )
-                db.add(ep)
-                db.flush()
-            episodes_cache[key] = ep
+            series_obj = await ensure_tmdb_series(db, tmdb_id, row, series_cache)
+            _record_skipped_unmatched_episode(
+                result,
+                tmdb_id=tmdb_id,
+                series_title=series_obj.title or (row.get("title") or f"Serie {tmdb_id}"),
+                season_num=season_num,
+                ep_num=ep_num,
+                source="ratings",
+            )
+            return
 
         target_log: Optional[UserEpisodeLog] = None
 
@@ -340,91 +381,11 @@ async def import_episode_or_series_rating_row(
         result["ratings_imported"] += 1
 
 
-_UPCOMING_ONLY_TMDB_STATUSES = {"returning series", "in production", "planned", "pilot"}
+__all__ = [
+    "import_series_library_row",
+    "import_episode_watch_row",
+    "import_episode_or_series_rating_row",
+    "recompute_imported_series_statuses",
+]
 
-
-def _is_episode_released(
-    ep: TMDBEpisode,
-    tmdb_status_norm: str,
-    today_date: date,
-) -> bool:
-    if ep.air_date is not None:
-        return ep.air_date <= today_date
-    return tmdb_status_norm not in _UPCOMING_ONLY_TMDB_STATUSES
-
-
-def recompute_imported_series_statuses(
-    series_ids: Set[int],
-    newly_created_series_ids: Set[int],
-    series_cache: Dict[int, TMDBSeries],
-    existing_series_trackings: Dict[int, UserSeriesTracking],
-    episodes_cache: Dict[Tuple[int, int, int], TMDBEpisode],
-    existing_ep_logs: Dict[int, List[UserEpisodeLog]],
-) -> List[int]:
-    """
-    Ricalcola in memoria lo stato reale di ogni serie TV importata da Bingers
-    (Bingers esporta `list_status='watching'` anche per le serie completate o da iniziare).
-    Preserva sempre lo stato `dropped`.
-    Restituisce gli ID delle serie esistenti che hanno ancora solo episodi placeholder
-    e necessitano del sync completo in background.
-    """
-    if not series_ids:
-        return []
-
-    today_date = date.today()
-    now_utc = datetime.now(timezone.utc)
-    extra_series_needing_sync: List[int] = []
-
-    # Raggruppa gli episodi (Stagione > 0) per series_tmdb_id in una sola passata O(N)
-    eps_by_series: Dict[int, List[TMDBEpisode]] = {}
-    for (sid, season_num, _ep_num), ep in episodes_cache.items():
-        if season_num > 0 and sid in series_ids:
-            eps_by_series.setdefault(sid, []).append(ep)
-
-    for sid in series_ids:
-        tracking = existing_series_trackings.get(sid)
-        if not tracking or tracking.status == "dropped":
-            continue
-
-        series_obj = series_cache.get(sid)
-        tmdb_status_norm = ((series_obj.tmdb_status if series_obj else None) or "").strip().lower()
-        series_eps = eps_by_series.get(sid, [])
-
-        has_synced_catalog = (sid not in newly_created_series_ids) and any(
-            ep.air_date is not None or ep.still_path is not None or ep.overview is not None
-            for ep in series_eps
-        )
-        if sid not in newly_created_series_ids and not has_synced_catalog:
-            extra_series_needing_sync.append(sid)
-
-        any_watched_eps = sum(1 for ep in series_eps if existing_ep_logs.get(ep.id))
-        if any_watched_eps == 0:
-            if tracking.status != "to_watch":
-                tracking.status = "to_watch"
-                tracking.updated_at = now_utc
-            continue
-
-        released_eps = [
-            ep for ep in series_eps if _is_episode_released(ep, tmdb_status_norm, today_date)
-        ]
-        watched_released_eps = sum(1 for ep in released_eps if existing_ep_logs.get(ep.id))
-
-        if has_synced_catalog and len(released_eps) > 0:
-            expected_total = len(released_eps)
-            effective_watched = watched_released_eps
-        else:
-            # Episodi reali non ancora scaricati: usiamo `total_episodes` TMDB fino al sync background
-            expected_total = (series_obj.total_episodes if series_obj else None) or 0
-            effective_watched = any_watched_eps
-
-        if expected_total > 0 and effective_watched >= expected_total:
-            new_status = "watched"
-        else:
-            new_status = "watching"
-
-        if tracking.status != new_status:
-            tracking.status = new_status
-            tracking.updated_at = now_utc
-
-    return extra_series_needing_sync
 

@@ -18,6 +18,7 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 | **INFRA-008** | Backup Sicuro Keystore Firma APK (`smartagenda.keystore`), Rimozione Credenziali da `build.gradle` & Valutazione Build Release | **`v15.9.1x`** | `mobile` / security | — | 🔴 Da Eseguire | 🔴 **Alta** |
 | **TRACKERS-068** | Cache 24h Generi/Provider TMDB (Film & Serie) con Fallback Anti-500, Timeout Uniformi & Logging Esplicito Backfill Runtime | `Versione Film` | `trackers` / tmdb | 🔴 Da Implementare | — | 🟡 **Media-Alta** |
 | **TRACKERS-069** | Statistiche Film (`movie_stats_service.py`): Conversione Fuso `Europe/Rome`, Esclusione Mezzanotti Sintetiche (`00:00:00.000`) da `by_hour` & Esclusione Film Rimossi | `Versione Film` | `trackers` / movies | 🔴 Da Implementare | — | 🟡 **Media-Alta** |
+| **TRACKERS-070** | Valutazione Spostamento Visioni `S02` di *A tutto reality - L'isola* (`6618`) sulla Serie TMDB `8616` (*A tutto reality - Azione!*, solo su richiesta utente) | `Su Richiesta` | `trackers` / data | 🔴 Opzionale | — | 🟢 **Bassa** |
 | **TRACKERS-065** | Pulizia Post-Split Serie TV (rimozione `GET /trackers/series` legacy), Job Sync Server-Side Crediti/Provider & Riepilogo Leggero Film + Notifiche | `v15.9.1x / v15.10.0` | `trackers` / performance | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
 | **TRACKERS-056** | Homepage Trackers: Feed Update Amici (Film visti, Serie viste/completate, Libri letti, ecc.) | `v15.x` | `trackers` / social | 🔴 Da Strutturare | 🔴 Da Implementare | 🔴 **Alta** |
 | **TRACKERS-051** | Possesso & Collocazione Media (Film & Libri: Piattaforma/PC/Supporto, Organizer Librerie & Scaffali, Prestiti) | `v15.x / Media` | `trackers` / media | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
@@ -65,6 +66,10 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
   2. **Visioni Senza Orario Reale (`00:00:00.000`)**: i film importati da Letterboxd o inseriti con sola data `YYYY-MM-DD` (salvati a `00:00:00.000 UTC` o `Europe/Rome`) vanno esclusi da `viewing_habits.by_hour` mantenendoli in giorni, mesi, totali e record.
   3. **Allineamento Libreria & Query SQL**: valutare contestualmente allineamento su `user_movie_tracking` e aggregazione leggera nello split Film (`MovieSummary`).
 - **Stato**: 🔴 Da Implementare *(Backend — Target: futura versione Film)*.
+
+### [TRACKERS-070] Valutazione Spostamento Visioni `S02` di *A tutto reality - L'isola* (`6618`) su *A tutto reality - Azione!* (`8616`) *(Solo su Richiesta Utente)*
+- **Descrizione**: Nella bonifica `v15.9.12.1` degli episodi segnaposto Bingers, i `27` episodi `S02E01..27` presenti su `tmdb_id = 6618` (*A tutto reality - L'isola*, stato `dropped`) sono stati lasciati intatti da `UNSAFE_SKIP` per non perdere visioni, poiché su TVDB *Total Drama* raggruppa tutte le stagioni sotto un'unica serie mentre su TMDB la `Stagione 2` è catalogata come serie separata **`tmdb_id = 8616` (*A tutto reality - Azione!*, `27` episodi)**. Valutare in futuro lo spostamento di quelle `27` visioni da `6618` (`S02`) a `8616` (`S01`) **esclusivamente se richiesto dall'utente interessata**.
+- **Stato**: 🔴 Opzionale / Solo su Richiesta *(Priorità: Bassa)*.
 
 ### [TRACKERS-065] Pulizia Post-Split Serie TV, Job Sync Server-Side & Riepilogo Film *(Target: v15.10.x)*
 - **Descrizione**: Dopo il completamento dello split catalogo/Diario Serie TV (`TRACKERS-064` in `v15.9.9`, archiviato in [`docs/BACKLOG_ARCHIVE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/BACKLOG_ARCHIVE.md)), completare le evoluzioni successive:

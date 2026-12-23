@@ -3,11 +3,31 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.12.1',
+    version: '15.9.12.1',
+    date: 'Dicembre 2026',
+    title: 'Fix Episodi Fantasma Import Bingers, Abbinamento Stagioni Anime & Vincolo Univocità',
+    isLatest: true,
+    published: true,
+    highlights: [
+      'Risolta la comparsa di episodi vuoti senza titolo né trama sulle Serie TV importate da Bingers con numerazione diversa da TMDB.',
+      'Abbinamento intelligente delle stagioni anime agli episodi ufficiali TMDB senza creare doppie visioni.',
+    ],
+    features: [],
+    improvements: [
+      'Importazione Bingers Serie TV (`bingers_episode_matcher.py`): abbinamento automatico a 3 livelli (coordinate canoniche TMDB, gruppi episodi ufficiali `episode_groups` e biiezione contigua su stagione unica `S01` per gli anime) con report `skipped_unmatched_episodes` delle righe fuori numerazione.',
+    ],
+    fixes: [
+      'Catalogo Episodi Serie TV (`tmdb_episodes`, `d2e3f4a5b6c7`): rimossa la creazione di episodi segnaposto durante l\'import Bingers, aggiunto script di bonifica atomica con rimappatura anti-duplicato e ricalcolo stato serie, aggiunto indice `UNIQUE (series_tmdb_id, season_number, episode_number)` e reso immune il backfill runtime giornaliero da episodi privi di metadati o futuri.',
+      'Trigger Progressi Serie TV PostgreSQL (`progress_triggers_ddl.py`): fissata la valutazione di `clock_timestamp()` una sola volta per invocazione nelle funzioni PL/pgSQL, evitando errori `ON CONFLICT DO UPDATE` durante aggiornamenti o inserimenti multi-riga sulla stessa serie.',
+    ],
+  },
+  {
     id: 'v15.9.12',
     version: '15.9.12',
     date: 'Dicembre 2026',
     title: 'Statistiche Serie TV Istantanee in SQL & Allineamento Ora Italiana',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Apertura istantanea della finestra Statistiche Serie TV su librerie di qualsiasi dimensione grazie al nuovo calcolo aggregato direttamente sul database.',

@@ -765,11 +765,37 @@ def find_series_ids_needing_runtime_backfill(
     limit: int = 15,
 ) -> List[int]:
     """
-    Trova le serie tracciate dall'utente che hanno episodi regolari senza `runtime`
-    e che non sono state sincronizzate nelle ultime 24 ore.
+    Trova le serie tracciate dall'utente che hanno episodi regolari *reali e già usciti*
+    senza `runtime` e che non sono state sincronizzate nelle ultime 24 ore.
+    Esclude sia eventuali righe segnaposto prive di metadati TMDB sia episodi futuri/TBA,
+    evitando risincronizzazioni giornaliere a vuoto.
     """
     import sqlalchemy
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+
+    now_utc = datetime.now(timezone.utc)
+    cutoff = now_utc - timedelta(hours=24)
+    today_rome = now_utc.astimezone(ROME_TZ).date()
+    upcoming_statuses = ("returning series", "in production", "planned", "pilot")
+
+    has_real_tmdb_metadata = sqlalchemy.or_(
+        TMDBEpisode.air_date.is_not(None),
+        TMDBEpisode.still_path.is_not(None),
+        TMDBEpisode.vote_average.is_not(None),
+        sqlalchemy.func.coalesce(sqlalchemy.func.trim(TMDBEpisode.overview), "") != "",
+    )
+    is_released_episode = sqlalchemy.or_(
+        sqlalchemy.and_(TMDBEpisode.air_date.is_not(None), TMDBEpisode.air_date <= today_rome),
+        sqlalchemy.and_(
+            TMDBEpisode.air_date.is_(None),
+            sqlalchemy.or_(
+                TMDBSeries.tmdb_status.is_(None),
+                ~sqlalchemy.func.lower(sqlalchemy.func.trim(TMDBSeries.tmdb_status)).in_(
+                    upcoming_statuses
+                ),
+            ),
+        ),
+    )
+
     stmt = (
         sqlalchemy.select(UserSeriesTracking.series_tmdb_id)
         .join(TMDBSeries, TMDBSeries.tmdb_id == UserSeriesTracking.series_tmdb_id)
@@ -779,6 +805,8 @@ def find_series_ids_needing_runtime_backfill(
             TMDBEpisode.season_number > 0,
             TMDBEpisode.runtime.is_(None),
             TMDBSeries.last_sync_at < cutoff,
+            has_real_tmdb_metadata,
+            is_released_episode,
         )
         .distinct()
         .limit(limit)

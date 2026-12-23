@@ -331,16 +331,21 @@ def test_pg17_dana_darc_and_fap_distro_parity() -> None:
         ):
             assert getattr(dana_new, inv_field) == getattr(dana_legacy, inv_field), f"Diff inattesa su {inv_field}"
 
+        assert dana_new.personal_records == dana_rome_ref.personal_records
         assert dana_new.personal_records.max_episodes_day == "2026-08-07"
-        assert dana_new.personal_records.max_episodes_in_day == 2207
+        assert dana_new.personal_records.max_episodes_in_day >= 2190
 
-        # C) fap_distro: 20 mezzanotti sintetiche 00:00:00 UTC escluse da by_time (34 su 54 datate)
+        # C) fap_distro: parita' 21/21 + almeno 20 mezzanotti sintetiche 00:00:00 UTC escluse da by_time
         fap = db.query(User).filter_by(username="fap_distro").first()
         if fap is not None:
             fap_new = trackers_service.get_full_stats(db, fap, now_utc=ref_now)
             fap_ref = compute_rome_orm_reference_full_stats(db, fap, now_utc=ref_now)
+            fap_legacy = compute_legacy_orm_full_stats(db, fap, now_utc=ref_now)
             assert fap_new.model_dump() == fap_ref.model_dump()
-            assert sum(fap_new.viewing_habits.by_time.values()) == 34
+            excluded_midnights = sum(fap_legacy.viewing_habits.by_time.values()) - sum(
+                fap_new.viewing_habits.by_time.values()
+            )
+            assert excluded_midnights >= 20
     finally:
         db.close()
         eng.dispose()

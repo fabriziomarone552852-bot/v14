@@ -30,6 +30,12 @@ from backend.domains.trackers.bingers_utils import (
     bingers_to_vita_rating,
     extract_csv_contents_from_upload,
 )
+from backend.domains.trackers.bingers_episode_matcher import (
+    fetch_tmdb_episode_group_details,
+)
+from backend.domains.trackers.bingers_phantom_tmdb_loader import (
+    prepare_bingers_csv_episodes_and_remaps,
+)
 from backend.domains.trackers.bingers_prefetch import (
     background_sync_imported_series_episodes,
     prefetch_bingers_tmdb_catalog,
@@ -109,6 +115,8 @@ async def process_bingers_import(
         "ratings_imported": 0,
         "lists_created": 0,
         "movies_skipped": 0,
+        "skipped_unmatched_episodes_count": 0,
+        "skipped_unmatched_episodes": [],
         "warnings": [],
         "errors": [],
     }
@@ -221,14 +229,15 @@ async def process_bingers_import(
                 )
         db.flush()
 
-    # Pre-carica in batch episodi esistenti e log utente per azzerare query N+1
-    episodes_cache: Dict[Tuple[int, int, int], TMDBEpisode] = {}
+    # Pre-carica in batch episodi reali e mappa di risoluzione episodi (Tier 1 -> Tier 2 episode_groups -> Tier 3 biiezione S01)
     all_series_ids = list(series_rows_by_id.keys())
-    for chunk in _chunked(all_series_ids):
-        for ep in db.execute(
-            select(TMDBEpisode).where(TMDBEpisode.series_tmdb_id.in_(chunk))
-        ).scalars().all():
-            episodes_cache[(ep.series_tmdb_id, ep.season_number, ep.episode_number)] = ep
+    episodes_cache, remap_by_series = await prepare_bingers_csv_episodes_and_remaps(
+        db,
+        all_series_ids,
+        watches_rows,
+        ratings_rows,
+        group_fetcher=fetch_tmdb_episode_group_details,
+    )
 
     existing_ep_logs: Dict[int, List[UserEpisodeLog]] = defaultdict(list)
     if all_series_ids:
@@ -264,33 +273,6 @@ async def process_bingers_import(
     movie_watches_timestamps: Dict[int, datetime] = {}
 
     if watches_rows:
-        # Prima passata: crea in blocco gli episodi placeholder mancanti con un solo flush
-        created_any_ep = False
-        for row in watches_rows:
-            tmdb_id_str = (row.get("tmdb_id") or "").strip()
-            row_type = (row.get("type") or "").strip().lower()
-            season_str = (row.get("season_number") or "").strip()
-            episode_str = (row.get("episode_number") or "").strip()
-            if (
-                row_type != "movie"
-                and tmdb_id_str.isdigit()
-                and season_str.isdigit()
-                and episode_str.isdigit()
-            ):
-                key = (int(tmdb_id_str), int(season_str), int(episode_str))
-                if key not in episodes_cache and key[0] in series_cache:
-                    ep = TMDBEpisode(
-                        series_tmdb_id=key[0],
-                        season_number=key[1],
-                        episode_number=key[2],
-                        title=f"Episodio {key[2]}",
-                    )
-                    db.add(ep)
-                    episodes_cache[key] = ep
-                    created_any_ep = True
-        if created_any_ep:
-            db.flush()
-
         for row in watches_rows:
             tmdb_id_str = (row.get("tmdb_id") or "").strip()
             if not tmdb_id_str.isdigit():
@@ -314,13 +296,15 @@ async def process_bingers_import(
                     movie_watches_timestamps,
                 )
             elif season_str.isdigit() and episode_str.isdigit():
+                s_num, e_num = int(season_str), int(episode_str)
+                resolved_c = remap_by_series.get(tmdb_id, {}).get((s_num, e_num))
                 await import_episode_watch_row(
                     db,
                     user,
                     row,
                     tmdb_id,
-                    int(season_str),
-                    int(episode_str),
+                    s_num,
+                    e_num,
                     series_cache,
                     existing_series_trackings,
                     episodes_cache,
@@ -328,6 +312,7 @@ async def process_bingers_import(
                     result,
                     ep_watches_map,
                     ep_watches_timestamps,
+                    resolved_coord=resolved_c,
                 )
         db.flush()
 
@@ -362,6 +347,13 @@ async def process_bingers_import(
                     movie_watches_timestamps,
                 )
             else:
+                sn_r = (row.get("season_number") or "").strip()
+                en_r = (row.get("episode_number") or "").strip()
+                resolved_rc = (
+                    remap_by_series.get(tmdb_id, {}).get((int(sn_r), int(en_r)))
+                    if sn_r.isdigit() and en_r.isdigit()
+                    else None
+                )
                 await import_episode_or_series_rating_row(
                     db,
                     user,
@@ -375,6 +367,7 @@ async def process_bingers_import(
                     result,
                     ep_watches_map,
                     ep_watches_timestamps,
+                    resolved_coord=resolved_rc,
                 )
         db.flush()
 
