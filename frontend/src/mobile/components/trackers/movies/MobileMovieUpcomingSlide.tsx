@@ -19,7 +19,7 @@ export interface MobileMovieUpcomingSlideProps {
   onOpenMovieDetail: (movie: MovieDetailTarget) => void;
 }
 
-export const MobileMovieUpcomingSlide: React.FC<MobileMovieUpcomingSlideProps> = ({
+const MobileMovieUpcomingSlideComponent: React.FC<MobileMovieUpcomingSlideProps> = ({
   activePageIndex = 0,
   className = '',
   movies = [],
@@ -361,3 +361,5 @@ export const MobileMovieUpcomingSlide: React.FC<MobileMovieUpcomingSlideProps> =
     </div>
   );
 };
+
+export const MobileMovieUpcomingSlide = React.memo(MobileMovieUpcomingSlideComponent);

@@ -3,6 +3,8 @@ import React, { useState, useCallback, useMemo } from 'react';
 import PageLoadingState from '@/components/shared/feedback/PageLoadingState';
 import PageErrorState from '@/components/shared/feedback/PageErrorState';
 import { useMoviePageLogic } from '@/hooks/trackers/useMoviePageLogic';
+import { getMovieFullStatsQueryOptions } from '@/hooks/queries/useMovieQueries';
+import { useIdlePrefetchTrackerFullStats } from '@/hooks/trackers/useIdlePrefetchTrackerFullStats';
 import { DEFAULT_MOVIE_FILTERS } from '@/hooks/trackers/useMovieFilterOptions';
 import RandomTrackerModal from '@/components/trackers/shared/RandomTrackerModal';
 import { MobileMovieDetailModal } from '../components/trackers/movies/detail';
@@ -20,6 +22,7 @@ import { useMobileHorizontalSlidePages } from '../hooks/useMobileHorizontalSlide
 import type { Movie } from '@/types/movies';
 
 const EMPTY_MOVIES: Movie[] = [];
+const getGeneralMovieFullStatsOptions = () => getMovieFullStatsQueryOptions();
 
 export const MobileMovieView: React.FC = () => {
   const {
@@ -125,6 +128,19 @@ export const MobileMovieView: React.FC = () => {
     initialPage: 0,
     circular: true,
   });
+
+  useIdlePrefetchTrackerFullStats(
+    activePageIndex === 1,
+    !isLoading && !isError,
+    getGeneralMovieFullStatsOptions
+  );
+
+  const handleOpenStats = useCallback(() => setStatsModalOpen(true), [setStatsModalOpen]);
+  const handleCloseStats = useCallback(() => setStatsModalOpen(false), [setStatsModalOpen]);
+  const handleOpenCatalog = useCallback(() => setIsCatalogModalOpen(true), []);
+  const handleCloseCatalog = useCallback(() => setIsCatalogModalOpen(false), []);
+  const handleOpenPersonalLists = useCallback(() => setIsPersonalListsModalOpen(true), []);
+  const handleClosePersonalLists = useCallback(() => setIsPersonalListsModalOpen(false), []);
 
   const { lastAdded, lastObtained, lastWatched } = useMemo(() => {
     const list = movies ?? EMPTY_MOVIES;
@@ -235,9 +251,9 @@ export const MobileMovieView: React.FC = () => {
           movies={movies}
           myLists={myLists}
           onOpenMovieDetail={openMovieDetail}
-          onOpenStats={() => setStatsModalOpen(true)}
-          onOpenCatalog={() => setIsCatalogModalOpen(true)}
-          onOpenPersonalLists={() => setIsPersonalListsModalOpen(true)}
+          onOpenStats={handleOpenStats}
+          onOpenCatalog={handleOpenCatalog}
+          onOpenPersonalLists={handleOpenPersonalLists}
         />
       </div>
 
@@ -265,14 +281,14 @@ export const MobileMovieView: React.FC = () => {
       {statsModalOpen && (
         <MobileMovieStatsModal
           isOpen={statsModalOpen}
-          onClose={() => setStatsModalOpen(false)}
+          onClose={handleCloseStats}
         />
       )}
 
       {/* Mantenuto montato per preservare filtri/tab a costo 0 quando chiuso (enabled = isOpen) */}
       <MobileMovieCatalogModal
         isOpen={isCatalogModalOpen}
-        onClose={() => setIsCatalogModalOpen(false)}
+        onClose={handleCloseCatalog}
         movies={safeMovies}
         myLists={myLists}
         onOpenMovieDetail={openMovieDetail}
@@ -281,7 +297,7 @@ export const MobileMovieView: React.FC = () => {
       {isPersonalListsModalOpen && (
         <MobileTrackerPersonalListsModal
           isOpen={isPersonalListsModalOpen}
-          onClose={() => setIsPersonalListsModalOpen(false)}
+          onClose={handleClosePersonalLists}
           mediaType="movie"
           myLists={myLists || []}
           movies={safeMovies}

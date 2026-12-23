@@ -18,7 +18,7 @@ export interface MobileTVSeriesDiarySlideProps {
   onOpenSeriesDetail: (series: SeriesDetailTarget) => void;
 }
 
-export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> = ({
+const MobileTVSeriesDiarySlideComponent: React.FC<MobileTVSeriesDiarySlideProps> = ({
   series,
   activePageIndex,
   onOpenEpisode,
@@ -322,4 +322,5 @@ export const MobileTVSeriesDiarySlide: React.FC<MobileTVSeriesDiarySlideProps> =
   );
 };
 
+export const MobileTVSeriesDiarySlide = React.memo(MobileTVSeriesDiarySlideComponent);
 export default MobileTVSeriesDiarySlide;

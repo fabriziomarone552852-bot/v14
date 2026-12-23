@@ -1,12 +1,20 @@
 // src/hooks/trackers/useSeriesWatchCalendar.ts
 import { useState, useMemo, useCallback } from 'react';
-import { useSeriesWatchCalendarQuery } from '@/hooks/queries/useTrackersQueries';
+import {
+  getSeriesWatchCalendarQueryOptions,
+  useSeriesWatchCalendarQuery,
+} from '@/hooks/queries/useTrackersQueries';
 import {
   getFirstDayIndex,
   getDaysInMonth,
   generateWeeksGrid,
   nomiMesiLungo,
 } from '@/utils/dateUtils';
+import {
+  getCalendarMonthBounds,
+  resolveDisplayedCalendarMonth,
+  usePrefetchAdjacentWatchCalendarMonths,
+} from './watchCalendarPrefetchUtils';
 import type { SeriesSummary, TVSeries } from '@/types/trackers';
 
 export interface CalendarWatchItem {
@@ -37,9 +45,18 @@ export interface DayWatchSummary {
   uniqueSeriesTitles: string[];
 }
 
+export interface UseSeriesWatchCalendarOptions {
+  enabled?: boolean;
+}
+
 export const useSeriesWatchCalendar = (
-  _initialSeries?: ReadonlyArray<SeriesSummary | TVSeries>
+  optionsOrInitialSeries?: UseSeriesWatchCalendarOptions | ReadonlyArray<SeriesSummary | TVSeries>
 ) => {
+  const enabled =
+    optionsOrInitialSeries && !Array.isArray(optionsOrInitialSeries)
+      ? ((optionsOrInitialSeries as UseSeriesWatchCalendarOptions).enabled ?? true)
+      : true;
+
   const [currentDate, setCurrentDate] = useState<Date>(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -47,15 +64,32 @@ export const useSeriesWatchCalendar = (
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
-  const daysInMonth = getDaysInMonth(year, month);
-
-  const monthStartStr = `${year}-${String(month + 1).padStart(2, '0')}-01`;
-  const monthEndStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
-
-  const { data: calendarItems = [], isLoading } = useSeriesWatchCalendarQuery(
-    monthStartStr,
-    monthEndStr
+  const { startStr: monthStartStr, endStr: monthEndStr } = useMemo(
+    () => getCalendarMonthBounds(year, month),
+    [year, month]
   );
+
+  const {
+    data: calendarItems = [],
+    isPending,
+    isPlaceholderData,
+  } = useSeriesWatchCalendarQuery(monthStartStr, monthEndStr, enabled);
+
+  usePrefetchAdjacentWatchCalendarMonths(
+    year,
+    month,
+    enabled,
+    getSeriesWatchCalendarQueryOptions
+  );
+
+  const isMonthLoading = enabled && (isPending || isPlaceholderData);
+  const { gridYear, gridMonth } = resolveDisplayedCalendarMonth(
+    year,
+    month,
+    isPlaceholderData,
+    calendarItems[0]?.date_str
+  );
+  const daysInGridMonth = getDaysInMonth(gridYear, gridMonth);
 
   const goToPrevMonth = useCallback(() => {
     setCurrentDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
@@ -92,14 +126,17 @@ export const useSeriesWatchCalendar = (
     return map;
   }, [calendarItems]);
 
-  const firstDayIdx = getFirstDayIndex(year, month);
-  const weeks = generateWeeksGrid(firstDayIdx, daysInMonth);
+  const firstDayIdx = getFirstDayIndex(gridYear, gridMonth);
+  const weeks = useMemo(
+    () => generateWeeksGrid(firstDayIdx, daysInGridMonth),
+    [firstDayIdx, daysInGridMonth]
+  );
 
   const currentMonthDaysMap = useMemo(() => {
     const map: Record<number, DayWatchSummary> = {};
 
-    for (let day = 1; day <= daysInMonth; day++) {
-      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    for (let day = 1; day <= daysInGridMonth; day++) {
+      const dateStr = `${gridYear}-${String(gridMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const items = watchesByDate[dateStr] || [];
 
       if (items.length > 0) {
@@ -129,7 +166,7 @@ export const useSeriesWatchCalendar = (
     }
 
     return map;
-  }, [year, month, daysInMonth, watchesByDate]);
+  }, [gridYear, gridMonth, daysInGridMonth, watchesByDate]);
 
   const monthStats = useMemo(() => {
     let totalEpisodes = 0;
@@ -162,7 +199,8 @@ export const useSeriesWatchCalendar = (
     goToPrevMonth,
     goToNextMonth,
     goToToday,
-    isLoading,
+    isLoading: isMonthLoading,
+    isPlaceholderData,
   };
 };
 

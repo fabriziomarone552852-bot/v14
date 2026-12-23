@@ -1,8 +1,17 @@
 // src/mobile/components/trackers/stats/MobileSeriesStatsOverviewSection.tsx
-import React from 'react';
+import React, { useState } from 'react';
 import type { TVFullStats } from '@/types/trackers';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { MobileStatsSectionHeader } from '../../shared/stats/MobileStatsSectionHeader';
+
+const IT_DATE_FMT = new Intl.DateTimeFormat('it-IT');
+const INITIAL_GRAVEYARD_LIMIT = 5;
+
+function formatItalianDate(rawDate: string | null | undefined, fallback: string): string {
+  if (!rawDate) return fallback;
+  const parsed = new Date(rawDate);
+  return Number.isNaN(parsed.getTime()) ? fallback : IT_DATE_FMT.format(parsed);
+}
 
 interface MobileSeriesStatsOverviewSectionProps {
   stats: TVFullStats;
@@ -12,6 +21,11 @@ export const MobileSeriesStatsOverviewSection: React.FC<MobileSeriesStatsOvervie
   const isPeriodFiltered = Boolean(stats.is_period_filtered);
   const graveyardList = stats.graveyard || [];
   const hasGraveyard = graveyardList.length > 0;
+  const [showAllGraveyard, setShowAllGraveyard] = useState(false);
+  const visibleGraveyard = showAllGraveyard
+    ? graveyardList
+    : graveyardList.slice(0, INITIAL_GRAVEYARD_LIMIT);
+  const hasMoreGraveyard = graveyardList.length > INITIAL_GRAVEYARD_LIMIT;
 
   return (
     <div className="space-y-5">
@@ -57,9 +71,7 @@ export const MobileSeriesStatsOverviewSection: React.FC<MobileSeriesStatsOvervie
             Proiezioni Future
           </span>
           <div className="text-base sm:text-lg font-black text-purple-600 mb-0.5 leading-tight">
-            {stats.watchlist_forecast?.estimated_date
-              ? new Date(stats.watchlist_forecast.estimated_date).toLocaleDateString('it-IT')
-              : 'N/A'}
+            {formatItalianDate(stats.watchlist_forecast?.estimated_date, 'N/A')}
           </div>
           <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">
             {isPeriodFiltered ? 'Fine lista al ritmo del periodo' : 'Fine lista al ritmo attuale'}
@@ -75,9 +87,7 @@ export const MobileSeriesStatsOverviewSection: React.FC<MobileSeriesStatsOvervie
             {stats.personal_records?.max_episodes_in_day || 0} EP.
           </div>
           <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider truncate max-w-full px-1">
-            Solo il {stats.personal_records?.max_episodes_day
-              ? new Date(stats.personal_records.max_episodes_day).toLocaleDateString('it-IT')
-              : '-'}
+            Solo il {formatItalianDate(stats.personal_records?.max_episodes_day, '-')}
           </span>
         </div>
       </div>
@@ -173,19 +183,31 @@ export const MobileSeriesStatsOverviewSection: React.FC<MobileSeriesStatsOvervie
 
         {hasGraveyard ? (
           <div className="space-y-2">
-            {graveyardList.map((g, i) => (
+            {visibleGraveyard.map((g, i) => (
               <div
-                key={i}
+                key={`${g.title}-${i}`}
                 className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex justify-between items-center gap-2"
               >
                 <span className="font-extrabold text-xs text-slate-700 truncate" title={g.title}>
                   {g.title}
                 </span>
                 <span className="text-[10px] font-bold text-slate-400 shrink-0">
-                  {g.abandoned_date ? new Date(g.abandoned_date).toLocaleDateString('it-IT') : 'N/A'}
+                  {formatItalianDate(g.abandoned_date, 'N/A')}
                 </span>
               </div>
             ))}
+
+            {hasMoreGraveyard && (
+              <button
+                type="button"
+                onClick={() => setShowAllGraveyard((prev) => !prev)}
+                className="w-full py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:scale-[0.99] transition-all text-xs font-extrabold text-blue-600 cursor-pointer"
+              >
+                {showAllGraveyard
+                  ? 'Mostra meno'
+                  : `Mostra tutte (${graveyardList.length})`}
+              </button>
+            )}
           </div>
         ) : (
           <EmptyState

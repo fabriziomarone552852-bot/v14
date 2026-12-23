@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useMovieWatchCalendar } from '@/hooks/trackers/useMovieWatchCalendar';
 import type { DayMovieSummary } from '@/hooks/trackers/useMovieWatchCalendar';
 import { CalendarIcon } from '@/components/shared/utils/CalendarTimeIcons';
+import { LoadingIcon } from '@/components/shared/utils/Icons';
 import {
   MediaCalendarHeader,
   MediaStatsCalendarGrid,
@@ -22,6 +23,7 @@ export const MovieCalendarStatsView: React.FC = () => {
     goToNextMonth,
     goToToday,
     setCurrentDate,
+    isLoading,
   } = useMovieWatchCalendar();
 
   const [selectedDay, setSelectedDay] = useState<DayMovieSummary | null>(null);
@@ -77,21 +79,31 @@ export const MovieCalendarStatsView: React.FC = () => {
         isCurrentMonth={isCurrentMonth}
         todayLabel="Mese Corrente"
         rightBadges={
-          <>
-            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 border border-blue-200 rounded-lg whitespace-nowrap">
-              <CalendarIcon className="w-3.5 h-3.5 text-blue-500" />
-              <span className="text-xs font-bold text-blue-700">
-                {monthStats.totalMoviesWatched}{' '}
-                {monthStats.totalMoviesWatched === 1 ? 'film visto' : 'film visti'}
-              </span>
+          isLoading ? (
+            <div
+              data-testid="desktop-movie-calendar-loading"
+              className="flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 border border-blue-200 rounded-lg whitespace-nowrap"
+            >
+              <LoadingIcon className="w-3.5 h-3.5 animate-spin text-blue-500" />
+              <span className="text-xs font-bold text-blue-700">Caricamento...</span>
             </div>
-
-            {monthStats.activeDaysCount > 0 && (
-              <div className="px-2.5 py-1 bg-amber-50 border border-amber-200 rounded-lg text-xs font-bold text-amber-700 whitespace-nowrap">
-                {monthStats.activeDaysCount} gg
+          ) : (
+            <>
+              <div className="flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 border border-blue-200 rounded-lg whitespace-nowrap">
+                <CalendarIcon className="w-3.5 h-3.5 text-blue-500" />
+                <span className="text-xs font-bold text-blue-700">
+                  {monthStats.totalMoviesWatched}{' '}
+                  {monthStats.totalMoviesWatched === 1 ? 'film visto' : 'film visti'}
+                </span>
               </div>
-            )}
-          </>
+
+              {monthStats.activeDaysCount > 0 && (
+                <div className="px-2.5 py-1 bg-amber-50 border border-amber-200 rounded-lg text-xs font-bold text-amber-700 whitespace-nowrap">
+                  {monthStats.activeDaysCount} gg
+                </div>
+              )}
+            </>
+          )
         }
       />
 
@@ -102,6 +114,7 @@ export const MovieCalendarStatsView: React.FC = () => {
         isCurrentMonth={isCurrentMonth}
         todayDayNumber={today.getDate()}
         countUnitShort="film"
+        isLoading={isLoading}
         onSelectDay={(dayData) => {
           const raw = currentMonthDaysMap[dayData.dayNumber];
           if (raw) setSelectedDay(raw);

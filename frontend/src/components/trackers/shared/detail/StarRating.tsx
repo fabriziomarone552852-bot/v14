@@ -5,6 +5,7 @@ import React, {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
+import { ReadonlyStarRating, STAR_SVG_PATH } from './ReadonlyStarRating';
 
 interface StarRatingProps {
   value: number; // 0.0 to 5.0
@@ -24,8 +25,7 @@ const SIZE_MAP = {
   xl: 'w-7 h-7',
 };
 
-const STAR_PATH =
-  'M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z';
+const STAR_PATH = STAR_SVG_PATH;
 
 interface DragSession {
   pointerId: number;
@@ -33,10 +33,9 @@ interface DragSession {
   hasDragged: boolean;
 }
 
-export const StarRating: React.FC<StarRatingProps> = ({
+const InteractiveStarRating: React.FC<StarRatingProps> = ({
   value,
   onChange,
-  readonly = false,
   hideNumber = false,
   size,
   iconClassName,
@@ -50,7 +49,7 @@ export const StarRating: React.FC<StarRatingProps> = ({
   const starSlotRefs = useRef<Array<HTMLDivElement | null>>([]);
   const dragSessionRef = useRef<DragSession | null>(null);
 
-  const isInteractive = !readonly && Boolean(onChange);
+  const isInteractive = true;
   const finalIconClass = iconClassName || (size ? SIZE_MAP[size] : 'w-7 h-7');
 
   const displayValue =
@@ -295,4 +294,32 @@ export const StarRating: React.FC<StarRatingProps> = ({
       )}
     </div>
   );
+};
+
+export const StarRating: React.FC<StarRatingProps> = (props) => {
+  const {
+    value,
+    onChange,
+    readonly = false,
+    hideNumber = false,
+    size,
+    iconClassName,
+    activeColorClass = 'text-yellow-400',
+    gapClassName = 'gap-1',
+  } = props;
+
+  if (readonly || !onChange) {
+    const finalIconClass = iconClassName || (size ? SIZE_MAP[size] : 'w-7 h-7');
+    return (
+      <ReadonlyStarRating
+        value={value}
+        hideNumber={hideNumber}
+        finalIconClass={finalIconClass}
+        activeColorClass={activeColorClass}
+        gapClassName={gapClassName}
+      />
+    );
+  }
+
+  return <InteractiveStarRating {...props} />;
 };

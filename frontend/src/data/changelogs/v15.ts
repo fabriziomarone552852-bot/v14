@@ -3,11 +3,31 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.13.1',
+    version: '15.9.13.1',
+    date: 'Dicembre 2026',
+    title: 'Apertura Rapida Statistiche Mobile & Precaricamento Calendario Visioni',
+    isLatest: true,
+    published: true,
+    highlights: [
+      'Apertura sensibilmente più rapida e fluida delle Statistiche Serie TV e Film su smartphone, con precaricamento silenzioso dalla Dashboard e montaggio progressivo delle sezioni.',
+      'Calendario Visioni (Serie TV e Film, PC e smartphone) istantaneo nello scorrimento dei mesi, senza più schermate vuote o falsi contatori a zero durante il caricamento.',
+    ],
+    features: [],
+    improvements: [
+      'Statistiche Serie TV & Film Mobile: precaricamento in idle di `full-stats` all\'ingresso nella slide Dashboard, eliminazione delle richieste ridondanti in cascata (`/stats` e calendario chiuso), rendering a due frame con `StarRating` statico leggero, limite iniziale a 5 voci espandibili nel *Cimitero delle Serie* e backfill durate isolato su worker thread con cooldown di 6 ore e guardia anti-duplicato.',
+      'Calendario Visioni Serie TV & Film (Desktop e Mobile): precaricamento automatico in sottofondo del mese precedente e del successivo (se non futuro), mantenimento visivo della griglia precedente (`placeholderData`) durante i cambi mese e conservazione in cache per l\'intera sessione.',
+    ],
+    fixes: [
+      'Calendario Visioni Film & Serie TV: sostituito il lampo iniziale `"0 film"` / `"0 episodi"` con un indicatore di caricamento compatto finché i dati reali del mese selezionato non sono arrivati dal server.',
+    ],
+  },
+  {
     id: 'v15.9.13',
     version: '15.9.13',
     date: 'Dicembre 2026',
     title: 'Catalogo Film Leggero, Statistiche Film in Ora Italiana, Notifiche Paginate & Resilienza TMDB',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Apertura molto più rapida e leggera della sezione Film e delle sue Statistiche su smartphone e PC, con le ultime 25 schede film aperte consultabili anche offline.',

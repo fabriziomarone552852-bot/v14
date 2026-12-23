@@ -46,6 +46,7 @@ router = APIRouter(prefix="/trackers/movies", tags=["Trackers - Movies"])
 
 _MOVIE_SUMMARY_LIST_ADAPTER = TypeAdapter(List[MovieSummaryResponse])
 _MOVIE_CALENDAR_LIST_ADAPTER = TypeAdapter(List[MovieWatchCalendarItemResponse])
+_MOVIE_FULL_STATS_ADAPTER = TypeAdapter(MovieFullStats)
 
 
 # --- Catalogo Personale ---
@@ -217,11 +218,15 @@ def get_full_stats(
     current_user: User = Depends(get_current_app_user),
 ):
     """Restituisce le statistiche complete per il modale statistiche, opzionalmente filtrate per periodo."""
-    return service.get_movie_full_stats(
+    stats = service.get_movie_full_stats(
         db,
         current_user,
         start_date=start_date,
         end_date=end_date,
+    )
+    return Response(
+        content=_MOVIE_FULL_STATS_ADAPTER.dump_json(stats),
+        media_type="application/json",
     )
 
 

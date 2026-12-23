@@ -28,7 +28,7 @@ export interface MobileTVSeriesDashboardSlideProps {
   onOpenPersonalLists: () => void;
 }
 
-export const MobileTVSeriesDashboardSlide: React.FC<MobileTVSeriesDashboardSlideProps> = ({
+const MobileTVSeriesDashboardSlideComponent: React.FC<MobileTVSeriesDashboardSlideProps> = ({
   activePageIndex = 2,
   className = '',
   goalPercent,
@@ -151,4 +151,5 @@ export const MobileTVSeriesDashboardSlide: React.FC<MobileTVSeriesDashboardSlide
   );
 };
 
+export const MobileTVSeriesDashboardSlide = React.memo(MobileTVSeriesDashboardSlideComponent);
 export default MobileTVSeriesDashboardSlide;

@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackHandler } from '@/utils/backButtonManager';
-import { UndoIcon } from '@/components/shared/utils/Icons';
+import { LoadingIcon, UndoIcon } from '@/components/shared/utils/Icons';
 import { DayCellPostersGrid } from '@/components/trackers/shared/stats/DayCellPostersGrid';
 import { CalendarDayWatchList } from '@/components/trackers/shared/stats/CalendarDayWatchList';
 
@@ -39,6 +39,7 @@ export interface MobileTrackerStatsCalendarModalProps {
   daysMap: Record<number, MobileCalendarDayData>;
   totalCount: number;
   unitLabel: string;
+  isLoading?: boolean;
   goToPrevMonth: () => void;
   goToNextMonth: () => void;
   goToToday: () => void;
@@ -59,6 +60,7 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
   daysMap,
   totalCount,
   unitLabel,
+  isLoading = false,
   goToPrevMonth,
   goToNextMonth,
   goToToday,
@@ -148,9 +150,19 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
             {monthName}
           </h2>
           <span className="text-sm font-black text-slate-900">{year}</span>
-          <span className="text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full ml-1 border border-blue-100">
-            {totalCount} {unitLabel}
-          </span>
+          {isLoading ? (
+            <span
+              data-testid="mobile-calendar-count-loading"
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full ml-1 border border-blue-100"
+            >
+              <LoadingIcon className="w-3 h-3 animate-spin text-blue-500" />
+              <span>Caricamento...</span>
+            </span>
+          ) : (
+            <span className="text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full ml-1 border border-blue-100">
+              {totalCount} {unitLabel}
+            </span>
+          )}
         </div>
 
         {!isCurrentMonth && (
@@ -182,7 +194,11 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
         </div>
 
         {/* Griglia Settimane / Giorni */}
-        <div className="grid grid-cols-7 gap-1.5 flex-1 min-h-0 auto-rows-fr">
+        <div
+          className={`grid grid-cols-7 gap-1.5 flex-1 min-h-0 auto-rows-fr transition-opacity duration-150 ${
+            isLoading ? 'opacity-60 pointer-events-none' : ''
+          }`}
+        >
           {weeks.map((week, wIdx) => (
             <React.Fragment key={`week-${wIdx}`}>
               {week.map((day, dIdx) => {
@@ -309,7 +325,7 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
     </div>
   );
 
-  return createPortal(content, document.body);
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };
 
 export default MobileTrackerStatsCalendarModal;

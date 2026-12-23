@@ -251,6 +251,8 @@ export const useMoviePageLogic = (options?: UseMoviePageLogicOptions) => {
   const { data: goalData } = useQuery({
     queryKey: ['yearlyGoal', 'movies', currentYear],
     queryFn: () => userGoalsApi.getYearlyGoal('movies', currentYear),
+    staleTime: 1000 * 60 * 15,
+    refetchOnWindowFocus: false,
   });
 
   const displayMovies = useFilteredMovies(

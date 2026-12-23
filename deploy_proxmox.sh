@@ -5,12 +5,13 @@
 #
 #  Uso: bash deploy_proxmox.sh
 #  Flusso sicuro (v15.9.10.1+):
-#    [1/5] Verifica prerequisiti, file .tar, docker-compose.proxmox.yml e cartelle
-#    [2/5] Salvataggio immagini correnti con tag :previous e caricamento nuovi .tar
+#    [1/5] Verifica spazio libero (>= 3 GB su / e /var/lib/docker), file .tar e Compose
+#    [2/5] Caricamento nuovi .tar e salvataggio immagini precedenti con tag :previous
 #    [3/5] Pre-flight DB & Migrazione Alembic in container one-shot (--migrate-only)
 #          PRIMA di spegnere il vecchio vita_backend (se fallisce: zero disservizio!)
 #    [4/5] Aggiornamento servizi con docker compose up -d --remove-orphans
-#    [5/5] Health check HTTP su http://127.0.0.1:8000/docs
+#    [5/5] Health check HTTP su http://127.0.0.1:8000/docs + pulizia sicura (docker image prune -f)
+#          e riepilogo spazio disco residuo (df -h /)
 #  Per tornare subito alla versione precedente: bash rollback_proxmox.sh
 # ==========================================================================
 
@@ -23,6 +24,51 @@ COMPOSE_FILE="$DEPLOY_DIR/docker-compose.proxmox.yml"
 UPLOADS_DIR="$DEPLOY_DIR/uploads"
 BACKUPS_DIR="$DEPLOY_DIR/backups"
 
+# Soglia minima di sicurezza: 3,00 GiB (3.145.728 blocchi da 1 KiB)
+MIN_FREE_KB="${MIN_FREE_KB:-3145728}"
+ROOT_CHECK_PATH="${ROOT_CHECK_PATH:-/}"
+DOCKER_CHECK_PATH="${DOCKER_CHECK_PATH:-/var/lib/docker}"
+
+check_min_free_space() {
+    local label="$1"
+    local raw_path="$2"
+    local target_path="$raw_path"
+
+    while [ ! -e "$target_path" ] && [ "$target_path" != "/" ]; do
+        target_path="$(dirname "$target_path")"
+    done
+
+    local avail_kb
+    avail_kb="$(df -Pk "$target_path" 2>/dev/null | awk 'NR==2 {print $4}')"
+    if [[ ! "$avail_kb" =~ ^[0-9]+$ ]]; then
+        echo "❌ Impossibile leggere lo spazio disco disponibile su $label ($target_path)."
+        exit 1
+    fi
+
+    local avail_gb min_gb
+    avail_gb="$(awk -v kb="$avail_kb" 'BEGIN {printf "%.2f", kb / 1048576}')"
+    min_gb="$(awk -v kb="$MIN_FREE_KB" 'BEGIN {printf "%.2f", kb / 1048576}')"
+
+    if [ "$avail_kb" -lt "$MIN_FREE_KB" ]; then
+        echo ""
+        echo "❌ [SPAZIO DISCO INSUFFICIENTE] Spazio libero sotto ${min_gb} GB su ${label} (${target_path}): disponibili solo ${avail_gb} GB."
+        echo "   Deploy interrotto PRIMA di toccare file, immagini o container: l'app attuale resta attiva."
+        echo ""
+        echo "   Stato attuale del disco:"
+        df -h "$ROOT_CHECK_PATH" "$target_path" 2>/dev/null | awk 'NR==1 || !seen[$0]++' || true
+        echo ""
+        echo "   👉 Comando di pulizia SICURO da eseguire ora per rimuovere solo le vecchie immagini senza nome:"
+        echo "      docker system df"
+        echo "      docker image prune -f"
+        echo ""
+        echo "   ⚠️ NON usare MAI 'docker image prune -a' o 'docker system prune -a':"
+        echo "      le immagini vxame14_backend e vxame14_frontend con tag :latest e :previous devono restare sempre!"
+        exit 1
+    fi
+
+    echo "  → Spazio libero su ${label} (${target_path}): ${avail_gb} GB (minimo richiesto: ${min_gb} GB)"
+}
+
 echo "==========================================================="
 echo " 🚀 Deployment Vita (VxAme14) su Proxmox"
 echo " Host: $(hostname) ($(hostname -I | awk '{print $1}'))"
@@ -30,10 +76,13 @@ echo " Data: $(date '+%Y-%m-%d %H:%M:%S')"
 echo "==========================================================="
 
 # ------------------------------------------------------------------
-# [1/5] Verifica prerequisiti
+# [1/5] Verifica spazio disco e prerequisiti (PRIMA di toccare qualsiasi cosa)
 # ------------------------------------------------------------------
 echo ""
-echo "[1/5] Verifica prerequisiti..."
+echo "[1/5] Verifica spazio disco libero e prerequisiti..."
+check_min_free_space "/" "$ROOT_CHECK_PATH"
+check_min_free_space "/var/lib/docker" "$DOCKER_CHECK_PATH"
+
 command -v docker >/dev/null 2>&1 || { echo "❌ Docker non trovato!"; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo "❌ Docker Compose plugin non trovato!"; exit 1; }
 
@@ -57,37 +106,42 @@ chmod +x "$DEPLOY_DIR/auto_backup.sh" "$DEPLOY_DIR/rollback_proxmox.sh" 2>/dev/n
 echo "✅ Prerequisiti OK — cartelle uploads e backups pronte"
 
 # ------------------------------------------------------------------
-# [2/5] Backup tag :previous e caricamento nuove immagini Docker
+# [2/5] Caricamento nuove immagini Docker e salvataggio tag :previous
 # ------------------------------------------------------------------
 echo ""
-echo "[2/5] Salvataggio immagini attuali (:previous) e caricamento nuove immagini..."
+echo "[2/5] Caricamento nuove immagini e aggiornamento tag :previous..."
 PREV_BACKEND_IMAGE="$(docker image inspect -f '{{.Id}}' vxame14_backend:latest 2>/dev/null || true)"
 PREV_FRONTEND_IMAGE="$(docker image inspect -f '{{.Id}}' vxame14_frontend:latest 2>/dev/null || true)"
 OLD_PREV_BACKEND="$(docker image inspect -f '{{.Id}}' vxame14_backend:previous 2>/dev/null || true)"
 OLD_PREV_FRONTEND="$(docker image inspect -f '{{.Id}}' vxame14_frontend:previous 2>/dev/null || true)"
 
-if [ -n "$PREV_BACKEND_IMAGE" ]; then
+restore_latest_on_load_error() {
+    echo "❌ [ERRORE CARICAMENTO IMMAGINI] Caricamento .tar fallito! Ripristino tag :latest precedenti..."
+    if [ -n "$PREV_BACKEND_IMAGE" ]; then
+        docker tag "$PREV_BACKEND_IMAGE" vxame14_backend:latest 2>/dev/null || true
+    fi
+    if [ -n "$PREV_FRONTEND_IMAGE" ]; then
+        docker tag "$PREV_FRONTEND_IMAGE" vxame14_frontend:latest 2>/dev/null || true
+    fi
+    exit 1
+}
+
+echo "  → Caricamento nuovo Backend..."
+docker load -i "$BACKEND_TAR" || restore_latest_on_load_error
+echo "  → Caricamento nuovo Frontend..."
+docker load -i "$FRONTEND_TAR" || restore_latest_on_load_error
+
+# Aggiorna :previous SOLO dopo che entrambi i docker load sono riusciti e se l'immagine e' cambiata
+NEW_BACKEND_IMAGE="$(docker image inspect -f '{{.Id}}' vxame14_backend:latest 2>/dev/null || true)"
+NEW_FRONTEND_IMAGE="$(docker image inspect -f '{{.Id}}' vxame14_frontend:latest 2>/dev/null || true)"
+
+if [ -n "$PREV_BACKEND_IMAGE" ] && [ "$NEW_BACKEND_IMAGE" != "$PREV_BACKEND_IMAGE" ]; then
     docker tag "$PREV_BACKEND_IMAGE" vxame14_backend:previous
     echo "  → Salvato vxame14_backend:previous ($PREV_BACKEND_IMAGE)"
 fi
-if [ -n "$PREV_FRONTEND_IMAGE" ]; then
+if [ -n "$PREV_FRONTEND_IMAGE" ] && [ "$NEW_FRONTEND_IMAGE" != "$PREV_FRONTEND_IMAGE" ]; then
     docker tag "$PREV_FRONTEND_IMAGE" vxame14_frontend:previous
     echo "  → Salvato vxame14_frontend:previous ($PREV_FRONTEND_IMAGE)"
-fi
-
-echo "  → Caricamento nuovo Backend..."
-docker load -i "$BACKEND_TAR"
-echo "  → Caricamento nuovo Frontend..."
-docker load -i "$FRONTEND_TAR"
-
-# Se viene ricaricato lo stesso identico .tar, preserva il vero :previous precedente
-NEW_BACKEND_IMAGE="$(docker image inspect -f '{{.Id}}' vxame14_backend:latest 2>/dev/null || true)"
-NEW_FRONTEND_IMAGE="$(docker image inspect -f '{{.Id}}' vxame14_frontend:latest 2>/dev/null || true)"
-if [ -n "$OLD_PREV_BACKEND" ] && [ "$NEW_BACKEND_IMAGE" = "$PREV_BACKEND_IMAGE" ]; then
-    docker tag "$OLD_PREV_BACKEND" vxame14_backend:previous
-fi
-if [ -n "$OLD_PREV_FRONTEND" ] && [ "$NEW_FRONTEND_IMAGE" = "$PREV_FRONTEND_IMAGE" ]; then
-    docker tag "$OLD_PREV_FRONTEND" vxame14_frontend:previous
 fi
 echo "✅ Immagini caricate"
 
@@ -160,7 +214,15 @@ fi
 echo "✅ Backend operativo e raggiungibile (HTTP 200 su /docs)"
 
 # ------------------------------------------------------------------
-# Riepilogo finale
+# Pulizia automatica post-deploy delle sole immagini senza nome (<none>)
+# IMPORTANTE: MAI usare -a / --all! I tag :latest e :previous devono restare sempre.
+# ------------------------------------------------------------------
+echo ""
+echo "🧹 Pulizia immagini Docker vecchie senza tag (docker image prune -f)..."
+docker image prune -f || echo "⚠️ Pulizia immagini non riuscita (deploy comunque operativo)."
+
+# ------------------------------------------------------------------
+# Riepilogo finale e spazio disco residuo
 # ------------------------------------------------------------------
 echo ""
 echo "==========================================================="
@@ -172,4 +234,7 @@ echo " 🔒 Tailscale: http://smartagenda.tailf3b58c.ts.net:8181"
 echo " ⏪ Rollback:  bash rollback_proxmox.sh"
 echo ""
 docker compose -f "$COMPOSE_FILE" ps
+echo ""
+echo "💾 Spazio libero rimasto su /:"
+df -h /
 echo "==========================================================="

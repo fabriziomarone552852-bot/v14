@@ -22,6 +22,23 @@ cd /opt/docker-apps/vita
 bash deploy_proxmox.sh
 ```
 
+### 💾 Gestione Spazio Disco LXC (17 GB), Pulizia Immagini & Comando di Emergenza
+Il disco rootfs dell'LXC applicativo (`192.168.11.14`, LXC 103) ha una capienza di **17 GB**. Per evitare errori `"disk quota exceeded"` durante `docker load`, `deploy_proxmox.sh` applica tre protezioni automatiche:
+1. ** Guardia iniziale (`[1/5]`, soglia 3,00 GB)**: prima di toccare cartelle, tag o container, controlla lo spazio libero sia su `/` sia su `/var/lib/docker`. Se uno dei due ha **meno di 3,00 GB liberi**, lo script si ferma immediatamente lasciando attiva l'app corrente.
+2. **Pulizia automatica sicura post-deploy**: solo **dopo** un deploy riuscito (`HTTP 200` su `/docs`), esegue **`docker image prune -f`** per rimuovere unicamente le vecchie immagini `<none>` senza tag (generate dai cicli precedenti), mantenendo sempre intatte le 4 immagini taggate `vxame14_backend:latest`, `vxame14_backend:previous`, `vxame14_frontend:latest` e `vxame14_frontend:previous`.
+3. **Riepilogo spazio residuo**: a fine deploy stampa sempre **`df -h /`**.
+
+> 🚨 **Comando di Emergenza in caso di Disco Pieno (`< 3 GB` liberi o errore `scp` / `disk quota exceeded`)**:  
+> Collegarsi via PuTTY all'LXC App (`192.168.11.14`) ed eseguire:
+> ```bash
+> df -h / /var/lib/docker
+> docker system df
+> docker image prune -f
+> docker images vxame14_*
+> df -h /
+> ```
+> ⚠️ **NON eseguire MAI `docker image prune -a` né `docker system prune -a`**: l'opzione `-a` cancellerebbe anche `vxame14_backend:previous` e `vxame14_frontend:previous`, rendendo impossibile il rollback rapido con `rollback_proxmox.sh`.
+
 > ⚠️ **Regola Operativa — Script sui Dati Post-Deploy (`DOPO IL DEPLOY — PASSI OBBLIGATORI`)**:  
 > `deploy_proxmox.sh` carica le nuove immagini Docker ed esegue automaticamente le sole migrazioni schema di Alembic (`alembic upgrade head`), ma **non esegue da solo eventuali script sui dati** (pulizie, backfill, ricalcoli).  
 > Quando una versione richiede operazioni sui dati dopo il deploy, il messaggio **`"PRONTO PER LA BUILD"`** riporta sempre una sezione ben visibile **`"DOPO IL DEPLOY — PASSI OBBLIGATORI"`** contenente:

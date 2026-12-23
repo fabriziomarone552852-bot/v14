@@ -16,6 +16,7 @@ export interface MediaStatsCalendarGridProps {
   isCurrentMonth: boolean;
   todayDayNumber: number;
   countUnitShort?: string;
+  isLoading?: boolean;
   onSelectDay: (dayData: CalendarGridDayData) => void;
   className?: string;
 }
@@ -26,6 +27,7 @@ export const MediaStatsCalendarGrid: React.FC<MediaStatsCalendarGridProps> = ({
   isCurrentMonth,
   todayDayNumber,
   countUnitShort = '',
+  isLoading = false,
   onSelectDay,
   className = '',
 }) => {
@@ -55,7 +57,9 @@ export const MediaStatsCalendarGrid: React.FC<MediaStatsCalendarGridProps> = ({
 
       {/* Griglia Settimane / Giorni (righe esatte senza min-height fissa per evitare qualsiasi sovrapposizione) */}
       <div
-        className="grid grid-cols-7 gap-1.5 flex-1 min-h-0 pt-1.5 h-full"
+        className={`grid grid-cols-7 gap-1.5 flex-1 min-h-0 pt-1.5 h-full transition-opacity duration-150 ${
+          isLoading ? 'opacity-60 pointer-events-none' : ''
+        }`}
         style={{
           gridTemplateRows: `repeat(${weeks.length || 5}, minmax(0, 1fr))`,
         }}

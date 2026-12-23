@@ -23,8 +23,10 @@ export function useMovieRewatchFallback(
   stats: MovieFullStats,
   disableFallback = false
 ) {
+  const hasServerRewatchStats = Boolean(stats.rewatch_comparison);
+
   const fallbackData = useMemo(() => {
-    if (disableFallback) {
+    if (disableFallback || hasServerRewatchStats) {
       return {
         rewatched: [] as MovieRewatchEntry[],
         guilty: [] as MovieGuiltyPleasureEntry[],
@@ -75,10 +77,10 @@ export function useMovieRewatchFallback(
       firstWatchHours: Math.round((firstMins / 60) * 10) / 10,
       rewatchHours: Math.round((rewatchMins / 60) * 10) / 10,
     };
-  }, [myMovies, disableFallback]);
+  }, [myMovies, disableFallback, hasServerRewatchStats]);
 
   const rewatchList: MovieRewatchEntry[] = useMemo(() => {
-    if (disableFallback) {
+    if (disableFallback || hasServerRewatchStats) {
       return stats.most_rewatched || [];
     }
     if (stats.most_rewatched && stats.most_rewatched.length > 0) {

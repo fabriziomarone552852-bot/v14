@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 from dotenv import dotenv_values
-from sqlalchemy import create_engine, event, select
+from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.core.database import Base
@@ -264,7 +264,18 @@ def test_pg17_movie_stats_and_calendar_on_dana_darc_and_fap_distro(
         dana = db.scalar(select(User).where(User.username == "dana.darc"))
         assert dana is not None
         extras_cleaned = db.get(TMDBMovie, 1717644) is None
-        exp_total_hours_sum = 716 if extras_cleaned else 718
+        exp_total_dated_tracked = int(
+            db.scalar(
+                select(func.count(UserMovieLog.id))
+                .join(
+                    UserMovieTracking,
+                    (UserMovieTracking.user_id == UserMovieLog.user_id)
+                    & (UserMovieTracking.movie_tmdb_id == UserMovieLog.movie_tmdb_id),
+                )
+                .where(UserMovieLog.user_id == dana.id, UserMovieLog.watched_at.is_not(None))
+            )
+            or 0
+        )
         exp_aug_cnt = 690 if extras_cleaned else 692
         exp_aug7_cnt = 268 if extras_cleaned else 270
 
@@ -273,7 +284,8 @@ def test_pg17_movie_stats_and_calendar_on_dana_darc_and_fap_distro(
         assert len(executed_sql) == 2
         assert dana_st.personal_records["max_movies_day"] == "2026-08-07"
         assert int(dana_st.personal_records["max_movies_in_day"] or "0") == exp_aug7_cnt
-        assert sum(int(v) for v in dana_st.viewing_habits["by_hour"].values()) == exp_total_hours_sum
+        assert sum(int(v) for v in dana_st.viewing_habits["by_day"].values()) == exp_total_dated_tracked
+        assert sum(int(v) for v in dana_st.viewing_habits["by_hour"].values()) == exp_total_dated_tracked
 
         executed_sql.clear()
         dana_cal_aug = movie_stats_service.get_movie_watch_calendar(

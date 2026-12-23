@@ -1,6 +1,7 @@
 // src/mobile/components/trackers/stats/MobileMovieStatsModal.tsx
 import React, { useEffect, useState } from 'react';
 import { useMovieFullStats } from '@/hooks/queries/useMovieQueries';
+import { useDeferredStatsSections } from '@/hooks/trackers/useDeferredStatsSections';
 import { useStatsPeriodState } from '@/hooks/trackers/useStatsPeriodState';
 import { MobileTrackerStatsModalShell } from '../../shared/stats/MobileTrackerStatsModalShell';
 import { MobileMovieStatsOverviewSection } from './MobileMovieStatsOverviewSection';
@@ -22,8 +23,10 @@ export const MobileMovieStatsModal: React.FC<MobileMovieStatsModalProps> = ({
 }) => {
   const { periodRange, setPeriodRange, isPeriodFiltered } = useStatsPeriodState(isOpen);
   const { data: stats, isLoading, isError, refetch } = useMovieFullStats(
-    isPeriodFiltered ? periodRange : undefined
+    isPeriodFiltered ? periodRange : undefined,
+    { enabled: isOpen }
   );
+  const showBelowFold = useDeferredStatsSections(isOpen, Boolean(stats));
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
   useEffect(() => {
@@ -48,17 +51,17 @@ export const MobileMovieStatsModal: React.FC<MobileMovieStatsModalProps> = ({
       >
         {stats && (
           <>
-            {/* Sezione 1: Panoramica */}
+            {/* Sezione 1: Panoramica (montata immediatamente al 1° frame) */}
             <MobileMovieStatsOverviewSection stats={stats} />
 
-            {/* Sezione 2: Valutazioni & Voti */}
-            <MobileMovieStatsRatingsSection stats={stats} />
-
-            {/* Sezione 3: Abitudini di Visione */}
-            <MobileMovieStatsHabitsSection stats={stats} />
-
-            {/* Sezione 4: Rewatch & Fedeltà */}
-            <MobileMovieStatsRewatchSection stats={stats} />
+            {/* Sezioni 2-4 sotto la piega: montate al frame successivo per apertura fluida */}
+            {showBelowFold && (
+              <>
+                <MobileMovieStatsRatingsSection stats={stats} />
+                <MobileMovieStatsHabitsSection stats={stats} />
+                <MobileMovieStatsRewatchSection stats={stats} />
+              </>
+            )}
           </>
         )}
       </MobileTrackerStatsModalShell>

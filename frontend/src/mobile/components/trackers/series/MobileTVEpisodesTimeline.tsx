@@ -16,7 +16,7 @@ export interface MobileTVEpisodesTimelineProps {
   onOpenSeriesDetail?: (episode: UpcomingEpisode) => void;
 }
 
-export const MobileTVEpisodesTimeline: React.FC<MobileTVEpisodesTimelineProps> = ({
+const MobileTVEpisodesTimelineComponent: React.FC<MobileTVEpisodesTimelineProps> = ({
   series,
   activePageIndex,
   onEpisodeClick,
@@ -173,4 +173,5 @@ export const MobileTVEpisodesTimeline: React.FC<MobileTVEpisodesTimelineProps> =
   );
 };
 
+export const MobileTVEpisodesTimeline = React.memo(MobileTVEpisodesTimelineComponent);
 export default MobileTVEpisodesTimeline;

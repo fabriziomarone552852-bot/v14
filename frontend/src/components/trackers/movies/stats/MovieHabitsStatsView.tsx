@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { MovieFullStats } from '@/types/movies';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { userGoalsApi } from '@/api/userGoalsApi';
-import { useMovieDashboardStats, useMyMovies } from '@/hooks/queries/useMovieQueries';
 import {
   DayOfWeekHabitsChart,
   MonthlyTrendChart,
@@ -20,139 +19,56 @@ export const MovieHabitsStatsView: React.FC<MovieHabitsStatsViewProps> = ({ stat
   const isPeriodFiltered = Boolean(stats.is_period_filtered);
   const currentYear = new Date().getFullYear();
   const [genreViewMode, setGenreViewMode] = useState<'in_list' | 'watched'>('in_list');
-  const { data: myMovies = [] } = useMyMovies();
-  const { data: dashboardStats } = useMovieDashboardStats();
+  const queryClient = useQueryClient();
 
-  const { data: goalData, refetch: refetchGoal } = useQuery({
+  const { data: goalData } = useQuery({
     queryKey: ['yearlyGoal', 'movies', currentYear],
     queryFn: () => userGoalsApi.getYearlyGoal('movies', currentYear),
+    staleTime: 1000 * 60 * 15,
+    refetchOnWindowFocus: false,
   });
 
   const setGoalMutation = useMutation({
     mutationFn: (newGoal: number) =>
       userGoalsApi.setYearlyGoal('movies', currentYear, newGoal),
-    onSuccess: () => refetchGoal(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['yearlyGoal', 'movies', currentYear] });
+    },
   });
 
   const goal = goalData?.goal_value || 50;
-  const currentMovies = dashboardStats?.movies_watched_this_year || 0;
+  const currentMovies = useMemo(
+    () =>
+      (stats.time_trend?.[String(currentYear)] || []).reduce(
+        (acc, entry) => acc + (entry.movies ?? 0),
+        0
+      ),
+    [stats.time_trend, currentYear]
+  );
 
-  // Fallback calcolo andamento mensile dai logs in memoria se non ancora presente nel payload
   const timeTrend = useMemo(() => {
     if (stats.time_trend && Object.keys(stats.time_trend).length > 0) {
       return stats.time_trend;
     }
-
-    const map: Record<string, Record<number, { count: number; minutes: number }>> = {};
-    const movieRuntimeMap = new Map<number, number>();
-    myMovies.forEach((m) => {
-      movieRuntimeMap.set(m.tmdb_id, m.runtime || 100);
-    });
-
-    myMovies.forEach((m) => {
-      (m.logs || []).forEach((l) => {
-        if (l.watched_at) {
-          const d = new Date(l.watched_at);
-          const yStr = d.getFullYear().toString();
-          const mIdx = d.getMonth();
-          const rt = movieRuntimeMap.get(m.tmdb_id) || 100;
-
-          if (!map[yStr]) {
-            map[yStr] = {};
-            for (let i = 0; i < 12; i++) {
-              map[yStr][i] = { count: 0, minutes: 0 };
-            }
-          }
-          map[yStr][mIdx].count += 1;
-          map[yStr][mIdx].minutes += rt;
-        }
-      });
-    });
-
-    const nowYearStr = currentYear.toString();
-    if (!map[nowYearStr]) {
-      map[nowYearStr] = {};
-      for (let i = 0; i < 12; i++) {
-        map[nowYearStr][i] = { count: 0, minutes: 0 };
-      }
-    }
-
-    const result: Record<string, { period: string; hours: number; movies: number }[]> = {};
-    Object.entries(map).forEach(([yStr, mDict]) => {
-      result[yStr] = MONTH_NAMES_ITA.map((mName, idx) => ({
+    return {
+      [currentYear.toString()]: MONTH_NAMES_ITA.map((mName) => ({
         period: mName,
-        movies: mDict[idx]?.count || 0,
-        hours: Math.round(((mDict[idx]?.minutes || 0) / 60) * 10) / 10,
-      }));
-    });
-
-    return result;
-  }, [stats.time_trend, myMovies, currentYear]);
+        movies: 0,
+        hours: 0,
+      })),
+    };
+  }, [stats.time_trend, currentYear]);
 
   const effectiveGenreMode = isPeriodFiltered ? 'watched' : genreViewMode;
 
-  // Generi preferiti (in modalità periodo mostra solo i generi dei film guardati nel periodo)
   const genresDistribution = useMemo(() => {
     if (isPeriodFiltered) {
       return stats.genres_distribution || [];
     }
-
-    if (effectiveGenreMode === 'in_list') {
-      if (stats.genres_in_list_distribution && stats.genres_in_list_distribution.length > 0) {
-        return stats.genres_in_list_distribution;
-      }
-      const listCounts = new Map<string, number>();
-      let totalList = 0;
-      myMovies.forEach((m) => {
-        if (m.genres) {
-          m.genres.split(',').forEach((g) => {
-            const clean = g.trim();
-            if (clean) {
-              listCounts.set(clean, (listCounts.get(clean) || 0) + 1);
-              totalList += 1;
-            }
-          });
-        }
-      });
-      if (totalList === 0) return [];
-      return Array.from(listCounts.entries())
-        .map(([genre, count]) => ({
-          genre,
-          count,
-          percentage: Math.round((count / totalList) * 1000) / 10,
-        }))
-        .sort((a, b) => b.count - a.count);
-    }
-
-    if (stats.genres_distribution && stats.genres_distribution.length > 0) {
-      return stats.genres_distribution;
-    }
-
-    const genreCounts = new Map<string, number>();
-    let totalCount = 0;
-
-    myMovies.forEach((m) => {
-      if (m.status === 'watched' && m.genres) {
-        m.genres.split(',').forEach((g) => {
-          const clean = g.trim();
-          if (clean) {
-            genreCounts.set(clean, (genreCounts.get(clean) || 0) + 1);
-            totalCount += 1;
-          }
-        });
-      }
-    });
-
-    if (totalCount === 0) return [];
-
-    return Array.from(genreCounts.entries())
-      .map(([genre, count]) => ({
-        genre,
-        count,
-        percentage: Math.round((count / totalCount) * 1000) / 10,
-      }))
-      .sort((a, b) => b.count - a.count);
-  }, [stats.genres_distribution, stats.genres_in_list_distribution, myMovies, isPeriodFiltered, effectiveGenreMode]);
+    return effectiveGenreMode === 'in_list'
+      ? stats.genres_in_list_distribution || []
+      : stats.genres_distribution || [];
+  }, [stats.genres_distribution, stats.genres_in_list_distribution, isPeriodFiltered, effectiveGenreMode]);
 
   const byDay = stats.viewing_habits?.by_day || {};
 

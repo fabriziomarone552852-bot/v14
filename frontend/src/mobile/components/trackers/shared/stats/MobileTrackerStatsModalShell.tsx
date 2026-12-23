@@ -188,7 +188,7 @@ export const MobileTrackerStatsModalShell: React.FC<MobileTrackerStatsModalShell
     </div>
   );
 
-  return createPortal(content, document.body);
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };
 
 export default MobileTrackerStatsModalShell;

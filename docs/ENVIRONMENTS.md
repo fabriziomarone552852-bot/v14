@@ -50,7 +50,7 @@ Il caricamento delle configurazioni avviene all'avvio in modo deterministico tra
 
 - **Ambiente di Produzione (Proxmox `192.168.11.14` + DB `192.168.11.15`)**:
   - Compilazione pacchetti sul PC Windows: `.\build_all.ps1` (Docker `.tar` + APK Android) oppure `.\deploy_build_pc.ps1` (soli `.tar`).
-  - Rilascio su Proxmox (`192.168.11.14`): esecuzione di `bash deploy_proxmox.sh`, che carica le immagini `vxame14_backend.tar` / `vxame14_frontend.tar`, avvia i servizi definiti in `docker-compose.proxmox.yml` e allinea lo schema sul PostgreSQL 17 di produzione (`192.168.11.15:5432/family-smart`).
+  - Rilascio su Proxmox (`192.168.11.14`): esecuzione di `bash deploy_proxmox.sh`, che verifica prima la presenza di almeno **3 GB liberi** su `/` e `/var/lib/docker`, carica le immagini `vxame14_backend.tar` / `vxame14_frontend.tar`, allinea lo schema sul PostgreSQL 17 di produzione (`192.168.11.15:5432/family-smart`), avvia i servizi di `docker-compose.proxmox.yml` e, a health check superato, pulisce le sole immagini `<none>` senza tag (`docker image prune -f`, mai `-a`) stampando `df -h /` (vedi comando di emergenza in [MIGRAZIONE_PROXMOX.md](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/MIGRAZIONE_PROXMOX.md)).
 
 ---
 

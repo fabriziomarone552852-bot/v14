@@ -548,11 +548,11 @@ async def sync_tmdb_series_lazy(db: Session, tmdb_id: int) -> TMDBSeries:
         )
     return series
 
-async def sync_tmdb_series_metadata_only(db: Session, tmdb_id: int):
+def build_tmdb_series_from_details(tmdb_data: dict) -> tuple[TMDBSeries, Optional[int], list]:
+    """Costruisce in memoria l'istanza `TMDBSeries`, il fallback runtime e la lista stagioni (zero I/O DB)."""
     from backend.domains.trackers.movie_service import _extract_italy_watch_providers_from_it_dict
+    from backend.domains.trackers import people_service
 
-    tmdb_data = await fetch_tmdb_series_details(tmdb_id)
-    
     genres_str = ", ".join([g["name"] for g in tmdb_data.get("genres", [])])
     networks_str = ", ".join([n["name"] for n in tmdb_data.get("networks", [])])
     creators_str = ", ".join([c["name"] for c in tmdb_data.get("created_by", [])])
@@ -560,9 +560,6 @@ async def sync_tmdb_series_metadata_only(db: Session, tmdb_id: int):
     it_wp = tmdb_data.get("watch/providers", {}).get("results", {}).get("IT", {})
     watch_providers_list = _extract_italy_watch_providers_from_it_dict(it_wp)
     now_utc = datetime.now(timezone.utc)
-
-    from backend.domains.trackers import people_service
-
     credits_summary = people_service.extract_series_credits_summary(tmdb_data) or None
 
     series = TMDBSeries(
@@ -584,15 +581,18 @@ async def sync_tmdb_series_metadata_only(db: Session, tmdb_id: int):
         vote_average=tmdb_data.get("vote_average"),
         watch_providers=watch_providers_list,
         providers_synced_at=now_utc,
-        last_sync_at=now_utc
+        last_sync_at=now_utc,
     )
-    series = repository.upsert_tmdb_series(db, series)
-    setattr(
-        series,
-        "_fallback_episode_runtime",
-        extract_series_episode_runtime_fallback(tmdb_data),
-    )
+    fallback_rt = extract_series_episode_runtime_fallback(tmdb_data)
     seasons = tmdb_data.get("seasons", [])
+    return series, fallback_rt, seasons
+
+
+async def sync_tmdb_series_metadata_only(db: Session, tmdb_id: int):
+    tmdb_data = await fetch_tmdb_series_details(tmdb_id)
+    series, fallback_rt, seasons = build_tmdb_series_from_details(tmdb_data)
+    series = repository.upsert_tmdb_series(db, series)
+    setattr(series, "_fallback_episode_runtime", fallback_rt)
     return series, seasons
 
 
@@ -681,78 +681,96 @@ async def sync_missing_user_series_providers(db: Session, current_user: User) ->
         "updated_items": updated_items,
     }
 
+async def fetch_tmdb_seasons_episodes_payload(
+    tmdb_id: int,
+    seasons: list,
+    fallback_episode_runtime: Optional[int] = None,
+) -> List[TMDBEpisode]:
+    """Scarica in modo puramente asincrono gli episodi delle stagioni indicate da TMDB (zero I/O DB)."""
+    season_numbers = [s["season_number"] for s in seasons]
+    if not season_numbers:
+        return []
+
+    import asyncio
+
+    headers = get_tmdb_headers()
+    sem = asyncio.Semaphore(6)
+
+    async def fetch_season(client: httpx.AsyncClient, sn: int):
+        url = f"{TMDB_BASE_URL}/tv/{tmdb_id}/season/{sn}"
+        async with sem:
+            resp = await client.get(url, headers=headers, params={"language": "it-IT"})
+            if resp.status_code != 200:
+                return []
+            data = resp.json().get("episodes", [])
+            needs_en = any(
+                is_missing_overview(ep.get("overview"))
+                or is_generic_episode_title(ep.get("name"), ep.get("episode_number"))
+                for ep in data
+            )
+            if needs_en:
+                resp_en = await client.get(url, headers=headers, params={"language": "en-US"})
+                if resp_en.status_code == 200:
+                    data_en = resp_en.json().get("episodes", [])
+                    en_overview_dict = {
+                        ep.get("episode_number"): ep.get("overview")
+                        for ep in data_en
+                        if not is_missing_overview(ep.get("overview"))
+                    }
+                    en_name_dict = {
+                        ep.get("episode_number"): ep.get("name")
+                        for ep in data_en
+                        if not is_generic_episode_title(ep.get("name"), ep.get("episode_number"))
+                    }
+                    for ep in data:
+                        ep_num = ep.get("episode_number")
+                        if is_missing_overview(ep.get("overview")) and ep_num in en_overview_dict:
+                            ep["overview"] = en_overview_dict[ep_num]
+                        if is_generic_episode_title(ep.get("name"), ep_num) and ep_num in en_name_dict:
+                            ep["name"] = en_name_dict[ep_num]
+            return data
+
+    async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+        seasons_data = await asyncio.gather(*(fetch_season(client, sn) for sn in season_numbers))
+
+    episodes_to_upsert: List[TMDBEpisode] = []
+    for season_eps in seasons_data:
+        for ep_data in season_eps:
+            raw_ep_runtime = ep_data.get("runtime")
+            ep_runtime = (
+                int(raw_ep_runtime)
+                if isinstance(raw_ep_runtime, (int, float)) and raw_ep_runtime > 0
+                else fallback_episode_runtime
+            )
+            episodes_to_upsert.append(
+                TMDBEpisode(
+                    series_tmdb_id=tmdb_id,
+                    season_number=ep_data.get("season_number"),
+                    episode_number=ep_data.get("episode_number"),
+                    title=ep_data.get("name"),
+                    overview=ep_data.get("overview"),
+                    air_date=safe_date(ep_data.get("air_date")),
+                    still_path=ep_data.get("still_path"),
+                    vote_average=ep_data.get("vote_average"),
+                    runtime=ep_runtime,
+                )
+            )
+    return episodes_to_upsert
+
+
 async def sync_tmdb_episodes_for_seasons(
     db: Session,
     tmdb_id: int,
     seasons: list,
     fallback_episode_runtime: Optional[int] = None,
 ):
-    season_numbers = [s["season_number"] for s in seasons]
-    
-    if season_numbers:
-        import asyncio
-        async def fetch_season(sn: int):
-            url = f"{TMDB_BASE_URL}/tv/{tmdb_id}/season/{sn}"
-            params = {"language": "it-IT"}
-            async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
-                resp = await client.get(url, headers=get_tmdb_headers(), params=params)
-                if resp.status_code == 200:
-                    data = resp.json().get("episodes", [])
-                    needs_en = any(
-                        is_missing_overview(ep.get("overview")) or
-                        is_generic_episode_title(ep.get("name"), ep.get("episode_number"))
-                        for ep in data
-                    )
-                    if needs_en:
-                        resp_en = await client.get(url, headers=get_tmdb_headers(), params={"language": "en-US"})
-                        if resp_en.status_code == 200:
-                            data_en = resp_en.json().get("episodes", [])
-                            en_overview_dict = {
-                                ep.get("episode_number"): ep.get("overview")
-                                for ep in data_en
-                                if not is_missing_overview(ep.get("overview"))
-                            }
-                            en_name_dict = {
-                                ep.get("episode_number"): ep.get("name")
-                                for ep in data_en
-                                if not is_generic_episode_title(ep.get("name"), ep.get("episode_number"))
-                            }
-                            for ep in data:
-                                ep_num = ep.get("episode_number")
-                                if is_missing_overview(ep.get("overview")) and ep_num in en_overview_dict:
-                                    ep["overview"] = en_overview_dict[ep_num]
-                                if is_generic_episode_title(ep.get("name"), ep_num) and ep_num in en_name_dict:
-                                    ep["name"] = en_name_dict[ep_num]
-                    return data
-                return []
-                
-        seasons_data = await asyncio.gather(*[fetch_season(sn) for sn in season_numbers])
-        
-        episodes_to_upsert = []
-        for season_eps in seasons_data:
-            for ep_data in season_eps:
-                raw_ep_runtime = ep_data.get("runtime")
-                ep_runtime = (
-                    int(raw_ep_runtime)
-                    if isinstance(raw_ep_runtime, (int, float)) and raw_ep_runtime > 0
-                    else fallback_episode_runtime
-                )
-                episodes_to_upsert.append(
-                    TMDBEpisode(
-                        series_tmdb_id=tmdb_id,
-                        season_number=ep_data.get("season_number"),
-                        episode_number=ep_data.get("episode_number"),
-                        title=ep_data.get("name"),
-                        overview=ep_data.get("overview"),
-                        air_date=safe_date(ep_data.get("air_date")),
-                        still_path=ep_data.get("still_path"),
-                        vote_average=ep_data.get("vote_average"),
-                        runtime=ep_runtime,
-                    )
-                )
-        
-        if episodes_to_upsert:
-            repository.upsert_tmdb_episodes(db, episodes_to_upsert)
+    episodes_to_upsert = await fetch_tmdb_seasons_episodes_payload(
+        tmdb_id,
+        seasons,
+        fallback_episode_runtime=fallback_episode_runtime,
+    )
+    if episodes_to_upsert:
+        repository.upsert_tmdb_episodes(db, episodes_to_upsert)
 
 async def background_sync_tmdb_episodes(
     tmdb_id: int,
@@ -847,40 +865,10 @@ def find_series_ids_needing_runtime_backfill(
 
 
 async def background_sync_missing_episode_runtimes(series_tmdb_ids: List[int]) -> None:
-    """Popola in background la durata reale degli episodi per serie pregresse."""
-    import asyncio
-    import logging
-    from backend.core.database import SessionLocal
+    """Popola in background la durata reale degli episodi senza bloccare l'event loop e senza duplicati per serie."""
+    from backend.domains.trackers import runtime_backfill_guard
 
-    if not series_tmdb_ids:
-        return
-
-    sem = asyncio.Semaphore(3)
-
-    async def _sync_one(tmdb_id: int) -> None:
-        async with sem:
-            db = SessionLocal()
-            try:
-                series, seasons = await sync_tmdb_series_metadata_only(db, tmdb_id)
-                if seasons:
-                    await sync_tmdb_episodes_for_seasons(
-                        db,
-                        tmdb_id,
-                        seasons,
-                        fallback_episode_runtime=getattr(
-                            series, "_fallback_episode_runtime", None
-                        ),
-                    )
-            except Exception as exc:
-                logging.warning(
-                    "Backfill runtime fallito per serie %s: %s",
-                    tmdb_id,
-                    format_tmdb_error(exc),
-                )
-            finally:
-                db.close()
-
-    await asyncio.gather(*[_sync_one(tid) for tid in series_tmdb_ids])
+    await runtime_backfill_guard.backfill_series_episode_runtimes_nonblocking(series_tmdb_ids)
 
 
 async def add_series(db: Session, current_user: User, payload: TVSeriesCreate) -> TVSeriesResponse:

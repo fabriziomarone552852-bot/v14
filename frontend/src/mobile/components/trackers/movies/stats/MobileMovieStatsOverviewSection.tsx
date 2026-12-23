@@ -5,6 +5,14 @@ import { useMyMovies } from '@/hooks/queries/useMovieQueries';
 import { FranchiseTrackerList } from '@/components/trackers/shared/stats';
 import { MobileStatsSectionHeader } from '../../shared/stats/MobileStatsSectionHeader';
 
+const IT_DATE_FMT = new Intl.DateTimeFormat('it-IT');
+
+function formatItalianDate(rawDate: string | null | undefined, fallback: string): string {
+  if (!rawDate) return fallback;
+  const parsed = new Date(rawDate);
+  return Number.isNaN(parsed.getTime()) ? fallback : IT_DATE_FMT.format(parsed);
+}
+
 interface MobileMovieStatsOverviewSectionProps {
   stats: MovieFullStats;
 }
@@ -54,13 +62,8 @@ export const MobileMovieStatsOverviewSection: React.FC<MobileMovieStatsOverviewS
     [isPeriodFiltered, stats.watched_movie_ids_in_period]
   );
 
-  const estimatedDateStr = stats.watchlist_forecast?.estimated_date
-    ? new Date(stats.watchlist_forecast.estimated_date).toLocaleDateString('it-IT')
-    : 'N/A';
-
-  const bingeDateStr = stats.personal_records?.max_movies_day
-    ? new Date(stats.personal_records.max_movies_day).toLocaleDateString('it-IT')
-    : '-';
+  const estimatedDateStr = formatItalianDate(stats.watchlist_forecast?.estimated_date, 'N/A');
+  const bingeDateStr = formatItalianDate(stats.personal_records?.max_movies_day, '-');
 
   const moviesLastMonth = stats.general_stats?.movies_last_month || 0;
   const moviesLastYear = stats.general_stats?.movies_last_year || 0;

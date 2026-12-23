@@ -29,7 +29,7 @@ export interface MobileMovieDashboardSlideProps {
   onOpenPersonalLists: () => void;
 }
 
-export const MobileMovieDashboardSlide: React.FC<MobileMovieDashboardSlideProps> = ({
+const MobileMovieDashboardSlideComponent: React.FC<MobileMovieDashboardSlideProps> = ({
   activePageIndex = 1,
   className = '',
   goalPercent,
@@ -157,4 +157,5 @@ export const MobileMovieDashboardSlide: React.FC<MobileMovieDashboardSlideProps>
   );
 };
 
+export const MobileMovieDashboardSlide = React.memo(MobileMovieDashboardSlideComponent);
 export default MobileMovieDashboardSlide;

@@ -27,6 +27,7 @@ export const MobileMovieStatsCalendarModal: React.FC<MobileMovieStatsCalendarMod
     goToPrevMonth,
     goToNextMonth,
     goToToday,
+    isLoading,
   } = useMovieWatchCalendar({ enabled: isOpen });
 
   const daysMap = useMemo(() => {
@@ -70,7 +71,8 @@ export const MobileMovieStatsCalendarModal: React.FC<MobileMovieStatsCalendarMod
       weeks={weeks}
       daysMap={daysMap}
       totalCount={monthStats.totalMoviesWatched}
-      unitLabel={monthStats.totalMoviesWatched === 1 ? 'film' : 'film'}
+      unitLabel="film"
+      isLoading={isLoading}
       goToPrevMonth={goToPrevMonth}
       goToNextMonth={goToNextMonth}
       goToToday={goToToday}

@@ -27,7 +27,8 @@ export const MobileSeriesStatsCalendarModal: React.FC<MobileSeriesStatsCalendarM
     goToPrevMonth,
     goToNextMonth,
     goToToday,
-  } = useSeriesWatchCalendar();
+    isLoading,
+  } = useSeriesWatchCalendar({ enabled: isOpen });
 
   const daysMap = useMemo(() => {
     const map: Record<number, MobileCalendarDayData> = {};
@@ -76,6 +77,7 @@ export const MobileSeriesStatsCalendarModal: React.FC<MobileSeriesStatsCalendarM
       daysMap={daysMap}
       totalCount={monthStats.totalEpisodes}
       unitLabel="ep"
+      isLoading={isLoading}
       goToPrevMonth={goToPrevMonth}
       goToNextMonth={goToNextMonth}
       goToToday={goToToday}

@@ -152,6 +152,8 @@ export const useTVSeriesPageLogic = (options?: UseTVSeriesPageLogicOptions) => {
   const { data: goalData } = useQuery({
     queryKey: ['yearlyGoal', 'series', currentYear],
     queryFn: () => userGoalsApi.getYearlyGoal('series', currentYear),
+    staleTime: 1000 * 60 * 15,
+    refetchOnWindowFocus: false,
   });
 
   const displaySeries = useFilteredTVSeries(

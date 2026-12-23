@@ -1,6 +1,7 @@
 // src/mobile/components/trackers/stats/MobileSeriesStatsModal.tsx
 import React, { useEffect, useState } from 'react';
 import { useFullSeriesStats } from '@/hooks/queries/useTrackersQueries';
+import { useDeferredStatsSections } from '@/hooks/trackers/useDeferredStatsSections';
 import { useStatsPeriodState } from '@/hooks/trackers/useStatsPeriodState';
 import { MobileTrackerStatsModalShell } from '../../shared/stats/MobileTrackerStatsModalShell';
 import { MobileSeriesStatsOverviewSection } from './MobileSeriesStatsOverviewSection';
@@ -22,8 +23,10 @@ export const MobileSeriesStatsModal: React.FC<MobileSeriesStatsModalProps> = ({
 }) => {
   const { periodRange, setPeriodRange, isPeriodFiltered } = useStatsPeriodState(isOpen);
   const { data: stats, isLoading, isError, refetch } = useFullSeriesStats(
-    isPeriodFiltered ? periodRange : undefined
+    isPeriodFiltered ? periodRange : undefined,
+    { enabled: isOpen }
   );
+  const showBelowFold = useDeferredStatsSections(isOpen, Boolean(stats));
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
   useEffect(() => {
@@ -48,17 +51,17 @@ export const MobileSeriesStatsModal: React.FC<MobileSeriesStatsModalProps> = ({
       >
         {stats && (
           <>
-            {/* Sezione 1: Panoramica */}
+            {/* Sezione 1: Panoramica (montata immediatamente al 1° frame) */}
             <MobileSeriesStatsOverviewSection stats={stats} />
 
-            {/* Sezione 2: Valutazioni & Voti */}
-            <MobileSeriesStatsRatingsSection stats={stats} />
-
-            {/* Sezione 3: Abitudini di Visione */}
-            <MobileSeriesStatsHabitsSection stats={stats} />
-
-            {/* Sezione 4: Rewatch & Fedeltà */}
-            <MobileSeriesStatsRewatchSection stats={stats} />
+            {/* Sezioni 2-4 sotto la piega: montate al frame successivo per apertura fluida */}
+            {showBelowFold && (
+              <>
+                <MobileSeriesStatsRatingsSection stats={stats} />
+                <MobileSeriesStatsHabitsSection stats={stats} />
+                <MobileSeriesStatsRewatchSection stats={stats} />
+              </>
+            )}
           </>
         )}
       </MobileTrackerStatsModalShell>

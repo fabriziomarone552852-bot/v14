@@ -1,4 +1,4 @@
-import { useQuery, useQueries, useInfiniteQuery } from '@tanstack/react-query';
+import { useQuery, useQueries, useInfiniteQuery, keepPreviousData } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
 import { movieKeys } from './movieKeys';
 import type {
@@ -241,12 +241,15 @@ export const useMovieDashboardStats = () => {
   });
 };
 
-export const useMovieFullStats = (period?: { startDate?: string | null; endDate?: string | null }) => {
+export const getMovieFullStatsQueryOptions = (period?: {
+  startDate?: string | null;
+  endDate?: string | null;
+}) => {
   const startDate = period?.startDate ?? null;
   const endDate = period?.endDate ?? null;
-  return useQuery<MovieFullStats>({
+  return {
     queryKey: movieKeys.fullStats(startDate, endDate),
-    queryFn: async () => {
+    queryFn: async (): Promise<MovieFullStats> => {
       const params: Record<string, string> = {};
       if (startDate) params.start_date = startDate;
       if (endDate) params.end_date = endDate;
@@ -255,8 +258,31 @@ export const useMovieFullStats = (period?: { startDate?: string | null; endDate?
     },
     staleTime: FIFTEEN_MINUTES_MS,
     refetchOnWindowFocus: false,
+  };
+};
+
+export const useMovieFullStats = (
+  period?: { startDate?: string | null; endDate?: string | null },
+  options?: { enabled?: boolean }
+) => {
+  return useQuery<MovieFullStats>({
+    ...getMovieFullStatsQueryOptions(period),
+    enabled: options?.enabled ?? true,
   });
 };
+
+export const getMovieWatchCalendarQueryOptions = (startDate: string, endDate: string) => ({
+  queryKey: movieKeys.watchCalendar(startDate, endDate),
+  queryFn: async (): Promise<MovieWatchCalendarItem[]> => {
+    const data = await api.get<MovieWatchCalendarItem[]>('/trackers/movies/watch-calendar', {
+      params: { start_date: startDate, end_date: endDate },
+    });
+    return data || [];
+  },
+  staleTime: Infinity,
+  gcTime: Infinity,
+  refetchOnWindowFocus: false,
+});
 
 export const useMovieWatchCalendarQuery = (
   startDate: string,
@@ -264,16 +290,9 @@ export const useMovieWatchCalendarQuery = (
   enabled: boolean = true
 ) => {
   return useQuery<MovieWatchCalendarItem[]>({
-    queryKey: movieKeys.watchCalendar(startDate, endDate),
-    queryFn: async () => {
-      const data = await api.get<MovieWatchCalendarItem[]>('/trackers/movies/watch-calendar', {
-        params: { start_date: startDate, end_date: endDate },
-      });
-      return data || [];
-    },
+    ...getMovieWatchCalendarQueryOptions(startDate, endDate),
+    placeholderData: keepPreviousData,
     enabled: enabled && Boolean(startDate) && Boolean(endDate),
-    staleTime: FIFTEEN_MINUTES_MS,
-    refetchOnWindowFocus: false,
   });
 };
 

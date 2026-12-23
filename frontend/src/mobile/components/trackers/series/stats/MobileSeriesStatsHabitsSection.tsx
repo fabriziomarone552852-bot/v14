@@ -1,9 +1,8 @@
 // src/mobile/components/trackers/series/stats/MobileSeriesStatsHabitsSection.tsx
 import React, { useMemo, useState } from 'react';
 import type { TVFullStats } from '@/types/trackers';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { userGoalsApi } from '@/api/userGoalsApi';
-import { useSeriesStats } from '@/hooks/queries/useTrackersQueries';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { MobileStatsSectionHeader } from '../../shared/stats/MobileStatsSectionHeader';
 import {
@@ -25,19 +24,30 @@ export const MobileSeriesStatsHabitsSection: React.FC<MobileSeriesStatsHabitsSec
   const [habitViewMode, setHabitViewMode] = useState<'hours' | 'episodes'>('hours');
   const [genreViewMode, setGenreViewMode] = useState<'in_list' | 'completed'>('in_list');
 
-  const { data: statsData } = useSeriesStats();
-  const { data: goalData, refetch: refetchGoal } = useQuery({
+  const queryClient = useQueryClient();
+  const { data: goalData } = useQuery({
     queryKey: ['yearlyGoal', 'series', currentYear],
     queryFn: () => userGoalsApi.getYearlyGoal('series', currentYear),
+    staleTime: 1000 * 60 * 15,
+    refetchOnWindowFocus: false,
   });
 
   const setGoalMutation = useMutation({
     mutationFn: (newGoal: number) => userGoalsApi.setYearlyGoal('series', currentYear, newGoal),
-    onSuccess: () => refetchGoal(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['yearlyGoal', 'series', currentYear] });
+    },
   });
 
   const goal = goalData?.goal_value || 300;
-  const currentEpisodes = statsData?.episodes_watched_this_year || 0;
+  const currentEpisodes = useMemo(
+    () =>
+      (stats.time_trend?.[String(currentYear)] || []).reduce(
+        (acc, entry) => acc + (entry.episodes || 0),
+        0
+      ),
+    [stats.time_trend, currentYear]
+  );
 
   // Dati ultimi 7 giorni o media settimanale nel periodo
   const hasRealEpCounts = Boolean(stats.viewing_habits?.by_day_episodes);

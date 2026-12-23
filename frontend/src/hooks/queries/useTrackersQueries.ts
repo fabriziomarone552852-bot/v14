@@ -93,22 +93,28 @@ export const useDiaryHistory = (enabled: boolean = true) => {
   });
 };
 
+export const getSeriesWatchCalendarQueryOptions = (startDate: string, endDate: string) => ({
+  queryKey: seriesKeys.watchCalendar(startDate, endDate),
+  queryFn: async (): Promise<WatchCalendarApiItem[]> => {
+    const data = await api.get<WatchCalendarApiItem[]>('/trackers/series/watch-calendar', {
+      params: { start_date: startDate, end_date: endDate },
+    });
+    return data || [];
+  },
+  staleTime: Infinity,
+  gcTime: Infinity,
+  refetchOnWindowFocus: false,
+});
+
 export const useSeriesWatchCalendarQuery = (
   startDate: string,
   endDate: string,
   enabled: boolean = true
 ) => {
   return useQuery<WatchCalendarApiItem[]>({
-    queryKey: seriesKeys.watchCalendar(startDate, endDate),
-    queryFn: async () => {
-      const data = await api.get<WatchCalendarApiItem[]>('/trackers/series/watch-calendar', {
-        params: { start_date: startDate, end_date: endDate },
-      });
-      return data || [];
-    },
+    ...getSeriesWatchCalendarQueryOptions(startDate, endDate),
+    placeholderData: keepPreviousData,
     enabled: enabled && Boolean(startDate && endDate),
-    staleTime: FIFTEEN_MINUTES_MS,
-    refetchOnWindowFocus: false,
   });
 };
 
@@ -290,21 +296,38 @@ export const useSeriesStats = () => {
       const data = await api.get<TVDashboardStats>('/trackers/series/stats');
       return data as TVDashboardStats;
     },
+    staleTime: FIFTEEN_MINUTES_MS,
+    refetchOnWindowFocus: false,
   });
 };
 
-export const useFullSeriesStats = (period?: { startDate?: string | null; endDate?: string | null }) => {
+export const getFullSeriesStatsQueryOptions = (period?: {
+  startDate?: string | null;
+  endDate?: string | null;
+}) => {
   const startDate = period?.startDate ?? null;
   const endDate = period?.endDate ?? null;
-  return useQuery<TVFullStats>({
+  return {
     queryKey: seriesKeys.fullStats(startDate, endDate),
-    queryFn: async () => {
+    queryFn: async (): Promise<TVFullStats> => {
       const params: Record<string, string> = {};
       if (startDate) params.start_date = startDate;
       if (endDate) params.end_date = endDate;
       const data = await api.get<TVFullStats>('/trackers/series/full-stats', { params });
       return data as TVFullStats;
     },
+    staleTime: FIFTEEN_MINUTES_MS,
+    refetchOnWindowFocus: false,
+  };
+};
+
+export const useFullSeriesStats = (
+  period?: { startDate?: string | null; endDate?: string | null },
+  options?: { enabled?: boolean }
+) => {
+  return useQuery<TVFullStats>({
+    ...getFullSeriesStatsQueryOptions(period),
+    enabled: options?.enabled ?? true,
   });
 };
 

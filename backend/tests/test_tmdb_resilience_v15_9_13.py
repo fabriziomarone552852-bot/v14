@@ -58,10 +58,10 @@ def test_format_tmdb_error_and_runtime_backfill_non_empty_log(
         monkeypatch.setattr(core_db, "SessionLocal", lambda: db)
         monkeypatch.setattr(db, "close", lambda: None)
 
-        async def _boom(_db: Session, _tid: int):
+        async def _boom(_tid: int):
             raise httpx.ConnectTimeout("")
 
-        monkeypatch.setattr(trackers_service, "sync_tmdb_series_metadata_only", _boom)
+        monkeypatch.setattr(trackers_service, "fetch_tmdb_series_details", _boom)
 
         with caplog.at_level(logging.WARNING):
             asyncio.run(trackers_service.background_sync_missing_episode_runtimes([1395]))

@@ -1,11 +1,19 @@
 import { useState, useMemo, useCallback } from 'react';
-import { useMovieWatchCalendarQuery } from '@/hooks/queries/useMovieQueries';
+import {
+  getMovieWatchCalendarQueryOptions,
+  useMovieWatchCalendarQuery,
+} from '@/hooks/queries/useMovieQueries';
 import {
   getFirstDayIndex,
   getDaysInMonth,
   generateWeeksGrid,
   nomiMesiLungo,
 } from '@/utils/dateUtils';
+import {
+  getCalendarMonthBounds,
+  resolveDisplayedCalendarMonth,
+  usePrefetchAdjacentWatchCalendarMonths,
+} from './watchCalendarPrefetchUtils';
 
 export interface CalendarMovieItem {
   movieId: number;
@@ -42,26 +50,39 @@ export const useMovieWatchCalendar = (options?: UseMovieWatchCalendarOptions) =>
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
-  const daysInCurrentMonth = useMemo(() => getDaysInMonth(year, month), [year, month]);
-  const firstDayIndex = useMemo(() => getFirstDayIndex(year, month), [year, month]);
-
-  const monthStartStr = useMemo(
-    () => `${year}-${String(month + 1).padStart(2, '0')}-01`,
+  const { startStr: monthStartStr, endStr: monthEndStr } = useMemo(
+    () => getCalendarMonthBounds(year, month),
     [year, month]
   );
-  const monthEndStr = useMemo(
-    () =>
-      `${year}-${String(month + 1).padStart(2, '0')}-${String(daysInCurrentMonth).padStart(
-        2,
-        '0'
-      )}`,
-    [year, month, daysInCurrentMonth]
+
+  const {
+    data: calendarItems = [],
+    isPending,
+    isPlaceholderData,
+  } = useMovieWatchCalendarQuery(monthStartStr, monthEndStr, enabled);
+
+  usePrefetchAdjacentWatchCalendarMonths(
+    year,
+    month,
+    enabled,
+    getMovieWatchCalendarQueryOptions
   );
 
-  const { data: calendarItems = [], isLoading } = useMovieWatchCalendarQuery(
-    monthStartStr,
-    monthEndStr,
-    enabled
+  const isMonthLoading = enabled && (isPending || isPlaceholderData);
+  const { gridYear, gridMonth } = resolveDisplayedCalendarMonth(
+    year,
+    month,
+    isPlaceholderData,
+    calendarItems[0]?.date_str
+  );
+
+  const daysInGridMonth = useMemo(
+    () => getDaysInMonth(gridYear, gridMonth),
+    [gridYear, gridMonth]
+  );
+  const firstDayIndex = useMemo(
+    () => getFirstDayIndex(gridYear, gridMonth),
+    [gridYear, gridMonth]
   );
 
   const goToPrevMonth = useCallback(() => {
@@ -102,8 +123,8 @@ export const useMovieWatchCalendar = (options?: UseMovieWatchCalendarOptions) =>
   const currentMonthDaysMap = useMemo(() => {
     const map: Record<number, DayMovieSummary> = {};
 
-    for (let day = 1; day <= daysInCurrentMonth; day++) {
-      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(
+    for (let day = 1; day <= daysInGridMonth; day++) {
+      const dateStr = `${gridYear}-${String(gridMonth + 1).padStart(2, '0')}-${String(day).padStart(
         2,
         '0'
       )}`;
@@ -125,11 +146,11 @@ export const useMovieWatchCalendar = (options?: UseMovieWatchCalendarOptions) =>
     }
 
     return map;
-  }, [year, month, daysInCurrentMonth, watchesByDate]);
+  }, [gridYear, gridMonth, daysInGridMonth, watchesByDate]);
 
   const weeks = useMemo(
-    () => generateWeeksGrid(firstDayIndex, daysInCurrentMonth),
-    [firstDayIndex, daysInCurrentMonth]
+    () => generateWeeksGrid(firstDayIndex, daysInGridMonth),
+    [firstDayIndex, daysInGridMonth]
   );
 
   const monthStats = useMemo(() => {
@@ -162,7 +183,8 @@ export const useMovieWatchCalendar = (options?: UseMovieWatchCalendarOptions) =>
     goToNextMonth,
     goToToday,
     setCurrentDate,
-    isLoading,
+    isLoading: isMonthLoading,
+    isPlaceholderData,
     firstDayIndex,
   };
 };

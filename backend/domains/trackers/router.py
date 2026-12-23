@@ -20,6 +20,7 @@ from backend.domains.trackers import (
     service,
     season_service,
     diary_service,
+    runtime_backfill_guard,
     series_summary_loader,
     tag_reviews_service,
 )
@@ -37,6 +38,7 @@ from backend.domains.trackers.schemas import (
     TVQuoteResponse,
     UpcomingEpisodeResponse,
     TVDashboardStats,
+    TVFullStats,
     TVQuoteExtendedResponse
 )
 from backend.domains.trackers import people_service
@@ -52,6 +54,7 @@ _SERIES_SUMMARY_LIST_ADAPTER = TypeAdapter(List[SeriesSummaryResponse])
 _DIARY_CARD_LIST_ADAPTER = TypeAdapter(List[DiaryEpisodeCard])
 _DIARY_HISTORY_PAGE_ADAPTER = TypeAdapter(DiaryHistoryPage)
 _WATCH_CALENDAR_LIST_ADAPTER = TypeAdapter(List[WatchCalendarItemResponse])
+_TV_FULL_STATS_ADAPTER = TypeAdapter(TVFullStats)
 
 
 @router.get(
@@ -216,7 +219,7 @@ def get_stats(
     return service.get_dashboard_stats(db, current_user)
 
 
-@router.get("/series/full-stats")
+@router.get("/series/full-stats", response_model=TVFullStats)
 def get_full_stats(
     background_tasks: BackgroundTasks,
     start_date: Optional[date] = None,
@@ -230,15 +233,19 @@ def get_full_stats(
         start_date=start_date,
         end_date=end_date,
     )
-    missing_runtime_ids = service.find_series_ids_needing_runtime_backfill(
-        db, current_user.id, limit=15
-    )
-    if missing_runtime_ids:
+    if (
+        start_date is None
+        and end_date is None
+        and runtime_backfill_guard.try_claim_user_backfill_check(current_user.id)
+    ):
         background_tasks.add_task(
-            service.background_sync_missing_episode_runtimes,
-            missing_runtime_ids,
+            runtime_backfill_guard.run_user_runtime_backfill_if_needed,
+            current_user.id,
         )
-    return stats
+    return Response(
+        content=_TV_FULL_STATS_ADAPTER.dump_json(stats),
+        media_type="application/json",
+    )
 
 
 @router.post("/series/sync-providers")

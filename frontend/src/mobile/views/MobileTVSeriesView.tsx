@@ -3,6 +3,8 @@ import React, { useState, useCallback, useMemo } from 'react';
 import PageLoadingState from '@/components/shared/feedback/PageLoadingState';
 import PageErrorState from '@/components/shared/feedback/PageErrorState';
 import { useTVSeriesPageLogic } from '@/hooks/trackers/useTVSeriesPageLogic';
+import { getFullSeriesStatsQueryOptions } from '@/hooks/queries/useTrackersQueries';
+import { useIdlePrefetchTrackerFullStats } from '@/hooks/trackers/useIdlePrefetchTrackerFullStats';
 import { DEFAULT_SERIES_FILTERS } from '@/hooks/trackers/useMediaFilterOptions';
 import RandomTrackerModal from '@/components/trackers/shared/RandomTrackerModal';
 import { MobileSeriesStatsModal } from '../components/trackers/series/stats';
@@ -28,6 +30,7 @@ import { useMobileHorizontalSlidePages } from '../hooks/useMobileHorizontalSlide
 import { getTopSeriesHighlights } from '@/utils/seriesStatusUtils';
 
 const EMPTY_SERIES: SeriesSummary[] = [];
+const getGeneralSeriesFullStatsOptions = () => getFullSeriesStatsQueryOptions();
 
 export const MobileTVSeriesView: React.FC = () => {
   const {
@@ -136,6 +139,19 @@ export const MobileTVSeriesView: React.FC = () => {
     initialPage: 1,
     circular: true,
   });
+
+  useIdlePrefetchTrackerFullStats(
+    activePageIndex === 2,
+    !isLoading && !isError,
+    getGeneralSeriesFullStatsOptions
+  );
+
+  const handleOpenStats = useCallback(() => setStatsModalOpen(true), [setStatsModalOpen]);
+  const handleCloseStats = useCallback(() => setStatsModalOpen(false), [setStatsModalOpen]);
+  const handleOpenCatalog = useCallback(() => setIsCatalogModalOpen(true), []);
+  const handleCloseCatalog = useCallback(() => setIsCatalogModalOpen(false), []);
+  const handleOpenPersonalLists = useCallback(() => setIsPersonalListsModalOpen(true), []);
+  const handleClosePersonalLists = useCallback(() => setIsPersonalListsModalOpen(false), []);
 
   const { lastAdded, lastWatched, lastCompleted } = useMemo(
     () => getTopSeriesHighlights(series),
@@ -274,9 +290,9 @@ export const MobileTVSeriesView: React.FC = () => {
           series={series}
           myLists={myLists}
           onOpenSeriesDetail={handleOpenDiarySeriesDetail}
-          onOpenStats={() => setStatsModalOpen(true)}
-          onOpenCatalog={() => setIsCatalogModalOpen(true)}
-          onOpenPersonalLists={() => setIsPersonalListsModalOpen(true)}
+          onOpenStats={handleOpenStats}
+          onOpenCatalog={handleOpenCatalog}
+          onOpenPersonalLists={handleOpenPersonalLists}
         />
       </div>
 
@@ -326,7 +342,7 @@ export const MobileTVSeriesView: React.FC = () => {
       {statsModalOpen && (
         <MobileSeriesStatsModal
           isOpen={statsModalOpen}
-          onClose={() => setStatsModalOpen(false)}
+          onClose={handleCloseStats}
         />
       )}
 
@@ -358,7 +374,7 @@ export const MobileTVSeriesView: React.FC = () => {
       {/* Mantenuto montato per preservare filtri/tab a costo 0 quando chiuso (enabled = isOpen) */}
       <MobileSeriesCatalogModal
         isOpen={isCatalogModalOpen}
-        onClose={() => setIsCatalogModalOpen(false)}
+        onClose={handleCloseCatalog}
         series={safeSeries}
         myLists={myLists}
         onOpenSeriesDetail={handleOpenDiarySeriesDetail}
@@ -367,7 +383,7 @@ export const MobileTVSeriesView: React.FC = () => {
       {isPersonalListsModalOpen && (
         <MobileTrackerPersonalListsModal
           isOpen={isPersonalListsModalOpen}
-          onClose={() => setIsPersonalListsModalOpen(false)}
+          onClose={handleClosePersonalLists}
           mediaType="tv"
           myLists={myLists || []}
           series={safeSeries}

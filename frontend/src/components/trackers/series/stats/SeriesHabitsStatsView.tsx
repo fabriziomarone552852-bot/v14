@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { TVFullStats } from '@/types/trackers';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { userGoalsApi } from '@/api/userGoalsApi';
-import { useSeriesStats } from '@/hooks/queries/useTrackersQueries';
 import { EditIcon } from '@/components/shared/utils/Icons';
 import {
   GenreDistributionList,
@@ -16,24 +15,36 @@ interface Props {
 
 export const SeriesHabitsStatsView: React.FC<Props> = ({ stats }) => {
   const isPeriodFiltered = Boolean(stats.is_period_filtered);
-  const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString());
+  const currentYear = new Date().getFullYear();
+  const [selectedYear, setSelectedYear] = useState<string>(currentYear.toString());
   const [habitViewMode, setHabitViewMode] = useState<'hours' | 'episodes'>('hours');
   const [genreViewMode, setGenreViewMode] = useState<'in_list' | 'completed'>('in_list');
 
-  const { data: statsData } = useSeriesStats();
-  const { data: goalData, refetch: refetchGoal } = useQuery({
-    queryKey: ['yearlyGoal', 'series', new Date().getFullYear()],
-    queryFn: () => userGoalsApi.getYearlyGoal('series', new Date().getFullYear()),
+  const queryClient = useQueryClient();
+  const { data: goalData } = useQuery({
+    queryKey: ['yearlyGoal', 'series', currentYear],
+    queryFn: () => userGoalsApi.getYearlyGoal('series', currentYear),
+    staleTime: 1000 * 60 * 15,
+    refetchOnWindowFocus: false,
   });
 
   const setGoalMutation = useMutation({
     mutationFn: (newGoal: number) =>
-      userGoalsApi.setYearlyGoal('series', new Date().getFullYear(), newGoal),
-    onSuccess: () => refetchGoal(),
+      userGoalsApi.setYearlyGoal('series', currentYear, newGoal),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['yearlyGoal', 'series', currentYear] });
+    },
   });
 
   const goal = goalData?.goal_value || 300;
-  const currentEpisodes = statsData?.episodes_watched_this_year || 0;
+  const currentEpisodes = useMemo(
+    () =>
+      (stats.time_trend?.[String(currentYear)] || []).reduce(
+        (acc, entry) => acc + (entry.episodes || 0),
+        0
+      ),
+    [stats.time_trend, currentYear]
+  );
 
   const [isEditingGoal, setIsEditingGoal] = useState(false);
   const [goalInputValue, setGoalInputValue] = useState('');
