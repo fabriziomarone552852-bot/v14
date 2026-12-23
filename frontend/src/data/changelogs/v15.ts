@@ -3,11 +3,31 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.13.2',
+    version: '15.9.13.2',
+    date: 'Dicembre 2026',
+    title: 'Fix Blocco Calendario Visioni Film su APK Android & Guardia Riprova',
+    isLatest: true,
+    published: true,
+    highlights: [
+      'Risolto il blocco su "Caricamento..." del Calendario Visioni Film sull\'app Android (APK) causato dalla saturazione delle connessioni locali da parte del riepilogo Saghe & Collezioni.',
+      'Aggiunto il recupero automatico con messaggio e pulsante "Riprova" sui Calendari Visioni (Film e Serie TV, smartphone e PC) in caso di rete lenta, richiesta in pausa o errore.',
+    ],
+    features: [],
+    improvements: [
+      'Saghe & Collezioni (`GET /trackers/movies/collections-summary`, `FranchiseTrackerList`): sostituita la raffica di richieste `/extras` per singola saga con un\'unica chiamata batch leggera dotata di cache condivisa a 7 giorni (`config` + RAM) ed esecuzione non bloccante su worker thread.',
+      'Calendari Visioni & Proxy Android (`useWatchCalendarLoadGuard`, `tsnetproxy.go`): priorità di rete al mese visibile prima del precaricamento dei mesi adiacenti, cancellazione immediata via `AbortSignal`, timeout espliciti e pool keep-alive ampliato a 16 connessioni sul proxy locale Tailscale (`127.0.0.1:8088`).',
+    ],
+    fixes: [
+      'Calendario Visioni Film & Serie TV: eliminata l\'attesa in coda HTTP/1.1 all\'apertura da APK Android e impedito che l\'indicatore `"Caricamento..."` resti attivo all\'infinito o mostri falsi `"0 film"` / `"0 episodi"` quando la richiesta fallisce o va in pausa.',
+    ],
+  },
+  {
     id: 'v15.9.13.1',
     version: '15.9.13.1',
     date: 'Dicembre 2026',
     title: 'Apertura Rapida Statistiche Mobile & Precaricamento Calendario Visioni',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Apertura sensibilmente più rapida e fluida delle Statistiche Serie TV e Film su smartphone, con precaricamento silenzioso dalla Dashboard e montaggio progressivo delle sezioni.',

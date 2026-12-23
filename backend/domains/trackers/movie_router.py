@@ -4,7 +4,7 @@ Prefix: /trackers/movies
 """
 
 from datetime import date
-from typing import List, Optional
+from typing import Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import Response
 from pydantic import TypeAdapter
@@ -16,6 +16,7 @@ from backend.domains.trackers import movie_service as service
 from backend.domains.trackers import movie_summary_loader
 from backend.domains.trackers import movie_repository as repo
 from backend.domains.trackers import cinema_service
+from backend.domains.trackers import movie_collections_service
 from backend.domains.trackers import people_service
 from backend.domains.trackers.cinema_schemas import (
     CinemaProvince,
@@ -39,6 +40,7 @@ from backend.domains.trackers.movie_schemas import (
     MovieDashboardStats,
     MovieFullStats,
     MovieWatchCalendarItemResponse,
+    MovieCollectionSummaryItem,
     MovieExtrasResponse,
 )
 
@@ -247,6 +249,14 @@ def get_watch_calendar(
         content=_MOVIE_CALENDAR_LIST_ADAPTER.dump_json(items),
         media_type="application/json",
     )
+
+
+@router.get("/collections-summary", response_model=Dict[str, MovieCollectionSummaryItem])
+async def get_movie_collections_summary(
+    current_user: User = Depends(get_current_app_user),
+):
+    """Restituisce in O(1) le parti delle saghe/collezioni seguite dall'utente con cache 7gg anti-500."""
+    return await movie_collections_service.get_user_movie_collections_summary(current_user.id)
 
 
 # --- Cinema & Orari Film in Sala (ComingSoon) ---

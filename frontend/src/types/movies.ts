@@ -245,6 +245,14 @@ export interface MovieWatchCalendarItem {
   platform_name?: string | null;
 }
 
+export interface MovieCollectionSummaryItem {
+  collection_id: number;
+  part_ids: number[];
+  poster_path?: string | null;
+}
+
+export type MovieCollectionsSummaryMap = Record<string, MovieCollectionSummaryItem>;
+
 export interface MovieFullStats {
   total_watch_time: {
     days: number;

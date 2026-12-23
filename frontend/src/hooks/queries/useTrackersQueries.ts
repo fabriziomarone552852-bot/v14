@@ -93,11 +93,15 @@ export const useDiaryHistory = (enabled: boolean = true) => {
   });
 };
 
+export const SERIES_WATCH_CALENDAR_TIMEOUT_MS = 12000;
+
 export const getSeriesWatchCalendarQueryOptions = (startDate: string, endDate: string) => ({
   queryKey: seriesKeys.watchCalendar(startDate, endDate),
-  queryFn: async (): Promise<WatchCalendarApiItem[]> => {
+  queryFn: async ({ signal }: { signal?: AbortSignal } = {}): Promise<WatchCalendarApiItem[]> => {
     const data = await api.get<WatchCalendarApiItem[]>('/trackers/series/watch-calendar', {
       params: { start_date: startDate, end_date: endDate },
+      signal,
+      timeout: SERIES_WATCH_CALENDAR_TIMEOUT_MS,
     });
     return data || [];
   },

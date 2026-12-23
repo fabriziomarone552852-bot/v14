@@ -326,6 +326,12 @@ class MovieWatchCalendarItemResponse(ORMBaseModel):
     platform_name: Optional[str] = None
 
 
+class MovieCollectionSummaryItem(BaseModel):
+    collection_id: int
+    part_ids: List[int] = Field(default_factory=list)
+    poster_path: Optional[str] = None
+
+
 class MovieRatingDistributionItem(BaseModel):
     rating: float
     count: int

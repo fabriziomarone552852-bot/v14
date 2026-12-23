@@ -1,4 +1,4 @@
-import { useQuery, useQueries, useInfiniteQuery, keepPreviousData } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery, keepPreviousData } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
 import { movieKeys } from './movieKeys';
 import type {
@@ -10,6 +10,7 @@ import type {
   MovieDashboardStats,
   MovieFullStats,
   MovieWatchCalendarItem,
+  MovieCollectionsSummaryMap,
   MovieExtras,
   FriendMovieLog,
   MovieQuote,
@@ -271,11 +272,16 @@ export const useMovieFullStats = (
   });
 };
 
+export const WATCH_CALENDAR_REQUEST_TIMEOUT_MS = 12000;
+export const MOVIE_COLLECTIONS_SUMMARY_STALE_TIME = 1000 * 60 * 60 * 24; // 24 ore
+
 export const getMovieWatchCalendarQueryOptions = (startDate: string, endDate: string) => ({
   queryKey: movieKeys.watchCalendar(startDate, endDate),
-  queryFn: async (): Promise<MovieWatchCalendarItem[]> => {
+  queryFn: async ({ signal }: { signal?: AbortSignal } = {}): Promise<MovieWatchCalendarItem[]> => {
     const data = await api.get<MovieWatchCalendarItem[]>('/trackers/movies/watch-calendar', {
       params: { start_date: startDate, end_date: endDate },
+      signal,
+      timeout: WATCH_CALENDAR_REQUEST_TIMEOUT_MS,
     });
     return data || [];
   },
@@ -296,15 +302,50 @@ export const useMovieWatchCalendarQuery = (
   });
 };
 
+export const getMovieCollectionsSummaryQueryOptions = () => ({
+  queryKey: movieKeys.collectionsSummary(),
+  queryFn: async ({
+    signal,
+  }: { signal?: AbortSignal } = {}): Promise<MovieCollectionsSummaryMap> => {
+    try {
+      const data = await api.get<MovieCollectionsSummaryMap>(
+        '/trackers/movies/collections-summary',
+        {
+          signal,
+          timeout: 15000,
+        }
+      );
+      return data || {};
+    } catch (err: unknown) {
+      // Compatibilità deploy sfalsati (APK nuovo su backend precedente senza /collections-summary)
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('404') || msg.includes('422')) {
+        return {};
+      }
+      throw err;
+    }
+  },
+  staleTime: MOVIE_COLLECTIONS_SUMMARY_STALE_TIME,
+  refetchOnWindowFocus: false,
+  retry: 0,
+});
+
+export const useMovieCollectionsSummary = (enabled: boolean = true) => {
+  return useQuery<MovieCollectionsSummaryMap>({
+    ...getMovieCollectionsSummaryQueryOptions(),
+    enabled,
+  });
+};
+
 export const MOVIE_EXTRAS_STALE_TIME = 1000 * 60 * 60 * 12; // 12 ore
 
 export const getMovieExtrasQueryOptions = (tmdbId: number) => ({
   queryKey: movieKeys.extras(tmdbId),
-  queryFn: async (): Promise<MovieExtras> => {
+  queryFn: async ({ signal }: { signal?: AbortSignal } = {}): Promise<MovieExtras> => {
     if (!tmdbId) {
       return { cast: [], recommendations: [], collection: null };
     }
-    const data = await api.get<MovieExtras>(`/trackers/movies/${tmdbId}/extras`);
+    const data = await api.get<MovieExtras>(`/trackers/movies/${tmdbId}/extras`, { signal });
     return data as MovieExtras;
   },
   staleTime: MOVIE_EXTRAS_STALE_TIME,
@@ -315,15 +356,6 @@ export const useMovieExtras = (tmdbId?: number, enabled: boolean = true) => {
   return useQuery<MovieExtras>({
     ...getMovieExtrasQueryOptions(tmdbId ?? 0),
     enabled: enabled && !!tmdbId,
-  });
-};
-
-export const useMultipleMovieExtras = (tmdbIds: number[]) => {
-  return useQueries({
-    queries: tmdbIds.map((tmdbId) => ({
-      ...getMovieExtrasQueryOptions(tmdbId),
-      enabled: tmdbId > 0,
-    })),
   });
 };
 

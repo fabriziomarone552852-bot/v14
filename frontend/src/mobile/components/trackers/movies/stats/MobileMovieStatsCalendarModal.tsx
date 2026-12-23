@@ -10,12 +10,14 @@ export interface MobileMovieStatsCalendarModalProps {
   isOpen: boolean;
   onClose: () => void;
   zIndexClass?: string;
+  slowTimeoutMs?: number;
 }
 
 export const MobileMovieStatsCalendarModal: React.FC<MobileMovieStatsCalendarModalProps> = ({
   isOpen,
   onClose,
   zIndexClass = 'z-[10030]',
+  slowTimeoutMs,
 }) => {
   const {
     year,
@@ -28,7 +30,10 @@ export const MobileMovieStatsCalendarModal: React.FC<MobileMovieStatsCalendarMod
     goToNextMonth,
     goToToday,
     isLoading,
-  } = useMovieWatchCalendar({ enabled: isOpen });
+    hasLoadIssue,
+    loadIssueMessage,
+    retryMonth,
+  } = useMovieWatchCalendar({ enabled: isOpen, slowTimeoutMs });
 
   const daysMap = useMemo(() => {
     const map: Record<number, MobileCalendarDayData> = {};
@@ -73,6 +78,11 @@ export const MobileMovieStatsCalendarModal: React.FC<MobileMovieStatsCalendarMod
       totalCount={monthStats.totalMoviesWatched}
       unitLabel="film"
       isLoading={isLoading}
+      hasLoadIssue={hasLoadIssue}
+      loadIssueMessage={loadIssueMessage}
+      onRetryMonth={() => {
+        void retryMonth();
+      }}
       goToPrevMonth={goToPrevMonth}
       goToNextMonth={goToNextMonth}
       goToToday={goToToday}

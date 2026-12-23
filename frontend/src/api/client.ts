@@ -19,9 +19,10 @@ export function apiUrl(path: string) {
   return `${getApiBaseUrl()}${path}`;
 }
 
-// 2. CREIAMO AXIOS USANDO L'URL DINAMICO
+// 2. CREIAMO AXIOS USANDO L'URL DINAMICO (timeout di sicurezza anti-socket bloccato su mobile)
 export const apiClient = axios.create({
-  baseURL: API_BASE_URL 
+  baseURL: API_BASE_URL,
+  timeout: 45000,
 });
 
 // === VARIABILI PER LA GESTIONE DELLA RACE CONDITION & JWT EXPIRY ===

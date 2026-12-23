@@ -1,8 +1,6 @@
 import { useState, useMemo, useCallback } from 'react';
-import {
-  getMovieWatchCalendarQueryOptions,
-  useMovieWatchCalendarQuery,
-} from '@/hooks/queries/useMovieQueries';
+import { useMovieWatchCalendarQuery, getMovieWatchCalendarQueryOptions } from '@/hooks/queries/useMovieQueries';
+import { movieKeys } from '@/hooks/queries/movieKeys';
 import {
   getFirstDayIndex,
   getDaysInMonth,
@@ -14,6 +12,7 @@ import {
   resolveDisplayedCalendarMonth,
   usePrefetchAdjacentWatchCalendarMonths,
 } from './watchCalendarPrefetchUtils';
+import { useWatchCalendarLoadGuard } from './useWatchCalendarLoadGuard';
 
 export interface CalendarMovieItem {
   movieId: number;
@@ -37,6 +36,7 @@ export interface DayMovieSummary {
 
 export interface UseMovieWatchCalendarOptions {
   enabled?: boolean;
+  slowTimeoutMs?: number;
 }
 
 export const useMovieWatchCalendar = (options?: UseMovieWatchCalendarOptions) => {
@@ -55,20 +55,46 @@ export const useMovieWatchCalendar = (options?: UseMovieWatchCalendarOptions) =>
     [year, month]
   );
 
+  const monthQueryKey = useMemo(
+    () => movieKeys.watchCalendar(monthStartStr, monthEndStr),
+    [monthStartStr, monthEndStr]
+  );
+
   const {
     data: calendarItems = [],
     isPending,
+    isFetching,
     isPlaceholderData,
+    isError,
+    isPaused,
+    fetchStatus,
+    refetch,
   } = useMovieWatchCalendarQuery(monthStartStr, monthEndStr, enabled);
+
+  const loadGuard = useWatchCalendarLoadGuard({
+    enabled,
+    queryKey: monthQueryKey,
+    isPending,
+    isFetching,
+    isPlaceholderData,
+    isError,
+    isPaused: isPaused || fetchStatus === 'paused',
+    refetch,
+    slowTimeoutMs: options?.slowTimeoutMs,
+  });
+
+  // Precarica i mesi adiacenti SOLO dopo che il mese visibile ha completato il caricamento,
+  // evitando qualsiasi contesa sulle 6 connessioni HTTP/1.1 della WebView Android.
+  const canPrefetchNeighbors =
+    enabled && !isPending && !isPlaceholderData && !loadGuard.hasLoadIssue;
 
   usePrefetchAdjacentWatchCalendarMonths(
     year,
     month,
-    enabled,
+    canPrefetchNeighbors,
     getMovieWatchCalendarQueryOptions
   );
 
-  const isMonthLoading = enabled && (isPending || isPlaceholderData);
   const { gridYear, gridMonth } = resolveDisplayedCalendarMonth(
     year,
     month,
@@ -183,7 +209,11 @@ export const useMovieWatchCalendar = (options?: UseMovieWatchCalendarOptions) =>
     goToNextMonth,
     goToToday,
     setCurrentDate,
-    isLoading: isMonthLoading,
+    isLoading: loadGuard.isLoading,
+    hasLoadIssue: loadGuard.hasLoadIssue,
+    loadIssueReason: loadGuard.loadIssueReason,
+    loadIssueMessage: loadGuard.loadIssueMessage,
+    retryMonth: loadGuard.retryMonth,
     isPlaceholderData,
     firstDayIndex,
   };

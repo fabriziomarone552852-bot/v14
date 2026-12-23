@@ -10,12 +10,14 @@ export interface MobileSeriesStatsCalendarModalProps {
   isOpen: boolean;
   onClose: () => void;
   zIndexClass?: string;
+  slowTimeoutMs?: number;
 }
 
 export const MobileSeriesStatsCalendarModal: React.FC<MobileSeriesStatsCalendarModalProps> = ({
   isOpen,
   onClose,
   zIndexClass = 'z-[10030]',
+  slowTimeoutMs,
 }) => {
   const {
     year,
@@ -28,7 +30,10 @@ export const MobileSeriesStatsCalendarModal: React.FC<MobileSeriesStatsCalendarM
     goToNextMonth,
     goToToday,
     isLoading,
-  } = useSeriesWatchCalendar({ enabled: isOpen });
+    hasLoadIssue,
+    loadIssueMessage,
+    retryMonth,
+  } = useSeriesWatchCalendar({ enabled: isOpen, slowTimeoutMs });
 
   const daysMap = useMemo(() => {
     const map: Record<number, MobileCalendarDayData> = {};
@@ -78,6 +83,11 @@ export const MobileSeriesStatsCalendarModal: React.FC<MobileSeriesStatsCalendarM
       totalCount={monthStats.totalEpisodes}
       unitLabel="ep"
       isLoading={isLoading}
+      hasLoadIssue={hasLoadIssue}
+      loadIssueMessage={loadIssueMessage}
+      onRetryMonth={() => {
+        void retryMonth();
+      }}
       goToPrevMonth={goToPrevMonth}
       goToNextMonth={goToNextMonth}
       goToToday={goToToday}

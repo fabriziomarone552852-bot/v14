@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { Movie } from '@/types/movies';
-import { useMultipleMovieExtras } from '@/hooks/queries/useMovieQueries';
+import { useMovieCollectionsSummary } from '@/hooks/queries/useMovieQueries';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 
 export type FranchiseCompletionFilter = 'completed' | 'in_progress';
@@ -138,9 +138,7 @@ export const FranchiseTrackerList: React.FC<FranchiseTrackerListProps> = ({
     return Array.from(map.values());
   }, [movies]);
 
-  const extrasQueries = useMultipleMovieExtras(
-    useMemo(() => franchises.map((f) => f.sampleMovieTmdbId), [franchises])
-  );
+  const { data: collectionsSummary = {} } = useMovieCollectionsSummary(franchises.length > 0);
 
   const movieStatusMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -154,32 +152,29 @@ export const FranchiseTrackerList: React.FC<FranchiseTrackerListProps> = ({
     const completed: ResolvedFranchiseData[] = [];
     const inProgress: ResolvedFranchiseData[] = [];
 
-    franchises.forEach((f, idx) => {
-      const extras = extrasQueries[idx]?.data;
-      const parts = extras?.collection?.parts;
+    franchises.forEach((f) => {
+      const remoteSummary = collectionsSummary[String(f.collectionId)];
+      const partIds = remoteSummary?.part_ids;
 
       if (activeMovieTmdbIds !== undefined) {
-        const hasMatchInParts = parts?.some((p) => activeMovieTmdbIds.has(p.id)) ?? false;
+        const hasMatchInParts = partIds?.some((pid) => activeMovieTmdbIds.has(pid)) ?? false;
         const hasMatchInLocal = f.localMovieTmdbIds.some((id) => activeMovieTmdbIds.has(id));
         if (!hasMatchInParts && !hasMatchInLocal) {
           return;
         }
       }
 
-      const totalCount = parts && parts.length > 0 ? parts.length : f.localTotalCount;
+      const totalCount = partIds && partIds.length > 0 ? partIds.length : f.localTotalCount;
       const watchedCount =
-        parts && parts.length > 0
-          ? parts.filter((p) => {
-              const localStatus = movieStatusMap.get(p.id);
-              return localStatus !== undefined ? localStatus === 'watched' : p.is_watched;
-            }).length
+        partIds && partIds.length > 0
+          ? partIds.filter((pid) => movieStatusMap.get(pid) === 'watched').length
           : f.localWatchedCount;
 
       const effectiveTotal = Math.max(totalCount, watchedCount, 1);
       const percent = Math.min(100, Math.round((watchedCount / effectiveTotal) * 100));
       const isCompleted = watchedCount >= effectiveTotal && effectiveTotal > 0;
 
-      const poster = f.posterPath || (extras?.collection?.poster_path ?? null);
+      const poster = f.posterPath || (remoteSummary?.poster_path ?? null);
       const posterUrl = poster
         ? poster.startsWith('http')
           ? poster
@@ -219,7 +214,7 @@ export const FranchiseTrackerList: React.FC<FranchiseTrackerListProps> = ({
       completedFranchises: completed,
       inProgressFranchises: inProgress,
     };
-  }, [franchises, extrasQueries, movieStatusMap, activeMovieTmdbIds]);
+  }, [franchises, collectionsSummary, movieStatusMap, activeMovieTmdbIds]);
 
   const visibleFranchises =
     activeFilter === 'completed' ? completedFranchises : inProgressFranchises;

@@ -310,6 +310,10 @@ func Start(stateDir string, targetHost string, targetPort int, localPort int, cb
 			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 				return tsServer.Dial(ctx, network, addr)
 			},
+			MaxIdleConns:          32,
+			MaxIdleConnsPerHost:   16,
+			IdleConnTimeout:       90 * time.Second,
+			ResponseHeaderTimeout: 60 * time.Second,
 		}
 
 		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -22,6 +22,7 @@ export const movieKeys = {
   watchCalendarAll: () => ['trackers', 'movies', 'watch-calendar'] as const,
   watchCalendar: (startDate: string, endDate: string) =>
     ['trackers', 'movies', 'watch-calendar', startDate, endDate] as const,
+  collectionsSummary: () => ['trackers', 'movies', 'collections-summary'] as const,
   upcomingAll: () => ['trackers', 'movies', 'upcoming'] as const,
   upcoming: (startDate?: string, endDate?: string) =>
     ['trackers', 'movies', 'upcoming', startDate, endDate] as const,

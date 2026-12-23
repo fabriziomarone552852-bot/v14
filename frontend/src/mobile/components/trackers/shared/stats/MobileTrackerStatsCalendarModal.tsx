@@ -40,6 +40,9 @@ export interface MobileTrackerStatsCalendarModalProps {
   totalCount: number;
   unitLabel: string;
   isLoading?: boolean;
+  hasLoadIssue?: boolean;
+  loadIssueMessage?: string | null;
+  onRetryMonth?: () => void;
   goToPrevMonth: () => void;
   goToNextMonth: () => void;
   goToToday: () => void;
@@ -61,6 +64,9 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
   totalCount,
   unitLabel,
   isLoading = false,
+  hasLoadIssue = false,
+  loadIssueMessage,
+  onRetryMonth,
   goToPrevMonth,
   goToNextMonth,
   goToToday,
@@ -158,6 +164,22 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
               <LoadingIcon className="w-3 h-3 animate-spin text-blue-500" />
               <span>Caricamento...</span>
             </span>
+          ) : hasLoadIssue ? (
+            <span
+              data-testid="mobile-calendar-count-issue"
+              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full ml-1 border border-amber-200"
+            >
+              <span>Non caricato</span>
+              {onRetryMonth && (
+                <button
+                  type="button"
+                  onClick={onRetryMonth}
+                  className="underline font-black text-blue-600 active:opacity-70 cursor-pointer"
+                >
+                  Riprova
+                </button>
+              )}
+            </span>
           ) : (
             <span className="text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full ml-1 border border-blue-100">
               {totalCount} {unitLabel}
@@ -184,6 +206,27 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
+        {hasLoadIssue && (
+          <div
+            data-testid="mobile-calendar-load-issue"
+            className="mb-2 px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2.5 shrink-0 shadow-2xs"
+          >
+            <span className="text-xs font-bold text-amber-900 leading-snug">
+              {loadIssueMessage || 'Impossibile caricare le visioni del mese.'}
+            </span>
+            {onRetryMonth && (
+              <button
+                type="button"
+                data-testid="mobile-calendar-retry-btn"
+                onClick={onRetryMonth}
+                className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-extrabold shrink-0 shadow-xs active:scale-95 transition-transform cursor-pointer"
+              >
+                Riprova
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Intestazione Colonne Giorni (L M M G V S D) */}
         <div className="grid grid-cols-7 gap-1.5 pb-1.5 text-center shrink-0">
           {['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((d, i) => (

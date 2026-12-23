@@ -25,6 +25,9 @@ export const SeriesCalendarStatsView: React.FC = () => {
     goToToday,
     setCurrentDate,
     isLoading,
+    hasLoadIssue,
+    loadIssueMessage,
+    retryMonth,
   } = useSeriesWatchCalendar();
 
   const [selectedDay, setSelectedDay] = useState<DayWatchSummary | null>(null);
@@ -94,6 +97,17 @@ export const SeriesCalendarStatsView: React.FC = () => {
               <LoadingIcon className="w-3.5 h-3.5 animate-spin text-blue-500" />
               <span className="text-xs font-bold text-blue-700">Caricamento...</span>
             </div>
+          ) : hasLoadIssue ? (
+            <button
+              type="button"
+              data-testid="desktop-series-calendar-header-retry"
+              onClick={() => {
+                void retryMonth();
+              }}
+              className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg text-xs font-extrabold text-amber-800 whitespace-nowrap cursor-pointer"
+            >
+              <span>Non caricato · Riprova</span>
+            </button>
           ) : (
             <>
               <div className="flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 border border-blue-200 rounded-lg whitespace-nowrap">
@@ -119,6 +133,27 @@ export const SeriesCalendarStatsView: React.FC = () => {
           )
         }
       />
+
+      {hasLoadIssue && (
+        <div
+          data-testid="desktop-calendar-load-issue"
+          className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-3 shrink-0"
+        >
+          <span className="text-xs font-bold text-amber-900">
+            {loadIssueMessage || 'Impossibile caricare le visioni del mese.'}
+          </span>
+          <button
+            type="button"
+            data-testid="desktop-calendar-retry-btn"
+            onClick={() => {
+              void retryMonth();
+            }}
+            className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer shrink-0"
+          >
+            Riprova
+          </button>
+        </div>
+      )}
 
       {/* 2. Griglia Calendario Standardizzata (mostrata sempre anche vuota) */}
       <MediaStatsCalendarGrid

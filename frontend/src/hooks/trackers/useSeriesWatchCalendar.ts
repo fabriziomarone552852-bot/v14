@@ -4,6 +4,7 @@ import {
   getSeriesWatchCalendarQueryOptions,
   useSeriesWatchCalendarQuery,
 } from '@/hooks/queries/useTrackersQueries';
+import { seriesKeys } from '@/hooks/queries/seriesKeys';
 import {
   getFirstDayIndex,
   getDaysInMonth,
@@ -15,6 +16,7 @@ import {
   resolveDisplayedCalendarMonth,
   usePrefetchAdjacentWatchCalendarMonths,
 } from './watchCalendarPrefetchUtils';
+import { useWatchCalendarLoadGuard } from './useWatchCalendarLoadGuard';
 import type { SeriesSummary, TVSeries } from '@/types/trackers';
 
 export interface CalendarWatchItem {
@@ -47,15 +49,17 @@ export interface DayWatchSummary {
 
 export interface UseSeriesWatchCalendarOptions {
   enabled?: boolean;
+  slowTimeoutMs?: number;
 }
 
 export const useSeriesWatchCalendar = (
   optionsOrInitialSeries?: UseSeriesWatchCalendarOptions | ReadonlyArray<SeriesSummary | TVSeries>
 ) => {
-  const enabled =
+  const parsedOptions =
     optionsOrInitialSeries && !Array.isArray(optionsOrInitialSeries)
-      ? ((optionsOrInitialSeries as UseSeriesWatchCalendarOptions).enabled ?? true)
-      : true;
+      ? (optionsOrInitialSeries as UseSeriesWatchCalendarOptions)
+      : undefined;
+  const enabled = parsedOptions?.enabled ?? true;
 
   const [currentDate, setCurrentDate] = useState<Date>(() => {
     const now = new Date();
@@ -69,20 +73,44 @@ export const useSeriesWatchCalendar = (
     [year, month]
   );
 
+  const monthQueryKey = useMemo(
+    () => seriesKeys.watchCalendar(monthStartStr, monthEndStr),
+    [monthStartStr, monthEndStr]
+  );
+
   const {
     data: calendarItems = [],
     isPending,
+    isFetching,
     isPlaceholderData,
+    isError,
+    isPaused,
+    fetchStatus,
+    refetch,
   } = useSeriesWatchCalendarQuery(monthStartStr, monthEndStr, enabled);
+
+  const loadGuard = useWatchCalendarLoadGuard({
+    enabled,
+    queryKey: monthQueryKey,
+    isPending,
+    isFetching,
+    isPlaceholderData,
+    isError,
+    isPaused: isPaused || fetchStatus === 'paused',
+    refetch,
+    slowTimeoutMs: parsedOptions?.slowTimeoutMs,
+  });
+
+  const canPrefetchNeighbors =
+    enabled && !isPending && !isPlaceholderData && !loadGuard.hasLoadIssue;
 
   usePrefetchAdjacentWatchCalendarMonths(
     year,
     month,
-    enabled,
+    canPrefetchNeighbors,
     getSeriesWatchCalendarQueryOptions
   );
 
-  const isMonthLoading = enabled && (isPending || isPlaceholderData);
   const { gridYear, gridMonth } = resolveDisplayedCalendarMonth(
     year,
     month,
@@ -199,7 +227,11 @@ export const useSeriesWatchCalendar = (
     goToPrevMonth,
     goToNextMonth,
     goToToday,
-    isLoading: isMonthLoading,
+    isLoading: loadGuard.isLoading,
+    hasLoadIssue: loadGuard.hasLoadIssue,
+    loadIssueReason: loadGuard.loadIssueReason,
+    loadIssueMessage: loadGuard.loadIssueMessage,
+    retryMonth: loadGuard.retryMonth,
     isPlaceholderData,
   };
 };

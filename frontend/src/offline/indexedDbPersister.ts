@@ -57,6 +57,7 @@ const VOLATILE_TRACKER_SEGMENTS = new Set<string>([
   'tag-reviews',
   'full-stats',
   'watch-calendar',
+  'collections-summary',
 ]);
 
 export function shouldPersistQuery(query: Query): boolean {
