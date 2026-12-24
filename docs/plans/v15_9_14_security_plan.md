@@ -268,8 +268,12 @@ ls -lh /opt/docker-apps/vita/backups/pre_v15_9_14.dump
    - *Modifica privilegio applicazione*: lascia attivo **solo `Microsoft Networking (SMB)`** (deseleziona File Station, FTP, WebDAV, ecc.).
 3. Sempre in *Utenti → `admin` → Modifica password Account*: **cambia la password dell'utente `admin` del QNAP** (poiché la vecchia era nella cronologia Git). Da questo momento la password `admin` del QNAP **non verrà mai salvata su nessun server**.
 
-#### Passo 3 — Creazione ruoli PostgreSQL `vita_app`, `vita_readonly` e `postgre NOLOGIN` *(PowerShell sul PC, 0s fermo)*
+#### Passo 3 — Creazione/riallineamento idempotente ruoli PostgreSQL `vita_app`, `vita_readonly` e `postgre NOLOGIN` *(PowerShell sul PC, 0s fermo)*
 ```powershell
+# (Opzionale, 100% sola lettura) Ispezione stato attuale ruoli/owner prima o dopo il Passo 3:
+C:\Users\Fabrizio\AppData\Local\Programs\Python\Python314\python.exe -m backend.scripts.inspect_prod_db_state_v15_9_14
+
+# Setup/riallineamento idempotente (rilanciabile in sicurezza con le stesse password):
 C:\Users\Fabrizio\AppData\Local\Programs\Python\Python314\python.exe -m backend.scripts.setup_prod_db_roles_v15_9_14
 ```
 - Chiede con `getpass` (invisibile) la password attuale di `"PostGre"`, la nuova password di `vita_app` e quella di `vita_readonly`, stampa l'anteprima SQL con `***` e attende `SI`.

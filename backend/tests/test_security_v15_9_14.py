@@ -224,3 +224,77 @@ def test_notify_backup_failure_creates_permanent_system_alert_for_superusers(tmp
     finally:
         db.close()
         eng.dispose()
+
+
+def test_exec_raw_sql_bypasses_psycopg_percent_placeholder_parsing():
+    """
+    Regressione bug Passo 3 [2/5] (`ProgrammingError: only '%s', '%b', '%t' are allowed as placeholders, got '%I'`):
+    `exec_raw_sql` deve invocare `cur.execute(sql)` con UN SOLO argomento (senza `params`),
+    cosi' psycopg v3 non attiva mai il parser dei `%` ne' su DDL ne' su password contenenti `%I` o `%s`.
+    """
+    from backend.scripts.prod_db_roles_helpers import exec_raw_sql
+
+    recorded_calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
+
+    class _StrictPsycopgLikeCursor:
+        def close(self) -> None:
+            pass
+
+        def execute(self, *args: object, **kwargs: object) -> None:
+            recorded_calls.append((args, kwargs))
+            # Simula il comportamento esatto di psycopg v3: se riceve `params` (anche `()`),
+            # effettua il parsing dei `%` e fallisce su `%I`!
+            if len(args) > 1 or "params" in kwargs:
+                sql_str = str(args[0])
+                if "%I" in sql_str or "%x" in sql_str:
+                    raise RuntimeError("only '%s', '%b', '%t' are allowed as placeholders, got '%I'")
+
+    class _FakeDbapiConn:
+        def cursor(self) -> _StrictPsycopgLikeCursor:
+            return _StrictPsycopgLikeCursor()
+
+    class _FakeProxiedConn:
+        dbapi_connection = _FakeDbapiConn()
+
+    class _FakeSAConn:
+        connection = _FakeProxiedConn()
+
+    sql_with_percent = "ALTER ROLE vita_app WITH LOGIN PASSWORD 'Tricky%I_%x_%s$Pwd''2026'"
+    exec_raw_sql(_FakeSAConn(), sql_with_percent)  # type: ignore[arg-type]
+    assert len(recorded_calls) == 1
+    args_passed, kwargs_passed = recorded_calls[0]
+    assert args_passed == (sql_with_percent,)
+    assert kwargs_passed == {}
+
+
+def test_sqlalchemy2_autobegin_rollback_before_explicit_begin_and_readonly_helper(tmp_path: Path):
+    """
+    Regressione bug Passo 3 [4/5] (`InvalidRequestError` su `conn.begin()` dopo `conn.execute(...)` in SQLAlchemy 2.0)
+    e verifica helper sola lettura di `inspect_prod_db_state_v15_9_14`.
+    """
+    from sqlalchemy import create_engine, text
+    from backend.scripts.prod_db_roles_helpers import exec_raw_sql
+
+    eng = create_engine(f"sqlite:///{tmp_path / 'autobegin_probe.sqlite'}")
+    try:
+        with eng.connect() as conn:
+            conn.execute(text("CREATE TABLE config (key TEXT PRIMARY KEY, value TEXT)"))
+            conn.commit()
+
+        with eng.connect() as conn:
+            cnt = int(conn.execute(text("SELECT COUNT(*) FROM config")).scalar_one())
+            assert cnt == 0
+            assert conn.in_transaction() is True
+            # Senza conn.rollback(), conn.begin() solleva InvalidRequestError in SQLAlchemy 2.0
+            conn.rollback()
+            assert conn.in_transaction() is False
+            tx = conn.begin()
+            try:
+                exec_raw_sql(conn, "INSERT INTO config (key, value) VALUES ('__probe__', 'ok')")
+            finally:
+                tx.rollback()
+            still_zero = int(conn.execute(text("SELECT COUNT(*) FROM config")).scalar_one())
+            assert still_zero == 0
+    finally:
+        eng.dispose()
+

@@ -11,8 +11,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-PROD_HOST = "192.168.11.15"
-PROD_PORT = 5432
+PROD_HOST = os.environ.get("VITA_PG_HOST", "192.168.11.15")
+PROD_PORT = int(os.environ.get("VITA_PG_PORT", "5432"))
 PROD_DB = "family-smart"
 TEST_DB = "test-smart"
 ADMIN_USER = "PostGre"

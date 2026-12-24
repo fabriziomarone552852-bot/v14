@@ -108,10 +108,19 @@ def run_verification(*, app_root: Path = Path("/app")) -> int:
         unowned_cnt = int(
             db.execute(
                 text(
-                    "SELECT COUNT(*) FROM pg_catalog.pg_class c "
-                    "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
-                    "WHERE n.nspname = 'public' AND c.relkind IN ('r','p','S','v','m') "
-                    "AND pg_catalog.pg_get_userbyid(c.relowner) <> 'vita_app'"
+                    "SELECT "
+                    "(SELECT COUNT(*) FROM pg_catalog.pg_class c "
+                    " JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                    " WHERE n.nspname = 'public' AND c.relkind IN ('r','p','S','v','m') "
+                    " AND pg_catalog.pg_get_userbyid(c.relowner) <> 'vita_app') + "
+                    "(SELECT COUNT(*) FROM pg_catalog.pg_proc p "
+                    " JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace "
+                    " WHERE n.nspname = 'public' "
+                    " AND pg_catalog.pg_get_userbyid(p.proowner) <> 'vita_app' "
+                    " AND NOT EXISTS ("
+                    "     SELECT 1 FROM pg_catalog.pg_depend dep "
+                    "     WHERE dep.classid = 'pg_proc'::regclass AND dep.objid = p.oid AND dep.deptype = 'e'"
+                    " ))"
                 )
             ).scalar_one()
         )
