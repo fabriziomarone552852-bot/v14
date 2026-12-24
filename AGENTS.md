@@ -127,7 +127,9 @@ Quando l'utente scrive **"fine"** (o frasi equivalenti come *"abbiamo finito"*, 
      - Usare `alembic-test.bat` per generare e testare le migrazioni sull'ambiente di test (`test-smart`).
      - In produzione (Proxmox), le migrazioni vengono applicate esclusivamente dal container backend in fase di deploy (`deploy_proxmox.sh` / entrypoint container): non lanciare mai migrazioni verso il vecchio NAS QNAP dismesso (`alembic-prod.bat`).
    - **Sicurezza Segreti, Piani & Flusso Git su `main` (Senza Worktree)**:
+     - **Zero Segreti nei File Tracciati da Git**: **mai scrivere password, token, chiavi API o chiavi private in file tracciati da Git** (né in `docker-compose*.yml`, script `.sh`/`.ps1`/`.bat`, `alembic*.ini`, codice o `docs/`). I segreti reali vanno **esclusivamente** in file `.env` locali ignorati da `.gitignore` oppure in `/opt/vita/.env` (`chmod 600`) sul server; nei file tracciati usare **solo `${NOME_VARIABILE}`** e valori finti (`CHANGE_ME_...`) in `.env.example`.
      - **Mai scrivere password o segreti in chiaro** nelle risposte in chat, nei report/artefatti o nei file in `docs/` (usare sempre `***`).
+     - **Scansione Obbligatoria dei Segreti prima di ogni `"PRONTO PER LA BUILD"`**: prima di scrivere `"PRONTO PER LA BUILD"`, l'assistente deve eseguire obbligatoriamente la scansione dei segreti sui file del repository (`python scripts/scan_secrets.py --all-tracked`, affiancata dal controllo pre-commit `.githooks/pre-commit` / `.gitleaks.toml`) e verificare che restituisca `0` segreti.
      - **Piani e documenti sempre nel progetto**: salvare sempre tutti i piani progettuali e i documenti di analisi all'interno della cartella del progetto in `docs/plans/` (mai lasciarli solo nella cartella interna dell'assistente).
      - **Lavoro sempre nella cartella principale su `main` (niente `git worktree`)**:
        - Si lavora sempre e solo nella cartella principale (`c:\Users\Fabrizio\Desktop\app\smart\v14`), sul branch `main`.

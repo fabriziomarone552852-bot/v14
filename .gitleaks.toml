@@ -1,0 +1,31 @@
+title = "Vita Repository Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "vita-database-url-password"
+description = "Database connection URL with embedded password (non-placeholder)"
+regex = '''(?:postgresql(?:\+psycopg|\+psycopg2)?|mysql|mariadb|redis|mongodb(?:\+srv)?)://[^:\s'\"`]+:([^@\s'\"`$]{4,})@[^\s'\"`]+'''
+secretGroup = 1
+
+[[rules]]
+id = "vita-forbidden-secret-files"
+description = "Forbidden credential, keystore or backup dump file in Git"
+path = '''(?:^|/)(?:\.env(?:\.(?!example$).+)?|firebase-service-account\.json|.*firebase-adminsdk.*\.json|client_secret.*\.json|credentials\.json|token\.json|.*\.(?:keystore|jks|p12|pem|dump)|backups/.*)$'''
+
+[allowlist]
+description = "Allow dummy examples, synthetic test fixtures and public Android Firebase client config"
+paths = [
+  '''(?:^|/)\.env\.example$''',
+  '''^frontend/android/app/google-services\.json$''',
+  '''(^|/)test_.*\.py$''',
+  '''.*\.(?:test|spec)\.tsx?$''',
+]
+regexes = [
+  '''CHANGE_ME''',
+  '''LA_TUA_PASSWORD''',
+  '''DISABLED_QNAP_USE_PROXMOX''',
+  '''dev-only-insecure-secret-key''',
+  '''\$\{[A-Z0-9_]+''',
+]

@@ -99,3 +99,13 @@ client_secret*.json
 # =========================
 firebase-service-account.json
 *firebase-adminsdk*.json
+
+# =========================
+# Keystores, Certificates & DB Backups
+# =========================
+*.keystore
+*.jks
+*.p12
+*.pem
+*.dump
+backups/

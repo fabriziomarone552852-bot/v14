@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Blindatura Sicurezza Server, Segreti in /opt/vita, Ruoli PostgreSQL a Minimo Privilegio & /health',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Rimossi tutti i segreti dai file tracciati da Git e dalle immagini Docker, centralizzandoli sul server in `/opt/vita/` con permessi `600`.',
       'Introdotti su PostgreSQL 17 i ruoli dedicati non-superuser `vita_app` (minimo privilegio per l\'app) e `vita_readonly` (sola lettura per backup e diagnosi), più l\'endpoint `/health` con chiusura di `/docs` in produzione.',

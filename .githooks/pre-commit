@@ -1,0 +1,33 @@
+#!/bin/sh
+# Hook Git pre-commit automatico (attivo sia da terminale sia dal tasto Commit di VS Code).
+# 1) Esegue lo scanner Python integrato `scripts/scan_secrets.py --staged` (sempre disponibile, <0.2s, valori oscurati con ***).
+# 2) Se sul sistema e' installato anche `gitleaks`, esegue in aggiunta `gitleaks protect --staged --redact`.
+
+set -e
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+PYTHON_BIN=""
+if [ -x "/c/Users/Fabrizio/AppData/Local/Programs/Python/Python314/python.exe" ]; then
+    PYTHON_BIN="/c/Users/Fabrizio/AppData/Local/Programs/Python/Python314/python.exe"
+elif command -v python3 >/dev/null 2>&1; then
+    PYTHON_BIN="python3"
+elif command -v python >/dev/null 2>&1; then
+    PYTHON_BIN="python"
+elif command -v py >/dev/null 2>&1; then
+    PYTHON_BIN="py"
+fi
+
+if [ -z "$PYTHON_BIN" ]; then
+    echo "[BLOCCO PRE-COMMIT] Python non trovato nel PATH: impossibile verificare l'assenza di segreti." >&2
+    exit 1
+fi
+
+"$PYTHON_BIN" "$REPO_ROOT/scripts/scan_secrets.py" --staged
+
+if command -v gitleaks >/dev/null 2>&1; then
+    gitleaks protect --staged --redact --no-banner --config "$REPO_ROOT/.gitleaks.toml"
+fi
+
+exit 0
