@@ -242,9 +242,9 @@ def scan_staged() -> list[SecretFinding]:
     return findings
 
 
-def scan_all_tracked() -> tuple[list[SecretFinding], list[str]]:
+def scan_all_tracked(*, strict_legacy: bool = False) -> tuple[list[SecretFinding], list[SecretFinding]]:
     findings: list[SecretFinding] = []
-    legacy_warnings: list[str] = []
+    legacy_findings: list[SecretFinding] = []
     ls_proc = subprocess.run(
         ["git", "ls-files"],
         cwd=str(REPO_ROOT),
@@ -258,19 +258,19 @@ def scan_all_tracked() -> tuple[list[SecretFinding], list[str]]:
         norm = rel.strip().replace("\\", "/")
         if not norm:
             continue
-        if norm in LEGACY_TRACKED_ALLOWLIST or norm.startswith("backups/"):
-            legacy_warnings.append(norm)
-            continue
+        is_legacy = norm in LEGACY_TRACKED_ALLOWLIST or norm.startswith("backups/")
+        target_bucket = findings if (strict_legacy or not is_legacy) else legacy_findings
+
         fp_hit = check_forbidden_path(norm)
         if fp_hit:
-            findings.append(fp_hit)
+            target_bucket.append(fp_hit)
             continue
         full_p = REPO_ROOT / norm
         if not full_p.is_file() or full_p.suffix.lower() in binary_exts:
             continue
         for idx, ln in enumerate(full_p.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
-            findings.extend(scan_line(norm, idx, ln))
-    return findings, legacy_warnings
+            target_bucket.extend(scan_line(norm, idx, ln))
+    return findings, legacy_findings
 
 
 def _print_block_report(findings: list[SecretFinding], *, mode_label: str) -> None:
@@ -296,6 +296,11 @@ def main(argv: list[str] | None = None) -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--staged", action="store_true", help="Controlla solo le modifiche in staging (pre-commit).")
     group.add_argument("--all-tracked", action="store_true", help="Controlla tutti i file tracciati in Git.")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Con --all-tracked, blocca (exit 1) anche i file storici preesistenti in LEGACY_TRACKED_ALLOWLIST / backups/.",
+    )
     args = parser.parse_args(argv)
 
     if args.staged:
@@ -305,16 +310,23 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         return 0
 
-    findings, legacy = scan_all_tracked()
+    findings, legacy_findings = scan_all_tracked(strict_legacy=bool(args.strict))
     if findings:
-        _print_block_report(findings, mode_label="--all-tracked")
+        _print_block_report(findings, mode_label="--all-tracked --strict" if args.strict else "--all-tracked")
         return 1
     print("[Scan Segreti] OK: 0 nuovi segreti nei file tracciati da Git.")
-    if legacy:
+    if legacy_findings:
+        backups_cnt = sum(1 for lf in legacy_findings if lf.file_path.startswith("backups/"))
+        other_legacy = [lf for lf in legacy_findings if not lf.file_path.startswith("backups/")]
         print(
-            f"[Scan Segreti] Nota: {len(legacy)} file storici preesistenti ancora nell'indice Git "
-            "(smartagenda.keystore / build.gradle INFRA-008 e backups/ -> vedi git rm --cached)."
+            f"[Scan Segreti] Avviso legacy preesistenti (esclusi da exit 1 in LEGACY_TRACKED_ALLOWLIST / backups/ "
+            f"finche' non sganciati con git rm --cached / INFRA-008 — usa --strict per bloccare anche questi):"
         )
+        for lf in other_legacy:
+            loc = f"{lf.file_path}:{lf.line_no}" if lf.line_no > 0 else lf.file_path
+            print(f"  - [{lf.rule}] in {loc} -> {lf.redacted_preview}")
+        if backups_cnt:
+            print(f"  - [File vietato in Git: Cartella backups/] backups/* ({backups_cnt} file tracciati)")
     return 0
 
 
