@@ -13,6 +13,7 @@ from .repository import SystemBootRepository
 from .schemas import BootStatus
 
 BOOT_PUBLIC_PATHS = {
+    "/health",
     "/api/system-boot/status",
     "/api/system-boot/run",
     "/api/system-boot/metadata/init",

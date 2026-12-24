@@ -34,14 +34,15 @@ if (Test-Path $targetChangelog) {
     }
 }
 
-# Auto-sincronizzazione di public/version.json
+# Auto-sincronizzazione di public/version.json (nuovo APK pubblicato: allinea version e apkVersion)
 $versionJsonPath = Join-Path $frontendDir "public\version.json"
 if (Test-Path $versionJsonPath) {
     try {
         $vJson = Get-Content $versionJsonPath -Raw | ConvertFrom-Json
-        $vJson.version = $appVersion
-        if ($vJson.PSObject.Properties['apkVersion']) {
-            $vJson.PSObject.Properties.Remove('apkVersion')
+        $vJson | Add-Member -NotePropertyName "version" -NotePropertyValue $appVersion -Force
+        $vJson | Add-Member -NotePropertyName "apkVersion" -NotePropertyValue $appVersion -Force
+        if (!($vJson.PSObject.Properties['serverVersion'])) {
+            $vJson | Add-Member -NotePropertyName "serverVersion" -NotePropertyValue $appVersion -Force
         }
         [System.IO.File]::WriteAllText($versionJsonPath, ($vJson | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))
     } catch {}

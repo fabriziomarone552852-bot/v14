@@ -3,11 +3,30 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.14',
+    version: '15.9.14',
+    date: 'Dicembre 2026',
+    title: 'Blindatura Sicurezza Server, Segreti in /opt/vita, Ruoli PostgreSQL a Minimo Privilegio & /health',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Rimossi tutti i segreti dai file tracciati da Git e dalle immagini Docker, centralizzandoli sul server in `/opt/vita/` con permessi `600`.',
+      'Introdotti su PostgreSQL 17 i ruoli dedicati non-superuser `vita_app` (minimo privilegio per l\'app) e `vita_readonly` (sola lettura per backup e diagnosi), più l\'endpoint `/health` con chiusura di `/docs` in produzione.',
+    ],
+    features: [],
+    improvements: [
+      'Gestione Segreti & Immagini Pulite (`INFRA-003`, `INFRA-006`): spostate tutte le credenziali e chiavi API da `docker-compose.proxmox.yml` e `auto_backup.sh` in `/opt/vita/.env` (`chmod 600`), montato in sola lettura `/opt/vita/firebase-service-account.json`, aggiunto `.env.example` ed esclusi tutti i file `.env*` e Firebase da `.dockerignore` con verifica automatica in fase di build.',
+      'Ruoli PostgreSQL 17 a Minimo Privilegio (`INFRA-005`): separato l\'utente applicativo non-superuser `vita_app` (proprietario del solo schema `public` di `family-smart`) dall\'account amministrativo `"PostGre"`, aggiunto il ruolo `vita_readonly` (`default_transaction_read_only = on`) e disabilitato il login sul ruolo inutilizzato `postgre` minuscolo.',
+      'Controllo Salute & Superficie API (`INFRA-007`): nuovo endpoint pubblico leggero `GET /health` (`SELECT 1` non cachabile) usato da `deploy_proxmox.sh` e `rollback_proxmox.sh`, disattivazione automatica di `/docs`, `/redoc` e `/openapi.json` quando `APP_ENV=prod` e supporto a `apkVersion` invariata nei rilasci solo-server (`deploy_build_pc.ps1`) per non mostrare falsi popup di aggiornamento APK.',
+    ],
+    fixes: [],
+  },
+  {
     id: 'v15.9.13.2',
     version: '15.9.13.2',
     date: 'Dicembre 2026',
     title: 'Fix Blocco Calendario Visioni Film su APK Android & Guardia Riprova',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Risolto il blocco su "Caricamento..." del Calendario Visioni Film sull\'app Android (APK) causato dalla saturazione delle connessioni locali da parte del riepilogo Saghe & Collezioni.',

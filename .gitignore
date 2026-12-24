@@ -21,10 +21,13 @@ backend/env/
 # Env files (non versionate, usare .env.example per riferimento)
 backend/.env
 backend/.env.*
+!backend/.env.example
 frontend/.env
 frontend/.env.*
+!frontend/.env.example
 .env
 .env.*
+!.env.example
 
 # =========================
 # React / Vite frontend

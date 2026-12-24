@@ -72,6 +72,14 @@ class Settings(BaseSettings):
     big_book_api_key: SecretStr | None = None
 
     firebase_credentials_path: str = "firebase-service-account.json"
+    enable_api_docs: bool | None = None
+
+    @property
+    def docs_enabled(self) -> bool:
+        """Abilita /docs, /redoc e /openapi.json in dev/test; li chiude di default in prod."""
+        if self.enable_api_docs is not None:
+            return bool(self.enable_api_docs)
+        return self.app_env != "prod"
 
     @field_validator("database_url")
     @classmethod

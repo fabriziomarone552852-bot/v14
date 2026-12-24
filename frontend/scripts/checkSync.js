@@ -55,12 +55,30 @@ try {
     console.log(`✅ [VERSIONING] Allineato: package.json e ${resolvedChangelogFile} concordano su v${currentVersion}`);
   }
 
-  // Controllo public/version.json
+  // Controllo public/version.json (supporta rilasci solo-server con apkVersion invariata senza popup APK)
   if (fs.existsSync(versionJsonPath)) {
     const vJson = readJsonSafely(versionJsonPath);
-    if (vJson.version !== currentVersion) {
+    if (typeof vJson.apkVersion === 'string' && vJson.apkVersion.trim().length > 0) {
+      const pinnedApk = vJson.apkVersion.trim();
+      let dirty = false;
+      if (vJson.version !== pinnedApk) {
+        vJson.version = pinnedApk;
+        dirty = true;
+      }
+      if (vJson.serverVersion !== currentVersion) {
+        vJson.serverVersion = currentVersion;
+        dirty = true;
+      }
+      if (dirty) {
+        fs.writeFileSync(versionJsonPath, JSON.stringify(vJson, null, 4), 'utf8');
+        console.log(`✅ [VERSIONING] public/version.json sincronizzato (serverVersion=v${currentVersion}, apkVersion=v${pinnedApk})`);
+      } else {
+        console.log(`✅ [VERSIONING] public/version.json OK (serverVersion=v${currentVersion}, apkVersion=v${pinnedApk})`);
+      }
+    } else if (vJson.version !== currentVersion) {
       console.warn(`⚠️ [VERSIONING] public/version.json ha v${vJson.version} anziché v${currentVersion}. Aggiornamento automatico in corso...`);
       vJson.version = currentVersion;
+      vJson.serverVersion = currentVersion;
       fs.writeFileSync(versionJsonPath, JSON.stringify(vJson, null, 4), 'utf8');
       console.log(`✅ [VERSIONING] public/version.json sincronizzato a v${currentVersion}`);
     }

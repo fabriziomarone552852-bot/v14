@@ -55,17 +55,16 @@ if (Test-Path $targetChangelog) {
     }
 }
 
-# Sincronizzazione automatica di public/version.json
+# Sincronizzazione automatica di public/version.json (build completa: allinea version, apkVersion e serverVersion)
 $versionJsonPath = Join-Path $frontendDir "public\version.json"
 if (Test-Path $versionJsonPath) {
     try {
         $vJson = Get-Content $versionJsonPath -Raw | ConvertFrom-Json
-        $vJson.version = $appVersion
-        if ($vJson.PSObject.Properties['apkVersion']) {
-            $vJson.PSObject.Properties.Remove('apkVersion')
-        }
+        $vJson | Add-Member -NotePropertyName "version" -NotePropertyValue $appVersion -Force
+        $vJson | Add-Member -NotePropertyName "apkVersion" -NotePropertyValue $appVersion -Force
+        $vJson | Add-Member -NotePropertyName "serverVersion" -NotePropertyValue $appVersion -Force
         [System.IO.File]::WriteAllText($versionJsonPath, ($vJson | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))
-        Write-Host "Allineato version.json alla versione v$appVersion" -ForegroundColor Green
+        Write-Host "Allineato version.json (version/apkVersion/serverVersion) alla versione v$appVersion" -ForegroundColor Green
     } catch {}
 }
 
@@ -91,9 +90,9 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-# Smoke test avvio Backend nel container
-Write-Host "Verifica automatica integrità e avvio Backend nel container..." -ForegroundColor Cyan
-docker run --rm -e DATABASE_URL="sqlite:///:memory:" -e APP_ENV=dev vxame14_backend:latest python -c "import backend.main; print('[OK] Modulo Backend FastAPI avviato e validato!')"
+# Smoke test avvio Backend + verifica assenza file segreti nell'immagine (INFRA-006)
+Write-Host "Verifica automatica integrità e assenza segreti nell'immagine Backend..." -ForegroundColor Cyan
+docker run --rm -e DATABASE_URL="sqlite:///:memory:" -e APP_ENV=dev vxame14_backend:latest python -c "import pathlib, backend.main; root = pathlib.Path('/app'); leaked = [str(p) for p in list(root.glob('.env*')) + list(root.glob('backend/.env*')) + list(root.glob('frontend/.env*')) + list(root.glob('*firebase*.json')) if not p.name.endswith('.example')]; assert not leaked, f'SEGRETI NELL IMMAGINE: {leaked}'; print('[OK] Modulo Backend FastAPI avviato, validato e 0 segreti nell immagine!')"
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[ERRORE CRITICO] Il container Backend non riesce ad importare backend.main! Impossibile proseguire." -ForegroundColor Red
     exit 1

@@ -7,8 +7,8 @@ Questo documento traccia l'architettura attiva di **Vita** su **Proxmox** (migra
 ## ✅ Stato Attuale: Proxmox Operativo in Produzione
 
 1. **Ambiente di Produzione Attivo**: Il nuovo **server Proxmox** (`192.168.11.19`) è il server di produzione primario operativo per Web e App Android (via Tailscale `smartagenda.tailf3b58c.ts.net`):
-   - LXC App Python / Docker: `192.168.11.14:8181` (`http://192.168.11.14:8181`)
-   - LXC PostgreSQL 17: `192.168.11.15:5432` — ospita `"family-smart"` (produzione, utente `"PostGre"`) e `"test-smart"` (ambiente di test isolato, proprietario esclusivo `vita_test` non-superuser). Su entrambi i database è attivo **`REVOKE CONNECT, TEMPORARY ON DATABASE ... FROM PUBLIC`**: `vita_test` non ha alcun accesso a `"family-smart"`, e **ogni futuro ruolo PostgreSQL** (es. l'utente di sola lettura `INFRA-005`) dovrà ricevere un **`GRANT CONNECT ON DATABASE "family-smart" TO <ruolo>;`** esplicito.
+   - LXC App Python / Docker: `192.168.11.14:8181` (`http://192.168.11.14:8181`) — legge tutti i segreti da **`/opt/vita/.env`** (`chmod 600`) e monta in sola lettura **`/opt/vita/firebase-service-account.json`** (`chmod 600`); `/health` è attivo per i controlli di deploy, mentre `/docs`, `/redoc` e `/openapi.json` sono chiusi in produzione (`APP_ENV=prod`).
+   - LXC PostgreSQL 17: `192.168.11.15:5432` — ospita `"family-smart"` (produzione: utente applicativo non-superuser **`vita_app`** proprietario dello schema `public`, utente diagnostico **`vita_readonly`** con `default_transaction_read_only = on`, e account solo-DBA **`"PostGre"`** con password separata; ruolo inutilizzato `postgre` minuscolo in `NOLOGIN`) e `"test-smart"` (ambiente di test isolato, proprietario esclusivo **`vita_test`** non-superuser). Su tutti i database è attivo **`REVOKE CONNECT, TEMPORARY ON DATABASE ... FROM PUBLIC`**: i ruoli non possono attraversare i confini del proprio database, nessuna migrazione Alembic può usare istruzioni riservate a `SUPERUSER` (es. `CREATE EXTENSION`), e ogni futuro ruolo dovrà ricevere un **`GRANT CONNECT`** esplicito.
    - LXC Tailscale Gateway: `192.168.11.16` (con inoltro porte `8181`/`8000` verso `192.168.11.14`)
 2. **Ruolo NAS QNAP (`192.168.11.20`)**: Vecchio server dismesso dalla produzione e mantenuto come nodo di **replica esterna per i backup automatici** (strategia 3-2-1).
 
@@ -25,7 +25,7 @@ bash deploy_proxmox.sh
 ### 💾 Gestione Spazio Disco LXC (17 GB), Pulizia Immagini & Comando di Emergenza
 Il disco rootfs dell'LXC applicativo (`192.168.11.14`, LXC 103) ha una capienza di **17 GB**. Per evitare errori `"disk quota exceeded"` durante `docker load`, `deploy_proxmox.sh` applica tre protezioni automatiche:
 1. ** Guardia iniziale (`[1/5]`, soglia 3,00 GB)**: prima di toccare cartelle, tag o container, controlla lo spazio libero sia su `/` sia su `/var/lib/docker`. Se uno dei due ha **meno di 3,00 GB liberi**, lo script si ferma immediatamente lasciando attiva l'app corrente.
-2. **Pulizia automatica sicura post-deploy**: solo **dopo** un deploy riuscito (`HTTP 200` su `/docs`), esegue **`docker image prune -f`** per rimuovere unicamente le vecchie immagini `<none>` senza tag (generate dai cicli precedenti), mantenendo sempre intatte le 4 immagini taggate `vxame14_backend:latest`, `vxame14_backend:previous`, `vxame14_frontend:latest` e `vxame14_frontend:previous`.
+2. **Pulizia automatica sicura post-deploy**: solo **dopo** un deploy riuscito (`HTTP 200` su `/health`), esegue **`docker image prune -f`** per rimuovere unicamente le vecchie immagini `<none>` senza tag (generate dai cicli precedenti), mantenendo sempre intatte le 4 immagini taggate `vxame14_backend:latest`, `vxame14_backend:previous`, `vxame14_frontend:latest` e `vxame14_frontend:previous`.
 3. **Riepilogo spazio residuo**: a fine deploy stampa sempre **`df -h /`**.
 
 > 🚨 **Comando di Emergenza in caso di Disco Pieno (`< 3 GB` liberi o errore `scp` / `disk quota exceeded`)**:  
@@ -63,7 +63,7 @@ Output atteso (`< 1 s`):
 
 Ogni esecuzione di `deploy_proxmox.sh` salva automaticamente i container in uso sotto i tag `vxame14_backend:previous` e `vxame14_frontend:previous` prima di caricare i nuovi `.tar`.  
 Per tornare subito alla versione precedente dall'LXC App (`192.168.11.14`), spostarsi nella cartella dell'app (`/opt/docker-apps/vita`) ed eseguire `bash rollback_proxmox.sh`.  
-Lo script ripristina `:previous` come `:latest`, riavvia i container e verifica `/docs` senza toccare il database (il backend precedente si avvia automaticamente in modalità `[BOOT][COMPAT]`).
+Lo script ripristina `:previous` come `:latest`, riavvia i container continuando a usare `/opt/vita/.env` e verifica `/health` (con fallback automatico su `/system/version` se l'immagine `:previous` è antecedente alla `v15.9.14`) senza toccare il database (il backend precedente si avvia automaticamente in modalità `[BOOT][COMPAT]`).
 
 ---
 

@@ -34,6 +34,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/auth': apiProxyConfig,
+      '/health': apiProxyConfig,
       '/users': apiProxyConfig,
       '/tasks': apiProxyConfig,
       '/events': apiProxyConfig,

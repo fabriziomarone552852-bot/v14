@@ -4,6 +4,8 @@ import { APP_VERSION } from '@/data/changelogData';
 
 export interface RemoteVersionInfo {
   version: string;
+  apkVersion?: string;
+  serverVersion?: string;
   driveUrl: string;
   notes?: string;
 }
@@ -81,16 +83,17 @@ export async function checkAppUpdate(ignoreDismissed = false): Promise<VersionCh
     }
 
     const data = (await response.json()) as RemoteVersionInfo;
-    if (!data || !data.version) {
+    const remoteApkVersion = (data?.apkVersion || data?.version || '').trim();
+    if (!data || !remoteApkVersion) {
       return null;
     }
 
-    const hasUpdate = isVersionNewer(data.version, APP_VERSION);
+    const hasUpdate = isVersionNewer(remoteApkVersion, APP_VERSION);
 
     // Se l'utente ha già cliccato "Più tardi" in questa sessione per questa specifica versione
     if (hasUpdate && !ignoreDismissed) {
       const dismissed = sessionStorage.getItem(SESSION_DISMISSED_KEY);
-      if (dismissed === data.version) {
+      if (dismissed === remoteApkVersion) {
         return null;
       }
     }
@@ -98,7 +101,7 @@ export async function checkAppUpdate(ignoreDismissed = false): Promise<VersionCh
     return {
       hasUpdate,
       currentVersion: APP_VERSION,
-      remoteVersion: data.version,
+      remoteVersion: remoteApkVersion,
       driveUrl: data.driveUrl || 'https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing',
       notes: data.notes
     };

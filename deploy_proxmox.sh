@@ -1,16 +1,17 @@
 #!/bin/bash
 # ==========================================================================
 #  Vita (VxAme14) - Script di Deploy Zero-Downtime su Server Proxmox
-#  Posizione suggerita: /opt/docker-apps/vita/deploy_proxmox.sh (o /opt/vita/)
+#  Posizione: /opt/docker-apps/vita/deploy_proxmox.sh
 #
 #  Uso: bash deploy_proxmox.sh
-#  Flusso sicuro (v15.9.10.1+):
-#    [1/5] Verifica spazio libero (>= 3 GB su / e /var/lib/docker), file .tar e Compose
+#  Flusso sicuro (v15.9.14+):
+#    [1/5] Verifica spazio libero (>= 3 GB), /opt/vita/.env (600),
+#          /opt/vita/firebase-service-account.json (600), file .tar e Compose
 #    [2/5] Caricamento nuovi .tar e salvataggio immagini precedenti con tag :previous
 #    [3/5] Pre-flight DB & Migrazione Alembic in container one-shot (--migrate-only)
 #          PRIMA di spegnere il vecchio vita_backend (se fallisce: zero disservizio!)
 #    [4/5] Aggiornamento servizi con docker compose up -d --remove-orphans
-#    [5/5] Health check HTTP su http://127.0.0.1:8000/docs + pulizia sicura (docker image prune -f)
+#    [5/5] Health check HTTP su http://127.0.0.1:8000/health + pulizia sicura (docker image prune -f)
 #          e riepilogo spazio disco residuo (df -h /)
 #  Per tornare subito alla versione precedente: bash rollback_proxmox.sh
 # ==========================================================================
@@ -23,6 +24,8 @@ FRONTEND_TAR="$DEPLOY_DIR/vxame14_frontend.tar"
 COMPOSE_FILE="$DEPLOY_DIR/docker-compose.proxmox.yml"
 UPLOADS_DIR="$DEPLOY_DIR/uploads"
 BACKUPS_DIR="$DEPLOY_DIR/backups"
+ENV_SECRET_FILE="${VITA_ENV_FILE:-/opt/vita/.env}"
+FIREBASE_SECRET_FILE="${VITA_FIREBASE_FILE:-/opt/vita/firebase-service-account.json}"
 
 # Soglia minima di sicurezza: 3,00 GiB (3.145.728 blocchi da 1 KiB)
 MIN_FREE_KB="${MIN_FREE_KB:-3145728}"
@@ -69,6 +72,46 @@ check_min_free_space() {
     echo "  → Spazio libero su ${label} (${target_path}): ${avail_gb} GB (minimo richiesto: ${min_gb} GB)"
 }
 
+check_secret_file_600() {
+    local file_path="$1"
+    local label="$2"
+
+    if [ ! -f "$file_path" ]; then
+        echo "❌ [SEGRETI MANCANTI] File non trovato (o non regolare): $file_path ($label)"
+        echo "   Creare prima /opt/vita/.env e /opt/vita/firebase-service-account.json con:"
+        echo "     python3 $DEPLOY_DIR/init_proxmox_env_v15_9_14.py"
+        exit 1
+    fi
+    if [ ! -s "$file_path" ]; then
+        echo "❌ [SEGRETI VUOTI] Il file $file_path ($label) è vuoto!"
+        exit 1
+    fi
+
+    local perms
+    perms="$(stat -c '%a' "$file_path" 2>/dev/null || true)"
+    if [ "$perms" != "600" ]; then
+        echo "❌ [PERMESSI NON SICURI] $file_path ha permessi '$perms' invece di '600'!"
+        echo "   Correggere subito con: chmod 600 '$file_path' && chown root:root '$file_path'"
+        exit 1
+    fi
+    echo "  → Segreto verificato ($label): $file_path (chmod 600)"
+}
+
+check_required_env_keys() {
+    local file_path="$1"
+    local key
+    for key in DATABASE_URL SECRET_KEY; do
+        if ! grep -Eq "^${key}=.+" "$file_path"; then
+            echo "❌ [CONFIG INCOMPLETA] Chiave obbligatoria '$key' mancante o vuota in $file_path!"
+            exit 1
+        fi
+        if grep -Eq "^${key}=.*CHANGE_ME" "$file_path"; then
+            echo "❌ [PLACEHOLDER RILEVATO] La chiave '$key' in $file_path contiene ancora il valore finto CHANGE_ME!"
+            exit 1
+        fi
+    done
+}
+
 echo "==========================================================="
 echo " 🚀 Deployment Vita (VxAme14) su Proxmox"
 echo " Host: $(hostname) ($(hostname -I | awk '{print $1}'))"
@@ -76,10 +119,10 @@ echo " Data: $(date '+%Y-%m-%d %H:%M:%S')"
 echo "==========================================================="
 
 # ------------------------------------------------------------------
-# [1/5] Verifica spazio disco e prerequisiti (PRIMA di toccare qualsiasi cosa)
+# [1/5] Verifica spazio disco, segreti /opt/vita e prerequisiti
 # ------------------------------------------------------------------
 echo ""
-echo "[1/5] Verifica spazio disco libero e prerequisiti..."
+echo "[1/5] Verifica spazio disco libero, segreti /opt/vita e prerequisiti..."
 check_min_free_space "/" "$ROOT_CHECK_PATH"
 check_min_free_space "/var/lib/docker" "$DOCKER_CHECK_PATH"
 
@@ -90,6 +133,10 @@ if [ ! -f "$COMPOSE_FILE" ]; then
     echo "❌ File Compose non trovato: $COMPOSE_FILE"
     exit 1
 fi
+check_secret_file_600 "$ENV_SECRET_FILE" "Variabili segrete ambiente"
+check_required_env_keys "$ENV_SECRET_FILE"
+check_secret_file_600 "$FIREBASE_SECRET_FILE" "Credenziali Firebase FCM"
+
 if [ ! -f "$BACKEND_TAR" ]; then
     echo "❌ File non trovato: $BACKEND_TAR"
     echo "   Eseguire prima 'deploy_build_pc.ps1' o 'build_all.ps1' dal PC Windows."
@@ -103,7 +150,7 @@ fi
 mkdir -p "$UPLOADS_DIR"
 mkdir -p "$BACKUPS_DIR/database" "$BACKUPS_DIR/daily" "$BACKUPS_DIR/weekly"
 chmod +x "$DEPLOY_DIR/auto_backup.sh" "$DEPLOY_DIR/rollback_proxmox.sh" 2>/dev/null || true
-echo "✅ Prerequisiti OK — cartelle uploads e backups pronte"
+echo "✅ Prerequisiti e segreti OK — cartelle uploads e backups pronte"
 
 # ------------------------------------------------------------------
 # [2/5] Caricamento nuove immagini Docker e salvataggio tag :previous
@@ -131,7 +178,6 @@ docker load -i "$BACKEND_TAR" || restore_latest_on_load_error
 echo "  → Caricamento nuovo Frontend..."
 docker load -i "$FRONTEND_TAR" || restore_latest_on_load_error
 
-# Aggiorna :previous SOLO dopo che entrambi i docker load sono riusciti e se l'immagine e' cambiata
 NEW_BACKEND_IMAGE="$(docker image inspect -f '{{.Id}}' vxame14_backend:latest 2>/dev/null || true)"
 NEW_FRONTEND_IMAGE="$(docker image inspect -f '{{.Id}}' vxame14_frontend:latest 2>/dev/null || true)"
 
@@ -156,7 +202,7 @@ if docker compose -f "$COMPOSE_FILE" run --rm --no-deps backend \
     python -m backend.scripts.container_entrypoint --migrate-only; then
     echo "✅ Connettività PostgreSQL e allineamento schema Alembic completati"
 else
-    echo "❌ [ERRORE PRE-FLIGHT / ALEMBIC] Migrazione fallita!"
+    echo "❌ [ERRORE PRE-FLIGHT / ALEMBIC] Migrazione o autenticazione DB fallita!"
     echo "   Il container 'vita_backend' precedente NON è stato spento e continua a servire gli utenti."
     if [ -n "$PREV_BACKEND_IMAGE" ]; then
         docker tag "$PREV_BACKEND_IMAGE" vxame14_backend:latest 2>/dev/null || true
@@ -184,19 +230,19 @@ docker compose -f "$COMPOSE_FILE" up -d --remove-orphans
 echo "✅ Container aggiornati e avviati"
 
 # ------------------------------------------------------------------
-# [5/5] Health check HTTP su /docs
+# [5/5] Health check HTTP su /health
 # ------------------------------------------------------------------
 echo ""
-echo "[5/5] Verifica salute backend (http://127.0.0.1:8000/docs)..."
+echo "[5/5] Verifica salute backend (http://127.0.0.1:8000/health)..."
 HEALTH_OK=0
 for attempt in $(seq 1 20); do
     if command -v curl >/dev/null 2>&1; then
-        if curl -fsS http://127.0.0.1:8000/docs >/dev/null 2>&1; then
+        if curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then
             HEALTH_OK=1
             break
         fi
     else
-        if docker exec vita_backend curl -fsS http://127.0.0.1:8000/docs >/dev/null 2>&1; then
+        if docker exec vita_backend curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then
             HEALTH_OK=1
             break
         fi
@@ -205,13 +251,13 @@ for attempt in $(seq 1 20); do
 done
 
 if [ "$HEALTH_OK" -ne 1 ]; then
-    echo "❌ [ERRORE HEALTHCHECK] Il backend non risponde su http://127.0.0.1:8000/docs dopo 20s!"
+    echo "❌ [ERRORE HEALTHCHECK] Il backend non risponde su http://127.0.0.1:8000/health dopo 20s!"
     echo "   Ultimi log di vita_backend:"
     docker logs --tail 60 vita_backend || true
     echo "   Per tornare subito alla versione precedente: bash rollback_proxmox.sh"
     exit 1
 fi
-echo "✅ Backend operativo e raggiungibile (HTTP 200 su /docs)"
+echo "✅ Backend operativo e connesso al DB (HTTP 200 su /health)"
 
 # ------------------------------------------------------------------
 # Pulizia automatica post-deploy delle sole immagini senza nome (<none>)
@@ -228,10 +274,10 @@ echo ""
 echo "==========================================================="
 echo " ✅ Deployment completato!"
 echo ""
-echo " 🌐 Web App:   http://192.168.11.14:8181"
-echo " 📚 API Docs:  http://192.168.11.14:8000/docs"
-echo " 🔒 Tailscale: http://smartagenda.tailf3b58c.ts.net:8181"
-echo " ⏪ Rollback:  bash rollback_proxmox.sh"
+echo " 🌐 Web App:     http://192.168.11.14:8181"
+echo " 🩺 Healthcheck: http://127.0.0.1:8000/health"
+echo " 🔒 Tailscale:   http://smartagenda.tailf3b58c.ts.net:8181"
+echo " ⏪ Rollback:    bash rollback_proxmox.sh"
 echo ""
 docker compose -f "$COMPOSE_FILE" ps
 echo ""

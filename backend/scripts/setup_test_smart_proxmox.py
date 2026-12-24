@@ -173,7 +173,7 @@ def run_setup(*, refresh: bool = False) -> int:
     try:
         print("\n[1/7] Snapshot iniziale permessi di 'PostGre' su 'family-smart' (sola lettura)...")
         perm_before = snapshot_admin_permissions_on_prod(admin_pwd)
-        print(f"  ✅ Snapshot acquisito ({len(perm_before['tables'])} tabelle di proprieta' PostGre)")
+        print(f"  ✅ Snapshot acquisito ({len(perm_before['tables'])} tabelle pubbliche verificate)")
 
         print("\n[2/7] Creazione/allineamento ruolo isolato 'vita_test'...")
         with admin_eng.connect() as conn:
@@ -262,7 +262,7 @@ def run_setup(*, refresh: bool = False) -> int:
         perm_after = snapshot_admin_permissions_on_prod(admin_pwd)
         if perm_before != perm_after:
             raise RuntimeError("ATTENZIONE: rilevata differenza nello snapshot permessi di 'PostGre'!")
-        print("  ✅ Permessi dell'utente app 'PostGre' su 'family-smart': INVARIATI AL 100% (prima == dopo)")
+        print("  ✅ Permessi di 'PostGre' su 'family-smart': INVARIATI AL 100% (prima == dopo)")
 
         parity = verify_one_to_one_parity_and_ownership(admin_password=admin_pwd, test_password=vita_test_pwd)
         print(f"  ✅ alembic_version: family-smart={parity['prod_rev']} | test-smart={parity['test_rev']}")

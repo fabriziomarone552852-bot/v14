@@ -120,6 +120,9 @@ Quando l'utente scrive **"fine"** (o frasi equivalenti come *"abbiamo finito"*, 
      - Su ogni `op.drop_index(...)` o `op.drop_table(...)`, specificare TASSATIVAMENTE `if_exists=True`.
      - Nelle istruzioni SQL o create dirette, utilizzare sempre clausole difensive (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`).
      - Ispezionare SEMPRE il file generato da `--autogenerate` prima di confermarlo: rimuovere categoricamente qualsiasi `drop_table` o `drop_column` accidentale generato da modelli non ancora registrati in memoria nei metadati.
+   - **Divieto di Istruzioni Superuser nelle Migrazioni Alembic (Minimo Privilegio `vita_app` / `vita_test`)**:
+     - Sia in test (`vita_test` su `test-smart`) sia in produzione (`vita_app` su `family-smart`), il backend e Alembic girano con ruoli PostgreSQL **NON superuser** (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`), proprietari dei soli oggetti nello schema `public` del rispettivo database.
+     - Nessuna migrazione Alembic può quindi contenere istruzioni riservate ai superuser (es. `CREATE EXTENSION`, `ALTER SYSTEM`, `COPY ... PROGRAM`, creazione di ruoli o linguaggi untrusted). Se in futuro servisse una nuova estensione PostgreSQL, andrà installata una tantum dall'amministratore `"PostGre"` fuori da Alembic e documentata nei passi pre-deploy.
    - **Verifica Ambiente Test & Produzione Proxmox**:
      - Usare `alembic-test.bat` per generare e testare le migrazioni sull'ambiente di test (`test-smart`).
      - In produzione (Proxmox), le migrazioni vengono applicate esclusivamente dal container backend in fase di deploy (`deploy_proxmox.sh` / entrypoint container): non lanciare mai migrazioni verso il vecchio NAS QNAP dismesso (`alembic-prod.bat`).

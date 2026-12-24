@@ -91,12 +91,9 @@ def _load_env_values(target_env: str) -> dict[str, str]:
             if value is not None
         }
 
-    # Se l'esecuzione avviene dentro un container Docker sul NAS, usa l'host di rete interno PostGre-Server:5432
-    if os.path.exists("/.dockerenv"):
-        env_values["DATABASE_URL"] = os.environ.get(
-            "DATABASE_URL",
-            "postgresql+psycopg://PostGre:Password-Robusta@PostGre-Server:5432/family-smart"
-        )
+    # Se l'esecuzione avviene dentro un container Docker, eredita DATABASE_URL dall'ambiente runtime
+    if os.path.exists("/.dockerenv") and os.environ.get("DATABASE_URL"):
+        env_values["DATABASE_URL"] = os.environ["DATABASE_URL"]
 
     database_url = str(env_values.get("DATABASE_URL", "")).strip()
     if not database_url:

@@ -1,34 +1,32 @@
-# FILE LEGACY QNAP DISMESSO - In produzione usare docker-compose.proxmox.yml
+# FILE LEGACY QNAP DISMESSO - In produzione usare docker-compose.proxmox.yml + /opt/vita/.env
 version: '3.8'
 
 services:
-  # Servizio Backend FastAPI (LEGACY QNAP DISMESSO)
+  # Servizio Backend FastAPI (LEGACY QNAP DISMESSO - NON USARE)
   backend:
     build:
       context: .
       dockerfile: Dockerfile.backend
     container_name: vxame14_backend
-    restart: always
+    restart: "no"
     environment:
       - DATABASE_URL=postgresql+psycopg://QNAP_DISMESSO_NON_USARE@127.0.0.1:1/qnap_dismesso
       - APP_ENV=prod
-      - SECRET_KEY=prod-secret-key-change-me-qnap-nas-2026-secure
+      - SECRET_KEY=QNAP_DISMESSO_NON_USARE_VEDERE_OPT_VITA_ENV
       - FIREBASE_CREDENTIALS_PATH=/app/firebase-service-account.json
-      - BIG_BOOK_API_KEY=277966a90ba14aa9acfb031a582bf407
-      - GOOGLE_BOOKS_API_KEY=AIzaSyCOynKlcfKQzxXhpt8p9Q3cJRdzEdwCr0Y
     ports:
       - "8000:8000"
     volumes:
       - ./uploads:/app/uploads
       - ./backups:/app/backups
 
-  # Servizio Frontend React (Nginx Web Server)
+  # Servizio Frontend React (LEGACY QNAP DISMESSO - NON USARE)
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: vxame14_frontend
-    restart: always
+    restart: "no"
     ports:
       - "8080:80"
     depends_on:

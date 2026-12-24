@@ -104,7 +104,15 @@ async def lifespan(app: FastAPI):
             pass
 
 
-app = FastAPI(title="Vita API", version="4.0", lifespan=lifespan)
+_docs_enabled = get_settings().docs_enabled
+app = FastAPI(
+    title="Vita API",
+    version="4.0",
+    lifespan=lifespan,
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
+)
 
 app.middleware("http")(system_boot_guard)
 
@@ -199,6 +207,23 @@ app.mount(
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
     return Response(status_code=204)
+
+
+@app.get("/health", tags=["system"], include_in_schema=False)
+def get_health_status():
+    """Controllo di salute pubblico leggero per deploy/rollback Docker (nessun dettaglio interno esposto)."""
+    from sqlalchemy import text as sa_text
+    from backend.core.database import SessionLocal
+
+    headers = {"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"}
+    db = SessionLocal()
+    try:
+        db.execute(sa_text("SELECT 1"))
+        return JSONResponse(status_code=200, content={"status": "ok"}, headers=headers)
+    except Exception:
+        return JSONResponse(status_code=503, content={"status": "degraded"}, headers=headers)
+    finally:
+        db.close()
 
 
 @app.get("/system/version", tags=["system"])
