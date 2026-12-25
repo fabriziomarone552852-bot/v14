@@ -1,5 +1,47 @@
 apply plugin: 'com.android.application'
 
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { stream ->
+        keystoreProperties.load(stream)
+    }
+}
+
+def isReleaseSigningTask = gradle.startParameter.taskNames.any { taskName ->
+    def lower = taskName.toLowerCase()
+    lower.contains("release") || lower.contains("bundle") || lower.contains("sign")
+}
+
+def ksStoreFile = keystoreProperties.getProperty("storeFile", "").trim()
+def ksStorePassword = keystoreProperties.getProperty("storePassword", "").trim()
+def ksKeyAlias = keystoreProperties.getProperty("keyAlias", "").trim()
+def ksKeyPassword = keystoreProperties.getProperty("keyPassword", "").trim()
+
+def isPlaceholderValue = { String val ->
+    !val || val.toLowerCase().contains("change_me") || val.toLowerCase().contains("placeholder")
+}
+
+def hasValidKeystoreConfig = keystorePropertiesFile.exists() &&
+    !isPlaceholderValue(ksStoreFile) &&
+    !isPlaceholderValue(ksStorePassword) &&
+    !isPlaceholderValue(ksKeyAlias) &&
+    !isPlaceholderValue(ksKeyPassword) &&
+    file(ksStoreFile).exists()
+
+if (isReleaseSigningTask && !hasValidKeystoreConfig) {
+    def missingDetail = !keystorePropertiesFile.exists()
+        ? "File 'frontend/android/keystore.properties' non trovato."
+        : (!ksStoreFile || !file(ksStoreFile).exists()
+            ? "File keystore '${ksStoreFile ?: 'smartagenda.keystore'}' non trovato in 'frontend/android/app/'."
+            : "Uno o piu' campi in 'keystore.properties' sono vuoti o contengono valori segnaposto (CHANGE_ME).")
+    throw new GradleException(
+        "[ERRORE FIRMA APK RELEASE] ${missingDetail}\n" +
+        "Copia 'frontend/android/keystore.properties.example' in 'frontend/android/keystore.properties' " +
+        "con le credenziali reali e monta sia 'keystore.properties' sia 'smartagenda.keystore' in sola lettura (:ro)."
+    )
+}
+
 android {
     namespace = "com.smartagenda.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,28 +49,34 @@ android {
         applicationId "com.smartagenda.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode project.hasProperty('versionCode') ? project.property('versionCode').toInteger() : 14
-        versionName project.hasProperty('versionName') ? project.property('versionName') : "14.0.0"
+        versionCode project.hasProperty('versionCode') ? project.property('versionCode').toInteger() : 16
+        versionName project.hasProperty('versionName') ? project.property('versionName') : "15.9.15"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
     signingConfigs {
-        appSign {
-            storeFile file('smartagenda.keystore')
-            storePassword 'smartagenda'
-            keyAlias 'smartagenda'
-            keyPassword 'smartagenda'
+        if (hasValidKeystoreConfig) {
+            appSign {
+                storeFile file(ksStoreFile)
+                storePassword ksStorePassword
+                keyAlias ksKeyAlias
+                keyPassword ksKeyPassword
+            }
         }
     }
     buildTypes {
         debug {
-            signingConfig signingConfigs.appSign
+            if (hasValidKeystoreConfig) {
+                signingConfig signingConfigs.appSign
+            }
             matchingFallbacks = ['release']
         }
         release {
-            signingConfig signingConfigs.appSign
+            if (hasValidKeystoreConfig) {
+                signingConfig signingConfigs.appSign
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

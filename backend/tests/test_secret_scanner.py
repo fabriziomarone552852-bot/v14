@@ -31,6 +31,8 @@ def test_forbidden_paths_block_env_keystores_dumps_and_backups_but_allow_example
         ".env",
         "backend/.env.prod",
         "frontend/.env.local",
+        "keystore.properties",
+        "frontend/android/keystore.properties",
         "frontend/android/app/my_release.keystore",
         "certs/server.pem",
         "certs/client.p12",
@@ -49,6 +51,7 @@ def test_forbidden_paths_block_env_keystores_dumps_and_backups_but_allow_example
         ".env.example",
         "backend/.env.example",
         "frontend/.env.example",
+        "frontend/android/keystore.properties.example",
         "docs/ENVIRONMENTS.md",
         "docker-compose.proxmox.yml",
     ):
@@ -93,9 +96,18 @@ def test_scan_line_detects_real_secrets_and_redacts_values_never_printing_raw_se
     )
     assert scanner.scan_line("auto_backup.sh", 20, 'NAS_PASSWORD="${NAS_PASSWORD:-}"') == []
     assert scanner.scan_line(".env.example", 3, "GOOGLE_CLIENT_SECRET='CHANGE_ME_GOOGLE_SECRET'") == []
+    assert scanner.scan_line("frontend/android/keystore.properties.example", 3, "storePassword=CHANGE_ME_KEYSTORE_PASSWORD") == []
+
+    fake_ks_pwd = "RealKeystoreSecret_987654!"
+    hits_ks = scanner.scan_line("custom_signing.properties", 2, f"storePassword={fake_ks_pwd}")
+    assert len(hits_ks) >= 1
+    assert all(fake_ks_pwd not in h.redacted_preview for h in hits_ks)
 
 
 def test_all_tracked_scan_currently_passes_with_zero_new_secrets():
+    scanner = _load_scanner()
+    assert len(scanner.LEGACY_TRACKED_ALLOWLIST) == 0
+
     proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "scripts" / "scan_secrets.py"), "--all-tracked"],
         cwd=str(REPO_ROOT),
@@ -106,11 +118,12 @@ def test_all_tracked_scan_currently_passes_with_zero_new_secrets():
     )
     assert proc.returncode == 0, f"scan_secrets --all-tracked fallito:\n{proc.stdout}\n{proc.stderr}"
     assert "0 nuovi segreti" in proc.stdout
-    assert "frontend/android/app/build.gradle:20" in proc.stdout
+    assert "Avviso legacy" not in proc.stdout
+    assert "frontend/android/app/build.gradle" not in proc.stdout
     assert "frontend/android/app/smartagenda.keystore" not in proc.stdout
-    assert "in backups/*" not in proc.stdout
+    assert "backups/" not in proc.stdout
 
-    # Con --strict anche i file legacy preesistenti (build.gradle fino a INFRA-008) producono exit code 1
+    # Dopo INFRA-008 (v15.9.15) anche --all-tracked --strict deve passare con returncode == 0 e 0 eccezioni!
     strict_proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "scripts" / "scan_secrets.py"), "--all-tracked", "--strict"],
         cwd=str(REPO_ROOT),
@@ -119,10 +132,9 @@ def test_all_tracked_scan_currently_passes_with_zero_new_secrets():
         encoding="utf-8",
         check=False,
     )
-    assert strict_proc.returncode == 1
-    assert "frontend/android/app/build.gradle:20" in strict_proc.stderr
-    assert "frontend/android/app/smartagenda.keystore" not in strict_proc.stderr
-    assert "in backups/" not in strict_proc.stderr
+    assert strict_proc.returncode == 0, f"scan_secrets --strict fallito:\n{strict_proc.stdout}\n{strict_proc.stderr}"
+    assert "0 nuovi segreti" in strict_proc.stdout
+    assert strict_proc.stderr.strip() == ""
 
 
 def test_pre_commit_hook_blocks_staged_secret_in_isolated_temp_git_repo(tmp_path: Path):

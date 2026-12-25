@@ -68,31 +68,72 @@ Esegui:
 .\build_all.ps1
 ```
 Lo script:
-1. Imposta automaticamente `published: true` nel changelog in cima a `CHANGELOG_HISTORY`.
-2. Sincronizza `version.json` aggiornando `version` alla versione di `package.json`.
-3. Compila ed esporta i container Docker per il NAS (`vxame14_backend.tar` e `vxame14_frontend.tar`).
-4. Compila l'APK Android in [`apk/vita-vX.Y.Z.apk`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/apk/).
-5. Garantisce la sincronizzazione perfetta tra server e smartphone con un solo comando.
+1. Verifica in pre-flight (prima di toccare file) la presenza di `frontend/android/keystore.properties` e `frontend/android/app/smartagenda.keystore`, l'assenza di segreti nei layer di `apk-builder` e che il nuovo `versionCode` sia **strettamente maggiore** del precedente (`apkVersionCode` in `version.json` e `aapt2 dump badging` su `apk/*.apk`), fermandosi subito in caso contrario.
+2. Imposta automaticamente `published: true` nel changelog in cima a `CHANGELOG_HISTORY`.
+3. Sincronizza `version.json` aggiornando `version`, `apkVersion`, `serverVersion` e incrementando `apkVersionCode` (`+1` a ogni APK pubblicato, es. `15 → 16`).
+4. Compila ed esporta i container Docker per il server Proxmox (`vxame14_backend.tar` e `vxame14_frontend.tar`).
+5. Compila l'APK Android in modalità **`release` (`assembleRelease`, non `debuggable`)** montando `keystore.properties` e `smartagenda.keystore` in sola lettura (`:ro`), verifica certificato (`apksigner`) e `versionCode` (`aapt2`), salva [`apk/vita-vX.Y.Z.apk`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/apk/) e lo carica su Google Drive.
 
-### 🌐 2. Rilascio Solo Web / NAS — `.\deploy_build_pc.ps1`
+### 🌐 2. Rilascio Solo Web / Server Proxmox — `.\deploy_build_pc.ps1`
 Esegui:
 ```powershell
 .\deploy_build_pc.ps1
 ```
-Lo script imposta `published: true` nel changelog, allinea `version.json` e compila/esporta i container Docker per il NAS.
+Lo script imposta `published: true` nel changelog, aggiorna `serverVersion` in `version.json` (mantenendo invariati `apkVersion` e `apkVersionCode` così da non mostrare falsi popup di aggiornamento APK sui telefoni) e compila/esporta i container Docker per Proxmox.
 
-### 📱 3. Compilazione Solo APK Android — `.\build_apk.ps1`
+### 📱 3. Compilazione Solo APK Android Release — `.\build_apk.ps1`
 Esegui:
 ```powershell
 .\build_apk.ps1
 ```
-Lo script compila l'APK per smartphone salvandolo in [`apk/vita-vX.Y.Z.apk`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/apk/) e [`apk/vita.apk`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/apk/).
+Lo script esegue gli stessi controlli pre-flight su keystore `:ro` e `versionCode` crescente, compila l'APK `release` salvandolo in [`apk/vita-vX.Y.Z.apk`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/apk/) e [`apk/vita.apk`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/apk/) e lo sincronizza su Google Drive.
 
-> 💡 **Consiglio Operativo**: Per i rilasci ufficiali, **usa `.\build_all.ps1`**: compila contemporaneamente NAS e APK garantendo che tutto l'ecosistema Vita sia sempre perfettamente allineato allo stesso numero di versione. Se usi gli script singoli per rilasciare entrambi, esegui prima `.\build_apk.ps1` e poi `.\deploy_build_pc.ps1`.
+> 💡 **Consiglio Operativo**: Per i rilasci completi (server + nuovo APK), **usa `.\build_all.ps1`**. Per i rilasci solo backend/web senza nuovo APK, **usa `.\deploy_build_pc.ps1`**.
 
 ---
 
-## 📱 5. Visualizzazione nell'Interfaccia Utente
+## 🔐 5. Firma APK Android Release (`INFRA-008`), Backup Keystore & Rollback d'Emergenza
+
+### A. Creazione Sicura di `frontend/android/keystore.properties` (Senza Stampare Password)
+Né `smartagenda.keystore` né `keystore.properties` sono tracciati da Git o copiati nei layer Docker (vengono montati in sola lettura `:ro` solo durante `./gradlew assembleRelease`). Su un nuovo PC di sviluppo, copia `smartagenda.keystore` in `frontend/android/app/smartagenda.keystore` e genera `frontend/android/keystore.properties` da PowerShell senza mai mostrare la password a schermo o nella cronologia:
+
+```powershell
+$sp = Read-Host "Inserisci storePassword" -AsSecureString
+$kp = Read-Host "Inserisci keyPassword" -AsSecureString
+$b1 = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sp)
+$b2 = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($kp)
+try {
+    $lines = @(
+        "storeFile=smartagenda.keystore",
+        "storePassword=$([Runtime.InteropServices.Marshal]::PtrToStringBSTR($b1))",
+        "keyAlias=smartagenda",
+        "keyPassword=$([Runtime.InteropServices.Marshal]::PtrToStringBSTR($b2))"
+    )
+    [System.IO.File]::WriteAllLines((Resolve-Path "frontend\android").Path + "\keystore.properties", $lines, [System.Text.UTF8Encoding]::new($false))
+    Write-Host "[OK] frontend/android/keystore.properties creato in sicurezza." -ForegroundColor Green
+} finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b1)
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b2)
+}
+```
+
+> [!CAUTION]
+> **Backup Esterno Obbligatorio della Keystore**: Conserva sempre una copia esterna offline (chiavetta cifrata / password manager personale, mai nel repository Git) di **`smartagenda.keystore`** e delle relative credenziali (`keystore.properties`). Se il certificato `CN=SmartAgenda` andasse perso, Android impedirebbe qualsiasi aggiornamento in-place dell'app costringendo a disinstallarla e perdere i dati locali non sincronizzati.
+
+### B. Rollback d'Emergenza di un APK Pubblicato (`versionCode` Monotono)
+Android **non consente mai** di installare sopra l'app esistente un APK con `versionCode` inferiore a quello attualmente installato sul telefono (rifiuterebbe l'aggiornamento con `INSTALL_FAILED_VERSION_DOWNGRADE`, la cui unica alternativa sarebbe disinstallare perdendo login, cache IndexedDB e outbox offline).
+
+Se un nuovo APK appena pubblicato (es. `v15.9.15` con `versionCode=16`) presentasse un problema bloccante e servisse ripubblicare d'urgenza il codice del tag precedente (es. `v15.9.13.2`):
+1. Assicurati che `git status` sia pulito, poi posizionati sul codice stabile da ripubblicare (o crea una patch di ripristino su `main`) mantenendo `scripts/android_release_helper.ps1` e `build_apk.ps1`.
+2. Lancia la build APK forzando un **`-VersionCode` strettamente superiore** a quello già installato sui telefoni (es. `17` se l'APK da sostituire aveva `16`):
+   ```powershell
+   .\build_apk.ps1 -VersionCode 17
+   ```
+3. Lo script verificherà `17 > 16`, firmerà il codice stabile con `smartagenda.keystore` (`versionCode=17`), aggiornerà `apkVersionCode: 17` e caricherà l'APK su Google Drive: tutti gli smartphone potranno installarlo **direttamente sopra** la versione difettosa senza disinstallare e senza perdere alcun dato locale.
+
+---
+
+## 📱 6. Visualizzazione nell'Interfaccia Utente
 
 - **Desktop Web**: Nel pulsante `ℹ️` delle impostazioni utente, il changelog mostra il badge `"In sviluppo"` per le versioni con `published: false` e `"Pubblicata"` per le versioni con `published: true`.
 - **Mobile Web / App**: Nella schermata dedicata `/settings/changelog`, le versioni in sviluppo mostrano il badge pulsante ambra `"In sviluppo"`, mentre quelle rilasciate mostrano la data di pubblicazione.

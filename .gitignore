@@ -107,5 +107,8 @@ firebase-service-account.json
 *.jks
 *.p12
 *.pem
+keystore.properties
+**/keystore.properties
+!**/keystore.properties.example
 *.dump
 backups/

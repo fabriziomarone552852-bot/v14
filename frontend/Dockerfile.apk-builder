@@ -21,16 +21,11 @@ RUN mkdir -p ${ANDROID_HOME}/cmdline-tools && \
 RUN yes | sdkmanager --licenses > /dev/null && \
     sdkmanager --install "platforms;android-36" "platforms;android-34" "build-tools;35.0.0"
 
-WORKDIR /app
+ENV PATH=${PATH}:${ANDROID_HOME}/build-tools/35.0.0
 
-# Invalidate cache for source files
-ARG CACHEBUST=1
-
-# Copy frontend directory (containing node_modules, android, etc.)
-COPY . .
-
+# Il codice sorgente (/app) e i segreti di firma (keystore.properties + smartagenda.keystore in :ro)
+# vengono montati esclusivamente a runtime da build_apk.ps1 / build_all.ps1: nessun file sorgente o
+# segreto viene mai copiato nei layer dell'immagine Docker.
 WORKDIR /app/android
 
-RUN chmod +x gradlew
-
-CMD ["sh", "-c", "./gradlew assembleDebug --no-daemon && mkdir -p /output && cp /app/android/app/build/outputs/apk/debug/app-debug.apk /output/smartagenda.apk && ls -la /output"]
+CMD ["sh", "-c", "sh ./gradlew assembleRelease --no-daemon && mkdir -p /output && cp /app/android/app/build/outputs/apk/release/app-release.apk /output/smartagenda.apk && ls -la /output"]

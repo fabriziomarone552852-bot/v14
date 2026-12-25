@@ -69,6 +69,10 @@ try {
         vJson.serverVersion = currentVersion;
         dirty = true;
       }
+      if (typeof vJson.apkVersionCode !== 'number' || vJson.apkVersionCode < 15) {
+        vJson.apkVersionCode = 15;
+        dirty = true;
+      }
       if (dirty) {
         fs.writeFileSync(versionJsonPath, JSON.stringify(vJson, null, 4), 'utf8');
         console.log(`✅ [VERSIONING] public/version.json sincronizzato (serverVersion=v${currentVersion}, apkVersion=v${pinnedApk})`);

@@ -12,12 +12,13 @@ secretGroup = 1
 [[rules]]
 id = "vita-forbidden-secret-files"
 description = "Forbidden credential, keystore or backup dump file in Git"
-path = '''(?:^|/)(?:\.env(?:\.(?!example$).+)?|firebase-service-account\.json|.*firebase-adminsdk.*\.json|client_secret.*\.json|credentials\.json|token\.json|.*\.(?:keystore|jks|p12|pem|dump)|backups/.*)$'''
+path = '''(?:^|/)(?:\.env(?:\.(?!example$).+)?|keystore\.properties|firebase-service-account\.json|.*firebase-adminsdk.*\.json|client_secret.*\.json|credentials\.json|token\.json|.*\.(?:keystore|jks|p12|pem|dump)|backups/.*)$'''
 
 [allowlist]
 description = "Allow dummy examples, synthetic test fixtures and public Android Firebase client config"
 paths = [
   '''(?:^|/)\.env\.example$''',
+  '''(?:^|/)keystore\.properties\.example$''',
   '''^frontend/android/app/google-services\.json$''',
   '''(^|/)test_.*\.py$''',
   '''.*\.(?:test|spec)\.tsx?$''',

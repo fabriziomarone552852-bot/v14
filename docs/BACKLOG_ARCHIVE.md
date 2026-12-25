@@ -8,6 +8,8 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 
 | ID | Attività / Funzionalità | Ambito | Stato Backend | Stato Frontend | Data Completamento |
 | :--- | :--- | :---: | :---: | :---: | :---: |
+| **INFRA-008** | Passaggio APK Android a `assembleRelease` v15.9.15 (Stesso `applicationId` e Certificato `smartagenda.keystore` per Update In-Place, `keystore.properties` fuori da Git/Docker montato `:ro`, Guardia `versionCode` Strettamente Crescente `> 15`, Verifica `aapt2`/`apksigner` & Rimozione `LEGACY_TRACKED_ALLOWLIST` da `scan_secrets.py`) | `mobile` / build & security | 🟢 Supportato | 🟢 Completato | Dicembre 2026 |
+| **INFRA-004** | Variante Build Android di Test (`"Vita TEST"` con `applicationId` `.test`) — *Chiusa come Non Prevista (prove da telefono eseguite direttamente via browser su ambiente `test-smart`)* | `mobile` / build | ⚪ Non prevista | ⚪ Non prevista | Dicembre 2026 |
 | **INFRA-003 / 005 / 006 / 007** | Sicurezza Server v15.9.14: Segreti fuori da Git/Docker in `/opt/vita/.env` e `/opt/vita/firebase-service-account.json` (`chmod 600`, `.dockerignore`), Rotazione Password DB & NAS Backup, Ruoli PostgreSQL 17 `vita_app` (non-superuser owner `public`) e `vita_readonly` (`default_transaction_read_only = on`), `postgre` minuscolo `NOLOGIN`, Endpoint `GET /health`, Chiusura `/docs` in `prod` & `apkVersion` invariata per Build Solo-Server | `infra` / security & backend | 🟢 Completato | 🟢 Supportato | Dicembre 2026 |
 | **TRACKERS-068 / 069** | Split Catalogo Film v15.9.13 (`/movies/summary` `-68,5%` GZip, `movie-detail` Offline 7gg LRU 25, Risposte Canoniche `0 GET`, `/tags/{id}/reviews`), Statistiche & Calendario Film SQL `O(1)` in `Europe/Rome`, Notifiche Paginate (`before_id`, `limit=50`, `staleTime` 3m), Cache 24h TMDB Anti-500 & Bonifica Film Segnaposto Opzione 5A | `trackers` & `notifications` / fullstack | 🟢 Completato | 🟢 Completato (Desktop & Mobile) | Dicembre 2026 |
 | **TRACKERS-066** | Riscrittura SQL `O(1)` Statistiche Serie TV v15.9.12 (`GET /trackers/series/full-stats` a 8 query aggregate costanti e zero ORM, Esclusione Visioni di Serie Rimosse da `/series/stats` e `/series/full-stats`, Allineamento Fuso `Europe/Rome` & Esclusione Mezzanotti Sintetiche `00:00:00.000` da `by_time`) | `trackers` / stats & perf | 🟢 Completato | 🟢 Supportato | Dicembre 2026 |
@@ -146,6 +148,21 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
 ---
 
 ## 🛡️ 0. Amministrazione, Infrastruttura, Sanatoria & Data Management
+
+### [INFRA-008 & INFRA-004] Build APK Android `release`, Firma Montata `:ro` Fuori da Git/Docker & Guardia `versionCode` Monotona (🟢 Completato — v15.9.15)
+
+#### 📋 Descrizione & Funzionalità Implementate
+- **Passaggio da `assembleDebug` ad `assembleRelease` In-Place (`build.gradle`, `Dockerfile.apk-builder`, `android_release_helper.ps1`)**:
+  - Compilazione APK Android in modalità `release` (`android:debuggable="false"`, `minifyEnabled false`) mantenendo invariati `applicationId` (`"com.smartagenda.app"`) e certificato `smartagenda.keystore` (`CN=SmartAgenda`, SHA-256 `6926e668d91bceb14096f1f9d92028d391cd366136e9d4626db9103bd68dee15`), così da aggiornare in-place l'app installata (`v15.9.13.2`) preservando login, cache IndexedDB e outbox offline.
+- **Segreti di Firma Fuori da Git e Fuori dai Layer Docker**:
+  - Rimosse `storePassword` e `keyPassword` da `frontend/android/app/build.gradle`; introdotto `frontend/android/keystore.properties.example` con soli placeholder e lettura da `frontend/android/keystore.properties` ignorato da `.gitignore` e `frontend/.dockerignore`.
+  - `Dockerfile.apk-builder` snellito alla sola toolchain SDK/JDK senza `COPY . .`; a runtime `build_apk.ps1` e `build_all.ps1` montano `keystore.properties` e `smartagenda.keystore` in **sola lettura (`:ro`)**, verificando che `apk-builder` contenga `0` file keystore/segreti nei layer e che i mount `:ro` non siano scrivibili.
+  - Svuotata completamente `LEGACY_TRACKED_ALLOWLIST` in `scripts/scan_secrets.py` (`0` eccezioni legacy anche con `--strict`).
+- **Guardia `versionCode` Strettamente Crescente & Rollback d'Emergenza**:
+  - Sostituito il calcolo statico basato sulla sola Major (`15`) con `apkVersionCode` monotono in `frontend/public/version.json` incrociato via `aapt2 dump badging` con tutti gli APK presenti in `apk/`: incremento automatico `+1` a ogni APK pubblicato (`15 → 16` per `v15.9.15`) e blocco immediato pre-build se `newVersionCode <= previousMax`, con parametro `-VersionCode` documentato per eventuali rollback d'emergenza.
+- **Chiusura `INFRA-004` (*"Vita TEST"*)**: archiviata come **Non prevista**, poiché i collaudi di sviluppo su smartphone avvengono tramite browser mobile collegato all'ambiente isolato `test-smart`.
+
+---
 
 ### [TRACKERS-068 / TRACKERS-069] Split Catalogo Film, Statistiche Film SQL `Europe/Rome`, Notifiche Paginate & Resilienza TMDB 24h (🟢 Completato — v15.9.13)
 

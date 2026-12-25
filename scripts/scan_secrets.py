@@ -23,21 +23,15 @@ import sys
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-# Percorsi legacy gia' tracciati prima di questa guardia (segnalati come avviso in --all-tracked
-# finche' non verranno rimossi dall'indice con `git rm --cached` / INFRA-008, ma BLOCCATI se
-# modificati o se vengono aggiunti nuovi file simili in --staged!).
-LEGACY_TRACKED_ALLOWLIST: frozenset[str] = frozenset(
-    {
-        "frontend/android/app/smartagenda.keystore",
-        "frontend/android/app/build.gradle",
-    }
-)
+# Nessuna eccezione legacy residua (bonifica completata con git rm --cached + INFRA-008 v15.9.15).
+LEGACY_TRACKED_ALLOWLIST: frozenset[str] = frozenset()
 
 # File pubblici di configurazione client Android (non e' una chiave privata server)
 GOOGLE_SERVICES_CLIENT_JSON = "frontend/android/app/google-services.json"
 
 FORBIDDEN_FILE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("File ambiente .env reale (ammesso solo *.example)", re.compile(r"(?:^|/)\.env(?:\..+)?$", re.IGNORECASE)),
+    ("Credenziali firma Android (keystore.properties)", re.compile(r"(?:^|/)keystore\.properties$", re.IGNORECASE)),
     ("Keystore / Certificato privato (*.keystore, *.jks, *.p12, *.pem)", re.compile(r"\.(?:keystore|jks|p12|pem)$", re.IGNORECASE)),
     ("Dump database (*.dump)", re.compile(r"\.dump$", re.IGNORECASE)),
     ("Cartella backups/", re.compile(r"^backups/", re.IGNORECASE)),
@@ -83,7 +77,8 @@ HIGH_CONFIDENCE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 SENSITIVE_VAR_ASSIGN_RE = re.compile(
     r"^\s*(?:-\s*)?(?:export\s+)?"
     r"(SECRET_KEY|TIME_CAPSULE_ENCRYPTION_KEY|POSTGRES_PASSWORD|PG_PASSWORD|PGPASSWORD|NAS_PASSWORD|NAS_PASS|"
-    r"TMDB_API_KEY|TMDB_READ_ACCESS_TOKEN|BIG_BOOK_API_KEY|GOOGLE_BOOKS_API_KEY|GOOGLE_CLIENT_SECRET)"
+    r"TMDB_API_KEY|TMDB_READ_ACCESS_TOKEN|BIG_BOOK_API_KEY|GOOGLE_BOOKS_API_KEY|GOOGLE_CLIENT_SECRET|"
+    r"storePassword|keyPassword)"
     r"\s*[:=]\s*(['\"]?)([^\r\n#]+)\2\s*$"
 )
 
@@ -258,7 +253,7 @@ def scan_all_tracked(*, strict_legacy: bool = False) -> tuple[list[SecretFinding
         norm = rel.strip().replace("\\", "/")
         if not norm:
             continue
-        is_legacy = norm in LEGACY_TRACKED_ALLOWLIST or norm.startswith("backups/")
+        is_legacy = norm in LEGACY_TRACKED_ALLOWLIST
         target_bucket = findings if (strict_legacy or not is_legacy) else legacy_findings
 
         fp_hit = check_forbidden_path(norm)
