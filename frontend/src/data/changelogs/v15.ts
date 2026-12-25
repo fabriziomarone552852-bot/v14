@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Rifinitura UI Serie TV & Film, Scrollbar Mobile a Scomparsa & App Android Release',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Diario Serie TV su smartphone con caricamento automatico a scorrimento verso l\'alto senza salti, calendari statistiche con caricamento in sovraimpressione e selettore mese/anno, e ricerca persone desktop con etichette integrate nel campo.',
       'Scrollbar mobile grigia a scomparsa uniformata su tutta l\'app e passaggio dell\'APK Android alla build ufficiale `release` con firma invariata fuori da Git/Docker e `versionCode` monotono verificato.',
