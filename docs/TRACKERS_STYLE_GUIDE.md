@@ -122,17 +122,19 @@ Prima di scrivere qualsiasi UI per un nuovo tracker, riutilizzare sempre i matto
 
 ## 6. Architettura Dati, Cache & Scalabilità a Tre Livelli per i Trackers
 
-Gli strumenti architetturali dei Trackers sono organizzati in **tre livelli progressivi**, così ogni modulo adotta solo la complessità realmente necessaria al proprio dominio:
+> ⚡ **Regole Generali & Checklist Obbligatoria**: Ogni tracker deve rispettare tutte le regole trasversali su Dati (`Europe/Rome`, statistiche in SQL), Rete (limite 6 connessioni APK, `AbortSignal`, `enabled: isOpen`, 1 endpoint batch), Server (zero DB sincrono in `async def`, cache/fallback servizi esterni) e UI (overlay `0px` shift, zero falsi `"0"`, `"Riprova"`) più la **Checklist Pre-Build** definite in **[`docs/PERFORMANCE_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/PERFORMANCE_GUIDE.md)**.
+
+Gli strumenti di scalabilità specifici dei Trackers sono organizzati in **tre livelli progressivi**, così ogni modulo adotta solo la complessità realmente necessaria al proprio dominio:
 
 ### Livello 1 — Base (Obbligatorio per Tutti i Trackers)
 1. **Catalogo `1:1` Leggero**: l'endpoint di catalogo (`/trackers/<modulo>/summary`) restituisce una sola riga snella per titolo. Vietato includere sotto-elementi `1:N` (episodi, sessioni giornaliere, capitoli), trame lunghe (`overview`), citazioni o testi/commenti completi delle recensioni; `credits_summary` mantiene i soli campi letti dai filtri locali.
 2. **Scheda Dettaglio On-Demand (`['trackers', '<modulo>-detail', id]`)**: trame, recensioni complete, citazioni ed eventuali sotto-elementi `1:N` si caricano solo all'apertura della scheda su chiave separata dal catalogo (header e copertina compaiono subito a 0ms dal riepilogo in cache). Se le schede aperte di recente devono essere consultabili offline, usare `gcTime: 7 giorni` + limite LRU in IndexedDB e mostrare l'avviso offline con `!detailData && (isDetailError || detailFetchStatus === 'paused')`.
 3. **Storici / Diari / Timeline / Feed a Cursore**: ogni vista cronologica che cresce nel tempo usa paginazione keyset lato server (`useInfiniteQuery`, **mai `OFFSET`**), confini del giorno `Europe/Rome` calcolati in Python, deduplicazione per ID lato client, salvataggio offline della sola prima pagina e `resetQueries` sulle azioni di massa.
 
-### Livello 2 — Azioni Rapide (Quando ci sono azioni frequenti e ripetute sullo stesso titolo)
+### Livello 2 — Azioni Rapide (Quando ci sono azioni frequenti sullo stesso titolo)
 - **Aggiornamento Ottimistico a `0ms`**: aggiornamento istantaneo delle cache coinvolte in `onMutate` con rollback (o riallineamento a fine coda `dirtyAfterError`) in `onError`.
 - **Risposte Canoniche `0 GET`**: l'endpoint di mutazione restituisce `{ <modulo>_summary, ... }` (ed eventuale voce di storico/diario) applicati direttamente in cache in `onSuccess`, senza `invalidateQueries` in `onSettled`.
-- **Coda HTTP FIFO per Singola Entità**: serializza le richieste ravvicinate sullo stesso titolo lasciando viaggiare in parallelo quelle su titoli diversi (accompagnata da fixture JSON di parità condivisa `pytest` ↔ `Vitest` quando il calcolo vive su entrambi i lati).
+- **Coda HTTP FIFO per Singola Entità *(solo se servono tocchi rapidi ripetuti sullo stesso titolo)***: serializza le richieste ravvicinate sullo stesso titolo (es. spunte di più episodi Serie TV o avanzamento pagine Libri) lasciando viaggiare in parallelo quelle su titoli diversi; **non** va aggiunta dove l'azione sul singolo titolo è isolata (es. spunta `"Visto"` di un Film).
 
 ### Livello 3 — Conti Pre-Calcolati (`SOLO` per migliaia di elementi figli aggiornati anche da fonti esterne)
 > [!IMPORTANT]
@@ -156,8 +158,5 @@ Quando giustificato dai numeri, il Livello 3 adotta lo schema di riferimento del
 
 ---
 
-## 7. Regole Trasversali Obbligatorie
-- **Mobile UI**: vietati dropdown/popover inline → usare sempre modali centrati (`BaseModal` / `SelectModalDialog`).
-- **Input Decimali**: mai `<input type="number">`; usare sempre `type="text" inputMode="decimal"` con `sanitizeDecimalString` / `parseDecimalValue` (`decimalUtils.ts`).
-- **0ms Optimistic UI**: tutte le azioni frequenti aggiornano la cache TanStack Query in `onMutate` con rollback in `onError` e `showTrackerToast` (mai `alert()`/`confirm()`).
-- **Zero `any` & File Snelli**: TypeScript strict e file modulari sotto le 300–400 righe.
+## 7. Rimandi alle Regole Trasversali
+Per selettori mobile centrati (`SelectModalDialog`), scrollbar mobile a scomparsa (`useFadeScrollbar`), campi decimali universali (`decimalUtils.ts`), TypeScript `0 any` / file `< 300–400` righe e Checklist Pre-Build, seguire [`AGENTS.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/AGENTS.md) e [`docs/PERFORMANCE_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/PERFORMANCE_GUIDE.md).

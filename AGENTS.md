@@ -61,11 +61,11 @@ L'assistente deve controllare la prima voce in cima alla major corrente in `fron
 
 ## 🚀 2. Finalizzazione e Pubblicazione Automatica
 - **Quando si esegue `.\build_all.ps1`, `.\build_apk.ps1` o `.\deploy_build_pc.ps1`**:
-  - Gli script rilevano automaticamente se la versione corrente ha `published: false` e la contrassegnano automaticamente come **`published: true`**.
-  - `build_all.ps1` unifica in un solo comando la build dei container per il NAS e dell'APK Android, allineando sia `version` sia `apkVersion` in `version.json`.
+  - Gli script rilevano automaticamente se la versione corrente ha `published: false` e la contrassegnano come **`published: true`** (con snapshot e ripristino automatico in caso di errore durante la build o l'upload).
+  - `build_all.ps1` compila i container Docker per **Proxmox** (`vxame14_backend.tar`, `vxame14_frontend.tar`) e l'APK Android `release` (`keystore.properties` + `smartagenda.keystore` montati `:ro`), incrementando `apkVersionCode` in modo strettamente monotono (`> precedente`); `deploy_build_pc.ps1` esegue invece build solo-server lasciando invariati `apkVersion` e `apkVersionCode`.
   - Da quel momento, le successive modifiche in qualsiasi chat apriranno un nuovo ciclo di versione (`published: false`).
 
-Per la guida completa e dettagliata, fare riferimento a [`docs/VERSIONING_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/VERSIONING_GUIDE.md).
+Per la guida completa (inclusi creazione `keystore.properties` e rollback APK d'emergenza), fare riferimento a [`docs/VERSIONING_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/VERSIONING_GUIDE.md).
 
 ---
 
@@ -112,106 +112,39 @@ Quando l'utente scrive **"fine"** (o frasi equivalenti come *"abbiamo finito"*, 
 
 ## 🛠️ 5. Regole di Sviluppo: Mock Data & Migrazioni Database
 1. **Nessun Dato Mock**: Evitare categoricamente l'utilizzo di dati mock (dati finti codificati nel frontend), in quanto complicano l'integrazione e il mantenimento. Utilizzare piuttosto dati/stati vuoti (es. liste vuote, stati di caricamento temporanei) o procedere il prima possibile con il collegamento reale alle API del backend.
-2. **Migrazioni Alembic, Idempotenza, Compatibilità All'Indietro & Doppio Ambiente (Test vs Produzione Proxmox)**:
-   - **Compatibilità Obbligatoria con la Versione Precedente (Expand / Contract)**: Ogni migrazione Alembic deve essere **sempre compatibile con il backend della versione precedente** (così un eventuale rollback all'immagine backend precedente continua a funzionare senza blocchi sul database già migrato):
-     - Sono consentite **solo modifiche additive e retrocompatibili** (`CREATE TABLE`, `CREATE INDEX`, `ADD COLUMN` nullable o con `SERVER DEFAULT`).
-     - Eventuali **rimozioni o rinomine** di colonne/tabelle (`DROP COLUMN`, `RENAME`, cambio tipo incompatibile) devono avvenire **obbligatoriamente in due passi separati su versioni diverse** (Versione N: aggiunta nuova colonna/tabella + codice che smette di dipendere dalla vecchia; Versione N+1 successiva: rimozione fisica).
-   - **Idempotenza Assoluta e Sicurezza DDL**: Le migrazioni Alembic non devono MAI fallire su database che contengono già strutture parziali o indici preesistenti:
-     - Su ogni `op.drop_index(...)` o `op.drop_table(...)`, specificare TASSATIVAMENTE `if_exists=True`.
-     - Nelle istruzioni SQL o create dirette, utilizzare sempre clausole difensive (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`).
-     - Ispezionare SEMPRE il file generato da `--autogenerate` prima di confermarlo: rimuovere categoricamente qualsiasi `drop_table` o `drop_column` accidentale generato da modelli non ancora registrati in memoria nei metadati.
-   - **Divieto di Istruzioni Superuser nelle Migrazioni Alembic (Minimo Privilegio `vita_app` / `vita_test`)**:
-     - Sia in test (`vita_test` su `test-smart`) sia in produzione (`vita_app` su `family-smart`), il backend e Alembic girano con ruoli PostgreSQL **NON superuser** (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`), proprietari dei soli oggetti nello schema `public` del rispettivo database.
-     - Nessuna migrazione Alembic può quindi contenere istruzioni riservate ai superuser (es. `CREATE EXTENSION`, `ALTER SYSTEM`, `COPY ... PROGRAM`, creazione di ruoli o linguaggi untrusted). Se in futuro servisse una nuova estensione PostgreSQL, andrà installata una tantum dall'amministratore `"PostGre"` fuori da Alembic e documentata nei passi pre-deploy.
-   - **Verifica Ambiente Test & Produzione Proxmox**:
-     - Usare `alembic-test.bat` per generare e testare le migrazioni sull'ambiente di test (`test-smart`).
-     - In produzione (Proxmox), le migrazioni vengono applicate esclusivamente dal container backend in fase di deploy (`deploy_proxmox.sh` / entrypoint container): non lanciare mai migrazioni verso il vecchio NAS QNAP dismesso (`alembic-prod.bat`).
-   - **Sicurezza Segreti, Piani & Flusso Git su `main` (Senza Worktree)**:
-     - **Zero Segreti nei File Tracciati da Git**: **mai scrivere password, token, chiavi API o chiavi private in file tracciati da Git** (né in `docker-compose*.yml`, script `.sh`/`.ps1`/`.bat`, `alembic*.ini`, codice o `docs/`). I segreti reali vanno **esclusivamente** in file `.env` locali ignorati da `.gitignore` oppure in `/opt/vita/.env` (`chmod 600`) sul server; nei file tracciati usare **solo `${NOME_VARIABILE}`** e valori finti (`CHANGE_ME_...`) in `.env.example`.
-     - **Immutabilità di `SECRET_KEY` Post-Rotazione (Time Capsules)**: dopo la rotazione una-tantum eseguita con `0` Time Capsules nel database (`scripts/rotate_secret_key_proxmox.py`), **`SECRET_KEY` non va più modificata** senza uno script transazionale dedicato di ricifratura (`MultiFernet` vecchia → nuova chiave) di tutte le righe `enc:v1:` in `public.time_capsules`. Ogni volta che si ricrea `vita_backend` sul server per aggiornare `/opt/vita/.env`, ricreare sempre **sia `backend` sia `frontend`** (`docker compose -f docker-compose.proxmox.yml up -d --force-recreate backend frontend`) così Nginx aggiorna l'IP interno del backend.
-     - **Mai scrivere password o segreti in chiaro** nelle risposte in chat, nei report/artefatti o nei file in `docs/` (usare sempre `***`).
-     - **Scansione Obbligatoria dei Segreti prima di ogni `"PRONTO PER LA BUILD"`**: prima di scrivere `"PRONTO PER LA BUILD"`, l'assistente deve eseguire obbligatoriamente la scansione dei segreti sui file del repository (`python scripts/scan_secrets.py --all-tracked`, affiancata dal controllo pre-commit `.githooks/pre-commit` / `.gitleaks.toml`) e verificare che restituisca `0` segreti.
-     - **Piani e documenti sempre nel progetto**: salvare sempre tutti i piani progettuali e i documenti di analisi all'interno della cartella del progetto in `docs/plans/` (mai lasciarli solo nella cartella interna dell'assistente).
-     - **Lavoro sempre nella cartella principale su `main` (niente `git worktree`)**:
-       - Si lavora sempre e solo nella cartella principale (`c:\Users\Fabrizio\Desktop\app\smart\v14`), sul branch `main`.
-       - Prima di iniziare una nuova versione, l'assistente chiede all'utente di fare un **commit di partenza** (così da poter sempre tornare indietro in sicurezza).
-       - Mentre l'assistente lavora a una versione, l'utente non lancia build; quando l'assistente ha finito e tutti i test sono verdi, scrive esplicitamente **`"PRONTO PER LA BUILD"`** con l'elenco completo dei file da committare e il messaggio di commit suggerito.
-       - **Regola Obbligatoria Script sui Dati Post-Deploy (`"DOPO IL DEPLOY — PASSI OBBLIGATORI"`)**: il deploy (`deploy_proxmox.sh`) installa il nuovo codice ed esegue le migrazioni schema di Alembic, ma **non esegue da solo gli script sui dati** (pulizie, backfill, ricalcoli, bonifiche). Quando una versione richiede script sui dati dopo il deploy, il messaggio **`"PRONTO PER LA BUILD"`** deve contenere una sezione ben visibile intitolata **`"DOPO IL DEPLOY — PASSI OBBLIGATORI"`** con:
-         1. I **comandi esatti pronti da incollare in PuTTY** (verificando che eventuali file richiesti siano presenti nell'immagine Docker con il percorso esatto `/app/...` e senza mai esporre password negli argomenti CLI);
-         2. **Cosa deve stampare** ciascun comando se va tutto bene (e quando fermarsi in caso di discrepanze);
-         3. Alla fine, uno **script di verifica in sola lettura** che confermi esplicitamente (es. stampando **`"TUTTO OK"`** oppure cosa non va) che tutti i passi sui dati sono stati eseguiti correttamente.
-       - I commit e i merge li esegue sempre l'utente da VS Code (l'assistente non committa autonomamente senza esplicita autorizzazione).
-3. **Allineamento Rotte Nginx & Reverse Proxy**: Ogni nuova rotta API creata nel backend (o in `vite.config.ts`) deve essere TASSATIVAMENTE registrata anche nel reverse proxy di `frontend/nginx.conf`. Lo script `frontend/scripts/checkSync.js` (eseguito automaticamente da `npm run build` e `deploy_build_pc.ps1`) bloccherà il processo segnalando immediatamente qualsiasi rotta mancante.
+2. **Migrazioni Alembic & Database (Test vs Produzione Proxmox)**:
+   - Seguire obbligatoriamente la Sezione 5 di [`docs/PERFORMANCE_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/PERFORMANCE_GUIDE.md): **solo migrazioni additive compatibili con il rollback (Expand/Contract)**, idempotenti (`IF NOT EXISTS`, `if_exists=True`, guardia duplicati prima di nuovi `UNIQUE`, rimozione di `drop_*` accidentali da autogenerate) e **zero istruzioni da superuser** (`vita_test` su `test-smart` e `vita_app` su `family-smart` non sono superuser).
+   - Collaudare sempre con `alembic-test.bat` su `test-smart` (benchmark pesanti su `stress_series` solo dopo le 22:00); in produzione (Proxmox) le migrazioni le applica solo il container in `deploy_proxmox.sh` (mai usare `alembic-prod.bat` sul QNAP dismesso).
+3. **Sicurezza Segreti, Piani & Flusso Git su `main` (Senza Worktree)**:
+   - **Zero Segreti nei File Tracciati o nei Layer Docker**: mai scrivere password, token, chiavi API, `.keystore` o `keystore.properties` in file tracciati da Git o nelle immagini Docker (solo in `.env` / `keystore.properties` locali ignorati o in `/opt/vita/.env` `chmod 600` sul server; nei file tracciati usare solo `${NOME_VARIABILE}` e valori finti `CHANGE_ME_...` nei `.example`; nelle risposte e in `docs/` usare sempre `***`).
+   - **Immutabilità di `SECRET_KEY`**: dopo la rotazione eseguita con `0` Time Capsules (`scripts/rotate_secret_key_proxmox.py`), **`SECRET_KEY` non va più modificata** senza uno script transazionale di ricifratura `MultiFernet` di `public.time_capsules`. Ogni modifica a `/opt/vita/.env` richiede `docker compose -f docker-compose.proxmox.yml up -d --force-recreate backend frontend` (entrambi, per aggiornare l'IP backend in Nginx).
+   - **Flusso su `main`, Piani in `docs/plans/` & Checklist Pre-Build**:
+     - Lavorare **sempre e solo nella cartella principale su `main`** (niente `git worktree`). Prima di iniziare una nuova versione chiedere all'utente il **commit di partenza**; i commit li esegue sempre l'utente da VS Code.
+     - Salvare sempre i piani in `docs/plans/` includendo la **Checklist Prestazioni & Robustezza** di [`docs/PERFORMANCE_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/PERFORMANCE_GUIDE.md#L82-L96).
+     - Prima di scrivere **`"PRONTO PER LA BUILD"`** (con elenco file e messaggio di commit suggerito): verificare tutti i test verdi, ricompilare la Checklist di `PERFORMANCE_GUIDE.md` con le misure reali ed eseguire **`python scripts/scan_secrets.py --all-tracked`** (`0` segreti).
+     - **Script sui Dati Post-Deploy (`"DOPO IL DEPLOY — PASSI OBBLIGATORI"`)**: `deploy_proxmox.sh` applica Alembic ma **non** lancia script sui dati (pulizie, backfill, ricalcoli). Quando servono, `"PRONTO PER LA BUILD"` deve includere una sezione ben visibile **`"DOPO IL DEPLOY — PASSI OBBLIGATORI"`** con: (1) comandi esatti per PuTTY (`/app/...` verificato nell'immagine, zero password in CLI), (2) output atteso e quando fermarsi, (3) script finale di verifica in sola lettura che stampi **`"TUTTO OK"`**.
+4. **Allineamento Rotte Nginx & Reverse Proxy**: Ogni nuova rotta API creata nel backend (o in `vite.config.ts`) deve essere TASSATIVAMENTE registrata anche nel reverse proxy di `frontend/nginx.conf` (verificato automaticamente da `frontend/scripts/checkSync.js` durante `npm run build`).
 
 ---
 
-## 🏛️ 6. Regole Architetturali d'Oro (Frontend-First & Gestione Dati)
+## 🏛️ 6. Regole Architetturali, Prestazioni & UI Essenziali
 
-1. **La Regola del "Mazzo di Carte Leggero" (Riepilogo 1:1 in Frontend)**:
-   - I cataloghi e le liste generali caricati in RAM all'apertura di una sezione contengono **esclusivamente dati `1:1` di riepilogo per entità** (contatori, stato, date chiave, metadati usati da card e filtri):
-     - **Obbligatorio per tutti i moduli**: non includere MAI nel catalogo generale array `1:N` che crescono nel tempo (episodi, sessioni di lettura/studio, lotti d'acquisto, movimenti), testi lunghi (`overview`, `description`, corpo recensioni/note estese) o `credits_summary` non compattati (mantenere i soli campi letti dai filtri, es. `{ id, name }`).
-   - **Il Backend è un archivio CRUD e aggregatore leggero**: FastAPI/Python gestisce CRUD, permessi, sicurezza e pre-calcola contatori/riepiloghi `1:1` o pagine di storico a cursore.
-   - **Tutta l'interattività sul riepilogo vive in React**: filtri, ordinamenti, visibilità categorie, ricerche sul catalogo già in RAM e gerarchie di sottotask avvengono nel frontend a 0ms senza interrogare il server.
+> 📖 **Fonte Unica Obbligatoria**: Per tutte le regole di **Dati, Rete, Server, Interfaccia, Database** con esempi reali e per la **Checklist Obbligatoria** (da compilare in ogni piano e prima di ogni `"PRONTO PER LA BUILD"`), fare riferimento a **[`docs/PERFORMANCE_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/PERFORMANCE_GUIDE.md)** (e a **[`docs/TRACKERS_STYLE_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/TRACKERS_STYLE_GUIDE.md)** per componenti condivisi e livelli `1/2/3` dei Trackers).
 
-2. **Gestione "Peso Piuma" per gli Allegati**:
-   - Per file, immagini o documenti si utilizzano **esclusivamente URL/link testuali**.
-   - Non salvare MAI file fisici, base64 o blob all'interno del database relazionale e non caricarli massivamente nella memoria del dispositivo.
-
-3. **Memoria Strategica ("Caldo" vs "Freddo")**:
-   - I dati "caldi" (di uso quotidiano e immediato) sono sempre pronti in RAM.
-   - Per i dati "freddi" (storico, mesi/anni passati, archivi), utilizzare il caricamento su richiesta (**Lazy Loading**), scaricandoli dal server solo se e quando l'utente li richiede esplicitamente.
-
-4. **Regola d'Oro Mobile UI: Modali Centrali per Selettori e Menu a Discesa**:
-   - Su smartphone / viste mobile, **NON utilizzare MAI menu a tendina aperti inline o popover a discesa libera** (che provocano tagli, clipping da overflow, problemi di z-index o difficoltà di tocco).
-   - Utilizzare **esclusivamente un piccolo modale centrato a finestra con backdrop oscurato** (`SelectModalDialog` o `MobileModalSelect`):
-     - Finestra centrata e contenuta (`max-w-sm`), con titolo esplicito della selezione e pulsante `X` per chiudere.
-     - Elenco opzioni verticale touch-friendly (`py-3`), con evidenziazione dell'opzione attiva in blu e spunta (`CheckCircleIcon`).
-     - Al tocco di un'opzione, la selezione si aggiorna istantaneamente e il modale si chiude in automatico.
-     - Applicare questo standard a tutti i selettori di liste personali, categorie, generi, network, stati di produzione o criteri di ordinamento nelle pagine mobile.
-
-5. **Regola d'Oro Campi Decimali: Accettazione Universale di Virgola (`,`) e Punto (`.`) sia Web che Mobile**:
-   - In tutti i campi di input dell'applicazione che accettano o elaborano numeri con decimali (prezzi, importi, quantità, pesature, misure, percentuali, ecc.), **NON utilizzare mai `<input type="number">` standard**.
-   - **Motivo**: L'elemento HTML nativo `<input type="number">` delega il parsing alla lingua del browser. Nei browser impostati con locale italiano (`it-IT`), l'evento di battitura del punto (`.`) — presente tipicamente sul tastierino numerico/numpad o sulla tastiera fisica — viene intercettato e scartato a monte dal browser prima ancora di poter raggiungere React, bloccando l'utente.
-   - **Standard Obbligatorio di Implementazione**:
-     - Utilizzare **sempre** `type="text"` combinato con l'attributo `inputMode="decimal"` (che su smartphone apre in automatico il tastierino numerico con separatore decimale).
-     - Gestire la digitazione e il parsing importando gli helper centralizzati da [`frontend/src/utils/decimalUtils.ts`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/src/utils/decimalUtils.ts):
-       - `sanitizeDecimalString(val)`: consente solo cifre, virgola e punto, ripulendo caratteri non validi e prevenendo doppi separatori consecutivi (es. `12..5` o `12,,5`) durante la digitazione.
-       - `parseDecimalValue(val, defaultValue)`: converte in modo sicuro e trasparente qualsiasi stringa contenente sia `,` che `.` in un float JavaScript standard (`number`) per i calcoli in RAM o per l'invio via API al database.
-     - Nei componenti con editing in linea (es. Data Grid), mantenere uno stato locale di stringa per consentire all'utente di digitare senza interruzioni anche cifre intermedie (es. `1,` o `1.`) senza che l'input venga cancellato o riformattato prematuramente prima che la digitazione sia conclusa.
-
-6. **Regola d'Oro dell'Aggiornamento Ottimistico (0ms Latency & Optimistic UI)**:
-   - Per tutte le interazioni dell'utente ad alta frequenza o risposta immediata (es. spunte completato/visto di episodi o task, contatori rewatch, cambio ordinamento, citazioni, note rapide, rating, pin/unpin):
-     - **Aggiornamento Istantaneo in RAM (0ms)**: Al tocco/click, lo stato locale visivo e la cache di React Query (`onMutate`) DEVONO aggiornarsi istantaneamente prima ancora che la richiesta di rete al server venga completata. L'interfaccia non deve MAI attendere il ciclo HTTP per mostrare il cambio di stato.
-     - **Rollback Sicuro in caso di Errore**: Nel callback `onError`, ripristinare sempre lo snapshot precedente salvato prima della mutazione (`context.previousData`) e mostrare un toast discreto e non invasivo all'utente.
-     - **Riconciliazione Silenziosa**: Nel callback `onSettled`, invalidare le query interessate (`invalidateQueries`) per allineare silenziosamente i dati con la verità del server. **Eccezione (Risposte Canoniche `0 GET`)**: l'invalidazione in `onSettled` **NON si applica** alle mutazioni che adottano risposte canoniche (Regola 6.8, es. spunte episodi Serie TV), in cui il server restituisce già i dati aggiornati applicati direttamente in cache in `onSuccess` senza rifare `GET`.
-     - **Nessun Blocco Modale Nativo**: Vietato l'uso di `alert()` o `confirm()` nativi del browser durante le azioni rapide: utilizzare sempre toast leggeri auto-scomparenti o feedback visivo integrato.
-
-7. **Regola d'Oro del Caricamento Batch (Zero N+1 & Scalabilità su Librerie Grandi)**:
-   - Ogni endpoint di elenco, idratazione, aggregazione, importazione o export del backend deve mantenere un **numero costante di query SQL (`O(1)`)**, indipendentemente dal fatto che l'utente abbia 10 o 10.000 elementi (serie, episodi, film, libri, notifiche, prodotti, amici).
-   - **Vietate Query Dentro Cicli (`for` / list comprehension)**: Non eseguire MAI query al database, `db.flush()` per riga o lazy-load impliciti di relazioni ORM all'interno di un ciclo su liste di record.
-   - **Pre-Caricamento in Blocco & Indicizzazione in Memoria**:
-     - Raccogliere prima tutti gli ID necessari, caricare in blocco le tabelle collegate tramite `IN (...)`, `joinedload` / `selectinload` mirati o `GROUP BY`, e assemblare le risposte in RAM usando dizionari (`dict` / `defaultdict`) a lookup `O(1)`.
-     - Evitare `lazy="selectin"` su relazioni inverse sui modelli SQLAlchemy (es. `prodotto -> tutti gli acquisti storici`) che scatenano cascate incontrollate sul database: dichiarare gli eager-load in modo esplicito solo dove servono.
-
-8. **Principi di Scalabilità a Tre Livelli per Grandi Volumi, Storici & Trackers**:
-   - Gli strumenti di scalabilità sono organizzati in **tre livelli progressivi** (accompagnati sempre da GZip attivo su backend/Nginx, `Cache-Control: immutable` su `/uploads`, `staleTime` ≥ 15 min per cataloghi e 24h per anagrafiche con `refetchOnWindowFocus: false`, ed esclusione delle query volatili da `shouldPersistQuery` in [`indexedDbPersister.ts`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/src/offline/indexedDbPersister.ts)):
-   - **Livello 1 — Base (obbligatorio per tutti i tracker e moduli con cataloghi/storici)**:
-     1. *Catalogo `1:1` leggero*: vedi Regola 6.1 (nessun array `1:N`, nessun testo lungo `overview`/recensioni estese, `credits_summary` ridotto ai soli campi dei filtri; le soglie in KB sono segnali da verificare con misure reali).
-     2. *Dettaglio on-demand su chiave separata `['<dominio>', '<entità>-detail', id]`*: fuori dal prefisso del catalogo per evitare invalidazioni a cascata (se le schede recenti servono offline: `gcTime` 7 giorni + limite LRU in IndexedDB e condizione standard avviso offline `!data && (isError || fetchStatus === 'paused')`).
-     3. *Storici a cursore*: diari, timeline, storici, feed social e archivi usano sempre keyset pagination lato server (`useInfiniteQuery`, **mai `OFFSET`**), confini del giorno `Europe/Rome` calcolati in Python (convertiti in UTC prima della query SQL, mai `DATE(... AT TIME ZONE ...)` in SQL), sola 1ª pagina in IndexedDB, deduplica per ID e `resetQueries` sulle azioni di massa.
-   - **Livello 2 — Azioni rapide (quando ci sono azioni frequenti o ripetute sullo stesso titolo)**:
-     - *Aggiornamento ottimistico a `0ms`* (`onMutate`, Regola 6.6) + *Risposte canoniche `0 GET`* (il server restituisce la riga di riepilogo aggiornata e l'eventuale voce di storico applicate direttamente in cache in `onSuccess`, senza `invalidateQueries` in `onSettled`) + *Coda FIFO per singola entità* (quando sono probabili tap rapidi consecutivi sullo stesso titolo, lasciando in parallelo entità diverse).
-   - **Livello 3 — Conti pre-calcolati (`SOLO` quando lo stato di un titolo richiede di contare migliaia di elementi figli che cambiano anche da fonti esterne, come gli episodi Serie TV da TMDB)**:
-     - ⚠️ **Il Livello 3 non va MAI introdotto senza misure reali (benchmark / stress test) che lo giustifichino.**
-     - Include: tabella di progresso con **soli dati indipendenti dalla data**, trigger di dirty marking minimali (`INSERT ... ON CONFLICT` + `IS DISTINCT FROM`) con interruttore d'emergenza, modalità `shadow` / `table` (con fallback automatico anti-500 a `legacy`) / `legacy`, controllo notturno di coerenza e riquadro diagnostico nel pannello Admin. Riferimento: implementazione `v15.9.11` delle Serie TV ([`docs/plans/v15_9_11_user_series_progress_plan.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/plans/v15_9_11_user_series_progress_plan.md)).
-   - **Tabella di riferimento per i Tracker**:
-     | Modulo Tracker | Livello Applicato | Motivazione |
-     | :--- | :--- | :--- |
-     | **Serie TV** | **1 + 2 + 3** | Migliaia di episodi figli aggiornati anche da sync TMDB esterna (giustificato da misure su 100k episodi, rif. `v15.9.11`). |
-     | **Film** | **1 (+ 2 per la spunta)** | Nessun elemento figlio da contare; risposta canonica `0 GET` / ottimistico sulla spunta visto. |
-     | **Libri** | **1 + 2** | Avanzamento pagine/% e sessioni di lettura frequenti sullo stesso titolo. |
-     | **Videogiochi** | **1 (+ 2)** | Aggiornamenti rapidi di stato/progressi utente senza migliaia di figli esterni. |
-     | **Manga / Fumetti** | **1 + 2 (valutare 3)** | Da valutare il Livello 3 **solo con misure reali** se i capitoli arrivano e mutano da API esterne. |
+Sintesi dei vincoli non negoziabili su tutta l'app:
+1. **Dati & Query `O(1)`**:
+   - **Riepiloghi `1:1` leggeri in RAM** (zero array `1:N` e zero testi lunghi nei cataloghi; filtri/ricerche locali a `0ms`), **dettaglio on-demand** su chiave separata (`['<dominio>', '<entità>-detail', id]`) e **storici/feed sempre paginati a cursore** (mai `OFFSET`, sola 1ª pagina in IndexedDB).
+   - **Zero query N+1** (né in SQL né dal frontend: mai 1 richiesta per elemento), **statistiche sempre in SQL** (`GROUP BY` senza idratare ORM; tabelle pre-calcolate di Livello 3 **solo** se giustificate da misure reali) e **date/ore sempre in `Europe/Rome`** (`ZoneInfo("Europe/Rome")` in Python, mai `AT TIME ZONE` in SQL).
+   - **Azioni rapide**: aggiornamento ottimistico a `0ms` + **risposta canonica `0 GET`** (coda FIFO per entità **solo** dove sono probabili tocchi rapidi ripetuti sullo stesso elemento; mai `alert()`/`confirm()` nativi).
+   - **Allegati "Peso Piuma"**: salvare nel DB esclusivamente URL/link testuali, mai blob o base64.
+2. **Rete & Server**:
+   - **Limite 6 connessioni APK Android**: priorità assoluta alle 1–3 chiamate visibili a schermo; `prefetchQuery` solo dopo o in idle; `enabled: isOpen` su modali/tab chiusi; `AbortSignal` (`signal`) passato ad `api.get`; `staleTime` esplicito (ricordando che `main.tsx` ha `refetchOnWindowFocus: true` di default, quindi va impostato `false` sui cataloghi pesanti) ed esclusione query volatili da `shouldPersistQuery`.
+   - **Unico worker Uvicorn**: mai eseguire query SQLAlchemy sincrone o I/O bloccante dentro `async def` (usare `def` sincrono o `asyncio.to_thread`); mai aumentare `--workers` con gli scheduler nel `lifespan`. Servizi esterni sempre con timeout, cache e fallback sull'ultima copia valida (mai `500`).
+3. **Interfaccia, Mobile & Campi Decimali**:
+   - **Riuso prima di tutto**: cercare e riutilizzare sempre componenti, icone, animazioni e hook esistenti prima di crearne di nuovi.
+   - **Zero falsi `"0"`, zero caricamenti infiniti, `0px` layout shift**: cerchio in sovraimpressione + guardia `"Riprova"` (anche su query `paused` offline) + montaggio differito delle sezioni pesanti.
+   - **Mobile UI**: vietati dropdown/popover inline → usare solo modali centrati (`SelectModalDialog` / `MobileModalSelect`); usare `useFadeScrollbar` (`.fade-scrollbar`) su tutti i contenitori scorrevoli mobile senza doppie barre annidate.
+   - **Campi Decimali Universali (`,` e `.`)**: vietato `<input type="number">` su Web e Mobile; usare sempre `type="text" inputMode="decimal"` con `sanitizeDecimalString` e `parseDecimalValue` da [`frontend/src/utils/decimalUtils.ts`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/src/utils/decimalUtils.ts).
 
 ---
 
