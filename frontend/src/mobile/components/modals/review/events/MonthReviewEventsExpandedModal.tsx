@@ -2,6 +2,7 @@
 import React from 'react';
 import { CloseIcon } from '@/components/shared/utils/Icons';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { ReviewEventItem } from './MonthReviewEventsBox';
 
 export interface MonthReviewEventsExpandedModalProps {
@@ -16,6 +17,7 @@ export const MonthReviewEventsExpandedModal: React.FC<MonthReviewEventsExpandedM
   onClose,
 }) => {
   useBackHandler(true, onClose, 10);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   const isPositive = type === 'positive';
   const theme = isPositive
@@ -63,7 +65,10 @@ export const MonthReviewEventsExpandedModal: React.FC<MonthReviewEventsExpandedM
         </button>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-2 p-1 pt-2">
+      <div
+        onScroll={handleScroll}
+        className={`flex-1 min-h-0 overflow-y-auto space-y-2 p-1 pt-2 ${scrollbarClass}`}
+      >
         {items.map((ev, i) => (
           <div
             key={i}

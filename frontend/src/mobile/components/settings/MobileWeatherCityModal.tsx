@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Search, Loader2, MapPin } from 'lucide-react';
 import { weatherApi } from '@/api/weatherApi';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { LocationSearchResult } from '@/types/weather';
 
 export interface MobileWeatherCityModalProps {
@@ -71,6 +72,7 @@ export const MobileWeatherCityModal: React.FC<MobileWeatherCityModalProps> = ({
   };
 
   useBackHandler(isOpen, handleClose, 10);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   if (!isOpen || typeof document === 'undefined') return null;
 
@@ -120,7 +122,10 @@ export const MobileWeatherCityModal: React.FC<MobileWeatherCityModalProps> = ({
         </div>
 
         {/* Lista Risultati Touch-Friendly */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1.5 custom-scrollbar">
+        <div
+          onScroll={handleScroll}
+          className={`flex-1 min-h-0 overflow-y-auto p-3 space-y-1.5 ${scrollbarClass}`}
+        >
           {query.trim().length < 2 ? (
             <div className="py-6 text-center text-xs text-gray-400 font-medium">
               Scrivi almeno 2 lettere per cercare una località

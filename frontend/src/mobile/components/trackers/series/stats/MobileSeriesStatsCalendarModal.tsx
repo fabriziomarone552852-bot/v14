@@ -29,6 +29,7 @@ export const MobileSeriesStatsCalendarModal: React.FC<MobileSeriesStatsCalendarM
     goToPrevMonth,
     goToNextMonth,
     goToToday,
+    setCurrentDate,
     isLoading,
     hasLoadIssue,
     loadIssueMessage,
@@ -68,6 +69,13 @@ export const MobileSeriesStatsCalendarModal: React.FC<MobileSeriesStatsCalendarM
     return map;
   }, [currentMonthDaysMap]);
 
+  const handleSelectDate = (dateStr: string) => {
+    const [yyyy, mm] = dateStr.split('-').map(Number);
+    if (Number.isInteger(yyyy) && Number.isInteger(mm)) {
+      setCurrentDate(new Date(yyyy, mm - 1, 1));
+    }
+  };
+
   return (
     <MobileTrackerStatsCalendarModal
       isOpen={isOpen}
@@ -91,6 +99,7 @@ export const MobileSeriesStatsCalendarModal: React.FC<MobileSeriesStatsCalendarM
       goToPrevMonth={goToPrevMonth}
       goToNextMonth={goToNextMonth}
       goToToday={goToToday}
+      onSelectDate={handleSelectDate}
       itemTypeLabelSingular="visione registrata"
       itemTypeLabelPlural="visioni registrate"
     />

@@ -6,6 +6,7 @@ import { BackIcon, BookIcon, LoadingIcon } from '@/components/shared/utils/Icons
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { LoadMoreButton } from '@/components/trackers/shared/LoadMoreButton';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useInfiniteSearchBooks } from '@/hooks/queries/useBookQueries';
 import { resolveTrackerImageUrl } from '@/utils/trackerImageUtils';
@@ -39,6 +40,7 @@ export const MobileBookSearchModal: React.FC<MobileBookSearchModalProps> = ({
   const [mode, setMode] = useState<'online' | 'local'>('online');
   const [addingId, setAddingId] = useState<string | null>(null);
   const debounced = useDebounce(query, 350);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   useBackHandler(
     isOpen,
@@ -144,7 +146,10 @@ export const MobileBookSearchModal: React.FC<MobileBookSearchModalProps> = ({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 pb-10 space-y-2.5">
+      <div
+        onScroll={handleScroll}
+        className={`flex-1 overflow-y-auto p-3 pb-10 space-y-2.5 ${scrollbarClass}`}
+      >
         {mode === 'online' ? (
           debounced.trim().length < 2 ? (
             <EmptyState

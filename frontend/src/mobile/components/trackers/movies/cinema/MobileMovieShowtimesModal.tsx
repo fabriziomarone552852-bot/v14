@@ -2,6 +2,7 @@
 import React from 'react';
 import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
 import { useMovieShowtimes } from '@/hooks/queries/useCinemaQueries';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { MovieInCinemaSummary } from '@/types/cinema';
 import type { MovieDetailTarget } from '@/types/movies';
 import { FilmIcon } from '@/components/shared/utils/Icons';
@@ -28,6 +29,7 @@ export const MobileMovieShowtimesModal: React.FC<MobileMovieShowtimesModalProps>
     movie?.idf || '',
     isOpen && Boolean(movie?.idf)
   );
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   if (!movie) return null;
 
@@ -54,6 +56,7 @@ export const MobileMovieShowtimesModal: React.FC<MobileMovieShowtimesModalProps>
       title="Orari & Cinema"
       maxWidthClass="max-w-md"
       zIndex={10040}
+      hideScrollbar
     >
       <div className="space-y-4 py-1 text-left">
         {/* Intestazione Film */}
@@ -113,7 +116,10 @@ export const MobileMovieShowtimesModal: React.FC<MobileMovieShowtimesModalProps>
         </div>
 
         {/* Lista Sale e Orari */}
-        <div className="space-y-3 max-h-[50vh] overflow-y-auto custom-scrollbar pr-0.5">
+        <div
+          onScroll={handleScroll}
+          className={`space-y-3 max-h-[50vh] overflow-y-auto pr-0.5 ${scrollbarClass}`}
+        >
           {isLoading ? (
             <div className="text-center py-8 text-xs text-gray-400">
               Ricerca sale e orari in corso...

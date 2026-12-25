@@ -3,6 +3,7 @@ import React from 'react';
 import { UsersIcon, PlusIcon, TrashIcon } from '@/components/shared/utils/Icons';
 import ShoppingRoleSelect from '@/components/shared/shopping/ShoppingRoleSelect';
 import { getRoleBadgeClass } from '@/components/shared/shopping/shoppingUi';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { ShoppingGroupSummary, ShoppingGroupMember } from '@/types/shopping';
 
 export interface MobileShoppingGroupMembersSectionProps {
@@ -28,6 +29,8 @@ export const MobileShoppingGroupMembersSection: React.FC<MobileShoppingGroupMemb
   onRoleChange,
   onRemoveMember,
 }) => {
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
+
   return (
     <div className="flex-1 min-h-[160px] flex flex-col bg-white border border-gray-200 rounded-2xl p-3.5 shadow-2xs overflow-hidden">
       <div className="flex items-center justify-between pb-2 border-b border-gray-100 shrink-0">
@@ -57,7 +60,10 @@ export const MobileShoppingGroupMembersSection: React.FC<MobileShoppingGroupMemb
       )}
 
       {/* Elenco Membri */}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar space-y-2 pr-0.5 pt-1">
+      <div
+        onScroll={handleScroll}
+        className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden space-y-2 pr-0.5 pt-1 ${scrollbarClass}`}
+      >
         {isLoadingMembers ? (
           <p className="text-xs text-gray-400 italic py-4 text-center">Caricamento membri...</p>
         ) : members.length === 0 ? (

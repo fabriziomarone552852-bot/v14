@@ -107,10 +107,10 @@ def test_all_tracked_scan_currently_passes_with_zero_new_secrets():
     assert proc.returncode == 0, f"scan_secrets --all-tracked fallito:\n{proc.stdout}\n{proc.stderr}"
     assert "0 nuovi segreti" in proc.stdout
     assert "frontend/android/app/build.gradle:20" in proc.stdout
-    assert "frontend/android/app/smartagenda.keystore" in proc.stdout
-    assert "backups/*" in proc.stdout
+    assert "frontend/android/app/smartagenda.keystore" not in proc.stdout
+    assert "in backups/*" not in proc.stdout
 
-    # Con --strict anche i file legacy preesistenti producono exit code 1
+    # Con --strict anche i file legacy preesistenti (build.gradle fino a INFRA-008) producono exit code 1
     strict_proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "scripts" / "scan_secrets.py"), "--all-tracked", "--strict"],
         cwd=str(REPO_ROOT),
@@ -121,8 +121,8 @@ def test_all_tracked_scan_currently_passes_with_zero_new_secrets():
     )
     assert strict_proc.returncode == 1
     assert "frontend/android/app/build.gradle:20" in strict_proc.stderr
-    assert "frontend/android/app/smartagenda.keystore" in strict_proc.stderr
-    assert "backups/" in strict_proc.stderr
+    assert "frontend/android/app/smartagenda.keystore" not in strict_proc.stderr
+    assert "in backups/" not in strict_proc.stderr
 
 
 def test_pre_commit_hook_blocks_staged_secret_in_isolated_temp_git_repo(tmp_path: Path):

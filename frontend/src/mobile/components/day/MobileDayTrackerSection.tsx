@@ -6,6 +6,7 @@ import CountdownWidget, { type CountdownItem } from '@/components/day/CountdownW
 import HabitsBar, { type HabitItem } from '@/components/day/HabitsBar';
 import MobileRoutineColumn from '@/mobile/components/MobileRoutineColumn';
 import type { RoutineItem } from '@/components/day/RoutineColumn';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { ExpandedRoutineRow } from './rows/ExpandedRoutineRow';
 
 export interface MobileDayTrackerPageProps {
@@ -84,6 +85,8 @@ export const MobileDayRoutinesExpanded: React.FC<MobileDayRoutinesExpandedProps>
   onUpdateRoutineCount,
   onCloseExpanded,
 }) => {
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
+
   return (
     <div className="absolute inset-0 z-40 bg-gray-50 flex flex-col p-3 rounded-2xl animate-fadeIn shadow-2xl border border-gray-200">
       <div className="flex items-center justify-between pb-3 border-b border-gray-200 shrink-0">
@@ -109,7 +112,10 @@ export const MobileDayRoutinesExpanded: React.FC<MobileDayRoutinesExpandedProps>
         </button>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-2.5 pt-3 px-2 pb-3">
+      <div
+        onScroll={handleScroll}
+        className={`flex-1 min-h-0 overflow-y-auto space-y-2.5 pt-3 px-2 pb-3 ${scrollbarClass}`}
+      >
         {routines.map((routine) => (
           <ExpandedRoutineRow
             key={routine.id}

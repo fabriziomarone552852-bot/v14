@@ -1,5 +1,6 @@
 // src/mobile/components/modals/routine/MobileHabitPeriodsHistory.tsx
 import React from 'react';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 export interface FormattedPeriodItem {
   id: number;
@@ -13,6 +14,8 @@ interface MobileHabitPeriodsHistoryProps {
 }
 
 export const MobileHabitPeriodsHistory: React.FC<MobileHabitPeriodsHistoryProps> = ({ periods }) => {
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
+
   if (periods.length === 0) return null;
 
   return (
@@ -20,7 +23,10 @@ export const MobileHabitPeriodsHistory: React.FC<MobileHabitPeriodsHistoryProps>
       <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
         Cronologia Obiettivi
       </h4>
-      <div className="max-h-40 overflow-y-auto custom-scrollbar bg-gray-50 border border-gray-200/80 rounded-2xl p-3 shadow-inner">
+      <div
+        onScroll={handleScroll}
+        className={`max-h-40 overflow-y-auto bg-gray-50 border border-gray-200/80 rounded-2xl p-3 shadow-inner ${scrollbarClass}`}
+      >
         <div className="space-y-2">
           {periods.map((p, idx) => (
             <div

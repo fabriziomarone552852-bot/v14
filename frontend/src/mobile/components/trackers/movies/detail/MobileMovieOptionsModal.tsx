@@ -6,6 +6,7 @@ import { mediaService } from '@/api/mediaService';
 import { logger } from '@/utils/logger';
 import { PhotoIcon, LoadingIcon, CloseIcon } from '@/components/shared/utils/Icons';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 
 export interface MobileMovieOptionsModalProps {
@@ -33,6 +34,7 @@ export const MobileMovieOptionsModal: React.FC<MobileMovieOptionsModalProps> = (
 }) => {
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   useBackHandler(isOpen, onClose, 10);
 
@@ -120,7 +122,10 @@ export const MobileMovieOptionsModal: React.FC<MobileMovieOptionsModalProps> = (
           </button>
         </div>
 
-        <div className="p-3 space-y-2 max-h-[70dvh] overflow-y-auto">
+        <div
+          onScroll={handleScroll}
+          className={`p-3 space-y-2 max-h-[70dvh] overflow-y-auto ${scrollbarClass}`}
+        >
           {/* Opzione: Segna come Ottenuto */}
           {onToggleObtained && (
             <button

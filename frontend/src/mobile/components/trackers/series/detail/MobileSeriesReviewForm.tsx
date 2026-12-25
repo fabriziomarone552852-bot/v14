@@ -6,6 +6,7 @@ import { DatePicker } from '@/components/shared/utils/DatePicker/DatePicker';
 import { ReviewVisibilityIcon } from '@/components/trackers/shared/detail/ReviewVisibilityBadge';
 import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
 import { MobileTrackerReviewTagBar } from '../../shared/detail/MobileTrackerReviewTagBar';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 export interface MobileSeriesReviewFormProps {
   editingLogId: number | null;
@@ -44,11 +45,16 @@ export const MobileSeriesReviewForm: React.FC<MobileSeriesReviewFormProps> = ({
 }) => {
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
+  const formScroll = useFadeScrollbar();
+  const textareaScroll = useFadeScrollbar();
 
   return (
     <div className="h-full w-full flex flex-col overflow-visible bg-gray-50 select-none">
       {/* 1. CORPO SUPERIORE SCORREVOLE (Intestazione + Stelline + Textarea: scorre verso l'alto con tastiera aperta) */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-2 flex flex-col gap-2.5 custom-scrollbar">
+      <div
+        onScroll={formScroll.handleScroll}
+        className={`flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-2 flex flex-col gap-2.5 ${formScroll.scrollbarClass}`}
+      >
         <div className="shrink-0 flex items-center gap-2 border-b border-gray-200/80 pb-2">
           <button type="button" onClick={onBack} className="p-1 -ml-1 text-gray-500 hover:text-gray-800 active:scale-90 transition-all cursor-pointer rounded-lg hover:bg-gray-100" title="Torna indietro" aria-label="Torna indietro">
             <ArrowLeft className="w-4 h-4" />
@@ -72,8 +78,9 @@ export const MobileSeriesReviewForm: React.FC<MobileSeriesReviewFormProps> = ({
         <textarea
           value={review}
           onChange={(e) => setReview(e.target.value)}
+          onScroll={textareaScroll.handleScroll}
           placeholder={placeholder}
-          className="w-full flex-1 min-h-[100px] p-3 bg-white border border-gray-200/90 rounded-2xl outline-none resize-none text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all leading-relaxed shadow-2xs overflow-y-auto custom-scrollbar"
+          className={`w-full flex-1 min-h-[100px] p-3 bg-white border border-gray-200/90 rounded-2xl outline-none resize-none text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all leading-relaxed shadow-2xs overflow-y-auto ${textareaScroll.scrollbarClass}`}
         />
       </div>
 

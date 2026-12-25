@@ -12,12 +12,14 @@ import { TrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { MobileNotificationsSheet } from '../components/notifications/MobileNotificationsSheet';
 import { useNotificationsInbox } from '@/hooks/useNotificationsInbox';
 import { useAndroidPushNotifications } from '@/hooks/useAndroidPushNotifications';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 export const MobileAppShell: React.FC = () => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [notificationsInitialTab, setNotificationsInitialTab] = useState<'notifiche' | 'messaggi'>('notifiche');
   const { hasUnread } = useNotificationsInbox();
+  const { handleScroll: handleMainScroll, scrollbarClass: mainScrollbarClass } = useFadeScrollbar();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -57,8 +59,6 @@ export const MobileAppShell: React.FC = () => {
     });
   }, []);
 
-  const isSettings = location.pathname.startsWith('/settings') || location.pathname === '/archivio';
-
   return (
     <MobileSelectionProvider>
       <TrackerHeaderProvider>
@@ -78,8 +78,11 @@ export const MobileAppShell: React.FC = () => {
             onOpenNotifications={() => handleOpenNotificationsSheet('notifiche')}
           />
 
-          {/* 3. MAIN CONTENT AREA (Occupa tutto lo spazio residuo senza scrollbar esterne) */}
-          <main className={`flex-1 min-h-0 w-full max-w-lg mx-auto px-2 py-1.5 overflow-y-auto flex flex-col ${isSettings ? 'no-scrollbar' : 'custom-scrollbar'}`}>
+          {/* 3. MAIN CONTENT AREA (Occupa tutto lo spazio residuo con scrollbar a scomparsa) */}
+          <main
+            onScroll={handleMainScroll}
+            className={`flex-1 min-h-0 w-full max-w-lg mx-auto px-2 py-1.5 overflow-y-auto flex flex-col ${mainScrollbarClass}`}
+          >
             <Suspense
               fallback={
                 <div className="flex flex-1 items-center justify-center">

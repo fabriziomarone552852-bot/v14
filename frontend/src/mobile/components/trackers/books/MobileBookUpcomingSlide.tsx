@@ -4,6 +4,7 @@ import { CalendarDays, History } from 'lucide-react';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { BookIcon } from '@/components/shared/utils/Icons';
 import { resolveTrackerImageUrl } from '@/utils/trackerImageUtils';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { Book } from '@/types/books';
 
 interface MobileBookUpcomingSlideProps {
@@ -27,6 +28,7 @@ export const MobileBookUpcomingSlide: React.FC<MobileBookUpcomingSlideProps> = (
   books,
   onOpenBookDetail,
 }) => {
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
   const upcomingBooks = useMemo(() => {
     const now = new Date();
     const minWindow = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -74,7 +76,10 @@ export const MobileBookUpcomingSlide: React.FC<MobileBookUpcomingSlideProps> = (
   }, [books]);
 
   return (
-    <div className={`absolute inset-0 w-full h-full flex flex-col px-3 pt-2 pb-4 overflow-y-auto no-scrollbar ${className}`}>
+    <div
+      onScroll={handleScroll}
+      className={`absolute inset-0 w-full h-full flex flex-col px-3 pt-2 pb-4 overflow-y-auto ${scrollbarClass} ${className}`}
+    >
       <div className="space-y-5">
         {/* SEZIONE 1: PROSSIME USCITE IN ITALIA */}
         <section className="space-y-2.5">

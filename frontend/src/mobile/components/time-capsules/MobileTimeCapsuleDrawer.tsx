@@ -7,6 +7,7 @@ import { Mail, Trash2 } from 'lucide-react';
 import { CloseIcon } from '@/components/shared/utils/Icons';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { TimeCapsuleResponse } from '@/types/timeCapsule';
 
 export interface MobileTimeCapsuleDrawerProps {
@@ -43,6 +44,7 @@ export const MobileTimeCapsuleDrawer: React.FC<MobileTimeCapsuleDrawerProps> = (
   onDeleteCapsule,
 }) => {
   useBackHandler(isOpen, onClose, 10);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -98,7 +100,10 @@ export const MobileTimeCapsuleDrawer: React.FC<MobileTimeCapsuleDrawerProps> = (
         </div>
 
         {/* Elenco lettere consegnate */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 custom-scrollbar pb-[max(env(safe-area-inset-bottom,0px),16px)]">
+        <div
+          onScroll={handleScroll}
+          className={`flex-1 min-h-0 overflow-y-auto p-4 pb-[max(env(safe-area-inset-bottom,0px),16px)] ${scrollbarClass}`}
+        >
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">
             Lettere consegnate ({capsules.length})
           </p>

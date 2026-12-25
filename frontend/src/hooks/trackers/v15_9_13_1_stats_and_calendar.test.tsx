@@ -265,10 +265,10 @@ describe('v15.9.13.1 — Stats Mobile Performance & Watch Calendar Prefetch', ()
       </QueryClientProvider>
     );
 
-    expect(pendingHtml).toContain('mobile-calendar-count-loading');
+    expect(pendingHtml).toContain('mobile-calendar-grid-loading');
     expect(pendingHtml).toContain('desktop-movie-calendar-loading');
     expect(pendingHtml).toContain('desktop-series-calendar-loading');
-    expect(pendingHtml).toContain('Caricamento...');
+    expect(pendingHtml).not.toContain('Caricamento...');
     expect(pendingHtml).not.toContain('0 film');
     expect(pendingHtml).not.toContain('0 ep');
     expect(pendingHtml).not.toContain('0 episodi');

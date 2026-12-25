@@ -1,5 +1,6 @@
 // src/mobile/components/modals/review/sections/YearReviewQuestionsSection.tsx
 import React from 'react';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { YEAR_REVIEW_QUESTIONS } from '../yearReview.utils';
 import { AutoExpandingReviewTextarea } from '../shared/AutoExpandingReviewTextarea';
 import type { DbYearlyEntry, YearlyType } from '@/types/yearlyentries';
@@ -13,8 +14,13 @@ export const YearReviewQuestionsSection: React.FC<YearReviewQuestionsSectionProp
   entries,
   onSaveAnswer,
 }) => {
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
+
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 space-y-4">
+    <div
+      onScroll={handleScroll}
+      className={`flex-1 min-h-0 overflow-y-auto p-3 space-y-4 ${scrollbarClass}`}
+    >
       {YEAR_REVIEW_QUESTIONS.map(({ code, text }) => {
         const existing = entries.find((e) => e.yearly_type === code);
         const currentText = existing?.yearly_field ?? '';

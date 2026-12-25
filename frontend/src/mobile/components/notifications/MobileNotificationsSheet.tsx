@@ -5,6 +5,7 @@ import { NotificationsTab } from '@/components/shared/notifications/Notification
 import { MessagesTab } from '@/components/shared/notifications/MessagesTab';
 import { useNotificationsInbox } from '@/hooks/useNotificationsInbox';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 export interface MobileNotificationsSheetProps {
   isOpen: boolean;
@@ -19,6 +20,7 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
 }) => {
   // Integrazione tasto Indietro Android (LIFO)
   useBackHandler(isOpen, onClose, 10);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   // Chiudi con tasto Escape
   useEffect(() => {
@@ -149,7 +151,10 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
         </div>
 
         {/* Contenuto Notifiche & Messaggi a Scorrimento */}
-        <div className="flex-1 min-h-0 p-4 overflow-y-auto custom-scrollbar flex flex-col pb-[max(env(safe-area-inset-bottom,0px),16px)]">
+        <div
+          onScroll={handleScroll}
+          className={`flex-1 min-h-0 p-4 overflow-y-auto flex flex-col pb-[max(env(safe-area-inset-bottom,0px),16px)] ${scrollbarClass}`}
+        >
           {activeTab === 'notifiche' && (
             <NotificationsTab
               regularNotifications={regularNotifications}

@@ -1,5 +1,6 @@
 // src/mobile/components/mood/MobileMoodEventOverlayExpanded.tsx
 import React from 'react';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { type MoodEvent, getEventText } from '../MobileMoodEventCard';
 
 interface MobileMoodEventOverlayExpandedProps {
@@ -21,6 +22,8 @@ export const MobileMoodEventOverlayExpanded: React.FC<MobileMoodEventOverlayExpa
   onEndLongPress,
   onCancelLongPress,
 }) => {
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
+
   return (
     <div
       onTouchStart={() => onStartLongPress(expandedEvent.id)}
@@ -32,7 +35,10 @@ export const MobileMoodEventOverlayExpanded: React.FC<MobileMoodEventOverlayExpa
       className={`absolute inset-1.5 z-50 rounded-2xl border shadow-xl p-4 flex flex-col justify-center items-center text-center animate-fadeIn cursor-pointer ${bgIdle} ${border} ${text}`}
       title="Tocca per chiudere • Tieni premuto per modificare"
     >
-      <div className="w-full flex-1 flex items-center justify-center overflow-y-auto custom-scrollbar pointer-events-none">
+      <div
+        onScroll={handleScroll}
+        className={`w-full flex-1 flex items-center justify-center overflow-y-auto pointer-events-none ${scrollbarClass}`}
+      >
         <p className="text-[length:clamp(0.95rem,10cqmin,1.25rem)] font-black leading-tight break-words whitespace-pre-wrap w-full select-none">
           {getEventText(expandedEvent)}
         </p>

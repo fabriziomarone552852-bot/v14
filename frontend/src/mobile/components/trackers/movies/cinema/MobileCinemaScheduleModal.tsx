@@ -2,6 +2,7 @@
 import React from 'react';
 import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
 import { useCinemaSchedule } from '@/hooks/queries/useCinemaQueries';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { CinemaSummary } from '@/types/cinema';
 import type { MovieDetailTarget } from '@/types/movies';
 import { FilmIcon } from '@/components/shared/utils/Icons';
@@ -27,6 +28,7 @@ export const MobileCinemaScheduleModal: React.FC<MobileCinemaScheduleModalProps>
     cinema?.id || '',
     isOpen && Boolean(cinema?.slug && cinema?.id)
   );
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   if (!cinema) return null;
 
@@ -44,6 +46,7 @@ export const MobileCinemaScheduleModal: React.FC<MobileCinemaScheduleModalProps>
       title="Programmazione Cinema"
       maxWidthClass="max-w-md"
       zIndex={10040}
+      hideScrollbar
     >
       <div className="space-y-4 py-1 text-left">
         {/* Intestazione Cinema & Contatti */}
@@ -95,7 +98,10 @@ export const MobileCinemaScheduleModal: React.FC<MobileCinemaScheduleModalProps>
         </div>
 
         {/* Elenco Film del Cinema */}
-        <div className="space-y-3 max-h-[50vh] overflow-y-auto custom-scrollbar pr-0.5">
+        <div
+          onScroll={handleScroll}
+          className={`space-y-3 max-h-[50vh] overflow-y-auto pr-0.5 ${scrollbarClass}`}
+        >
           {isLoading ? (
             <div className="text-center py-8 text-xs text-gray-400">
               Caricamento programmazione in corso...

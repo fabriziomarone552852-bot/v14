@@ -1,5 +1,6 @@
 // src/mobile/components/modals/review/YearReviewTasksRecap.tsx
 import React from 'react';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { MonthBarChartMobile, WeekdayBarChartMobile } from './ReviewSharedComponents';
 
 interface YearReviewTasksRecapProps {
@@ -18,9 +19,13 @@ export const YearReviewTasksRecap: React.FC<YearReviewTasksRecapProps> = ({
   tasksByWeekday,
 }) => {
   const taskProgress = tasksTotal > 0 ? (tasksCompleted / tasksTotal) * 100 : 0;
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 pb-[max(env(safe-area-inset-bottom,0px),20px)] space-y-3 flex flex-col justify-between">
+    <div
+      onScroll={handleScroll}
+      className={`flex-1 min-h-0 overflow-y-auto p-3 pb-[max(env(safe-area-inset-bottom,0px),20px)] space-y-3 flex flex-col justify-between ${scrollbarClass}`}
+    >
       {/* Banner Riassuntivo */}
       <div className="bg-gradient-to-br from-blue-500 to-indigo-600 rounded-2xl p-3.5 text-white shadow-xs flex flex-col items-center shrink-0">
         <span className="text-[11px] font-bold uppercase tracking-wider text-blue-100 mb-0.5">

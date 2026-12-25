@@ -7,6 +7,7 @@ import { ReviewVisibilityIcon, getVisibilityLabel } from '@/components/trackers/
 import { ReviewCommentItem } from '@/components/trackers/shared/detail/ReviewCommentItem';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { UserAvatar } from '@/components/shared/utils/UserAvatar';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { EditIcon, TrashIcon } from '@/components/shared/utils/Icons';
 import type { MentionFriendUser } from '@/components/trackers/shared/detail/useCommentMentions';
 
@@ -55,6 +56,10 @@ export const MobileReviewDetailView: React.FC<MobileReviewDetailViewProps> = ({
     }
   }, [hasVisibleTags]);
 
+  const bodyScroll = useFadeScrollbar();
+  const mentionScroll = useFadeScrollbar();
+  const commentScroll = useFadeScrollbar();
+
   return (
     <div className="flex flex-col flex-1 min-h-[calc(100dvh-18.5rem)] justify-between select-none animate-fadeIn">
       {/* 1. SEZIONE SUPERIORE: INTESTAZIONE CON TASTI MODIFICA/ELIMINA IN ALTO A DESTRA */}
@@ -102,7 +107,10 @@ export const MobileReviewDetailView: React.FC<MobileReviewDetailViewProps> = ({
       </div>
 
       {/* 2. AREA CENTRALE SCORREVOLE: CARD RECENSIONE E COMMENTI */}
-      <div className="flex-1 overflow-y-auto space-y-4 pb-4">
+      <div
+        onScroll={bodyScroll.handleScroll}
+        className={`flex-1 overflow-y-auto space-y-4 pb-4 ${bodyScroll.scrollbarClass}`}
+      >
         {/* Card Recensione Principale */}
         <div className="bg-white border border-gray-200/90 rounded-2xl p-4 shadow-2xs space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -212,7 +220,10 @@ export const MobileReviewDetailView: React.FC<MobileReviewDetailViewProps> = ({
       <div className="sticky bottom-0 bg-gray-50/95 backdrop-blur-xs pt-3 pb-1 mt-auto border-t border-gray-200/80 shrink-0 z-10 relative">
         {/* Suggerimenti Menzioni Friend (@) */}
         {mentionQuery.active && mentionSuggestions.length > 0 && (
-          <div className="absolute bottom-full mb-2 left-0 right-0 max-h-48 overflow-y-auto bg-white border border-gray-200 rounded-2xl shadow-xl z-50 animate-fadeIn">
+          <div
+            onScroll={mentionScroll.handleScroll}
+            className={`absolute bottom-full mb-2 left-0 right-0 max-h-48 overflow-y-auto bg-white border border-gray-200 rounded-2xl shadow-xl z-50 animate-fadeIn ${mentionScroll.scrollbarClass}`}
+          >
             {mentionSuggestions.map((f) => (
               <button
                 key={f.id}
@@ -237,7 +248,8 @@ export const MobileReviewDetailView: React.FC<MobileReviewDetailViewProps> = ({
             ref={commentTextRef}
             value={commentText}
             onChange={(e) => onChangeComment(e.target.value)}
-            className="flex-1 bg-white border border-gray-200/90 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 outline-none resize-none h-11 custom-scrollbar transition-all shadow-2xs leading-normal"
+            onScroll={commentScroll.handleScroll}
+            className={`flex-1 bg-white border border-gray-200/90 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 outline-none resize-none h-11 transition-all shadow-2xs leading-normal ${commentScroll.scrollbarClass}`}
             placeholder="Scrivi un commento..."
             rows={1}
             onKeyDown={(e) => {

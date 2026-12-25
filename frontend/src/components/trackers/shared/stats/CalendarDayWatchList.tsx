@@ -1,5 +1,6 @@
 // src/components/trackers/shared/stats/CalendarDayWatchList.tsx
 import React, { useMemo, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { TrackerRatingBadge } from '@/components/trackers/shared/detail/TrackerRatingBadge';
 import {
   buildCalendarDaySeriesGroups,
@@ -128,7 +129,7 @@ export const CalendarDayWatchList: React.FC<CalendarDayWatchListProps> = ({
               onClick={() =>
                 setExpandedKeys((prev) => toggleExpandedGroupKey(prev, group.groupKey))
               }
-              className={`w-full flex items-center gap-3 text-left hover:bg-slate-100/80 active:bg-slate-100 transition-colors cursor-pointer ${
+              className={`group w-full flex items-center gap-3 text-left hover:bg-slate-100/80 active:bg-slate-100 transition-colors cursor-pointer ${
                 isMobile ? 'p-2' : 'p-2.5'
               }`}
             >
@@ -170,18 +171,24 @@ export const CalendarDayWatchList: React.FC<CalendarDayWatchListProps> = ({
 
               <span
                 aria-hidden="true"
-                className={`text-slate-400 font-bold text-xs px-1.5 transition-transform ${
-                  isExpanded ? 'rotate-180 text-slate-700' : ''
+                className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                  isExpanded
+                    ? 'bg-blue-50 text-blue-600'
+                    : 'text-slate-400 group-hover:bg-slate-200/60 group-hover:text-slate-600'
                 }`}
               >
-                ▾
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-200 shrink-0 ${
+                    isExpanded ? 'rotate-180' : ''
+                  }`}
+                />
               </span>
             </button>
 
             {isExpanded && (
               <div
                 data-testid="calendar-day-group-episodes"
-                className="border-t border-slate-200/70 bg-white divide-y divide-slate-100 px-3 py-1.5"
+                className="border-t border-slate-200/70 bg-white divide-y divide-slate-100 px-3 py-1.5 animate-fadeIn"
               >
                 {group.episodes.map((ep, epIdx) => (
                   <div

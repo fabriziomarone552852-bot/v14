@@ -1,6 +1,7 @@
 // src/mobile/components/modals/review/shared/MobileReviewTagInput.tsx
 import React, { useRef, useEffect } from 'react';
 import type { Category } from '@/types/categories';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 export interface MobileReviewTagInputProps {
   search: string;
@@ -25,6 +26,7 @@ export const MobileReviewTagInput: React.FC<MobileReviewTagInputProps> = ({
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -69,9 +71,10 @@ export const MobileReviewTagInput: React.FC<MobileReviewTagInputProps> = ({
 
       {(suggestions.length > 0 || search.trim()) && (
         <div
+          onScroll={handleScroll}
           className={`absolute bottom-full ${
             dropdownAlign === 'right' ? 'right-0' : 'left-0'
-          } mb-1.5 w-48 max-w-[calc(100vw-32px)] bg-white rounded-xl shadow-2xl border border-gray-200 max-h-40 overflow-y-auto z-50`}
+          } mb-1.5 w-48 max-w-[calc(100vw-32px)] bg-white rounded-xl shadow-2xl border border-gray-200 max-h-40 overflow-y-auto z-50 ${scrollbarClass}`}
         >
           {suggestions.map((tag) => (
             <button

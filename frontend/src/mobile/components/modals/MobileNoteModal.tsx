@@ -7,6 +7,7 @@ import type { NoteVariant } from '@/types';
 import { getLocalTodayStr } from '@/utils/dateUtils';
 import { isNoteVariant } from '@/utils/noteUtils';
 import { logger } from '@/utils/logger';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 interface MobileNoteModalProps {
   isOpen: boolean;
@@ -33,6 +34,7 @@ export const MobileNoteModal: React.FC<MobileNoteModalProps> = ({
   const [testo, setTesto] = useState('');
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const { handleScroll: handleTextareaScroll, scrollbarClass: textareaScrollbarClass } = useFadeScrollbar();
 
   useEffect(() => {
     if (isOpen) {
@@ -137,9 +139,10 @@ export const MobileNoteModal: React.FC<MobileNoteModalProps> = ({
             <textarea
               value={testo}
               onChange={(e) => setTesto(e.target.value)}
+              onScroll={handleTextareaScroll}
               placeholder="Scrivi qui i tuoi pensieri, memo o appunti..."
               rows={8}
-              className={`w-full flex-1 bg-transparent border-none focus:ring-0 resize-none outline-none text-sm font-medium leading-relaxed font-mono p-0 custom-scrollbar ${currentVariant.text}`}
+              className={`w-full flex-1 bg-transparent border-none focus:ring-0 resize-none outline-none text-sm font-medium leading-relaxed font-mono p-0 overflow-y-auto ${textareaScrollbarClass} ${currentVariant.text}`}
               autoFocus
               required
             />

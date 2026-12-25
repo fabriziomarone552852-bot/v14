@@ -1,5 +1,6 @@
 // src/mobile/components/modals/review/MonthReviewTasksRecap.tsx
 import React from 'react';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { Task } from '@/types/tasks';
 import { formatShortDate } from './monthReview.utils';
 
@@ -15,9 +16,13 @@ export const MonthReviewTasksRecap: React.FC<MonthReviewTasksRecapProps> = ({
   completedTasks,
 }) => {
   const tasksPercentage = tasksTotal > 0 ? Math.round((tasksCompleted / tasksTotal) * 100) : 0;
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 pb-[max(env(safe-area-inset-bottom,0px),20px)] space-y-3.5">
+    <div
+      onScroll={handleScroll}
+      className={`flex-1 min-h-0 overflow-y-auto p-3 pb-[max(env(safe-area-inset-bottom,0px),20px)] space-y-3.5 ${scrollbarClass}`}
+    >
       {/* Banner Riassuntivo */}
       <div className="bg-gradient-to-br from-blue-500 to-indigo-600 rounded-2xl p-4 text-white shadow-xs flex flex-col items-center">
         <span className="text-[11px] font-bold uppercase tracking-wider text-blue-100 mb-0.5">

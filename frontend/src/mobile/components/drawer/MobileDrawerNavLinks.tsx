@@ -2,6 +2,7 @@ import React from 'react';
 import { ENABLE_BOOKS_TRACKER } from '@/config/featureFlags';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import {
   CountdownIcon,
   CalendarDayIcon,
@@ -47,6 +48,7 @@ export const MobileDrawerNavLinks: React.FC<MobileDrawerNavLinksProps> = ({
 }) => {
   const location = useLocation();
   const { user } = useAuth();
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   const prefs = user?.module_preferences || {};
   const showAgenda = prefs.agenda !== false;
@@ -56,7 +58,10 @@ export const MobileDrawerNavLinks: React.FC<MobileDrawerNavLinksProps> = ({
   const isTrackersActive = location.pathname.startsWith('/trackers');
 
   return (
-    <nav className="flex-1 overflow-y-auto px-1 py-4 space-y-1 custom-scrollbar">
+    <nav
+      onScroll={handleScroll}
+      className={`flex-1 overflow-y-auto px-1 py-4 space-y-1 ${scrollbarClass}`}
+    >
       {/* Sezione: Agenda */}
       {showAgenda && (
         <div className="flex flex-col">

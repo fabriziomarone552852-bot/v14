@@ -8,6 +8,7 @@ import { TaskItem } from '@/components/shared/tasks/TaskItem';
 import { TaskListIcon, CloseIcon } from '@/components/shared/utils/Icons';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 export interface MobileExpandedDayTasksModalProps {
   expandedTasksDay: {
@@ -34,6 +35,7 @@ export const MobileExpandedDayTasksModal: React.FC<MobileExpandedDayTasksModalPr
   }, [expandedTasksDay?.dateStr]);
 
   useBackHandler(Boolean(expandedTasksDay), onClose, 10);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   if (!expandedTasksDay) return null;
 
@@ -66,7 +68,10 @@ export const MobileExpandedDayTasksModal: React.FC<MobileExpandedDayTasksModalPr
       </div>
 
       {/* Task List */}
-      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-2.5 pt-3 pr-1">
+      <div
+        onScroll={handleScroll}
+        className={`flex-1 min-h-0 overflow-y-auto space-y-2.5 pt-3 pr-1 ${scrollbarClass}`}
+      >
         {expandedTasksDay.tasks.map((task) => {
           const uiTask = mapDbTaskToUITask(task);
           return (

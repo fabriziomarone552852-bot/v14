@@ -15,6 +15,7 @@ import { getTodayIsoDate } from '@/components/trackers/series/detail/seasonDetai
 import { resolveEpisodeWatchedAtOnSave } from '@/utils/reviewDateUtils';
 import { resolveImageUrl } from '@/utils/imageUtils';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 export interface QuickWatchEpisodeTarget {
   episodeId: number;
@@ -95,6 +96,8 @@ const MobileQuickWatchEpisodeModalInner: React.FC<MobileQuickWatchEpisodeModalIn
   const [isDatePickerOpen, setIsDatePickerOpen] = useState<boolean>(false);
   const [isPlatformModalOpen, setIsPlatformModalOpen] = useState<boolean>(false);
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState<boolean>(false);
+  const bodyScroll = useFadeScrollbar();
+  const textareaScroll = useFadeScrollbar();
 
   const { data: dbPlatforms = [] } = useTVPlatforms();
   const allPlatforms = useMemo(() => buildUnifiedPlatforms(dbPlatforms), [dbPlatforms]);
@@ -173,7 +176,10 @@ const MobileQuickWatchEpisodeModalInner: React.FC<MobileQuickWatchEpisodeModalIn
         </div>
 
         {/* CORPO CENTRALE (STELLE, COMMENTO ESPANSIBILE, DATA/PIATTAFORMA/PRIVACY) */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-3.5 pb-4 flex flex-col gap-3.5">
+        <div
+          onScroll={bodyScroll.handleScroll}
+          className={`flex-1 min-h-0 overflow-y-auto px-4 pt-3.5 pb-4 flex flex-col gap-3.5 ${bodyScroll.scrollbarClass}`}
+        >
           {/* 2. STELLE CENTRATE ORIZZONTALMENTE */}
           <div className="flex flex-col items-center justify-center py-1.5 border-b border-gray-100 pb-3.5 shrink-0">
             <StarRating
@@ -189,8 +195,9 @@ const MobileQuickWatchEpisodeModalInner: React.FC<MobileQuickWatchEpisodeModalIn
           <textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
+            onScroll={textareaScroll.handleScroll}
             placeholder="Cosa ne pensi di questo episodio?"
-            className="w-full flex-1 min-h-[96px] p-3.5 bg-gray-50/70 border border-gray-200/90 rounded-2xl outline-none resize-none text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:bg-white focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all leading-relaxed shadow-2xs"
+            className={`w-full flex-1 min-h-[96px] p-3.5 bg-gray-50/70 border border-gray-200/90 rounded-2xl outline-none resize-none text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:bg-white focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all leading-relaxed shadow-2xs overflow-y-auto ${textareaScroll.scrollbarClass}`}
           />
 
           {/* 4. DATA, DOVE L'HAI VISTO (PIATTAFORMA) E PRIVACY */}

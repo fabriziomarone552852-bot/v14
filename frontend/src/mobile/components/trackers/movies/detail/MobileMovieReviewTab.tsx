@@ -7,6 +7,7 @@ import { aggregateFriendsReviews } from '@/utils/ratingUtils';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { AddButton } from '@/components/shared/utils/AddButton';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { FriendsReviewsListView } from '@/components/trackers/shared/detail/FriendsReviewsListView';
 import { FriendDetailReviewsView } from '@/components/trackers/shared/detail/FriendDetailReviewsView';
 import { MobileReviewDetailView } from '../../shared/detail/MobileReviewDetailView';
@@ -34,6 +35,7 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
   onWritingReviewChange,
 }) => {
   const { pushMediaTag } = useTrackerModalStack();
+  const { handleScroll: handleQuotesScroll, scrollbarClass: quotesScrollbarClass } = useFadeScrollbar();
   const {
     view,
     setView,
@@ -315,7 +317,10 @@ export const MobileMovieReviewTab: React.FC<MobileMovieReviewTabProps> = ({
             <EmptyState message="Nessuna citazione salvata per questo film." />
           </div>
         ) : (
-          <div className="flex flex-col gap-2.5 max-h-72 overflow-y-auto custom-scrollbar">
+          <div
+            onScroll={handleQuotesScroll}
+            className={`flex flex-col gap-2.5 max-h-72 overflow-y-auto ${quotesScrollbarClass}`}
+          >
             {quotes.map((q) => (
               <div
                 key={q.id}

@@ -12,6 +12,7 @@ import { MobileSeriesReviewForm } from './MobileSeriesReviewForm';
 import { MobileSeriesMyReviewsList } from './MobileSeriesMyReviewsList';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { useTrackerModalStack } from '@/context/TrackerModalStackContext';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 export interface MobileSeriesReviewTabProps {
   tmdbSeries: TMDBSeries;
@@ -29,6 +30,7 @@ export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
   onWritingReviewChange,
 }) => {
   const { pushMediaTag } = useTrackerModalStack();
+  const { handleScroll: handleQuotesScroll, scrollbarClass: quotesScrollbarClass } = useFadeScrollbar();
   const {
     view,
     setView,
@@ -291,7 +293,10 @@ export const MobileSeriesReviewTab: React.FC<MobileSeriesReviewTabProps> = ({
             <EmptyState message="Nessuna citazione salvata per questa serie." />
           </div>
         ) : (
-          <div className="flex flex-col gap-2.5 max-h-72 overflow-y-auto custom-scrollbar">
+          <div
+            onScroll={handleQuotesScroll}
+            className={`flex flex-col gap-2.5 max-h-72 overflow-y-auto ${quotesScrollbarClass}`}
+          >
             {SERIES_QUOTES.map((q) => (
               <div
                 key={q.id}

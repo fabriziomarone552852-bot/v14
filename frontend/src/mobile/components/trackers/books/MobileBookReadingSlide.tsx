@@ -6,6 +6,7 @@ import { BookIcon } from '@/components/shared/utils/Icons';
 import { resolveTrackerImageUrl } from '@/utils/trackerImageUtils';
 import { getBookFormatLabel, type Book, type BookProgressPayload } from '@/types/books';
 import { MobileQuickReadingProgressModal } from './MobileQuickReadingProgressModal';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 interface MobileBookReadingSlideProps {
   className?: string;
@@ -27,6 +28,7 @@ export const MobileBookReadingSlide: React.FC<MobileBookReadingSlideProps> = ({
   onOpenCatalog,
 }) => {
   const [quickProgressBookId, setQuickProgressBookId] = useState<number | null>(null);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   const readingBooks = useMemo(
     () =>
@@ -51,7 +53,10 @@ export const MobileBookReadingSlide: React.FC<MobileBookReadingSlideProps> = ({
   );
 
   return (
-    <div className={`absolute inset-0 w-full h-full flex flex-col px-3 pt-2 pb-4 overflow-y-auto no-scrollbar ${className}`}>
+    <div
+      onScroll={handleScroll}
+      className={`absolute inset-0 w-full h-full flex flex-col px-3 pt-2 pb-4 overflow-y-auto ${scrollbarClass} ${className}`}
+    >
       <div className="space-y-4">
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-2 text-blue-600">

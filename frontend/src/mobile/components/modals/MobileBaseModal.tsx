@@ -2,6 +2,7 @@ import React, { type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CloseIcon, LoadingIcon } from '@/components/shared/utils/Icons';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 interface MobileBaseModalProps {
   isOpen: boolean;
@@ -44,6 +45,7 @@ export const MobileBaseModal: React.FC<MobileBaseModalProps> = ({
 }) => {
   // Registra la chiusura automatica con il tasto Back hardware/sistema
   useBackHandler(isOpen && !isLoading, onClose, backPriority);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   if (!isOpen) return null;
 
@@ -107,8 +109,11 @@ export const MobileBaseModal: React.FC<MobileBaseModalProps> = ({
         </div>
       </div>
 
-      {/* 2. CORPO MODALE (Interamente scorrevole) */}
-      <div className="p-4 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+      {/* 2. CORPO MODALE (Interamente scorrevole con scrollbar a scomparsa) */}
+      <div
+        onScroll={handleScroll}
+        className={`p-4 flex-1 min-h-0 overflow-y-auto ${scrollbarClass}`}
+      >
         {children}
       </div>
 

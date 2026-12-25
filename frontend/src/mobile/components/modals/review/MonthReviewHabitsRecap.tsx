@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { ActiveHabitInMonth } from './monthReview.utils';
 
 interface MonthReviewHabitsRecapProps {
@@ -14,6 +15,7 @@ export const MonthReviewHabitsRecap: React.FC<MonthReviewHabitsRecapProps> = ({
   allMonthDays,
 }) => {
   const [expandedHabits, setExpandedHabits] = useState<Record<number, boolean>>({});
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   const toggleHabitExpand = (habitId: number) => {
     setExpandedHabits((prev) => ({
@@ -32,7 +34,10 @@ export const MonthReviewHabitsRecap: React.FC<MonthReviewHabitsRecapProps> = ({
   }, [allMonthDays]);
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 pb-[max(env(safe-area-inset-bottom,0px),20px)] space-y-2.5">
+    <div
+      onScroll={handleScroll}
+      className={`flex-1 min-h-0 overflow-y-auto p-3 pb-[max(env(safe-area-inset-bottom,0px),20px)] space-y-2.5 ${scrollbarClass}`}
+    >
       {activeHabitsInMonth.map(({ habit, activeDays, activeDayNumbers, completedDays, dayProgressMap }) => {
         const isExpanded = Boolean(expandedHabits[habit.id]);
 

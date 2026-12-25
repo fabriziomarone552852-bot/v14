@@ -5,6 +5,7 @@ import { DatePicker } from "@/components/shared/utils/DatePicker/DatePicker";
 import { ReviewVisibilityIcon } from "@/components/trackers/shared/detail/ReviewVisibilityBadge";
 import { SelectModalDialog } from "@/components/shared/form/SelectModalDialog";
 import { TrackerPlatformSelectModal } from "@/components/trackers/shared/TrackerPlatformSelectModal";
+import { useFadeScrollbar } from "@/hooks/ui/useFadeScrollbar";
 
 export interface MobileEpisodeReviewFormProps {
   editingLogId: number | null;
@@ -32,6 +33,7 @@ export const MobileEpisodeReviewForm: React.FC<MobileEpisodeReviewFormProps> = (
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
   const [isPlatformModalOpen, setIsPlatformModalOpen] = useState(false);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   return (
     <div className="h-full w-full flex flex-col justify-between overflow-hidden">
@@ -61,8 +63,9 @@ export const MobileEpisodeReviewForm: React.FC<MobileEpisodeReviewFormProps> = (
         <textarea
           value={review}
           onChange={(e) => setReview(e.target.value)}
+          onScroll={handleScroll}
           placeholder={placeholder}
-          className="w-full flex-1 min-h-[40px] p-3 bg-white border border-gray-200/90 rounded-2xl outline-none resize-none text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all leading-relaxed shadow-2xs overflow-y-auto custom-scrollbar"
+          className={`w-full flex-1 min-h-[40px] p-3 bg-white border border-gray-200/90 rounded-2xl outline-none resize-none text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all leading-relaxed shadow-2xs overflow-y-auto ${scrollbarClass}`}
         />
       </div>
 

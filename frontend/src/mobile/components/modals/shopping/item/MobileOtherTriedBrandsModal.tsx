@@ -5,6 +5,7 @@ import { CloseIcon, StoreIcon, TagIcon } from '@/components/shared/utils/Icons';
 import type { TriedBrandEntry } from '@/components/shared/shopping/ShoppingItemBrandSidePanel';
 import { parseBrandPreference } from '@/utils/shoppingBrandPreference';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 export interface MobileOtherTriedBrandsModalProps {
   isOpen: boolean;
@@ -24,6 +25,7 @@ export const MobileOtherTriedBrandsModal: React.FC<MobileOtherTriedBrandsModalPr
   onSelectBrand,
 }) => {
   useBackHandler(isOpen, onClose, 10);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   if (!isOpen) return null;
 
@@ -65,7 +67,10 @@ export const MobileOtherTriedBrandsModal: React.FC<MobileOtherTriedBrandsModalPr
         </div>
 
         {/* Elenco Verticale Marchi Già Provati */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-3.5 space-y-2.5">
+        <div
+          onScroll={handleScroll}
+          className={`flex-1 overflow-y-auto p-3.5 space-y-2.5 ${scrollbarClass}`}
+        >
           {brands.length === 0 ? (
             <p className="py-6 text-center text-xs text-gray-400">
               Nessun altro marchio già provato per questo prodotto.

@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { FilmIcon, TvIcon } from '@/components/shared/utils/Icons';
 import { MobileUserPlatformsButton } from '../shared/MobileUserPlatformsButton';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { MovieDetailTarget } from '@/types/movies';
 import {
   resolveMovieMediaUrl,
@@ -19,6 +20,7 @@ export const MobileMovieStreamingFallbackView: React.FC<
 > = ({ items, onOpenMovieDetail, onOpenPlatformsModal }) => {
   const showcaseItems = useMemo(() => items.slice(0, 8), [items]);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   // Rotazione automatica ogni 10 secondi nella vetrina superiore
   useEffect(() => {
@@ -92,7 +94,10 @@ export const MobileMovieStreamingFallbackView: React.FC<
   );
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-4 pb-14 pr-0.5">
+    <div
+      onScroll={handleScroll}
+      className={`flex-1 min-h-0 overflow-y-auto space-y-4 pb-14 pr-0.5 ${scrollbarClass}`}
+    >
       {/* ================================================================= */}
       {/* FINESTRA VETRINA BLU: DISPONIBILI SULLE PIATTAFORME DELL'UTENTE   */}
       {/* ================================================================= */}

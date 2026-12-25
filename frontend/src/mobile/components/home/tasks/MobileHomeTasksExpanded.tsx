@@ -9,6 +9,7 @@ import {
   TaskListIcon,
 } from '@/components/shared/utils/Icons';
 import { MobileHomeExpandedTaskRow } from '../MobileHomeExpandedRows';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { UITask, TaskSummary } from '@/types';
 
 export interface MobileHomeTasksExpandedProps {
@@ -40,6 +41,8 @@ export const MobileHomeTasksExpanded: React.FC<MobileHomeTasksExpandedProps> = (
   selectedIds,
   onToggleSelectTask,
 }) => {
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
+
   return (
     <div className="absolute inset-0 z-40 bg-gray-50 flex flex-col p-3 rounded-2xl animate-fadeIn shadow-2xl border border-gray-200">
       <div className="flex items-center justify-between pb-3 border-b border-gray-200 shrink-0">
@@ -105,7 +108,10 @@ export const MobileHomeTasksExpanded: React.FC<MobileHomeTasksExpandedProps> = (
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-1.5 pt-3 px-2 pb-3">
+      <div
+        onScroll={handleScroll}
+        className={`flex-1 min-h-0 overflow-y-auto space-y-1.5 pt-3 px-2 pb-3 ${scrollbarClass}`}
+      >
         {displayedTaskTree.map((task) => (
           <MobileHomeExpandedTaskRow
             key={task.id}

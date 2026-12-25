@@ -1,5 +1,6 @@
 // src/mobile/components/modals/review/sections/MonthReviewQuestionsSection.tsx
 import React from 'react';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { REVIEW_QUESTIONS } from '../monthReview.utils';
 import { AutoExpandingReviewTextarea } from '../shared/AutoExpandingReviewTextarea';
 import type { DbMonthlyEntry, MonthlyType } from '@/types/monthlyentries';
@@ -13,8 +14,13 @@ export const MonthReviewQuestionsSection: React.FC<MonthReviewQuestionsSectionPr
   entries,
   onSaveAnswer,
 }) => {
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
+
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 space-y-4">
+    <div
+      onScroll={handleScroll}
+      className={`flex-1 min-h-0 overflow-y-auto p-3 space-y-4 ${scrollbarClass}`}
+    >
       {REVIEW_QUESTIONS.map(({ code, text }) => {
         const existing = entries.find((e) => e.monthly_type === code);
         const currentText = existing?.monthly_field ?? '';

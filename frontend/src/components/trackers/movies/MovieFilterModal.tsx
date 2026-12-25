@@ -132,7 +132,6 @@ export const MovieFilterModal: React.FC<MovieFilterModalProps> = ({
           mode={filters.peopleMode || 'OR'}
           onChange={(val) => handleFieldChange('people', val)}
           onModeChange={(nextMode) => handleFieldChange('peopleMode', nextMode)}
-          showLocalHint={!filters.globalSearch}
           placeholder="Es. Tarantino, DiCaprio..."
         />
 

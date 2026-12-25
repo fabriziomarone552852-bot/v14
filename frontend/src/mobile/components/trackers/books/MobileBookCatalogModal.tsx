@@ -7,6 +7,7 @@ import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { TrackerCard } from '@/components/trackers/shared/TrackerCard';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { Book, BookFilters, BookStatus } from '@/types/books';
 
 interface MobileBookCatalogModalProps {
@@ -43,6 +44,7 @@ export const MobileBookCatalogModal: React.FC<MobileBookCatalogModalProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | BookStatus>('all');
   const [sortBy, setSortBy] = useState<BookFilters['sortBy']>('last_review_date');
   const [search, setSearch] = useState('');
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
   const [isSortModalOpen, setIsSortModalOpen] = useState(false);
 
@@ -139,7 +141,10 @@ export const MobileBookCatalogModal: React.FC<MobileBookCatalogModalProps> = ({
       </div>
 
       {/* Griglia */}
-      <div className="flex-1 overflow-y-auto p-3 pb-10">
+      <div
+        onScroll={handleScroll}
+        className={`flex-1 overflow-y-auto p-3 pb-10 ${scrollbarClass}`}
+      >
         {filtered.length === 0 ? (
           <EmptyState
             icon={<BookIcon className="w-10 h-10 opacity-40" />}

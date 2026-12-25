@@ -7,6 +7,7 @@ import ConfirmDialog from '@/components/shared/dialog/ConfirmDialog';
 import TickDisplay from '@/components/day/utils/TickDisplay';
 import starsGif from '@/assets/stars.gif';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { MobileCountdownDetailHeader } from './countdown/MobileCountdownDetailHeader';
 
 interface MobileCountdownDetailModalProps {
@@ -27,6 +28,7 @@ export const MobileCountdownDetailModal: React.FC<MobileCountdownDetailModalProp
   onRenewClick,
 }) => {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   useBackHandler(isOpen && Boolean(countdown), onClose, 10);
 
@@ -97,7 +99,10 @@ export const MobileCountdownDetailModal: React.FC<MobileCountdownDetailModalProp
       />
 
       {/* 2. Corpo Modale Centrato a Tutto Schermo */}
-      <div className="relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center text-center px-6 py-4 overflow-y-auto pb-[max(env(safe-area-inset-bottom,0px),16px)]">
+      <div
+        onScroll={handleScroll}
+        className={`relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center text-center px-6 py-4 overflow-y-auto pb-[max(env(safe-area-inset-bottom,0px),16px)] ${scrollbarClass}`}
+      >
         <h2 className="text-2xl sm:text-3xl font-black text-white uppercase tracking-wider mb-2 drop-shadow-md max-w-xs sm:max-w-md line-clamp-3">
           {countdown.title}
         </h2>

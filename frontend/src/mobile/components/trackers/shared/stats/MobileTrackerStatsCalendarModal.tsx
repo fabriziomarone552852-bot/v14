@@ -1,10 +1,11 @@
 // src/mobile/components/trackers/stats/MobileTrackerStatsCalendarModal.tsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { LoadingIcon, UndoIcon } from '@/components/shared/utils/Icons';
+import DatePicker from '@/components/shared/utils/DatePicker/DatePicker';
 import { DayCellPostersGrid } from '@/components/trackers/shared/stats/DayCellPostersGrid';
-import { CalendarDayWatchList } from '@/components/trackers/shared/stats/CalendarDayWatchList';
+import { MobileCalendarDayDetailDialog } from './MobileCalendarDayDetailDialog';
 
 export interface MobileCalendarItemDetail {
   id: string | number;
@@ -46,6 +47,7 @@ export interface MobileTrackerStatsCalendarModalProps {
   goToPrevMonth: () => void;
   goToNextMonth: () => void;
   goToToday: () => void;
+  onSelectDate?: (dateStr: string) => void;
   itemTypeLabelSingular?: string;
   itemTypeLabelPlural?: string;
 }
@@ -70,10 +72,22 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
   goToPrevMonth,
   goToNextMonth,
   goToToday,
+  onSelectDate,
   itemTypeLabelSingular = 'visione registrata',
   itemTypeLabelPlural = 'visioni registrate',
 }) => {
   const [selectedDay, setSelectedDay] = useState<MobileCalendarDayData | null>(null);
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+
+  useEffect(() => {
+    setSelectedDay(null);
+  }, [year, month]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setIsDatePickerOpen(false);
+    }
+  }, [isOpen]);
 
   // Gesture Touch Swipe Verticale per scorrere i mesi in alto e in basso
   const [touchStartY, setTouchStartY] = useState<number | null>(null);
@@ -108,6 +122,10 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
   useBackHandler(
     isOpen,
     () => {
+      if (isDatePickerOpen) {
+        setIsDatePickerOpen(false);
+        return true;
+      }
       if (selectedDay) {
         setSelectedDay(null);
         return true;
@@ -122,6 +140,7 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
 
   const today = new Date();
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+  const currentValueForPicker = `${year}-${String(month + 1).padStart(2, '0')}-01`;
 
   const content = (
     <div
@@ -149,39 +168,48 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
         </button>
       </div>
 
-      {/* 2. Barra Mese in Stile Agenda Mobile con Undo per ripristinare il mese corrente */}
+      {/* 2. Barra Mese in Stile Agenda Mobile (tap su mese/anno apre DatePicker mese/anno + Undo per oggi) */}
       <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200/80 shrink-0 shadow-xs">
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-lg font-black text-slate-800 capitalize leading-tight">
-            {monthName}
-          </h2>
-          <span className="text-sm font-black text-slate-900">{year}</span>
-          {isLoading ? (
-            <span
-              data-testid="mobile-calendar-count-loading"
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full ml-1 border border-blue-100"
-            >
-              <LoadingIcon className="w-3 h-3 animate-spin text-blue-500" />
-              <span>Caricamento...</span>
-            </span>
-          ) : hasLoadIssue ? (
-            <span
-              data-testid="mobile-calendar-count-issue"
-              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full ml-1 border border-amber-200"
-            >
-              <span>Non caricato</span>
-              {onRetryMonth && (
-                <button
-                  type="button"
-                  onClick={onRetryMonth}
-                  className="underline font-black text-blue-600 active:opacity-70 cursor-pointer"
-                >
-                  Riprova
-                </button>
-              )}
-            </span>
+        <div className="flex items-center gap-2 min-w-0">
+          {onSelectDate ? (
+            <div className="w-fit shrink-0">
+              <DatePicker
+                value={currentValueForPicker}
+                onChange={onSelectDate}
+                isOpen={isDatePickerOpen}
+                onClose={() => setIsDatePickerOpen(false)}
+                onToggle={() => setIsDatePickerOpen((prev) => !prev)}
+                align="left"
+                selectionMode="month"
+                overlay={true}
+                customTrigger={
+                  <button
+                    type="button"
+                    data-testid="mobile-calendar-month-picker-trigger"
+                    aria-label="Seleziona mese e anno"
+                    title="Tocca per scegliere mese e anno"
+                    className="flex items-baseline gap-1.5 cursor-pointer group py-0.5 -ml-1 px-1 rounded-lg active:bg-slate-100 transition-colors"
+                  >
+                    <h2 className="text-lg font-black text-slate-800 group-hover:text-blue-600 group-active:text-blue-600 capitalize leading-tight transition-colors">
+                      {monthName}
+                    </h2>
+                    <span className="text-sm font-black text-slate-900 group-hover:text-blue-600 group-active:text-blue-600 transition-colors">
+                      {year}
+                    </span>
+                  </button>
+                }
+              />
+            </div>
           ) : (
-            <span className="text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full ml-1 border border-blue-100">
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-lg font-black text-slate-800 capitalize leading-tight">
+                {monthName}
+              </h2>
+              <span className="text-sm font-black text-slate-900">{year}</span>
+            </div>
+          )}
+          {!isLoading && !hasLoadIssue && (
+            <span className="text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full ml-0.5 border border-blue-100 shrink-0">
               {totalCount} {unitLabel}
             </span>
           )}
@@ -206,27 +234,6 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        {hasLoadIssue && (
-          <div
-            data-testid="mobile-calendar-load-issue"
-            className="mb-2 px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2.5 shrink-0 shadow-2xs"
-          >
-            <span className="text-xs font-bold text-amber-900 leading-snug">
-              {loadIssueMessage || 'Impossibile caricare le visioni del mese.'}
-            </span>
-            {onRetryMonth && (
-              <button
-                type="button"
-                data-testid="mobile-calendar-retry-btn"
-                onClick={onRetryMonth}
-                className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-extrabold shrink-0 shadow-xs active:scale-95 transition-transform cursor-pointer"
-              >
-                Riprova
-              </button>
-            )}
-          </div>
-        )}
-
         {/* Intestazione Colonne Giorni (L M M G V S D) */}
         <div className="grid grid-cols-7 gap-1.5 pb-1.5 text-center shrink-0">
           {['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((d, i) => (
@@ -236,12 +243,13 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
           ))}
         </div>
 
-        {/* Griglia Settimane / Giorni */}
-        <div
-          className={`grid grid-cols-7 gap-1.5 flex-1 min-h-0 auto-rows-fr transition-opacity duration-150 ${
-            isLoading ? 'opacity-60 pointer-events-none' : ''
-          }`}
-        >
+        {/* Contenitore relativo della sola griglia giorni (swipe mese e chiusura restano sempre attivi) */}
+        <div className="relative flex-1 min-h-0 flex flex-col">
+          <div
+            className={`grid grid-cols-7 gap-1.5 flex-1 min-h-0 auto-rows-fr transition-opacity duration-150 ${
+              isLoading || hasLoadIssue ? 'opacity-55 pointer-events-none' : ''
+            }`}
+          >
           {weeks.map((week, wIdx) => (
             <React.Fragment key={`week-${wIdx}`}>
               {week.map((day, dIdx) => {
@@ -316,54 +324,55 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
               })}
             </React.Fragment>
           ))}
+          </div>
+
+          {isLoading && (
+            <div
+              data-testid="mobile-calendar-grid-loading"
+              aria-label="Caricamento calendario"
+              className="absolute inset-0 z-20 flex items-center justify-center bg-white/45 backdrop-blur-[1px] rounded-xl pointer-events-none animate-fadeIn"
+            >
+              <div className="bg-white/95 p-3 rounded-full shadow-md border border-slate-100">
+                <LoadingIcon className="w-7 h-7 text-blue-600 animate-spin" />
+              </div>
+            </div>
+          )}
+
+          {!isLoading && hasLoadIssue && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/65 backdrop-blur-[1px] rounded-xl p-4 animate-fadeIn">
+              <div
+                data-testid="mobile-calendar-load-issue"
+                className="max-w-xs w-full px-4 py-3 rounded-2xl bg-amber-50/95 border border-amber-200 shadow-lg flex flex-col items-center text-center gap-2.5"
+              >
+                <span className="text-xs font-bold text-amber-900 leading-snug">
+                  {loadIssueMessage || 'Impossibile caricare le visioni del mese.'}
+                </span>
+                {onRetryMonth && (
+                  <button
+                    type="button"
+                    data-testid="mobile-calendar-retry-btn"
+                    onClick={onRetryMonth}
+                    className="px-3.5 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold shrink-0 shadow-xs active:scale-95 transition-transform cursor-pointer"
+                  >
+                    Riprova
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
       {/* 4. Modale Centrato Touch-Friendly con Dettagli Visioni del Giorno */}
       {selectedDay && (
-        <div className="fixed inset-0 z-[10060] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm max-h-[80vh] flex flex-col overflow-hidden animate-scaleUp border border-slate-200">
-            {/* Header Dialog */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0">
-              <div>
-                <h3 className="text-sm font-black text-slate-800">
-                  {selectedDay.dayNumber} {monthName} {year}
-                </h3>
-                <p className="text-[11px] text-slate-400 font-bold">
-                  {selectedDay.items.length}{' '}
-                  {selectedDay.items.length === 1 ? itemTypeLabelSingular : itemTypeLabelPlural}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedDay(null)}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Lista Visioni (piatta fino a 25, raggruppata per serie ed espandibile oltre 25) */}
-            <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
-              <CalendarDayWatchList
-                key={selectedDay.dateStr}
-                items={selectedDay.items}
-                variant="mobile"
-              />
-            </div>
-
-            {/* Footer Dialog */}
-            <div className="p-3 border-t border-slate-100 bg-slate-50 shrink-0">
-              <button
-                type="button"
-                onClick={() => setSelectedDay(null)}
-                className="w-full py-2.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl text-xs shadow-xs active:scale-95 transition-all cursor-pointer"
-              >
-                Chiudi
-              </button>
-            </div>
-          </div>
-        </div>
+        <MobileCalendarDayDetailDialog
+          selectedDay={selectedDay}
+          monthName={monthName}
+          year={year}
+          itemTypeLabelSingular={itemTypeLabelSingular}
+          itemTypeLabelPlural={itemTypeLabelPlural}
+          onClose={() => setSelectedDay(null)}
+        />
       )}
     </div>
   );

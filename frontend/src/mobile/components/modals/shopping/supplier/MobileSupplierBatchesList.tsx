@@ -3,6 +3,7 @@ import React from 'react';
 import { StoreIcon, TagIcon } from '@/components/shared/utils/Icons';
 import { formatUnitForQuantity } from '@/components/shared/shopping/ShoppingUnitSelect';
 import { formatToItalianShortDate } from '@/utils/dateUtils';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { ItemBatchRecord } from '@/types/shopping';
 
 export interface MobileSupplierBatchesListProps {
@@ -12,6 +13,8 @@ export interface MobileSupplierBatchesListProps {
 export const MobileSupplierBatchesList: React.FC<MobileSupplierBatchesListProps> = ({
   batches,
 }) => {
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
+
   return (
     <div>
       <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5 mb-2.5">
@@ -19,7 +22,10 @@ export const MobileSupplierBatchesList: React.FC<MobileSupplierBatchesListProps>
         <span>Acquisti Registrati ({batches.length})</span>
       </h4>
 
-      <div className="space-y-2 max-h-72 overflow-y-auto custom-scrollbar pr-0.5">
+      <div
+        onScroll={handleScroll}
+        className={`space-y-2 max-h-72 overflow-y-auto pr-0.5 ${scrollbarClass}`}
+      >
         {batches.length === 0 ? (
           <div className="py-8 text-center text-gray-400 bg-gray-50 rounded-xl border border-gray-200/80 p-4">
             <StoreIcon className="w-8 h-8 mx-auto mb-2 opacity-30" />

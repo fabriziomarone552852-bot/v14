@@ -13,6 +13,7 @@ import type {
 } from '@/types/shopping';
 import { parseBrandPreference } from '@/utils/shoppingBrandPreference';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 interface MobileQuickCatalogBrandModalProps {
   product: ShoppingProductOption | null;
@@ -38,6 +39,7 @@ export const MobileQuickCatalogBrandModal: React.FC<MobileQuickCatalogBrandModal
   onToggleItem,
 }) => {
   useBackHandler(Boolean(isOpen && product), onClose, 10);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   if (!isOpen || !product) return null;
 
@@ -92,7 +94,10 @@ export const MobileQuickCatalogBrandModal: React.FC<MobileQuickCatalogBrandModal
         </div>
 
         {/* Elenco Verticale Opzioni Touch */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-2">
+        <div
+          onScroll={handleScroll}
+          className={`flex-1 overflow-y-auto p-3 space-y-2 ${scrollbarClass}`}
+        >
           {/* Opzione 1: Generico / Senza marca specifica */}
           <div
             onClick={() => handleSelectOption(null)}

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import type { DbBingoEntry } from '@/types/yearlyentries';
 import { useMobileBingoLogic } from '@/mobile/hooks/useMobileBingoLogic';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { MobileBingoHeader } from './bingo/MobileBingoHeader';
 import { MobileBingoGridSlot } from './bingo/MobileBingoGridSlot';
 import { MobileBingoExpandedCard } from './bingo/MobileBingoExpandedCard';
@@ -60,6 +61,7 @@ export const MobileBingoModal: React.FC<MobileBingoModalProps> = ({
     },
     10
   );
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   if (!isOpen) return null;
 
@@ -72,7 +74,10 @@ export const MobileBingoModal: React.FC<MobileBingoModalProps> = ({
       />
 
       {/* 2. CORPO MODALE FULLSCREEN (Griglia 5x5 con Card Allargata su Tutta la Griglia) */}
-      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 flex flex-col items-center justify-center">
+      <div
+        onScroll={handleScroll}
+        className={`flex-1 min-h-0 overflow-y-auto p-3 flex flex-col items-center justify-center ${scrollbarClass}`}
+      >
         <div className="relative w-full max-w-md aspect-square flex flex-col items-center justify-center">
           {/* Griglia 5x5 */}
           <div className="grid grid-cols-5 gap-2 w-full h-full p-1">

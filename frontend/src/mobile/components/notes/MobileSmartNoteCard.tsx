@@ -103,7 +103,7 @@ export const MobileSmartNoteCard: React.FC<MobileSmartNoteCardProps> = ({
           onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
           onBlur={handleBlur}
           placeholder="Scrivi qui la tua nota..."
-          className={`w-full bg-transparent border-none focus:ring-0 resize-none outline-none text-xs font-medium leading-relaxed font-mono p-0 overflow-hidden pr-7 custom-scrollbar ${styles.text} ${styles.placeholder}`}
+          className={`w-full bg-transparent border-none focus:ring-0 resize-none outline-none text-xs font-medium leading-relaxed font-mono p-0 overflow-hidden pr-7 no-scrollbar ${styles.text} ${styles.placeholder}`}
           rows={2}
         />
       ) : (

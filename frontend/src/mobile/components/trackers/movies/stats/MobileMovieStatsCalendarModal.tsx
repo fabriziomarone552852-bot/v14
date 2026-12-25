@@ -29,6 +29,7 @@ export const MobileMovieStatsCalendarModal: React.FC<MobileMovieStatsCalendarMod
     goToPrevMonth,
     goToNextMonth,
     goToToday,
+    setCurrentDate,
     isLoading,
     hasLoadIssue,
     loadIssueMessage,
@@ -63,6 +64,13 @@ export const MobileMovieStatsCalendarModal: React.FC<MobileMovieStatsCalendarMod
     return map;
   }, [currentMonthDaysMap]);
 
+  const handleSelectDate = (dateStr: string) => {
+    const [yyyy, mm] = dateStr.split('-').map(Number);
+    if (Number.isInteger(yyyy) && Number.isInteger(mm)) {
+      setCurrentDate(new Date(yyyy, mm - 1, 1));
+    }
+  };
+
   return (
     <MobileTrackerStatsCalendarModal
       isOpen={isOpen}
@@ -86,6 +94,7 @@ export const MobileMovieStatsCalendarModal: React.FC<MobileMovieStatsCalendarMod
       goToPrevMonth={goToPrevMonth}
       goToNextMonth={goToNextMonth}
       goToToday={goToToday}
+      onSelectDate={handleSelectDate}
       itemTypeLabelSingular="film visto"
       itemTypeLabelPlural="film visti"
     />

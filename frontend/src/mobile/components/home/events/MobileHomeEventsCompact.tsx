@@ -3,6 +3,7 @@ import React from 'react';
 import { TruncatedTitle } from '@/components/shared/utils/TruncatedTitle';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { ArrowDownIcon, CalendarIcon, SyncIcon } from '@/components/shared/utils/Icons';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { CalendarEvent } from '@/types';
 
 export interface MobileHomeEventsCompactProps {
@@ -20,6 +21,8 @@ export const MobileHomeEventsCompact: React.FC<MobileHomeEventsCompactProps> = (
   onSyncGoogle,
   onOpenDetail,
 }) => {
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
+
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-white rounded-2xl border border-gray-200/90 shadow-xs p-3 overflow-hidden">
       <div className="flex items-center justify-between pb-2 border-b border-gray-100 shrink-0 select-none">
@@ -61,7 +64,10 @@ export const MobileHomeEventsCompact: React.FC<MobileHomeEventsCompactProps> = (
       </div>
 
       {/* Lista Eventi Compatti */}
-      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-2 pt-2 pr-0.5">
+      <div
+        onScroll={handleScroll}
+        className={`flex-1 min-h-0 overflow-y-auto space-y-2 pt-2 pr-0.5 ${scrollbarClass}`}
+      >
         {todayEvents.map((ev) => (
           <div
             key={ev.id}

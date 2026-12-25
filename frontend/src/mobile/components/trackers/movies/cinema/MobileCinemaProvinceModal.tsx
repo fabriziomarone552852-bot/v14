@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
 import { CheckCircleIcon, SearchIcon } from '@/components/shared/utils/Icons';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { CinemaProvince } from '@/types/cinema';
 
 export interface MobileCinemaProvinceModalProps {
@@ -20,6 +21,7 @@ export const MobileCinemaProvinceModal: React.FC<MobileCinemaProvinceModalProps>
   onSelectProvince,
 }) => {
   const [search, setSearch] = useState('');
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   const filteredProvinces = useMemo(() => {
     if (!search.trim()) return provinces;
@@ -43,6 +45,7 @@ export const MobileCinemaProvinceModal: React.FC<MobileCinemaProvinceModalProps>
       title="Scegli Provincia Cinema"
       maxWidthClass="max-w-sm"
       zIndex={10040}
+      hideScrollbar
     >
       <div className="space-y-3 py-1">
         {/* Barra di ricerca rapida provincia */}
@@ -58,7 +61,10 @@ export const MobileCinemaProvinceModal: React.FC<MobileCinemaProvinceModalProps>
         </div>
 
         {/* Elenco Province */}
-        <div className="space-y-1.5 max-h-[55vh] overflow-y-auto custom-scrollbar pr-0.5">
+        <div
+          onScroll={handleScroll}
+          className={`space-y-1.5 max-h-[55vh] overflow-y-auto pr-0.5 ${scrollbarClass}`}
+        >
           {filteredProvinces.length === 0 ? (
             <div className="text-center py-6 text-xs text-gray-400">
               Nessuna provincia trovata.

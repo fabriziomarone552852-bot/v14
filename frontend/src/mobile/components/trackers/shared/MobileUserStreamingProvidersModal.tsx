@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
 import { CheckCircleIcon, SearchIcon, TvIcon } from '@/components/shared/utils/Icons';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { UserStreamingProvider } from '@/types/auth';
 
 export interface MobileUserStreamingProvidersModalProps {
@@ -26,6 +27,7 @@ export const MobileUserStreamingProvidersModal: React.FC<
   isLoading = false,
 }) => {
   const [search, setSearch] = useState('');
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   const filteredProviders = useMemo(() => {
     if (!search.trim()) return allProviders;
@@ -47,6 +49,7 @@ export const MobileUserStreamingProvidersModal: React.FC<
       title="Le tue Piattaforme"
       maxWidthClass="max-w-sm"
       zIndex={10060}
+      hideScrollbar
     >
       <div className="space-y-3 py-1 select-none">
         {/* Barra di ricerca rapida piattaforma */}
@@ -80,7 +83,10 @@ export const MobileUserStreamingProvidersModal: React.FC<
         </div>
 
         {/* Elenco Piattaforme con logo ufficiale TMDB */}
-        <div className="space-y-1.5 max-h-[52vh] overflow-y-auto custom-scrollbar pr-0.5">
+        <div
+          onScroll={handleScroll}
+          className={`space-y-1.5 max-h-[52vh] overflow-y-auto pr-0.5 ${scrollbarClass}`}
+        >
           {isLoading && filteredProviders.length === 0 ? (
             <div className="text-center py-6 text-xs text-gray-400 italic">
               Caricamento piattaforme in corso...

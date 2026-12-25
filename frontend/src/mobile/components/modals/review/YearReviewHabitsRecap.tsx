@@ -1,6 +1,7 @@
 // src/mobile/components/modals/review/YearReviewHabitsRecap.tsx
 import React from 'react';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { Habit } from '@/types/habits';
 
 export interface ActiveHabitInYear {
@@ -20,8 +21,13 @@ export const YearReviewHabitsRecap: React.FC<YearReviewHabitsRecapProps> = ({
   activeHabitsInYear,
   year,
 }) => {
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
+
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 pb-[max(env(safe-area-inset-bottom,0px),20px)] space-y-2">
+    <div
+      onScroll={handleScroll}
+      className={`flex-1 min-h-0 overflow-y-auto p-3 pb-[max(env(safe-area-inset-bottom,0px),20px)] space-y-2 ${scrollbarClass}`}
+    >
       {activeHabitsInYear.length === 0 ? (
         <div className="flex items-center justify-center h-full min-h-[220px] p-4">
           <EmptyState message={`Nessuna routine o abitudine attiva nel ${year}`} />

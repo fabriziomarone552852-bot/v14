@@ -12,6 +12,7 @@ import {
 import { MobileMonthMoodPickerModal } from './MobileMonthMoodPickerModal';
 import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 interface MobileMonthDayPopupProps {
   isOpen: boolean;
@@ -45,6 +46,7 @@ export const MobileMonthDayPopup: React.FC<MobileMonthDayPopupProps> = ({
   onMoodChange,
 }) => {
   const [isMoodPickerOpen, setIsMoodPickerOpen] = useState(false);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   useBackHandler(isOpen, onClose, 10);
 
@@ -122,7 +124,10 @@ export const MobileMonthDayPopup: React.FC<MobileMonthDayPopupProps> = ({
           </div>
 
           {/* 2. Corpo Nuvoletta: Lista Eventi & Task Cliccabili */}
-          <div className="max-h-[240px] overflow-y-auto custom-scrollbar space-y-2.5 pr-0.5">
+          <div
+            onScroll={handleScroll}
+            className={`max-h-[240px] overflow-y-auto space-y-2.5 pr-0.5 ${scrollbarClass}`}
+          >
             {/* SEZIONE EVENTI */}
             {events.length > 0 && (
               <div className="space-y-1">

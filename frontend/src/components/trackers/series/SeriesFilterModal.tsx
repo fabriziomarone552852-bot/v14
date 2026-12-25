@@ -135,7 +135,6 @@ export const SeriesFilterModal: React.FC<SeriesFilterModalProps> = ({
           mode={filters.peopleMode || 'OR'}
           onChange={(val) => handleFieldChange('people', val)}
           onModeChange={(nextMode) => handleFieldChange('peopleMode', nextMode)}
-          showLocalHint={!filters.globalSearch}
           placeholder="Es. Vince Gilligan, Bryan Cranston..."
         />
 

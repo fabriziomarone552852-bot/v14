@@ -1,15 +1,17 @@
 // src/mobile/components/trackers/series/MobileTVSeriesDiarySlide.tsx
-import React, { useRef, useLayoutEffect, useState, useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import type { SeriesDetailTarget, SeriesSummary, TMDBEpisode } from '@/types/trackers';
 import { useMobileTVDiaryLogic } from './diary/hooks/useMobileTVDiaryLogic';
+import { useDiaryHistoryScroll } from './diary/hooks/useDiaryHistoryScroll';
 import type { DiaryEpisodeItemRef, DiarySeriesItemRef } from './diary/diarySortUtils';
 import MobileTVEpisodeDiaryCard from './diary/MobileTVEpisodeDiaryCard';
 import MobileTVDiarySectionPill from './diary/MobileTVDiarySectionPill';
 import MobileRewatchConfirmModal from './diary/MobileRewatchConfirmModal';
 import MobileQuickWatchEpisodeModal from './MobileQuickWatchEpisodeModal';
 import TimelineBackToTodayButton from './TimelineBackToTodayButton';
+import TimelineLoadingCard from './TimelineLoadingCard';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
-import { LoadingIcon, TvIcon } from '@/components/shared/utils/Icons';
+import { TvIcon } from '@/components/shared/utils/Icons';
 
 export interface MobileTVSeriesDiarySlideProps {
   series: SeriesSummary[] | undefined;
@@ -53,81 +55,29 @@ const MobileTVSeriesDiarySlideComponent: React.FC<MobileTVSeriesDiarySlideProps>
     return map;
   }, [series]);
 
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const anchorRef = useRef<HTMLDivElement>(null);
-
-  const [showBackToAnchor, setShowBackToAnchor] = useState<boolean>(false);
-  const [isAnchorBelow, setIsAnchorBelow] = useState<boolean>(true);
-
   const hasAnyToWatch = nextToWatch.length > 0 || onHold.length > 0 || unstarted.length > 0;
 
-  const prevAnchorTopRef = useRef<number | null>(null);
-  const isInitialAlignDone = useRef<boolean>(false);
-
-  const alignToAnchor = useCallback(() => {
-    if (anchorRef.current && scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTop = anchorRef.current.offsetTop;
-      prevAnchorTopRef.current = anchorRef.current.offsetTop;
-    }
-  }, []);
-
-  useLayoutEffect(() => {
-    if (activePageIndex !== 1) return;
-    if (isInitialAlignDone.current) return;
-    if (!isDataReady) return;
-
-    alignToAnchor();
-
-    const frameId = requestAnimationFrame(alignToAnchor);
-    const t = setTimeout(() => {
-      alignToAnchor();
-      isInitialAlignDone.current = true;
-    }, 150);
-
-    return () => {
-      cancelAnimationFrame(frameId);
-      clearTimeout(t);
-    };
-  }, [activePageIndex, isDataReady, alignToAnchor]);
-
-  useLayoutEffect(() => {
-    if (!anchorRef.current || !scrollContainerRef.current) return;
-    const currentAnchorTop = anchorRef.current.offsetTop;
-
-    if (prevAnchorTopRef.current !== null && isInitialAlignDone.current) {
-      const diff = currentAnchorTop - prevAnchorTopRef.current;
-      if (diff !== 0) {
-        scrollContainerRef.current.scrollTop += diff;
-      }
-    }
-
-    prevAnchorTopRef.current = currentAnchorTop;
-  }, [watchedHistory.length, nextToWatch.length, onHold.length, unstarted.length]);
-
-  const handleScroll = useCallback(() => {
-    if (!anchorRef.current || !scrollContainerRef.current) return;
-    const anchorTop = anchorRef.current.offsetTop;
-    const currentScroll = scrollContainerRef.current.scrollTop;
-
-    if (currentScroll < anchorTop - 120) {
-      setShowBackToAnchor(true);
-      setIsAnchorBelow(true);
-    } else if (currentScroll > anchorTop + 450) {
-      setShowBackToAnchor(true);
-      setIsAnchorBelow(false);
-    } else {
-      setShowBackToAnchor(false);
-    }
-  }, []);
-
-  const scrollToAnchor = useCallback(() => {
-    if (anchorRef.current && scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTo({
-        top: anchorRef.current.offsetTop,
-        behavior: 'smooth',
-      });
-    }
-  }, []);
+  const {
+    scrollContainerRef,
+    anchorRef,
+    scrollbarClass,
+    showBackToAnchor,
+    isAnchorBelow,
+    handleScroll,
+    scrollToAnchor,
+    handleRetryOlderHistory,
+  } = useDiaryHistoryScroll({
+    activePageIndex,
+    isDataReady,
+    watchedCount: watchedHistory.length,
+    nextCount: nextToWatch.length,
+    onHoldCount: onHold.length,
+    unstartedCount: unstarted.length,
+    hasOlderHistory,
+    isFetchingOlderHistory,
+    isFetchOlderHistoryError,
+    onLoadOlderHistory: handleLoadOlderHistory,
+  });
 
   const handleEpisodeCardClick = useCallback(
     (targetSeries: DiarySeriesItemRef, targetEpisode: DiaryEpisodeItemRef) => {
@@ -165,57 +115,77 @@ const MobileTVSeriesDiarySlideComponent: React.FC<MobileTVSeriesDiarySlideProps>
     );
   }
 
+  const showHistorySection =
+    watchedHistory.length > 0 || isFetchingOlderHistory || isFetchOlderHistoryError;
+
   return (
     <div className="relative h-full w-full flex flex-col min-h-0">
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
         style={{ overflowAnchor: 'none' }}
-        className={`flex-1 min-h-0 overflow-y-auto px-3.5 flex flex-col scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] select-none ${
+        className={`flex-1 min-h-0 overflow-y-auto px-3.5 flex flex-col select-none ${scrollbarClass} ${
           hasAnyToWatch ? 'pt-2 pb-24' : ''
         }`}
       >
-        {/* 1. SEZIONE STORICO: EPISODI GUARDATI (Sopra l'ancora, paginato dal server) */}
-        {watchedHistory.length > 0 && (
+        {/* 1. SEZIONE STORICO: EPISODI GUARDATI (Sopra l'ancora, caricamento automatico scorrendo verso l'alto) */}
+        {showHistorySection && (
           <div className={`flex flex-col gap-2.5 pb-4 shrink-0 ${!hasAnyToWatch ? 'pt-2' : ''}`}>
-            <MobileTVDiarySectionPill title="Storico puntate viste" />
-            {(hasOlderHistory || isFetchOlderHistoryError) && (
-              <div className="flex justify-center pt-0.5 pb-1">
+            {/* Fascia inizio storico raggiunto (stesso stile di MobileTVEpisodesTimeline) */}
+            {!hasOlderHistory &&
+              !isFetchingOlderHistory &&
+              !isFetchOlderHistoryError &&
+              watchedHistory.length > 0 && (
+                <div
+                  data-testid="diary-history-start-reached"
+                  className="py-2.5 px-3 text-center text-[10px] text-gray-400 font-medium italic border-b border-gray-100 bg-gray-50/50 rounded-xl"
+                >
+                  Hai raggiunto l&apos;inizio delle puntate viste
+                </div>
+              )}
+
+            {/* Caricamento in cima riutilizzando TimelineLoadingCard di "Prossime uscite" */}
+            {isFetchingOlderHistory && <TimelineLoadingCard />}
+
+            {/* Errore con pulsante "Riprova" (ferma lo scroll automatico finche' non si riprova) */}
+            {isFetchOlderHistoryError && !isFetchingOlderHistory && (
+              <div
+                data-testid="diary-history-load-error"
+                className="flex items-center justify-between gap-2.5 py-2.5 px-3.5 mx-0.5 rounded-2xl bg-amber-50 border border-amber-200/90 shadow-2xs text-xs animate-fadeIn shrink-0"
+              >
+                <span className="font-bold text-amber-900 leading-snug">
+                  Impossibile caricare gli episodi precedenti.
+                </span>
                 <button
                   type="button"
-                  onClick={handleLoadOlderHistory}
-                  disabled={isFetchingOlderHistory}
-                  className={`px-4 py-2 rounded-full text-xs font-bold border transition-all shadow-2xs flex items-center gap-2 cursor-pointer disabled:opacity-70 ${
-                    isFetchOlderHistoryError
-                      ? 'text-amber-800 bg-amber-50 border-amber-300 hover:bg-amber-100'
-                      : 'text-blue-700 bg-blue-50 border-blue-200/80 hover:bg-blue-100 active:scale-95'
-                  }`}
+                  data-testid="diary-history-retry-btn"
+                  onClick={handleRetryOlderHistory}
+                  className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shrink-0 shadow-xs active:scale-95 transition-transform cursor-pointer"
                 >
-                  {isFetchingOlderHistory && (
-                    <LoadingIcon className="w-3.5 h-3.5 text-blue-600 animate-spin -ml-0 mr-0" />
-                  )}
-                  {isFetchOlderHistoryError
-                    ? 'Errore di rete — Riprova a caricare i precedenti'
-                    : isFetchingOlderHistory
-                    ? 'Caricamento episodi precedenti...'
-                    : 'Mostra altri 50 episodi precedenti'}
+                  Riprova
                 </button>
               </div>
             )}
-            <div className="flex flex-col gap-2">
-              {watchedHistory.map((item) => (
-                <MobileTVEpisodeDiaryCard
-                  key={`history-${item.logId}-${item.episode.id}`}
-                  series={item.series}
-                  episode={item.episode}
-                  isWatched={true}
-                  watchedDateStr={item.watchedDateStr}
-                  onClick={handleEpisodeCardClick}
-                  onOpenSeriesDetail={handleSeriesPosterClick}
-                  onToggleWatch={handleToggleWatch}
-                />
-              ))}
-            </div>
+
+            {watchedHistory.length > 0 && (
+              <>
+                <MobileTVDiarySectionPill title="Storico puntate viste" />
+                <div className="flex flex-col gap-2">
+                  {watchedHistory.map((item) => (
+                    <MobileTVEpisodeDiaryCard
+                      key={`history-${item.logId}-${item.episode.id}`}
+                      series={item.series}
+                      episode={item.episode}
+                      isWatched={true}
+                      watchedDateStr={item.watchedDateStr}
+                      onClick={handleEpisodeCardClick}
+                      onOpenSeriesDetail={handleSeriesPosterClick}
+                      onToggleWatch={handleToggleWatch}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         )}
 

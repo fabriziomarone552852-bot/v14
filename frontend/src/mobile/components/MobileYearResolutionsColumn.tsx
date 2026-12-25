@@ -4,6 +4,7 @@ import type { DbYearlyEntry } from '@/types/yearlyentries';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { AddButton } from '@/components/shared/utils/AddButton';
 import { Sparkles } from 'lucide-react';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { MobileResolutionItem } from './resolutions/MobileResolutionItem';
 
 interface MobileYearResolutionsColumnProps {
@@ -22,6 +23,7 @@ export const MobileYearResolutionsColumn: React.FC<MobileYearResolutionsColumnPr
   const [editingId, setEditingId] = useState<number | null>(null);
   const [isAdding, setIsAdding] = useState<boolean>(false);
   const prevCountRef = useRef<number>(propositi.length);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   // Rileva nuovo proposito ed attiva subito l'editing
   useEffect(() => {
@@ -58,7 +60,10 @@ export const MobileYearResolutionsColumn: React.FC<MobileYearResolutionsColumnPr
       </div>
 
       {/* Lista Scorrevole Buoni Propositi */}
-      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-1.5 pr-0.5">
+      <div
+        onScroll={handleScroll}
+        className={`flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5 ${scrollbarClass}`}
+      >
         {propositi.length === 0 ? (
           <div className="h-full flex items-center justify-center py-4">
             <EmptyState message="Aggiungi il tuo primo buon proposito dell'anno!" />

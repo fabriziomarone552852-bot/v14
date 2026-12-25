@@ -1,4 +1,8 @@
-import type { MediaCreditMember, PeopleFilterMode } from '@/types/people';
+import type {
+  MediaCreditMember,
+  PeopleFilterMode,
+  TMDBPersonSearchItem,
+} from '@/types/people';
 
 const DEPARTMENT_LABELS_IT: Record<string, string> = {
   Acting: 'Attore / Attrice',
@@ -138,6 +142,44 @@ export function matchesPeopleCreditsFilter(
 }
 
 /**
+ * Separa i nominativi gia' confermati come chip (prima dell'ultima virgola)
+ * dal testo libero attualmente in digitazione (dopo l'ultima virgola).
+ */
+export function splitCommittedAndDraftPeople(raw?: string | null): {
+  committedChips: string[];
+  draftText: string;
+} {
+  if (!raw) {
+    return { committedChips: [], draftText: '' };
+  }
+  const lastCommaIdx = raw.lastIndexOf(',');
+  if (lastCommaIdx === -1) {
+    return { committedChips: [], draftText: raw };
+  }
+  const committedChips = parsePeopleTokens(raw.slice(0, lastCommaIdx));
+  const draftText = raw.slice(lastCommaIdx + 1).replace(/^\s+/, '');
+  return { committedChips, draftText };
+}
+
+/**
+ * Ricostruisce la stringa CSV `filters.people` a partire dai chip confermati e dal testo in digitazione:
+ * - se ci sono chip e `draft` e' vuoto, mantiene la virgola finale (`"Nome 1, Nome 2, "`) cosi' i chip restano tali;
+ * - se ci sono chip e `draft` non e' vuoto, produce `"Nome 1, Nome 2, draft"`;
+ * - se non ci sono chip, restituisce semplicemente `draft`.
+ */
+export function buildPeopleFilterValue(chips: ReadonlyArray<string>, draft: string): string {
+  const uniqueChips = parsePeopleTokens(chips.join(', '));
+  const cleanDraft = draft.replace(/^\s+/, '');
+  if (uniqueChips.length === 0) {
+    return cleanDraft;
+  }
+  if (cleanDraft.length > 0) {
+    return `${uniqueChips.join(', ')}, ${cleanDraft}`;
+  }
+  return `${uniqueChips.join(', ')}, `;
+}
+
+/**
  * Formatta un'etichetta sintetica per badge/header quando è attivo un filtro persone.
  */
 export function formatPeopleFilterSummary(rawPeople?: string | null, mode: PeopleFilterMode = 'OR'): string {
@@ -145,4 +187,101 @@ export function formatPeopleFilterSummary(rawPeople?: string | null, mode: Peopl
   if (tokens.length === 0) return '';
   if (tokens.length === 1) return tokens[0];
   return tokens.join(mode === 'OR' ? ' o ' : ' + ');
+}
+
+export interface PeopleKeyHandlerState {
+  key: string;
+  draftText: string;
+  committedChips: ReadonlyArray<string>;
+  suggestions: ReadonlyArray<TMDBPersonSearchItem>;
+  isDropdownVisible: boolean;
+  highlightedIndex: number;
+}
+
+export type PeopleKeyHandlerAction =
+  | { type: 'noop' }
+  | { type: 'remove_chip'; chip: string; preventDefault: true }
+  | { type: 'close_dropdown'; stopPropagation: boolean }
+  | { type: 'highlight'; nextIndex: number; openDropdown: boolean; preventDefault: true }
+  | { type: 'select_suggestion'; person: TMDBPersonSearchItem; preventDefault: true }
+  | { type: 'commit_draft'; token: string; preventDefault: true }
+  | { type: 'submit_search'; preventDefault: true };
+
+/**
+ * Macchina a stati pura per la gestione tastiera di `PeopleAutocompleteInput`
+ * (`Backspace`, `ArrowDown`, `ArrowUp`, `Enter`, `Escape`).
+ */
+export function resolvePeopleInputKeyAction(
+  state: PeopleKeyHandlerState
+): PeopleKeyHandlerAction {
+  const activeToken = state.draftText.trim();
+
+  if (state.key === 'Backspace') {
+    if (state.draftText === '' && state.committedChips.length > 0) {
+      return {
+        type: 'remove_chip',
+        chip: state.committedChips[state.committedChips.length - 1],
+        preventDefault: true,
+      };
+    }
+    return { type: 'noop' };
+  }
+
+  if (state.key === 'Escape') {
+    return {
+      type: 'close_dropdown',
+      stopPropagation: state.isDropdownVisible,
+    };
+  }
+
+  if (state.key === 'ArrowDown') {
+    if (state.suggestions.length === 0) return { type: 'noop' };
+    const nextIndex =
+      state.highlightedIndex < state.suggestions.length - 1 ? state.highlightedIndex + 1 : 0;
+    return {
+      type: 'highlight',
+      nextIndex,
+      openDropdown: true,
+      preventDefault: true,
+    };
+  }
+
+  if (state.key === 'ArrowUp') {
+    if (state.suggestions.length === 0) return { type: 'noop' };
+    const nextIndex =
+      state.highlightedIndex > 0 ? state.highlightedIndex - 1 : state.suggestions.length - 1;
+    return {
+      type: 'highlight',
+      nextIndex,
+      openDropdown: true,
+      preventDefault: true,
+    };
+  }
+
+  if (state.key === 'Enter') {
+    if (
+      state.isDropdownVisible &&
+      state.highlightedIndex >= 0 &&
+      state.highlightedIndex < state.suggestions.length
+    ) {
+      return {
+        type: 'select_suggestion',
+        person: state.suggestions[state.highlightedIndex],
+        preventDefault: true,
+      };
+    }
+    if (activeToken.length > 0) {
+      return {
+        type: 'commit_draft',
+        token: activeToken,
+        preventDefault: true,
+      };
+    }
+    return {
+      type: 'submit_search',
+      preventDefault: true,
+    };
+  }
+
+  return { type: 'noop' };
 }

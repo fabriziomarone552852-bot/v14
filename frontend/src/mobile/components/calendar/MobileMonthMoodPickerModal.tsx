@@ -6,6 +6,7 @@ import { getHexColor } from '@/utils/uiUtils';
 import { CloseIcon, TrashIcon } from '@/components/shared/utils/Icons';
 import { MobileCategoryModal } from '@/mobile/components/modals/MobileCategoryModal';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 interface MobileMonthMoodPickerModalProps {
   isOpen: boolean;
@@ -25,6 +26,7 @@ export const MobileMonthMoodPickerModal: React.FC<MobileMonthMoodPickerModalProp
   onSelectMood,
 }) => {
   const [isCreateCategoryModalOpen, setIsCreateCategoryModalOpen] = useState(false);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   useBackHandler(isOpen, onClose, 10);
 
@@ -91,7 +93,10 @@ export const MobileMonthMoodPickerModal: React.FC<MobileMonthMoodPickerModalProp
           </div>
 
           {/* Lista Stati d'Animo */}
-          <div className="max-h-[260px] overflow-y-auto custom-scrollbar p-2 space-y-1">
+          <div
+            onScroll={handleScroll}
+            className={`max-h-[260px] overflow-y-auto p-2 space-y-1 ${scrollbarClass}`}
+          >
             {moodCategories.map((mood) => {
               const hex = getHexColor(mood.colore || '#9ca3af');
               const isSelected = currentMoodId === mood.id;

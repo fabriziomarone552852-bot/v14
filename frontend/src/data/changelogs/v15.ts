@@ -3,11 +3,31 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.15',
+    version: '15.9.15',
+    date: 'Dicembre 2026',
+    title: 'Rifinitura Interfaccia Serie TV & Film (Desktop e Mobile) & Scrollbar Mobile a Scomparsa',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Diario Serie TV su smartphone con caricamento automatico a scorrimento verso l\'alto senza salti, calendario statistiche con caricamento in sovraimpressione senza spostamenti di layout e filtro attori/registi desktop con etichette integrate nel campo.',
+      'Uniformata la scrollbar mobile grigia a scomparsa su tutte le pagine, modali e cassetti dello smartphone.',
+    ],
+    features: [],
+    improvements: [
+      'Diario Serie TV Mobile: sostituito il pulsante `"Mostra altri 50 episodi precedenti"` con il caricamento automatico scorrendo verso l\'alto (mantenendo fermo l\'episodio visibile a schermo), riempimento iniziale automatico una pagina alla volta se la lista non copre lo schermo e pulsante `"Riprova"` in caso di errore.',
+      'Calendari Visioni & Statistiche (Serie TV e Film, Mobile e Desktop): freccia espansione episodi raggruppati allineata allo stile accordion dell\'app (`ChevronDown` animato), caricamento/errore in sovraimpressione sulla sola griglia dei giorni senza spostare il calendario e selettore mese/anno (`DatePicker`) al tocco sul nome del mese anche su smartphone.',
+      'Ricerca Persone Desktop (Serie TV e Film): attori, registi e creatori selezionati compaiono ora come etichette rimovibili dentro il campo a riga singola scorrevole (`Backspace` a campo vuoto rimuove l\'ultima etichetta), con menu suggerimenti esterno non ritagliato ed eliminazione del riquadro informativo giallo.',
+      'Scrollbar Mobile Uniforme: estesa la scrollbar grigia a scomparsa (`fade-scrollbar`, visibile solo durante lo scorrimento attivo) a tutti i contenitori scorrevoli mobile senza doppie barre nelle aree annidate.',
+    ],
+    fixes: [],
+  },
+  {
     id: 'v15.9.14',
     version: '15.9.14',
     date: 'Dicembre 2026',
     title: 'Blindatura Sicurezza Server, Segreti in /opt/vita, Ruoli PostgreSQL a Minimo Privilegio & /health',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Rimossi tutti i segreti dai file tracciati da Git e dalle immagini Docker, centralizzandoli sul server in `/opt/vita/` con permessi `600`.',

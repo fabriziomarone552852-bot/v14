@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Sun, Sparkles } from 'lucide-react';
 import { CloseIcon } from '@/components/shared/utils/Icons';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import {
   MobileTrackerDetailBottomBar,
   type MobileTrackerBottomBarTab,
@@ -76,6 +77,7 @@ export const MobileDailyBriefingModal: React.FC<MobileDailyBriefingModalProps> =
   onToggleHoroscopeEnabled,
 }) => {
   useBackHandler(isOpen, onClose, 10);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   const bottomTabs = useMemo<MobileTrackerBottomBarTab<BriefingModalTabId>[]>(
     () => [
@@ -142,7 +144,10 @@ export const MobileDailyBriefingModal: React.FC<MobileDailyBriefingModalProps> =
       </div>
 
       {/* 2. CORPO CENTRALE SCORREVOLE (flex-col per centrare la Citazione sull'asse Y con my-auto) */}
-      <div className="p-4 flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col">
+      <div
+        onScroll={handleScroll}
+        className={`p-4 flex-1 min-h-0 overflow-y-auto flex flex-col ${scrollbarClass}`}
+      >
         {activeTab === 'quote' && (
           <BriefingQuoteTab quote={quote} isTodayQuote={isTodayQuote} />
         )}

@@ -1,5 +1,6 @@
 // src/mobile/components/modals/routine/MobileHabitLogsHistory.tsx
 import React from 'react';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { MonthGroupedHabitLog } from '@/hooks/useHabitLogs';
 
 interface MobileHabitLogsHistoryProps {
@@ -11,12 +12,17 @@ export const MobileHabitLogsHistory: React.FC<MobileHabitLogsHistoryProps> = ({
   isLoading,
   groupedLogs,
 }) => {
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
+
   return (
     <div className="flex flex-col">
       <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
         Registro Storico Completamenti
       </h4>
-      <div className="max-h-48 overflow-y-auto custom-scrollbar bg-gray-50 border border-gray-200/80 rounded-2xl p-3 shadow-inner">
+      <div
+        onScroll={handleScroll}
+        className={`max-h-48 overflow-y-auto bg-gray-50 border border-gray-200/80 rounded-2xl p-3 shadow-inner ${scrollbarClass}`}
+      >
         {isLoading ? (
           <div className="p-4 text-center text-xs text-gray-400">
             Caricamento storico in corso...

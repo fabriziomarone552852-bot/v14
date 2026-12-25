@@ -1,9 +1,8 @@
 // src/components/trackers/SeriesStatsViews/SeriesCalendarStatsView.tsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useSeriesWatchCalendar } from '@/hooks/trackers/useSeriesWatchCalendar';
 import type { DayWatchSummary } from '@/hooks/trackers/useSeriesWatchCalendar';
 import { CalendarIcon } from '@/components/shared/utils/CalendarTimeIcons';
-import { LoadingIcon } from '@/components/shared/utils/Icons';
 import {
   MediaCalendarHeader,
   MediaStatsCalendarGrid,
@@ -31,6 +30,10 @@ export const SeriesCalendarStatsView: React.FC = () => {
   } = useSeriesWatchCalendar();
 
   const [selectedDay, setSelectedDay] = useState<DayWatchSummary | null>(null);
+
+  useEffect(() => {
+    setSelectedDay(null);
+  }, [year, month]);
 
   const today = new Date();
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
@@ -89,26 +92,7 @@ export const SeriesCalendarStatsView: React.FC = () => {
         isCurrentMonth={isCurrentMonth}
         todayLabel="Mese Corrente"
         rightBadges={
-          isLoading ? (
-            <div
-              data-testid="desktop-series-calendar-loading"
-              className="flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 border border-blue-200 rounded-lg whitespace-nowrap"
-            >
-              <LoadingIcon className="w-3.5 h-3.5 animate-spin text-blue-500" />
-              <span className="text-xs font-bold text-blue-700">Caricamento...</span>
-            </div>
-          ) : hasLoadIssue ? (
-            <button
-              type="button"
-              data-testid="desktop-series-calendar-header-retry"
-              onClick={() => {
-                void retryMonth();
-              }}
-              className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg text-xs font-extrabold text-amber-800 whitespace-nowrap cursor-pointer"
-            >
-              <span>Non caricato · Riprova</span>
-            </button>
-          ) : (
+          isLoading || hasLoadIssue ? null : (
             <>
               <div className="flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 border border-blue-200 rounded-lg whitespace-nowrap">
                 <CalendarIcon className="w-3.5 h-3.5 text-blue-500" />
@@ -134,28 +118,7 @@ export const SeriesCalendarStatsView: React.FC = () => {
         }
       />
 
-      {hasLoadIssue && (
-        <div
-          data-testid="desktop-calendar-load-issue"
-          className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-3 shrink-0"
-        >
-          <span className="text-xs font-bold text-amber-900">
-            {loadIssueMessage || 'Impossibile caricare le visioni del mese.'}
-          </span>
-          <button
-            type="button"
-            data-testid="desktop-calendar-retry-btn"
-            onClick={() => {
-              void retryMonth();
-            }}
-            className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer shrink-0"
-          >
-            Riprova
-          </button>
-        </div>
-      )}
-
-      {/* 2. Griglia Calendario Standardizzata (mostrata sempre anche vuota) */}
+      {/* 2. Griglia Calendario Standardizzata (overlay confinato alla sola griglia giorni) */}
       <MediaStatsCalendarGrid
         weeks={weeks}
         currentMonthDaysMap={gridDaysMap}
@@ -163,6 +126,12 @@ export const SeriesCalendarStatsView: React.FC = () => {
         todayDayNumber={today.getDate()}
         countUnitShort="ep"
         isLoading={isLoading}
+        hasLoadIssue={hasLoadIssue}
+        loadIssueMessage={loadIssueMessage}
+        onRetryMonth={() => {
+          void retryMonth();
+        }}
+        loadingTestId="desktop-series-calendar-loading"
         onSelectDay={(dayData) => {
           const raw = currentMonthDaysMap[dayData.dayNumber];
           if (raw) setSelectedDay(raw);

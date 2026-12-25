@@ -4,6 +4,7 @@ import type { DbTask } from '@/types';
 import TaskTreeSelector from '@/components/shared/utils/TaskTreeSelector';
 import { CloseIcon } from '@/components/shared/utils/Icons';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 interface MobileTaskParentSelectorOverlayProps {
   isOpen: boolean;
@@ -25,6 +26,7 @@ export const MobileTaskParentSelectorOverlay: React.FC<MobileTaskParentSelectorO
   onMaxDepthReached,
 }) => {
   useBackHandler(isOpen, onClose, 10);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   if (!isOpen) return null;
 
@@ -52,7 +54,10 @@ export const MobileTaskParentSelectorOverlay: React.FC<MobileTaskParentSelectorO
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar py-2">
+        <div
+          onScroll={handleScroll}
+          className={`flex-1 min-h-0 overflow-y-auto py-2 ${scrollbarClass}`}
+        >
           <TaskTreeSelector
             tasks={tasks}
             selectedParentId={selectedParentId || ''}

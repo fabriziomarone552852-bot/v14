@@ -20,6 +20,7 @@ import {
   OmniSearchCatalogSection,
   useMobileShoppingOmniSearchLogic,
 } from './omni';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
 export interface MobileShoppingOmniSearchProps {
   isOpen: boolean;
@@ -67,6 +68,7 @@ export const MobileShoppingOmniSearch: React.FC<MobileShoppingOmniSearchProps> =
     currentItems,
     activeListId,
   });
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   if (!isOpen) return null;
 
@@ -107,7 +109,10 @@ export const MobileShoppingOmniSearch: React.FC<MobileShoppingOmniSearchProps> =
       </div>
 
       {/* 2. CORPO RISULTATI CON SCROLL FLUIDO */}
-      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 space-y-4">
+      <div
+        onScroll={handleScroll}
+        className={`flex-1 min-h-0 overflow-y-auto p-3 space-y-4 ${scrollbarClass}`}
+      >
         {!cleanQuery ? (
           <div className="py-16 text-center text-gray-400 flex flex-col items-center justify-center">
             <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-3">

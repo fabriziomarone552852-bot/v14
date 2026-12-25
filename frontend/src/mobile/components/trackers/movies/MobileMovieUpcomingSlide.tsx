@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { MovieDetailTarget, Movie } from '@/types/movies';
 import { FilmIcon } from '@/components/shared/utils/Icons';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { MobileCinemaProvinceModal } from './cinema/MobileCinemaProvinceModal';
 import { MobileMovieCinemaDetailModal } from './cinema/MobileMovieCinemaDetailModal';
 import { MobileUserStreamingProvidersModal } from '../shared/MobileUserStreamingProvidersModal';
@@ -45,6 +46,7 @@ const MobileMovieUpcomingSlideComponent: React.FC<MobileMovieUpcomingSlideProps>
   } = useMobileMovieUpcomingLogic(movies);
 
   const [currentCinemaIndex, setCurrentCinemaIndex] = useState(0);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   // Rotazione automatica ogni 10 secondi nella vetrina "Ora al cinema"
   useEffect(() => {
@@ -134,7 +136,10 @@ const MobileMovieUpcomingSlideComponent: React.FC<MobileMovieUpcomingSlideProps>
           onOpenPlatformsModal={() => setIsPlatformsModalOpen(true)}
         />
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-4 pb-14 pr-0.5">
+        <div
+          onScroll={handleScroll}
+          className={`flex-1 min-h-0 overflow-y-auto space-y-4 pb-14 pr-0.5 ${scrollbarClass}`}
+        >
           {/* ================================================================= */}
           {/* FINESTRA VETRINA BLU: ORA AL CINEMA & PROVINCIA                   */}
           {/* ================================================================= */}

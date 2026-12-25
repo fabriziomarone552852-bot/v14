@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import type { LocalNoteEntry, NoteVariant } from '@/types';
 import { PlusIcon } from '@/components/shared/utils/Icons';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { MobileSmartNoteCard } from './notes/MobileSmartNoteCard';
 import { MobileNotesHeader } from './notes/MobileNotesHeader';
 
@@ -30,6 +31,7 @@ export const MobileNotesBottomSheet: React.FC<MobileNotesBottomSheetProps> = ({
 }) => {
   // Registra tasto Indietro per chiusura drawer
   useBackHandler(isOpen, onClose, 10);
+  const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   // Chiudi con tasto Escape
   useEffect(() => {
@@ -59,7 +61,10 @@ export const MobileNotesBottomSheet: React.FC<MobileNotesBottomSheetProps> = ({
         <MobileNotesHeader notesCount={notes.length} onClose={onClose} />
 
         {/* Body Note con tasto "+ Nuova Nota" */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-gray-50/40 custom-scrollbar pb-[max(env(safe-area-inset-bottom,0px),16px)]">
+        <div
+          onScroll={handleScroll}
+          className={`flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-gray-50/40 pb-[max(env(safe-area-inset-bottom,0px),16px)] ${scrollbarClass}`}
+        >
           <button
             type="button"
             onClick={onAddNote}

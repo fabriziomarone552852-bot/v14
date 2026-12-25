@@ -3,6 +3,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, ChevronDown, Lock, Mail } from 'lucide-react';
 import { useConfirm } from '@/context/ConfirmContext';
+import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import MobileBaseModal from '@/mobile/components/modals/MobileBaseModal';
 import {
   TIME_CAPSULE_PRESETS,
@@ -27,6 +28,7 @@ export const MobileTimeCapsuleView: React.FC = () => {
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isExpiryModalOpen, setIsExpiryModalOpen] = useState(false);
+  const { handleScroll: handleContentScroll, scrollbarClass: contentScrollbarClass } = useFadeScrollbar();
 
   const handleClosePage = useCallback(() => {
     const historyState = window.history.state as { idx?: number } | null;
@@ -176,8 +178,9 @@ export const MobileTimeCapsuleView: React.FC = () => {
             id="mobile-capsule-content"
             value={logic.content}
             onChange={(e) => logic.setContent(e.target.value)}
+            onScroll={handleContentScroll}
             placeholder="Caro me stesso del futuro..."
-            className="w-full flex-1 min-h-0 px-4 py-3.5 text-sm leading-relaxed bg-slate-50 border border-slate-200 rounded-xl resize-none overflow-y-auto custom-scrollbar focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
+            className={`w-full flex-1 min-h-0 px-4 py-3.5 text-sm leading-relaxed bg-slate-50 border border-slate-200 rounded-xl resize-none overflow-y-auto focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all ${contentScrollbarClass}`}
           />
         </form>
       </MobileBaseModal>
