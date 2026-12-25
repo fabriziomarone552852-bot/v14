@@ -120,6 +120,141 @@ def test_powershell_version_code_guard_increments_and_blocks_non_increasing_code
     assert explicit_18.returncode == 0, explicit_18.stderr
     assert "PREV=16;NEXT=18" in explicit_18.stdout
 
+    # 5) Ripresa dopo build interrotta: version.json aveva gia' apkVersion="15.9.15", apkVersionCode=16,
+    #    ma apk\vita-v15.9.15.apk NON esiste ancora -> NON deve saltare a 17, deve restare 16!
+    vjson_path.write_text(
+        json.dumps({"version": "15.9.15", "apkVersion": "15.9.15", "apkVersionCode": 16}),
+        encoding="utf-8",
+    )
+    resume_cmd = (
+        f". '{helper_ps1}'; "
+        f"$r = Resolve-NextVitaVersionCode -VersionJsonPath '{vjson_path}' -OutputDir '{out_dir}' "
+        f"-AppVersion '15.9.15' -SkipDockerApkScan; "
+        f"Write-Output (\"PREV=$($r.PreviousVersionCode);NEXT=$($r.NextVersionCode);RESUMED=$($r.ResumedInterrupted)\")"
+    )
+    resumed = subprocess.run(
+        [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", resume_cmd],
+        stdin=subprocess.DEVNULL,
+        timeout=20,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert resumed.returncode == 0, resumed.stderr
+    assert "PREV=15;NEXT=16;RESUMED=True" in resumed.stdout
+
+    # Una volta che apk\vita-v15.9.15.apk esiste, la versione successiva passa regolarmente a 17
+    (out_dir / "vita-v15.9.15.apk").write_bytes(b"fake-published-apk")
+    after_pub = subprocess.run(
+        [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", resume_cmd],
+        stdin=subprocess.DEVNULL,
+        timeout=20,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert after_pub.returncode == 0, after_pub.stderr
+    assert "PREV=16;NEXT=17;RESUMED=False" in after_pub.stdout
+
+
+@pytest.mark.skipif(_find_powershell() is None, reason="PowerShell non disponibile nell'ambiente corrente")
+def test_invoke_gradle_release_returns_clean_single_string_and_snapshot_restores_on_failure(tmp_path: Path):
+    """
+    Riproduce e previene il bug PowerShell di pipeline inquinata:
+      1) `Invoke-VitaGradleReleaseBuild` non deve MAI emettere righe vuote "" o log Gradle nello stream di ritorno
+         (che facevano fallire `Copy-Item -LiteralPath $finalApk` con 'stringa vuota');
+      2) `Save-VitaReleaseMetadataSnapshot` + `Restore-VitaReleaseMetadataSnapshot` devono ripristinare al byte
+         `v15.ts`, `version.json` e `apk/` se la build o l'upload falliscono.
+    """
+    ps_exe = _find_powershell()
+    assert ps_exe is not None
+    helper_ps1 = REPO_ROOT / "scripts" / "android_release_helper.ps1"
+
+    fe_dir = tmp_path / "frontend"
+    android_dir = fe_dir / "android"
+    release_dir = android_dir / "app" / "build" / "outputs" / "apk" / "release"
+    release_dir.mkdir(parents=True)
+    ks_file = android_dir / "app" / "smartagenda.keystore"
+    ks_file.write_bytes(b"dummy-ks")
+    props_file = android_dir / "keystore.properties"
+    props_file.write_text(
+        "storeFile=smartagenda.keystore\nstorePassword= dummy_secret_ok \nkeyAlias=smartagenda\nkeyPassword= dummy_secret_ok \n",
+        encoding="utf-8",
+    )
+
+    cl_path = tmp_path / "v15.ts"
+    vj_path = tmp_path / "version.json"
+    apk_out = tmp_path / "apk"
+    apk_out.mkdir()
+    orig_cl = "export const X = [{ version: '15.9.15', published: false }];\n"
+    orig_vj = '{"version":"15.9.13.2","apkVersion":"15.9.13.2","apkVersionCode":15}\n'
+    cl_path.write_text(orig_cl, encoding="utf-8")
+    vj_path.write_text(orig_vj, encoding="utf-8")
+    (apk_out / "vita.apk").write_bytes(b"old-apk-v15-9-13-2")
+
+    ps_script = f"""
+$ErrorActionPreference = 'Stop'
+. '{helper_ps1}'
+
+# Mock di Invoke-DockerPosixScript e Test-VitaReleaseApkArtifact con righe vuote "" e log Gradle su stdout
+function Invoke-DockerPosixScript {{
+    param([string]$Image, [string]$Script, [string[]]$DockerArgs)
+    Write-Output ""
+    Write-Output "> Task :app:preBuild UP-TO-DATE"
+    Write-Output ""
+    Write-Output "BUILD SUCCESSFUL in 12s"
+    [System.IO.File]::WriteAllBytes('{release_dir / "app-release.apk"}', [byte[]](1,2,3,4))
+    $global:LASTEXITCODE = 0
+}}
+function Test-VitaReleaseApkArtifact {{
+    param([string]$ApkFilePath, [string]$ExpectedAppVersion, [int]$ExpectedVersionCode, [int]$PreviousVersionCode)
+    Write-Output ""
+    Write-Output "aapt2 internal line that must not leak"
+}}
+
+$ks = [pscustomobject]@{{
+    PropertiesPath = '{props_file}'
+    KeystorePath   = '{ks_file}'
+    StoreFileName  = 'smartagenda.keystore'
+    KeyAlias       = 'smartagenda'
+}}
+
+$raw = @(Invoke-VitaGradleReleaseBuild -FrontendDir '{fe_dir}' -AndroidDir '{android_dir}' -AppVersion '15.9.15' -VersionCode 16 -PreviousVersionCode 15 -KeystoreInfo $ks)
+if ($raw.Count -ne 1) {{ throw "PIPELINE_LEAK_COUNT=$($raw.Count)" }}
+[string]$finalApk = $raw[0]
+Copy-Item -LiteralPath $finalApk -Destination '{apk_out / "copied-check.apk"}' -Force
+Write-Output "CLEAN_RETURN_OK:$($raw.Count)"
+
+# Verifica snapshot + rollback su errore
+$snap = Save-VitaReleaseMetadataSnapshot -ChangelogPath '{cl_path}' -VersionJsonPath '{vj_path}' -OutputDir '{apk_out}' -AppVersion '15.9.15'
+[System.IO.File]::WriteAllText('{cl_path}', "published: true")
+[System.IO.File]::WriteAllText('{vj_path}', '{{"apkVersion":"15.9.15","apkVersionCode":16}}')
+[System.IO.File]::WriteAllBytes('{apk_out / "vita-v15.9.15.apk"}', [byte[]](9,9,9))
+[System.IO.File]::WriteAllBytes('{apk_out / "vita.apk"}', [byte[]](9,9,9))
+
+Restore-VitaReleaseMetadataSnapshot -Snapshot $snap -Reason 'Simulated build error'
+Write-Output "RESTORE_OK"
+"""
+    res = subprocess.run(
+        [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
+        stdin=subprocess.DEVNULL,
+        timeout=25,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert res.returncode == 0, f"{res.stdout}\n{res.stderr}"
+    assert "CLEAN_RETURN_OK:1" in res.stdout
+    assert "RESTORE_OK" in res.stdout
+    assert (apk_out / "copied-check.apk").is_file()
+    assert cl_path.read_text(encoding="utf-8") == orig_cl
+    assert vj_path.read_text(encoding="utf-8") == orig_vj
+    assert not (apk_out / "vita-v15.9.15.apk").exists()
+    assert (apk_out / "vita.apk").read_bytes() == b"old-apk-v15-9-13-2"
+
 
 @pytest.mark.skipif(_find_powershell() is None, reason="PowerShell non disponibile nell'ambiente corrente")
 def test_powershell_keystore_guard_rejects_missing_or_placeholder_without_printing_secrets(tmp_path: Path):

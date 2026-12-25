@@ -3,8 +3,9 @@
 # Garanzie:
 #   1. Nessuna password mai stampata o copiata nei layer Docker.
 #   2. keystore.properties e smartagenda.keystore montati in sola lettura (:ro) a runtime.
-#   3. versionCode strettamente crescente (> precedente in version.json e in apk/*.apk), altrimenti stop immediato.
-#   4. Verifica post-build con aapt2 (non-debuggable, versionCode reale) e apksigner (certificato valido).
+#   3. Nessun inquinamento dello stream di output PowerShell (| Out-Host su tutti i comandi esterni).
+#   4. versionCode strettamente crescente (> precedente) senza saltare numeri se una build precedente si e' interrotta.
+#   5. Snapshot & ripristino automatico di changelog, version.json e apk\ se la build o l'upload falliscono.
 
 function ConvertTo-DockerMountPath {
     param([Parameter(Mandatory = $true)][string]$WindowsPath)
@@ -117,7 +118,7 @@ function Ensure-VitaApkBuilderImage {
     try {
         Push-Location $FrontendDir
         try {
-            docker build -t apk-builder -f Dockerfile.apk-builder .
+            docker build -t apk-builder -f Dockerfile.apk-builder . | Out-Host
             if ($LASTEXITCODE -ne 0) {
                 throw "[ERRORE] Compilazione immagine Docker 'apk-builder' fallita!"
             }
@@ -125,7 +126,6 @@ function Ensure-VitaApkBuilderImage {
             Pop-Location
         }
 
-        # Verifica rigorosa che NESSUN file keystore, keystore.properties o .env sia finito nei layer dell'immagine
         $layerScanScript = @'
 set -e
 found=$(find /app /root /opt /tmp -maxdepth 5 \( -name "*.keystore" -o -name "*.jks" -o -name "*.p12" -o -name "*.pem" -o -name "keystore.properties" -o \( -name ".env*" ! -name "*.example" \) \) 2>/dev/null | grep -v "^/opt/android-sdk" || true)
@@ -135,7 +135,7 @@ if [ -n "$found" ]; then
 fi
 echo "[OK] 0 keystore/segreti nei layer di apk-builder"
 '@
-        Invoke-DockerPosixScript -Image "apk-builder" -Script $layerScanScript
+        Invoke-DockerPosixScript -Image "apk-builder" -Script $layerScanScript | Out-Host
         if ($LASTEXITCODE -ne 0) {
             throw "[ERRORE SICUREZZA] Rilevati file keystore o segreti dentro i layer dell'immagine 'apk-builder'!"
         }
@@ -148,14 +148,20 @@ function Resolve-NextVitaVersionCode {
     param(
         [Parameter(Mandatory = $true)][string]$VersionJsonPath,
         [Parameter(Mandatory = $true)][string]$OutputDir,
+        [string]$AppVersion = "",
         [int]$RequestedVersionCode = 0,
         [int]$BaselineMinVersionCode = 15,
+        [switch]$PublishExistingApk,
         [switch]$SkipDockerApkScan
     )
 
     $jsonVersionCode = 0
+    $jsonApkVersion = ""
     if (Test-Path -LiteralPath $VersionJsonPath) {
         $vJson = Get-Content -LiteralPath $VersionJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($vJson.PSObject.Properties['apkVersion'] -and $vJson.apkVersion) {
+            $jsonApkVersion = [string]$vJson.apkVersion
+        }
         if ($vJson.PSObject.Properties['apkVersionCode'] -and $null -ne $vJson.apkVersionCode) {
             $parsed = 0
             if ([int]::TryParse([string]$vJson.apkVersionCode, [ref]$parsed)) {
@@ -164,7 +170,8 @@ function Resolve-NextVitaVersionCode {
         }
     }
 
-    $maxApkFileCode = 0
+    $maxAllApkCode = 0
+    $maxOtherApkCode = 0
     if ((-not $SkipDockerApkScan) -and (Test-Path -LiteralPath $OutputDir)) {
         $apkFiles = @(Get-ChildItem -LiteralPath $OutputDir -Filter "*.apk" -File -ErrorAction SilentlyContinue)
         if ($apkFiles.Count -gt 0) {
@@ -187,8 +194,10 @@ done
                     foreach ($line in @($dumpLines)) {
                         if ($line -match "versionCode='(\d+)'") {
                             $code = [int]$matches[1]
-                            if ($code -gt $maxApkFileCode) {
-                                $maxApkFileCode = $code
+                            $vName = if ($line -match "versionName='([^']+)'") { $matches[1] } else { "" }
+                            if ($code -gt $maxAllApkCode) { $maxAllApkCode = $code }
+                            if ([string]::IsNullOrWhiteSpace($AppVersion) -or ($vName -ne $AppVersion)) {
+                                if ($code -gt $maxOtherApkCode) { $maxOtherApkCode = $code }
                             }
                         }
                     }
@@ -199,11 +208,39 @@ done
         }
     }
 
-    $previousMax = [Math]::Max($BaselineMinVersionCode, [Math]::Max($jsonVersionCode, $maxApkFileCode))
-    $nextCode = if ($RequestedVersionCode -gt 0) {
-        $RequestedVersionCode
+    $currentVersionApkExists = if (-not [string]::IsNullOrWhiteSpace($AppVersion)) {
+        Test-Path -LiteralPath (Join-Path $OutputDir "vita-v$AppVersion.apk")
     } else {
-        $previousMax + 1
+        $false
+    }
+
+    # Ripresa sicura: se una build precedente della STESSA versione si era interrotta prima di generare
+    # apk\vita-v<AppVersion>.apk lasciando apkVersion==AppVersion in version.json, riusa quel codice senza saltare numeri.
+    $isInterruptedSameVersion = (
+        (-not [string]::IsNullOrWhiteSpace($AppVersion)) -and
+        ($jsonApkVersion -eq $AppVersion) -and
+        (-not $currentVersionApkExists) -and
+        ($jsonVersionCode -gt [Math]::Max($BaselineMinVersionCode, $maxOtherApkCode))
+    )
+
+    if ($PublishExistingApk) {
+        $previousMax = [Math]::Max($BaselineMinVersionCode, $maxOtherApkCode)
+        if ((-not $isInterruptedSameVersion) -and ($jsonApkVersion -ne $AppVersion) -and ($jsonVersionCode -gt $previousMax)) {
+            $previousMax = $jsonVersionCode
+        }
+        $nextCode = if ($RequestedVersionCode -gt 0) {
+            $RequestedVersionCode
+        } elseif ($isInterruptedSameVersion) {
+            $jsonVersionCode
+        } else {
+            $previousMax + 1
+        }
+    } elseif ($isInterruptedSameVersion) {
+        $previousMax = [Math]::Max($BaselineMinVersionCode, $maxOtherApkCode)
+        $nextCode = if ($RequestedVersionCode -gt 0) { $RequestedVersionCode } else { $jsonVersionCode }
+    } else {
+        $previousMax = [Math]::Max($BaselineMinVersionCode, [Math]::Max($jsonVersionCode, $maxAllApkCode))
+        $nextCode = if ($RequestedVersionCode -gt 0) { $RequestedVersionCode } else { $previousMax + 1 }
     }
 
     if ($nextCode -le $previousMax) {
@@ -218,11 +255,131 @@ done
         PreviousVersionCode    = $previousMax
         NextVersionCode        = $nextCode
         JsonVersionCode        = $jsonVersionCode
-        ApkFilesMaxVersionCode = $maxApkFileCode
+        ApkFilesMaxVersionCode = $maxAllApkCode
+        ResumedInterrupted     = $isInterruptedSameVersion
+    }
+}
+
+function Save-VitaReleaseMetadataSnapshot {
+    param(
+        [Parameter(Mandatory = $true)][string]$ChangelogPath,
+        [Parameter(Mandatory = $true)][string]$VersionJsonPath,
+        [Parameter(Mandatory = $true)][string]$OutputDir,
+        [Parameter(Mandatory = $true)][string]$AppVersion
+    )
+    $versionedApk = Join-Path $OutputDir "vita-v$AppVersion.apk"
+    $latestApk = Join-Path $OutputDir "vita.apk"
+    return [pscustomobject]@{
+        ChangelogPath      = $ChangelogPath
+        ChangelogExisted   = (Test-Path -LiteralPath $ChangelogPath)
+        ChangelogBytes     = if (Test-Path -LiteralPath $ChangelogPath) { [System.IO.File]::ReadAllBytes($ChangelogPath) } else { $null }
+        VersionJsonPath    = $VersionJsonPath
+        VersionJsonExisted = (Test-Path -LiteralPath $VersionJsonPath)
+        VersionJsonBytes   = if (Test-Path -LiteralPath $VersionJsonPath) { [System.IO.File]::ReadAllBytes($VersionJsonPath) } else { $null }
+        VersionedApkPath   = $versionedApk
+        VersionedExisted   = (Test-Path -LiteralPath $versionedApk)
+        VersionedApkBytes  = if (Test-Path -LiteralPath $versionedApk) { [System.IO.File]::ReadAllBytes($versionedApk) } else { $null }
+        LatestApkPath      = $latestApk
+        LatestApkExisted   = (Test-Path -LiteralPath $latestApk)
+        LatestApkBytes     = if (Test-Path -LiteralPath $latestApk) { [System.IO.File]::ReadAllBytes($latestApk) } else { $null }
+    }
+}
+
+function Restore-VitaReleaseMetadataSnapshot {
+    param(
+        [Parameter(Mandatory = $true)][psobject]$Snapshot,
+        [string]$Reason = "Errore durante la build"
+    )
+    Write-Host "`n[RIPRISTINO STATO] $Reason -> ripristino automatico di changelog, version.json e cartella apk\..." -ForegroundColor Yellow
+    if ($Snapshot.ChangelogExisted -and $null -ne $Snapshot.ChangelogBytes) {
+        [System.IO.File]::WriteAllBytes($Snapshot.ChangelogPath, $Snapshot.ChangelogBytes)
+    }
+    if ($Snapshot.VersionJsonExisted -and $null -ne $Snapshot.VersionJsonBytes) {
+        [System.IO.File]::WriteAllBytes($Snapshot.VersionJsonPath, $Snapshot.VersionJsonBytes)
+    }
+    if ($Snapshot.VersionedExisted -and $null -ne $Snapshot.VersionedApkBytes) {
+        [System.IO.File]::WriteAllBytes($Snapshot.VersionedApkPath, $Snapshot.VersionedApkBytes)
+    } elseif (Test-Path -LiteralPath $Snapshot.VersionedApkPath) {
+        Remove-Item -LiteralPath $Snapshot.VersionedApkPath -Force -ErrorAction SilentlyContinue
+    }
+    if ($Snapshot.LatestApkExisted -and $null -ne $Snapshot.LatestApkBytes) {
+        [System.IO.File]::WriteAllBytes($Snapshot.LatestApkPath, $Snapshot.LatestApkBytes)
+    } elseif (Test-Path -LiteralPath $Snapshot.LatestApkPath) {
+        Remove-Item -LiteralPath $Snapshot.LatestApkPath -Force -ErrorAction SilentlyContinue
+    }
+    Write-Host "[RIPRISTINO STATO] Stato pre-build ripristinato (nessun salto di versionCode e nessuna versione lasciata pubblicata senza APK)." -ForegroundColor Green
+}
+
+function Test-VitaReleaseApkArtifact {
+    param(
+        [Parameter(Mandatory = $true)][string]$ApkFilePath,
+        [Parameter(Mandatory = $true)][string]$ExpectedAppVersion,
+        [Parameter(Mandatory = $true)][int]$ExpectedVersionCode,
+        [Parameter(Mandatory = $true)][int]$PreviousVersionCode
+    )
+
+    if (!(Test-Path -LiteralPath $ApkFilePath)) {
+        throw "[ERRORE] File APK release non trovato: $ApkFilePath"
+    }
+
+    $resolvedApk = (Resolve-Path -LiteralPath $ApkFilePath).Path
+    $apkDirMount = ConvertTo-DockerMountPath -WindowsPath ([System.IO.Path]::GetDirectoryName($resolvedApk))
+    $apkFileName = [System.IO.Path]::GetFileName($resolvedApk)
+    $apkContainerPath = "/apkcheck/$apkFileName"
+
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $badgingOut = docker run --rm -v "${apkDirMount}:/apkcheck:ro" apk-builder aapt2 dump badging $apkContainerPath
+        if ($LASTEXITCODE -ne 0 -or -not $badgingOut) {
+            throw "[ERRORE] Impossibile leggere i metadati dell'APK con aapt2: $resolvedApk"
+        }
+        $badgingText = ($badgingOut | Out-String)
+        $firstLine = ($badgingOut | Select-Object -First 1)
+        if ($firstLine -notmatch "name='com\.smartagenda\.app'") {
+            throw "[ERRORE BLOCCANTE] applicationId inatteso nell'APK: $firstLine"
+        }
+        if ($firstLine -notmatch "versionCode='(\d+)'") {
+            throw "[ERRORE BLOCCANTE] Impossibile estrarre versionCode dall'APK: $firstLine"
+        }
+        $compiledCode = [int]$matches[1]
+        if (($compiledCode -ne $ExpectedVersionCode) -or ($compiledCode -le $PreviousVersionCode)) {
+            throw "[ERRORE BLOCCANTE] versionCode nell'APK ($compiledCode) non valido (atteso $ExpectedVersionCode > $PreviousVersionCode)!"
+        }
+        if ($firstLine -match "versionName='([^']+)'") {
+            $compiledName = $matches[1]
+            if ($compiledName -ne $ExpectedAppVersion) {
+                throw "[ERRORE BLOCCANTE] versionName nell'APK ('$compiledName') diverso da package.json ('$ExpectedAppVersion')!"
+            }
+        }
+        if ($badgingText -match "application-debuggable") {
+            throw "[ERRORE BLOCCANTE] L'APK contiene ancora 'application-debuggable'! Attesa build release."
+        }
+
+        $embeddedJsonRaw = docker run --rm -v "${apkDirMount}:/apkcheck:ro" apk-builder unzip -p $apkContainerPath assets/public/version.json
+        if ($LASTEXITCODE -eq 0 -and $embeddedJsonRaw) {
+            $embeddedJson = (($embeddedJsonRaw | Out-String).Trim() | ConvertFrom-Json)
+            if ($embeddedJson.PSObject.Properties['apkVersionCode'] -and ([int]$embeddedJson.apkVersionCode -ne $ExpectedVersionCode)) {
+                throw "[ERRORE BLOCCANTE] version.json dentro l'APK ha apkVersionCode=$($embeddedJson.apkVersionCode) invece di $ExpectedVersionCode!"
+            }
+        }
+
+        $certOut = docker run --rm -v "${apkDirMount}:/apkcheck:ro" apk-builder apksigner verify --verbose --print-certs $apkContainerPath
+        if ($LASTEXITCODE -ne 0) {
+            throw "[ERRORE BLOCCANTE] Verifica firma apksigner fallita sull'APK release!"
+        }
+        $sha256Line = ($certOut | Where-Object { $_ -match "Signer #1 certificate SHA-256 digest:" } | Select-Object -First 1)
+        Write-Host "[OK] APK release verificato: package=com.smartagenda.app, versionName=$ExpectedAppVersion, versionCode=$compiledCode (> $PreviousVersionCode), debuggable=false" -ForegroundColor Green
+        if ($sha256Line) {
+            Write-Host "[OK] $sha256Line" -ForegroundColor Green
+        }
+    } finally {
+        $ErrorActionPreference = $prevPref
     }
 }
 
 function Invoke-VitaGradleReleaseBuild {
+    [OutputType([string])]
     param(
         [Parameter(Mandatory = $true)][string]$FrontendDir,
         [Parameter(Mandatory = $true)][string]$AndroidDir,
@@ -264,6 +421,8 @@ sh ./gradlew assembleRelease -PversionName="$AppVersion" -PversionCode="$Version
     $ErrorActionPreference = "Continue"
     try {
         Write-Host "Esecuzione Gradle assembleRelease (versionName=$AppVersion, versionCode=$VersionCode, keystore :ro)..." -ForegroundColor Cyan
+        # IMPORTANTE: '| Out-Host' impedisce a PowerShell di inserire le righe stdout di Gradle (incluse righe vuote "")
+        # nel valore di ritorno della funzione, che altrimenti trasformerebbe $finalApk in Object[] invece di [string]!
         Invoke-DockerPosixScript `
             -Image "apk-builder" `
             -DockerArgs @(
@@ -273,50 +432,20 @@ sh ./gradlew assembleRelease -PversionName="$AppVersion" -PversionCode="$Version
                 "-v", "${ksFileMount}:${targetKsContainerPath}:ro",
                 "-w", "/app/android"
             ) `
-            -Script $gradleScript
+            -Script $gradleScript | Out-Host
         $gradleExit = $LASTEXITCODE
         if ($gradleExit -ne 0) {
             throw "[ERRORE] Compilazione Gradle assembleRelease fallita (Exit Code: $gradleExit)!"
-        }
-
-        if (!(Test-Path -LiteralPath $finalApkPath)) {
-            throw "[ERRORE] APK release non trovato nel percorso atteso: $finalApkPath"
-        }
-
-        # Verifica post-compilazione sull'APK binario reale (versionCode, package, non-debuggable, firma apksigner)
-        $apkContainerPath = "/app/android/app/build/outputs/apk/release/app-release.apk"
-        $badgingOut = docker run --rm -v "${frontendMount}:/app:ro" apk-builder aapt2 dump badging $apkContainerPath
-        if ($LASTEXITCODE -ne 0 -or -not $badgingOut) {
-            throw "[ERRORE] Impossibile leggere i metadati dell'APK con aapt2!"
-        }
-        $badgingText = ($badgingOut | Out-String)
-        $firstLine = ($badgingOut | Select-Object -First 1)
-        if ($firstLine -notmatch "name='com\.smartagenda\.app'") {
-            throw "[ERRORE BLOCCANTE] applicationId inatteso nell'APK compilato: $firstLine"
-        }
-        if ($firstLine -notmatch "versionCode='(\d+)'") {
-            throw "[ERRORE BLOCCANTE] Impossibile estrarre versionCode dall'APK compilato: $firstLine"
-        }
-        $compiledCode = [int]$matches[1]
-        if (($compiledCode -ne $VersionCode) -or ($compiledCode -le $PreviousVersionCode)) {
-            throw "[ERRORE BLOCCANTE] versionCode nell'APK ($compiledCode) non valido (atteso $VersionCode > $PreviousVersionCode)!"
-        }
-        if ($badgingText -match "application-debuggable") {
-            throw "[ERRORE BLOCCANTE] L'APK compilato contiene ancora 'application-debuggable'! Attesa build release."
-        }
-
-        $certOut = docker run --rm -v "${frontendMount}:/app:ro" apk-builder apksigner verify --verbose --print-certs $apkContainerPath
-        if ($LASTEXITCODE -ne 0) {
-            throw "[ERRORE BLOCCANTE] Verifica firma apksigner fallita sull'APK release!"
-        }
-        $sha256Line = ($certOut | Where-Object { $_ -match "Signer #1 certificate SHA-256 digest:" } | Select-Object -First 1)
-        Write-Host "[OK] APK release verificato: package=com.smartagenda.app, versionCode=$compiledCode (> $PreviousVersionCode), debuggable=false" -ForegroundColor Green
-        if ($sha256Line) {
-            Write-Host "[OK] $sha256Line" -ForegroundColor Green
         }
     } finally {
         $ErrorActionPreference = $prevPref
     }
 
-    return $finalApkPath
+    Test-VitaReleaseApkArtifact `
+        -ApkFilePath $finalApkPath `
+        -ExpectedAppVersion $AppVersion `
+        -ExpectedVersionCode $VersionCode `
+        -PreviousVersionCode $PreviousVersionCode | Out-Host
+
+    return [string]((Resolve-Path -LiteralPath $finalApkPath).Path)
 }

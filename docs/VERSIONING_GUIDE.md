@@ -69,10 +69,13 @@ Esegui:
 ```
 Lo script:
 1. Verifica in pre-flight (prima di toccare file) la presenza di `frontend/android/keystore.properties` e `frontend/android/app/smartagenda.keystore`, l'assenza di segreti nei layer di `apk-builder` e che il nuovo `versionCode` sia **strettamente maggiore** del precedente (`apkVersionCode` in `version.json` e `aapt2 dump badging` su `apk/*.apk`), fermandosi subito in caso contrario.
-2. Imposta automaticamente `published: true` nel changelog in cima a `CHANGELOG_HISTORY`.
-3. Sincronizza `version.json` aggiornando `version`, `apkVersion`, `serverVersion` e incrementando `apkVersionCode` (`+1` a ogni APK pubblicato, es. `15 → 16`).
+2. Salva uno snapshot pre-build di changelog, `version.json` e cartella `apk/`: **se qualsiasi passo della build, della copia o del caricamento su Drive si interrompe o fallisce**, il blocco `finally` ripristina automaticamente lo stato precedente (`published: false`, `apkVersion` e `apkVersionCode` invariati), evitando sia versioni segnate pubblicate senza APK disponibile sia salti di `versionCode` al lancio successivo.
+3. Allinea changelog (`published: true`) e `version.json` (`version`, `apkVersion`, `serverVersion` e `apkVersionCode` incrementato di `+1`, es. `15 → 16`) per incorporarli nei bundle compilati.
 4. Compila ed esporta i container Docker per il server Proxmox (`vxame14_backend.tar` e `vxame14_frontend.tar`).
-5. Compila l'APK Android in modalità **`release` (`assembleRelease`, non `debuggable`)** montando `keystore.properties` e `smartagenda.keystore` in sola lettura (`:ro`), verifica certificato (`apksigner`) e `versionCode` (`aapt2`), salva [`apk/vita-vX.Y.Z.apk`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/apk/) e lo carica su Google Drive.
+5. Compila l'APK Android in modalità **`release` (`assembleRelease`, non `debuggable`)** montando `keystore.properties` e `smartagenda.keystore` in sola lettura (`:ro`), verifica certificato (`apksigner`), `versionCode` (`aapt2`) e `version.json` interno, salva [`apk/vita-vX.Y.Z.apk`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/apk/) e lo carica su Google Drive.
+6. Opzioni aggiuntive:
+   - `.\build_all.ps1 -DryRunDrive` (o `.\build_apk.ps1 -DryRunDrive`): esegue l'intero flusso con caricamento su Google Drive simulato (`--dry-run`) e ripristina automaticamente `published: false` / `version.json` a fine prova.
+   - `.\build_apk.ps1 -PublishExistingApk`: completa i soli passi finali (verifica `aapt2`/`apksigner`, copia in `apk/`, upload su Drive e marcatura `published: true` / `version.json`) usando un `app-release.apk` già compilato su disco senza ricompilare.
 
 ### 🌐 2. Rilascio Solo Web / Server Proxmox — `.\deploy_build_pc.ps1`
 Esegui:
