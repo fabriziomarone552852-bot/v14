@@ -54,6 +54,7 @@ class Settings(BaseSettings):
         min_length=16,
     )
     time_capsule_encryption_key: SecretStr | None = None
+    shopping_anon_encryption_key: SecretStr | None = None
     algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = Field(60, ge=1)
     refresh_token_expire_days: int = Field(7, ge=1)

@@ -219,11 +219,15 @@ export const useAdminShoppingDataGridLogic = (): UseAdminShoppingDataGridLogicRe
     setLoadingMore(true);
     try {
       const res = await fetchPagedInventoryBatches(buildFilterParams(nextCursor));
-      setBatches((prev) => {
-        const seen = new Set(prev.map((b) => b.id));
-        const extra = res.items.filter((b) => !seen.has(b.id));
-        return [...prev, ...extra];
-      });
+      if (res.cursorReset) {
+        setBatches(res.items);
+      } else {
+        setBatches((prev) => {
+          const seen = new Set(prev.map((b) => b.id));
+          const extra = res.items.filter((b) => !seen.has(b.id));
+          return [...prev, ...extra];
+        });
+      }
       setNextCursor(res.nextCursor);
       setHasMore(res.hasMore);
       setServerSummary(res.summary);

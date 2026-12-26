@@ -5,10 +5,8 @@ per `paged_batches_service.py` (`v15.9.17`, Blocco B2).
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
-from typing import Dict, List, Tuple
-
-from fastapi import HTTPException
+from decimal import Decimal, InvalidOperation
+from typing import Dict, List, Optional, Tuple
 
 from backend.domains.shopping.batches_query_core import (
     compute_row_can_manage,
@@ -53,19 +51,30 @@ def decode_paged_batch_cursor(
     cursor: str,
     expected_sort_by: BatchSortField,
     expected_sort_order: SortOrder,
-) -> Tuple[str, date, int, int]:
+) -> Optional[Tuple[str, date, int, int]]:
+    """
+    Decifra e valida il cursore keyset; se il cursore non è più valido (chiave ruotata, manomesso,
+    altro utente, altro scope o ordinamento cambiato) restituisce `None` così il servizio riparte
+    automaticamente dalla prima pagina (`200 OK`, `cursor_reset=True`) senza restituire errore.
+    """
+    data = decrypt_batch_cursor(viewer_user_id, admin_view, cursor)
+    if data is None:
+        return None
+    if data.get("s") != expected_sort_by or data.get("o") != expected_sort_order:
+        return None
     try:
-        data = decrypt_batch_cursor(viewer_user_id, admin_view, cursor)
-        if data.get("s") != expected_sort_by or data.get("o") != expected_sort_order:
-            raise ValueError("Il cursore non corrisponde all'ordinamento richiesto.")
-        return (
-            str(data["v"]),
-            date.fromisoformat(str(data["d"])),
-            int(str(data.get("a", 0))),
-            int(str(data["i"])),
-        )
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Cursore non valido: {exc}")
+        raw_v = str(data["v"])
+        c_date = date.fromisoformat(str(data["d"]))
+        c_acc = int(str(data.get("a", 0)))
+        c_id = int(str(data["i"]))
+        effective_sort = "purchaseDate" if (expected_sort_by == "id" and not admin_view) else expected_sort_by
+        if effective_sort == "id":
+            int(raw_v)
+        elif effective_sort not in ("purchaseDate", "productName"):
+            Decimal(raw_v)
+        return (raw_v, c_date, c_acc, c_id)
+    except (KeyError, ValueError, TypeError, InvalidOperation):
+        return None
 
 
 def serialize_paged_batch_rows(

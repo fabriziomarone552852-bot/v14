@@ -233,27 +233,32 @@ def list_paged_batches(
 
     page_filters = list(filters)
     is_desc = sort_order == "desc"
+    cursor_reset = False
     if cursor:
-        raw_val, c_date, c_acc, c_id = decode_paged_batch_cursor(
+        decoded_cursor = decode_paged_batch_cursor(
             current_user.id, admin_view, cursor, sort_by, sort_order
         )
-        cmp_date = eff_date_expr < c_date if is_desc else eff_date_expr > c_date
-        cmp_acc = acc_rank_expr < c_acc if is_desc else acc_rank_expr > c_acc
-        cmp_id = InventoryBatch.id < c_id if is_desc else InventoryBatch.id > c_id
-        tie_after_date = or_(
-            cmp_date,
-            and_(eff_date_expr == c_date, cmp_acc),
-            and_(eff_date_expr == c_date, acc_rank_expr == c_acc, cmp_id),
-        )
-        if effective_sort == "purchaseDate":
-            page_filters.append(tie_after_date)
-        elif effective_sort == "id":
-            c_int = int(raw_val)
-            page_filters.append(InventoryBatch.id < c_int if is_desc else InventoryBatch.id > c_int)
+        if decoded_cursor is None:
+            cursor_reset = True
         else:
-            parsed_val: object = raw_val if effective_sort == "productName" else Decimal(raw_val)
-            cmp_main = sort_expr < parsed_val if is_desc else sort_expr > parsed_val
-            page_filters.append(or_(cmp_main, and_(sort_expr == parsed_val, tie_after_date)))
+            raw_val, c_date, c_acc, c_id = decoded_cursor
+            cmp_date = eff_date_expr < c_date if is_desc else eff_date_expr > c_date
+            cmp_acc = acc_rank_expr < c_acc if is_desc else acc_rank_expr > c_acc
+            cmp_id = InventoryBatch.id < c_id if is_desc else InventoryBatch.id > c_id
+            tie_after_date = or_(
+                cmp_date,
+                and_(eff_date_expr == c_date, cmp_acc),
+                and_(eff_date_expr == c_date, acc_rank_expr == c_acc, cmp_id),
+            )
+            if effective_sort == "purchaseDate":
+                page_filters.append(tie_after_date)
+            elif effective_sort == "id":
+                c_int = int(raw_val)
+                page_filters.append(InventoryBatch.id < c_int if is_desc else InventoryBatch.id > c_int)
+            else:
+                parsed_val: object = raw_val if effective_sort == "productName" else Decimal(raw_val)
+                cmp_main = sort_expr < parsed_val if is_desc else sort_expr > parsed_val
+                page_filters.append(or_(cmp_main, and_(sort_expr == parsed_val, tie_after_date)))
 
     date_tie_order = [
         eff_date_expr.desc() if is_desc else eff_date_expr.asc(),
@@ -330,6 +335,7 @@ def list_paged_batches(
         items=items,
         next_cursor=next_cursor,
         has_more=has_more,
+        cursor_reset=cursor_reset,
         summary=summary,
     )
 

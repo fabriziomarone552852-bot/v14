@@ -5,22 +5,22 @@ risoluzione storica di brand/unità anche dopo l'eliminazione dell'articolo di l
 """
 from __future__ import annotations
 
-import base64
 from dataclasses import dataclass
 from datetime import date, datetime
-import hashlib
-import hmac
-import json
 from typing import Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
-from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import Boolean, Date, and_, case, cast, func, literal, or_, select, type_coerce
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql.elements import ColumnElement
 
-from backend.core.settings import get_settings
 from backend.domains.config import ConfigCode
+from backend.domains.shopping.batch_crypto import (
+    JS_MAX_SAFE_INTEGER,
+    decrypt_batch_cursor,
+    encrypt_batch_cursor,
+    opaque_anon_batch_id,
+)
 from backend.domains.shopping.models.catalog import (
     ShoppingProduct,
     ShoppingProductBrand,
@@ -46,51 +46,6 @@ def month_floor_date(d: date) -> date:
 def format_batch_date(d: date, full_access: bool) -> str:
     """Formatta la data come `YYYY-MM-DD` per acquisti propri/condivisi o `YYYY-MM` per acquisti altrui."""
     return d.isoformat() if full_access else f"{d.year:04d}-{d.month:02d}"
-
-
-def _secret_bytes() -> bytes:
-    return get_settings().secret_key.get_secret_value().encode("utf-8")
-
-
-def opaque_anon_batch_id(viewer_user_id: int, batch_id: int) -> int:
-    """
-    Genera un ID intero negativo opaco (`< 0`), deterministico per `(viewer_user_id, batch_id)`,
-    non invertibile, non monotono e non correlabile tra utenti diversi.
-    Essendo `< 0` (`<= 41`), anche i client `v15.9.15` nascondono automaticamente Modifica/Elimina.
-    """
-    digest = hmac.new(
-        _secret_bytes(),
-        f"anon-shopping-batch:v1:{int(viewer_user_id)}:{int(batch_id)}".encode("utf-8"),
-        hashlib.sha256,
-    ).digest()
-    val = int.from_bytes(digest[:4], "big") % 2_000_000_000
-    return -(1 + val)
-
-
-def _cursor_fernet(viewer_user_id: int, admin_view: bool) -> Fernet:
-    scope = "admin" if admin_view else "pool"
-    key_material = hashlib.sha256(
-        _secret_bytes() + f":shopping-paged-cursor:{scope}:{int(viewer_user_id)}".encode("utf-8")
-    ).digest()
-    return Fernet(base64.urlsafe_b64encode(key_material))
-
-
-def encrypt_batch_cursor(viewer_user_id: int, admin_view: bool, payload: Dict[str, object]) -> str:
-    """Cifra il cursore keyset con Fernet per non esporre mai `batch.id` o date grezze in base64."""
-    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    return _cursor_fernet(viewer_user_id, admin_view).encrypt(raw).decode("ascii")
-
-
-def decrypt_batch_cursor(viewer_user_id: int, admin_view: bool, token: str) -> Dict[str, object]:
-    """Decifra e valida il cursore keyset vincolato all'utente e alla modalità (`pool` vs `admin`)."""
-    try:
-        raw = _cursor_fernet(viewer_user_id, admin_view).decrypt(token.encode("ascii"))
-        parsed = json.loads(raw.decode("utf-8"))
-        if not isinstance(parsed, dict):
-            raise ValueError("Payload cursore non valido")
-        return parsed
-    except (InvalidToken, ValueError, TypeError) as exc:
-        raise ValueError("Cursore non valido o scaduto") from exc
 
 
 def month_floor_sql(db: Session, col: ColumnElement[date]) -> ColumnElement[date]:

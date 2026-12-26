@@ -78,6 +78,7 @@ class PagedInventoryBatchesResponse(ORMBaseModel):
     items: List[PagedBatchItemResponse]
     next_cursor: Optional[str] = None
     has_more: bool = False
+    cursor_reset: bool = False
     summary: InventoryBatchesSummaryResponse
 
 

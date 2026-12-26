@@ -131,17 +131,27 @@ def _query_and_serialize_item_batches(
     extra_filter,
     *,
     force_full_access: bool = False,
+    accessible_only: bool = False,
+    prioritize_item_id: Optional[int] = None,
 ) -> List[dict]:
     core = build_pool_batches_core(db, current_user.id)
     eff_date = (
         InventoryBatch.purchase_date
-        if force_full_access
+        if (force_full_access or accessible_only)
         else case(
             (core.is_accessible_expr.is_(True), InventoryBatch.purchase_date),
             else_=month_floor_sql(db, InventoryBatch.purchase_date),
         )
     )
     acc_rank = case((core.is_accessible_expr.is_(True), 1), else_=0)
+    where_clauses = [core.pool_cond, extra_filter]
+    if accessible_only:
+        where_clauses.append(core.is_accessible_expr.is_(True))
+
+    order_clauses = []
+    if prioritize_item_id is not None:
+        order_clauses.append(case((InventoryBatch.list_item_id == int(prioritize_item_id), 1), else_=0).desc())
+    order_clauses.extend([eff_date.desc(), acc_rank.desc(), InventoryBatch.id.desc()])
 
     rows = db.execute(
         core.base_from.with_only_columns(
@@ -175,8 +185,8 @@ def _query_and_serialize_item_batches(
             core.is_own_expr,
             core.is_accessible_expr,
         )
-        .where(core.pool_cond, extra_filter)
-        .order_by(eff_date.desc(), acc_rank.desc(), InventoryBatch.id.desc())
+        .where(*where_clauses)
+        .order_by(*order_clauses)
     ).all()
 
     if not rows:
@@ -290,7 +300,11 @@ def list_item_batches_anonymized(
     current_user: User,
     item_id: int,
 ) -> List[dict]:
-    """Storico prezzi per un articolo accessibile dell'utente (propri/condivisi completi, altrui anonimi)."""
+    """
+    Storico acquisti personali/condivisi (`id > 0`) per un articolo di lista accessibile dell'utente
+    (tab "Miei acquisti" + `useShoppingItemsPurchase` in `v15.9.15` e `v15.9.17`; il pool comune resta
+    servito da `/products/{id}/community-prices`, `/products/{id}/inventory-batches`, `/paged`, ecc.).
+    """
     target_item = repo.get_item_accessible(db, item_id, current_user.id)
     if not target_item:
         raise HTTPException(status_code=404, detail="Articolo non trovato o non accessibile")
@@ -301,7 +315,13 @@ def list_item_batches_anonymized(
         if prod_ids
         else (InventoryBatch.list_item_id == item_id)
     )
-    return _query_and_serialize_item_batches(db, current_user, cond)
+    return _query_and_serialize_item_batches(
+        db,
+        current_user,
+        cond,
+        accessible_only=True,
+        prioritize_item_id=item_id,
+    )
 
 
 def list_community_prices_anonymized(

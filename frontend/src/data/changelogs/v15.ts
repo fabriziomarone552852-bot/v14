@@ -19,7 +19,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
       'Sposta e Copia Multipli per Differenza (Desktop e Mobile): selezionando più articoli da spostare o copiare in un\'altra lista, gli articoli già aperti a destinazione vengono saltati automaticamente (restando nella lista di origine in caso di spostamento) con riepilogo chiaro degli articoli elaborati e di quelli già presenti.',
     ],
     improvements: [
-      'Storico Scontrini & Prezzi Scalabili (`PERF-003`): nuovo endpoint paginato a cursore cifrato `GET /shopping/inventory-batches/paged` con filtri anti-deduzione, ordinamenti e totali personali SQL lato server, riepiloghi prezzi `1:1` per prodotto, conteggi acquisti pre-aggregati su prodotti/negozi/marche, rimozione dei caricamenti `lazy="selectin"` a cascata ed esclusione dello storico scontrini da IndexedDB preservando intatta la coda offline.',
+      'Storico Scontrini & Prezzi Scalabili (`PERF-003`): nuovo endpoint paginato a cursore cifrato `GET /shopping/inventory-batches/paged` (con chiavi `HKDF-SHA256` dedicate, ID anonimi biunivoci senza collisioni e ripartenza automatica dalla prima pagina se un cursore scade), filtri anti-deduzione, ordinamenti e totali personali SQL lato server, riepiloghi prezzi `1:1` per prodotto, rimozione dei `lazy="selectin"` a cascata ed esclusione dello storico scontrini da IndexedDB.',
       'Eliminazione Multipla & Outbox Offline: eliminazione di più articoli in una sola richiesta atomica e idempotente (conservando i prezzi già registrati nello storico e ripristinando eventuali spunte offline pendenti se il server rifiuta l\'operazione).',
     ],
     fixes: [

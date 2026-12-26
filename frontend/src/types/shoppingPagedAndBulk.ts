@@ -43,6 +43,7 @@ export interface PagedInventoryBatchesResult {
   items: ItemBatchRecord[];
   nextCursor: string | null;
   hasMore: boolean;
+  cursorReset?: boolean;
   summary: InventoryBatchesSummary;
 }
 

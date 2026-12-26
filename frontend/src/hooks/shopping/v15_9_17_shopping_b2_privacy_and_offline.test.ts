@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { apiClient } from '@/api/client';
-import { fetchPagedInventoryBatches } from '@/api/shopping/shoppingInventoryApi';
+import {
+  deleteInventoryBatch,
+  fetchPagedInventoryBatches,
+  updateInventoryBatch,
+} from '@/api/shopping/shoppingInventoryApi';
 import { computePriceStatistics } from '@/components/shared/shopping/shoppingPriceUtils';
 import { useOutboxStore } from '@/offline/outboxStore';
 import { useNetworkStore } from '@/offline/networkManager';
@@ -206,6 +210,95 @@ describe('v15.9.17 Blocco B2 — Privacy Date YYYY-MM, Permessi UI & Eliminazion
       expect(syncedCalls.some((c) => c.url.includes('inventory-batches'))).toBe(false);
     } finally {
       axios.defaults.adapter = origGlobal;
+    }
+  });
+
+  it('blocca lato client updateInventoryBatch e deleteInventoryBatch su ID negativi o > MAX_SAFE_INTEGER senza mai accodarli in Outbox', async () => {
+    const origAdapter = apiClient.defaults.adapter;
+    let networkCalled = false;
+    apiClient.defaults.adapter = async (cfg) => {
+      networkCalled = true;
+      throw makeNetworkAxiosError(cfg);
+    };
+
+    try {
+      for (const badId of [-1, -741852963, 0, Number.MAX_SAFE_INTEGER + 1]) {
+        await expect(updateInventoryBatch(badId, { purchasePrice: 1.99 })).rejects.toThrow(
+          /anonime o non valide/i
+        );
+        await expect(deleteInventoryBatch(badId)).rejects.toThrow(/anonime o non valide/i);
+      }
+      expect(networkCalled).toBe(false);
+      expect(useOutboxStore.getState().items).toHaveLength(0);
+    } finally {
+      apiClient.defaults.adapter = origAdapter;
+    }
+  });
+
+  it('syncEngine non scambia mai /shopping/inventory-batches/-<id> per un ID temporaneo offline su errore 500, mentre scarta i veri temp ID /tasks/-<ts>', async () => {
+    await useOutboxStore.getState().enqueue({
+      method: 'PATCH',
+      url: '/shopping/inventory-batches/-741852963',
+      data: { purchase_price: 2.5 },
+    });
+    await useOutboxStore.getState().enqueue({
+      method: 'PATCH',
+      url: '/tasks/-1766000000000',
+      data: { title: 'temp offline' },
+    });
+    expect(useOutboxStore.getState().items).toHaveLength(2);
+
+    vi.spyOn(useNetworkStore.getState(), 'checkReachability').mockResolvedValue(true);
+    const origGlobal = axios.defaults.adapter;
+    axios.defaults.adapter = async (cfg) => {
+      throw new AxiosError('Server Error', 'ERR_BAD_RESPONSE', cfg, undefined, {
+        status: 500,
+        statusText: 'Internal Server Error',
+        headers: {},
+        config: cfg,
+        data: { detail: 'Boom' },
+      });
+    };
+
+    try {
+      await processOutboxQueue();
+      const remaining = useOutboxStore.getState().items;
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0].url).toBe('/shopping/inventory-batches/-741852963');
+      expect(remaining[0].status).toBe('failed');
+    } finally {
+      axios.defaults.adapter = origGlobal;
+    }
+  });
+
+  it('fetchPagedInventoryBatches mappa cursor_reset=true quando il server fa ripartire dalla prima pagina', async () => {
+    const origAdapter = apiClient.defaults.adapter;
+    apiClient.defaults.adapter = async (cfg) => ({
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config: cfg,
+      data: {
+        items: [],
+        next_cursor: null,
+        has_more: false,
+        cursor_reset: true,
+        summary: {
+          total_count: 0,
+          personal_count: 0,
+          unfiltered_total_count: 0,
+          total_amount: '0.00',
+          anomalies_count: 0,
+          offers_count: 0,
+        },
+      },
+    });
+
+    try {
+      const res = await fetchPagedInventoryBatches({ cursor: 'stale_cursor_token' });
+      expect(res.cursorReset).toBe(true);
+    } finally {
+      apiClient.defaults.adapter = origAdapter;
     }
   });
 });

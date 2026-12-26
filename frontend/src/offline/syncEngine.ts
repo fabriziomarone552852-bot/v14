@@ -195,7 +195,9 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
             : 'Errore durante la richiesta';
 
         const status = isAxiosError && err.response ? err.response.status : 0;
-        const hasNegativeTempIdInUrl = /\/-\d+(?:[/?#]|$)/.test(item.url);
+        const isInventoryBatchUrl = /\/shopping\/inventory-batches\//.test(item.url);
+        const hasNegativeTempIdInUrl =
+          !isInventoryBatchUrl && /\/-\d+(?:[/?#]|$)/.test(item.url);
         if ((status >= 400 && status < 500) || (hasNegativeTempIdInUrl && status >= 500)) {
           console.warn(
             `[SyncEngine] Richiesta irrecuperabile (${status}: ${errMsg}). Rimuovo dalla coda per evitare loop.`

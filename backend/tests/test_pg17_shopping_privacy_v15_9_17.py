@@ -223,7 +223,7 @@ def test_pg17_unshared_users_anonymization_anti_inference_and_admin_views() -> N
         assert Decimal(str(tot_dana["total_amount"])) == Decimal("18.00")
         assert Decimal(str(tot_gaia["total_amount"])) == Decimal("0.00")
 
-        endpoints_for_gaia = [
+        pool_endpoints_for_gaia = [
             f"/shopping/products/{prod_id}/inventory-batches",
             "/shopping/inventory-batches",
             "/shopping/products/price-summaries",
@@ -232,21 +232,26 @@ def test_pg17_unshared_users_anonymization_anti_inference_and_admin_views() -> N
             f"/shopping/suppliers?search={_TAG}_negozio",
             f"/shopping/brands?search={_TAG}_marca",
             f"/shopping/products/{prod_id}/community-prices",
-            f"/shopping/items/{gaia_item['id']}/inventory-batches",
             f"/analytics/shopping/items/{gaia_item['id']}/supplier-prices",
             f"/analytics/shopping/items/{gaia_item['id']}/price-history",
         ]
-        for ep in endpoints_for_gaia:
+        for ep in pool_endpoints_for_gaia:
             resp = client.get(ep, headers=h_gaia)
             assert resp.status_code == 200, f"{ep} failed: {resp.text}"
             raw_txt = json.dumps(resp.json())
             assert exact_day not in raw_txt and secret_note not in raw_txt and dana_list_name not in raw_txt
             assert expected_month in raw_txt
 
-        # 2) Cursore cifrato non riutilizzabile tra utenti
+        # `/shopping/items/{id}/inventory-batches` ("Miei acquisti" / `v15.9.15` `useShoppingItemsPurchase`)
+        # restituisce solo acquisti propri/condivisi con `id > 0` (`[]` per `gaia`, mai ID negativi altrui!)
+        item_batches_gaia = client.get(f"/shopping/items/{gaia_item['id']}/inventory-batches", headers=h_gaia)
+        assert item_batches_gaia.status_code == 200 and item_batches_gaia.json() == []
+
+        # 2) Cursore cifrato non riutilizzabile tra utenti: riparte dalla 1ª pagina (`200 OK`, `cursor_reset=True`)
         cur_token = client.get("/shopping/inventory-batches/paged?limit=1", headers=h_dana).json()["next_cursor"]
         assert cur_token is not None and str(real_batch_id) not in cur_token and exact_day not in cur_token
-        assert client.get(f"/shopping/inventory-batches/paged?limit=1&cursor={cur_token}", headers=h_gaia).status_code == 400
+        cross_cur = client.get(f"/shopping/inventory-batches/paged?limit=1&cursor={cur_token}", headers=h_gaia)
+        assert cross_cur.status_code == 200 and cross_cur.json()["cursor_reset"] is True
 
         # 3) Anti-deduzione `search`, `start_date`/`end_date` e `today_rome`
         for term in (secret_note, dana_list_name):

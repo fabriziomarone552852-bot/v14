@@ -60,10 +60,17 @@ export async function addInventoryBatch(
   });
 }
 
+function assertWritablePositiveBatchId(batchId: number): void {
+  if (!Number.isInteger(batchId) || batchId <= 0 || batchId > Number.MAX_SAFE_INTEGER) {
+    throw new Error('Operazione non consentita su rilevazioni di prezzo anonime o non valide.');
+  }
+}
+
 export async function updateInventoryBatch(
   batchId: number,
   payload: Partial<InventoryBatchCreatePayload>
 ): Promise<void> {
+  assertWritablePositiveBatchId(batchId);
   await apiRequest<void>(`/inventory-batches/${batchId}`, {
     method: 'PATCH',
     body: serializeInventoryBatchUpdatePayload(payload),
@@ -71,6 +78,7 @@ export async function updateInventoryBatch(
 }
 
 export async function deleteInventoryBatch(batchId: number): Promise<void> {
+  assertWritablePositiveBatchId(batchId);
   await apiRequest<void>(`/inventory-batches/${batchId}`, {
     method: 'DELETE',
   });
@@ -172,6 +180,7 @@ export async function fetchPagedInventoryBatches(
     items: RawBatchApiItem[];
     next_cursor: string | null;
     has_more: boolean;
+    cursor_reset?: boolean;
     summary: {
       total_count: number;
       personal_count?: number;
@@ -186,6 +195,7 @@ export async function fetchPagedInventoryBatches(
     items: (Array.isArray(data?.items) ? data.items : []).map(normalizeBatchRecord),
     nextCursor: data?.next_cursor ?? null,
     hasMore: Boolean(data?.has_more),
+    cursorReset: Boolean(data?.cursor_reset),
     summary: {
       totalCount: Number(data?.summary?.total_count ?? 0),
       personalCount: Number(data?.summary?.personal_count ?? 0),
