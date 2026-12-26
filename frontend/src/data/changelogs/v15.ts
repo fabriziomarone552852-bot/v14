@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Spesa Scalabile, Pool Prezzi Anonimo, Ricerca Prezzi per Brand & Vista Anno Unificata',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Storico scontrini paginato a cursore con pool comune dei prezzi anonimizzato sul server (mese/anno e zero dati privati sugli acquisti altrui, prezzi conservati anche eliminando articoli/liste e totali di spesa solo personali).',
       'Dettaglio prodotto con ricerca su tutto lo storico e viste "Per Brand" / "Cronologico", azioni multiple per differenza in un\'unica richiesta e Vista Agenda Anno unificata (`1` sola chiamata con caricamento in sovraimpressione).',
