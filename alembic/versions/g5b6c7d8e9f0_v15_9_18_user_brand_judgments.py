@@ -4,7 +4,7 @@ Purely additive and rollback-compatible migration (Expand/Contract safe for v15.
 - Creates `shopping_user_brand_judgments` with `UNIQUE (user_id, product_id, brand_id)` and
   composite index `(user_id, product_id)` for O(1) catalog/detail lookups.
 - Keeps legacy `shopping_product_brands.notes` column untouched for rollback safety.
-- Uses `IF NOT EXISTS` and standard DDL executable by non-superuser app roles (`vita_test` / `vita_app`).
+- Uses `IF NOT EXISTS` and standard DDL executable by ordinary app roles (`vita_test` / `vita_app`).
 
 Revision ID: g5b6c7d8e9f0
 Revises: f4a5b6c7d8e9
@@ -56,7 +56,7 @@ def upgrade() -> None:
         "ON shopping_user_brand_judgments (user_id, product_id)"
     )
     # Belt-and-suspenders per vita_readonly (oltre ad ALTER DEFAULT PRIVILEGES gia' attivo in prod):
-    # il proprietario della tabella puo' concedere SELECT senza privilegi superuser.
+    # il proprietario della tabella puo' concedere SELECT con il normale ruolo applicativo.
     op.execute(
         """
         DO $$

@@ -20,6 +20,7 @@ export interface MobileBrandDetailModalProps {
   brand: EnrichedBrand | null;
   onEditClick: (brand: EnrichedBrand) => void;
   onDeleteClick: (brand: EnrichedBrand) => void;
+  isSuperuser?: boolean;
 }
 
 export const MobileBrandDetailModal: React.FC<MobileBrandDetailModalProps> = ({
@@ -28,6 +29,7 @@ export const MobileBrandDetailModal: React.FC<MobileBrandDetailModalProps> = ({
   brand,
   onEditClick,
   onDeleteClick,
+  isSuperuser = false,
 }) => {
   const brandId = brand?.id ?? 0;
   const { data: pagedData } = useQuery({
@@ -48,7 +50,7 @@ export const MobileBrandDetailModal: React.FC<MobileBrandDetailModalProps> = ({
     </span>
   );
 
-  const HeaderActions = (
+  const HeaderActions = isSuperuser ? (
     <div className="flex items-center gap-1">
       <button
         type="button"
@@ -67,7 +69,7 @@ export const MobileBrandDetailModal: React.FC<MobileBrandDetailModalProps> = ({
         <TrashIcon className="h-5 w-5" />
       </button>
     </div>
-  );
+  ) : undefined;
 
   return (
     <MobileBaseModal

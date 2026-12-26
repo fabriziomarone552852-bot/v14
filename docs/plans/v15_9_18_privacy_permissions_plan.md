@@ -2,7 +2,7 @@
 
 > **Versione target**: `v15.9.18` (**con nuovo APK Android**, `apkVersionCode` incrementato al momento della build finale)
 > **Commit di partenza**: `ed68856e` (`v15.9.17.1` chiusa e taggata su `main`)
-> **Stato**: ✅ **APPROVATO CON PRECISAZIONI (1–8)** — in esecuzione **Commit A**
+> **Stato**: ✅ **Commit A completato e committato** — in esecuzione **Commit B** (proposta commenti Commit C aggiornata in attesa di conferma)
 > **Consegna prevista**: **3 commit separati** su `main` (**Commit A**, **Commit B**, **Commit C**), ciascuno verificato con i propri test prima di passare al successivo
 
 ---
@@ -27,13 +27,16 @@ Su `test-smart` risultano `7` righe con `notes` valorizzate (`6` storiche di pro
 |---:|---|---|---|---|---|---|
 | `77` | `uova medie 6 pz` | `avicola del sole` | `👍 Consigliato` | `2026-11-12` | solo `admin` (`2026-11-12`) | **`admin`** |
 | `80` | `passata pomodoro` | `rosso gargano` | `👍 Consigliato` | `2026-10-19` | solo `admin` (`2026-10-19`) | **`admin`** |
-| `46` | `panini integrali` | `panificio caruso` | `👍 Consigliato` | `2026-12-17` | `admin`, `marcello` (ultimo `marcello` `2026-12-17`) | **`marcello`** |
+| `46` | `panini integrali` | `panificio caruso` | `👍 Consigliato` | `2026-12-22 17:09:23` *(prod)* | `admin`, `marcello` (ultimo `marcello`) | **`marcello`** |
 | `78` | `mozzarella` | `agerola` | `👍 Consigliato` | `2026-12-17` | `admin`, `marcello` (ultimo `marcello` `2026-12-17`) | **`marcello`** |
 | `94` | `pesto radicchio speck` | `eurospin` | `👍 Consigliato` | `2026-12-03` | `admin`, `marcello` (ultimo `marcello` `2026-12-03`) | **`marcello`** |
 | `299` | `panini` | `panificio carella` | `👍 Consigliato` | `2026-12-09` | solo `marcello` (`2026-12-17`) | **`marcello`** |
-| `134` *(solo test)* | `pasta` | `de cecco` | `👍 molto buono` | `2026-12-26 16:20` | test `v15.9.17` (`fap_distro`) | *(non in prod — verifica live richiesta)* |
+| `134` *(solo test)* | `pasta` | `de cecco` | `👍 molto buono` | `2026-12-26 16:20` | solo `test-smart` (assente in prod) | *(non in prod)* |
 
-> ⚠️ **Verifica in diretta su produzione (`family-smart`)**: dal PC locale non è possibile interrogare `family-smart` (isolato su PostgreSQL 17 con `REVOKE CONNECT FROM PUBLIC`). Mappa dei `6` giudizi storici **confermata dall'utente (`2` `admin`, `4` `marcello`)**. Per verificare in diretta su produzione eventuali nuovi giudizi (punto A.3) e coppie non-amiche (punto C.6), usare il comando PuTTY in sola lettura riportato nella sezione **Appendice — Comando PuTTY di Verifica in Sola Lettura** in fondo a questo piano. Eventuali giudizi aggiuntivi senza autore certo **non verranno assegnati automaticamente** e saranno solo elencati.
+> ✅ **Esito verifica reale in produzione (`family-smart`, sola lettura)**:
+> - **Giudizi marche**: presenti **esattamente i `6` attesi** (`id 46, 77, 78, 80, 94, 299`), nessun altro. Mappa confermata: `77, 80` → `admin`; `46, 78, 94, 299` → `marcello`.
+> - **Nota su `id 46`**: in produzione ha `updated_at = 2026-12-22 17:09:23 UTC` (su `test-smart` era `2026-12-17`). Verificato in [`backfill_v15_9_18_brand_judgments.py`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/backend/scripts/backfill_v15_9_18_brand_judgments.py): lo script abbina esclusivamente per `(product_name, brand_name)` senza alcun confronto di date, e legge/conserva `notes`, `created_at` e `updated_at` reali dal DB al momento dell'esecuzione.
+> - **Amicizie & Interazioni**: unica amicizia `fap_distro ↔ dana.darc` (`accepted`); **`0`** interazioni tra utenti diversi; **`0`** inviti incrocio serie → le regole del Commit C **non bloccano alcun uso attuale**.
 
 ### 2. Audit Completo dei Dati Comuni nell'App (Parte B)
 Verifica sistematica di tutti i router di mutazione (`POST`/`PATCH`/`PUT`/`DELETE`) in `backend/domains/`:
@@ -181,14 +184,22 @@ Su `test-smart`:
     - I client inviano **esclusivamente** questi `6` tipi: `EPHEMERAL_MSG`, `SERIES_REVIEW_COMMENT`, `EPISODE_REVIEW_COMMENT`, `SEASON_REVIEW_COMMENT`, `MOVIE_REVIEW_COMMENT`, `BOOK_REVIEW_COMMENT` (nessun altro tipo presente in `v15.9.15`–`v15.9.17`).
     - Qualunque altro tipo (`SYSTEM_ALERT`, `TASK_REMINDER`, `EVENT_REMINDER`, `TIME_CAPSULE_UNLOCKED`, `SHOPPING_GROUP_INVITE`, `SHOPPING_GROUP_NEW_LIST`, `FRIEND_REQUEST`, `FRIEND_ACCEPTED`, `*_MENTION`, ecc.) → **`403 Forbidden`**: `"Questo tipo di notifica è riservato al sistema."`.
   - **Helper interno `create_system_interaction(...)`** (non esposto su HTTP): usato da `trackers/service.py` (inviti/completamento incrocio serie), reminder, time capsule, backup alert, broadcast Admin e notifiche di gruppo Spesa.
-  - **Isolamento copia destinatario vs eliminazione proprio commento recensione (Precisazione #3)**:
-    - *Stato attuale verificato*: oggi non esiste modifica commento (`PATCH /interactions/{id}` assente) e i commenti sono memorizzati come righe `Interaction` lette da `load_review_comments_map`; quindi oggi, se il destinatario elimina la notifica di un commento, il commento sotto la recensione sparisce. **Manteniamo esattamente questo comportamento**.
-    - **`GET /interactions/{id}` (`read_interaction`)**: consentito **solo** a `recipient_id == current_user.id` (mai al mittente: evita lettura/autodistruzione `TTL=0` di `EPHEMERAL_MSG` altrui → `403` al mittente, `404` a estranei).
-    - **`DELETE /interactions/{id}` (`delete_interaction`)**:
-      - se `recipient_id == current_user.id` → consentito (elimina dalla propria inbox, come oggi);
-      - se `author_id == current_user.id` **e** `interaction_type` è uno dei `5` tipi `*_REVIEW_COMMENT` → **consentito** (l'autore può eliminare il **proprio** commento alla recensione);
-      - se `author_id == current_user.id` su `EPHEMERAL_MSG` o qualsiasi altra notifica destinata ad altri → **`403 Forbidden`**: `"Non puoi aprire o eliminare la notifica del destinatario."`;
-      - se utente estraneo → **`404 Not Found`**.
+  - **Separazione additiva tra rimozione dalla campanella ed eliminazione del commento sotto la recensione (Proposta per Commit C — in attesa di approvazione)**:
+    - *Problema attuale*: i commenti (`*_REVIEW_COMMENT`) sono memorizzati come righe della tabella `interactions` e oggi `DELETE /interactions/{id}` cancella fisicamente la riga, facendo sparire anche il commento sotto la recensione quando il destinatario pulisce la campanella.
+    - *Soluzione puramente additiva e compatibile con rollback e client vecchi*:
+      1. **Migrazione Alembic additiva** `h6c7d8e9f0a1_v15_9_18_interactions_dismissed_at.py`: aggiunge solo una colonna nullable `dismissed_by_recipient_at TIMESTAMPTZ NULL` su `interactions` + indice parziale `ix_interactions_recipient_active_id (recipient_id, id DESC) WHERE dismissed_by_recipient_at IS NULL` (zero privilegi superuser, `vita_readonly` eredita automaticamente `SELECT` sulla tabella esistente, 100% compatibile con rollback a `v15.9.17.1`).
+      2. **Campanella & Archivio Notifiche (`DELETE /interactions/{id}` — invariato per client vecchi e nuovi)**:
+         - Consentito **solo** a `recipient_id == current_user.id` (`403` al mittente su notifiche altrui; `404` a estranei).
+         - Se `interaction_type` è un commento recensione (`*_REVIEW_COMMENT`): **non** elimina la riga dal DB, ma imposta `dismissed_by_recipient_at = now_utc` (e `read_at = read_at or now_utc`). Poiché `GET /interactions` filtra `dismissed_by_recipient_at IS NULL`, la notifica sparisce subito dalla campanella/archivio dell'utente, mentre **il commento sotto la recensione resta visibile** (anche quando chiamato da un client vecchio `v15.9.17`!).
+         - Se `interaction_type` NON è un commento (`EPHEMERAL_MSG`, `SYSTEM_ALERT`, `TASK_REMINDER`, `EVENT_REMINDER`, `SHOPPING_GROUP_*`, `*_MENTION`, `TIME_CAPSULE_UNLOCKED`): elimina fisicamente la riga come oggi.
+      3. **Eliminazione definitiva del commento dalla recensione (nuovo endpoint additivo `DELETE /interactions/comments/{interaction_id}`)**:
+         - Già coperto dal prefisso `/interactions` in `vite.config.ts` e `nginx.conf` (zero nuove route proxy).
+         - Verifica che la riga esista e sia uno dei `5` tipi `*_REVIEW_COMMENT`, carica il log recensione (`reference_id`) per trovare `review_owner_id`.
+         - Consentito **solo** a: **autore del commento** (`current_user.id == interaction.author_id`) **oppure proprietario della recensione** (`current_user.id == review_owner_id`); altrimenti `403` (se visibile) / `404` (se estraneo).
+         - Esegue la cancellazione fisica della riga (`db.delete`), rimuovendo il commento da sotto la recensione per tutti.
+         - Lato UI (`v15.9.18`, Desktop e Mobile): icona cestino su `ReviewCommentItem.tsx` visibile solo ad autore del commento o proprietario della recensione, collegata a `DELETE /interactions/comments/{id}`.
+      4. **`GET /interactions/{id}` (`read_interaction`)**: consentito **solo** a `recipient_id == current_user.id` (mai al mittente: evita lettura/autodistruzione `TTL=0` di `EPHEMERAL_MSG` altrui → `403` al mittente, `404` a estranei).
+    - *Effetto sui client vecchi (`v15.9.17`)*: i client vecchi non hanno il pulsante elimina sotto le recensioni e chiamano `DELETE /interactions/{id}` solo dalla campanella/archivio → continuano a funzionare identici (`204 No Content`, notifica tolta dalla loro lista) col beneficio aggiunto di non cancellare più per sbaglio i commenti sotto le recensioni!
   - **Regole su `EPHEMERAL_MSG`**:
     - `recipient_id` obbligatorio, attivo, diverso da `current_user.id`, e **`are_accepted_friends(current_user.id, recipient_id)`** → altrimenti `403`: `"Puoi inviare messaggi solo ai tuoi amici."`.
   - **Regole su `*_REVIEW_COMMENT` e `@menzioni`**:

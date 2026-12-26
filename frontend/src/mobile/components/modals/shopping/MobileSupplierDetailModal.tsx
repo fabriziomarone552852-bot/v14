@@ -60,7 +60,7 @@ export const MobileSupplierDetailModal: React.FC<MobileSupplierDetailModalProps>
     </span>
   );
 
-  const HeaderActions = (
+  const HeaderActions = isSuperuser ? (
     <div className="flex items-center gap-1">
       <button
         type="button"
@@ -79,7 +79,7 @@ export const MobileSupplierDetailModal: React.FC<MobileSupplierDetailModalProps>
         <TrashIcon className="h-5 w-5" />
       </button>
     </div>
-  );
+  ) : undefined;
 
   return (
     <MobileBaseModal

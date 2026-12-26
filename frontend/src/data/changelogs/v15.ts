@@ -11,12 +11,16 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     published: false,
     highlights: [
       'Giudizi sulle marche della Spesa ora strettamente personali per ogni utente: ognuno vede e modifica solo il proprio pollice e il proprio testo personale, anche dai dispositivi con versioni precedenti.',
+      'Negozi, marche e catalogo comune protetti: tutti possono aggiungerne di nuovi, ma solo gli Admin possono modificarli, unirli o eliminarli (con gestione sicura anche dalla coda offline).',
     ],
     features: [],
     improvements: [
       'Giudizi Marche Personali (`PRIV-001`): introdotta la tabella dedicata `shopping_user_brand_judgments` con vincolo di unicita\' per utente/prodotto/marca e protezione fail-closed su catalogo prodotti, dettaglio prezzi, liste e unione prodotti.',
+      'Permessi Catalogo Spesa & Coda Offline (`PRIV-001`): modifica, scollegamento ed eliminazione di negozi e marche riservati agli Admin lato server (`403` chiaro in italiano) con pulsanti nascosti in Desktop/Mobile per gli altri utenti; messaggi espliciti senza esporre dati altrui se una marca ha acquisti o giudizi; rimozione sicura con avviso e riallineamento UI per eventuali operazioni diventate vietate in coda offline.',
     ],
-    fixes: [],
+    fixes: [
+      'Chiuso un bypass in modifica acquisto (`PATCH /shopping/inventory-batches/{id}`) che permetteva di rinominare il prodotto condiviso nel catalogo globale anziche\' riagganciare il solo acquisto.',
+    ],
   },
   {
     id: 'v15.9.17.1',

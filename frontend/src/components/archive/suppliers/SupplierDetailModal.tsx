@@ -57,7 +57,7 @@ export const SupplierDetailModal: React.FC<SupplierDetailModalProps> = ({
     </span>
   ) : undefined;
 
-  const HeaderActions = (
+  const HeaderActions = isSuperuser ? (
     <div className="flex items-center gap-1">
       <button
         type="button"
@@ -76,7 +76,7 @@ export const SupplierDetailModal: React.FC<SupplierDetailModalProps> = ({
         <TrashIcon className="h-5 w-5" />
       </button>
     </div>
-  );
+  ) : undefined;
 
   return (
     <BaseModal

@@ -85,6 +85,7 @@ export const SuppliersPageModals: React.FC<SuppliersPageModalsProps> = ({
             onClose={supplierDetailModal.close}
             supplier={supplierDetailModal.data}
             onEditClick={(supplier) => {
+              if (!isSuperuser) return;
               supplierDetailModal.close();
               supplierFormModal.open(supplier);
             }}
@@ -93,9 +94,9 @@ export const SuppliersPageModals: React.FC<SuppliersPageModalsProps> = ({
           />
 
           <MobileSupplierModal
-            isOpen={supplierFormModal.isOpen}
+            isOpen={supplierFormModal.isOpen && (!supplierFormModal.data || isSuperuser)}
             onClose={supplierFormModal.close}
-            supplierToEdit={supplierFormModal.data}
+            supplierToEdit={isSuperuser ? supplierFormModal.data : null}
             config={config}
             isSuperuser={isSuperuser}
           />
@@ -107,6 +108,7 @@ export const SuppliersPageModals: React.FC<SuppliersPageModalsProps> = ({
             onClose={supplierDetailModal.close}
             supplier={supplierDetailModal.data}
             onEditClick={(supplier) => {
+              if (!isSuperuser) return;
               supplierDetailModal.close();
               supplierFormModal.open(supplier);
             }}
@@ -115,9 +117,9 @@ export const SuppliersPageModals: React.FC<SuppliersPageModalsProps> = ({
           />
 
           <SupplierModal
-            isOpen={supplierFormModal.isOpen}
+            isOpen={supplierFormModal.isOpen && (!supplierFormModal.data || isSuperuser)}
             onClose={supplierFormModal.close}
-            supplierToEdit={supplierFormModal.data}
+            supplierToEdit={isSuperuser ? supplierFormModal.data : null}
             config={config}
             isSuperuser={isSuperuser}
           />
@@ -144,16 +146,18 @@ export const SuppliersPageModals: React.FC<SuppliersPageModalsProps> = ({
             onClose={brandDetailModal.close}
             brand={brandDetailModal.data}
             onEditClick={(brand) => {
+              if (!isSuperuser) return;
               brandDetailModal.close();
               brandFormModal.open(brand);
             }}
             onDeleteClick={onDeleteBrand}
+            isSuperuser={isSuperuser}
           />
 
           <MobileBrandModal
-            isOpen={brandFormModal.isOpen}
+            isOpen={brandFormModal.isOpen && isSuperuser}
             onClose={brandFormModal.close}
-            brandToEdit={brandFormModal.data}
+            brandToEdit={isSuperuser ? brandFormModal.data : null}
           />
         </>
       ) : (
@@ -163,16 +167,18 @@ export const SuppliersPageModals: React.FC<SuppliersPageModalsProps> = ({
             onClose={brandDetailModal.close}
             brand={brandDetailModal.data}
             onEditClick={(brand) => {
+              if (!isSuperuser) return;
               brandDetailModal.close();
               brandFormModal.open(brand);
             }}
             onDeleteClick={onDeleteBrand}
+            isSuperuser={isSuperuser}
           />
 
           <BrandModal
-            isOpen={brandFormModal.isOpen}
+            isOpen={brandFormModal.isOpen && isSuperuser}
             onClose={brandFormModal.close}
-            brandToEdit={brandFormModal.data}
+            brandToEdit={isSuperuser ? brandFormModal.data : null}
           />
         </>
       )}

@@ -829,22 +829,15 @@ def supplier_has_batches(db: Session, supplier_id: int) -> bool:
     )
 
 
-def supplier_has_branded_products(db: Session, supplier_id: int) -> bool:
-    if (
+def supplier_brand_usage(db: Session, supplier_id: int) -> tuple[bool, bool, bool]:
+    """Restituisce `(ha_link_prodotti, ha_acquisti_marca, ha_giudizi_marca)` senza esporre dati utente."""
+    has_links = (
         db.query(ShoppingProductBrand.id)
         .filter(ShoppingProductBrand.brand_id == supplier_id)
         .first()
         is not None
-    ):
-        return True
-    if (
-        db.query(ShoppingUserBrandJudgment.id)
-        .filter(ShoppingUserBrandJudgment.brand_id == supplier_id)
-        .first()
-        is not None
-    ):
-        return True
-    return (
+    )
+    has_brand_batches = (
         db.query(InventoryBatch.id)
         .filter(
             InventoryBatch.brand_id == supplier_id,
@@ -853,6 +846,17 @@ def supplier_has_branded_products(db: Session, supplier_id: int) -> bool:
         .first()
         is not None
     )
+    has_brand_judgments = (
+        db.query(ShoppingUserBrandJudgment.id)
+        .filter(ShoppingUserBrandJudgment.brand_id == supplier_id)
+        .first()
+        is not None
+    )
+    return (has_links, has_brand_batches, has_brand_judgments)
+
+
+def supplier_has_branded_products(db: Session, supplier_id: int) -> bool:
+    return any(supplier_brand_usage(db, supplier_id))
 
 
 # ------------------------------------------------------------------ Inventory Batches

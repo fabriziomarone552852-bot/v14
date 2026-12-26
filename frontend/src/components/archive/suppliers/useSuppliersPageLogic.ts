@@ -169,6 +169,7 @@ export const useSuppliersPageLogic = () => {
   };
 
   const handleDeleteSupplier = (supplier: EnrichedSupplier) => {
+    if (!isSuperuser) return;
     const sName = supplier.nameNormalized || supplier.name;
     confirm({
       title: 'Elimina Negozio',
@@ -176,13 +177,18 @@ export const useSuppliersPageLogic = () => {
       confirmText: 'Elimina',
       isDestructive: true,
       onConfirm: async () => {
-        await mutations.deleteSupplier(supplier.id, 1);
-        supplierDetailModal.close();
+        try {
+          await mutations.deleteSupplier(supplier.id, 1);
+          supplierDetailModal.close();
+        } catch {
+          // Toast con messaggio chiaro gestito da useShoppingSupplierMutations
+        }
       },
     });
   };
 
   const handleDeleteBrand = (brand: EnrichedBrand) => {
+    if (!isSuperuser) return;
     const bName = brand.nameNormalized || brand.name;
     confirm({
       title: 'Elimina Brand',
@@ -190,8 +196,12 @@ export const useSuppliersPageLogic = () => {
       confirmText: 'Elimina',
       isDestructive: true,
       onConfirm: async () => {
-        await mutations.deleteSupplier(brand.id, 2);
-        brandDetailModal.close();
+        try {
+          await mutations.deleteSupplier(brand.id, 2);
+          brandDetailModal.close();
+        } catch {
+          // Toast con messaggio chiaro gestito da useShoppingSupplierMutations
+        }
       },
     });
   };

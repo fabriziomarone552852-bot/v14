@@ -21,6 +21,7 @@ interface BrandDetailModalProps {
   brand: EnrichedBrand | null;
   onEditClick: (brand: EnrichedBrand) => void;
   onDeleteClick: (brand: EnrichedBrand) => void;
+  isSuperuser?: boolean;
 }
 
 export const BrandDetailModal: React.FC<BrandDetailModalProps> = ({
@@ -29,6 +30,7 @@ export const BrandDetailModal: React.FC<BrandDetailModalProps> = ({
   brand,
   onEditClick,
   onDeleteClick,
+  isSuperuser = false,
 }) => {
   const brandId = brand?.id ?? 0;
   const { data: pagedData } = useQuery({
@@ -49,7 +51,7 @@ export const BrandDetailModal: React.FC<BrandDetailModalProps> = ({
     </span>
   );
 
-  const HeaderActions = (
+  const HeaderActions = isSuperuser ? (
     <div className="flex items-center gap-1">
       <button
         type="button"
@@ -68,7 +70,7 @@ export const BrandDetailModal: React.FC<BrandDetailModalProps> = ({
         <TrashIcon className="h-5 w-5" />
       </button>
     </div>
-  );
+  ) : undefined;
 
   return (
     <BaseModal

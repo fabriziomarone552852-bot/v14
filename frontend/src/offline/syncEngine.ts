@@ -8,6 +8,15 @@ import type { OutboxItem } from './types';
 import { invalidateAllViews } from '@/utils/queryCacheUtils';
 import { resetAndInvalidateSeriesBulk } from '@/hooks/mutations/seriesCacheUpdates';
 import { resetAndInvalidateMoviesBulk } from '@/hooks/mutations/movieCacheUpdates';
+import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
+
+export interface OfflineSyncRejectionDetail {
+  id: string;
+  url: string;
+  method: string;
+  status: number;
+  message: string;
+}
 
 let isSyncing = false;
 let queryClientRef: QueryClient | null = null;
@@ -98,6 +107,7 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
   let processed = 0;
   let succeeded = 0;
   let failed = 0;
+  const rejectedItems: OfflineSyncRejectionDetail[] = [];
 
   const baseUrl = getApiBaseUrl();
   const token =
@@ -207,6 +217,28 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
           } else {
             await outboxStore.dequeue(item.id);
           }
+          if (status >= 400 && status < 500) {
+            const detail: OfflineSyncRejectionDetail = {
+              id: item.id,
+              url: item.url,
+              method: item.method,
+              status,
+              message: errMsg,
+            };
+            rejectedItems.push(detail);
+            const toastText =
+              status === 403
+                ? `Operazione non consentita: ${errMsg}`
+                : errMsg;
+            showTrackerToast(toastText, 'warning', 4500);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(
+                new CustomEvent<OfflineSyncRejectionDetail>('offline-sync-rejected', {
+                  detail,
+                })
+              );
+            }
+          }
         } else {
           await outboxStore.updateItem(item.id, {
             status: 'failed',
@@ -226,8 +258,10 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
     );
   networkStore.setPendingCount(remainingPending.length);
 
-  if (succeeded > 0) {
-    networkStore.setLastSyncedAt(Date.now());
+  if (succeeded > 0 || rejectedItems.length > 0) {
+    if (succeeded > 0) {
+      networkStore.setLastSyncedAt(Date.now());
+    }
     if (qc) {
       invalidateAllViews(qc);
       if (touchedTrackers) {
@@ -239,10 +273,10 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
         await resetAndInvalidateMoviesBulk(qc, Array.from(touchedMovieTmdbIds));
       }
     }
-    if (typeof window !== 'undefined') {
+    if (succeeded > 0 && typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('offline-sync-completed', {
-          detail: { succeeded, failed, total: processed },
+          detail: { succeeded, failed, total: processed, rejected: rejectedItems.length },
         })
       );
     }

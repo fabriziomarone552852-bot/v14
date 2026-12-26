@@ -1187,12 +1187,35 @@ def create_supplier(
         return db_supplier
 
 
+def _format_brand_in_use_reason(
+    has_links: bool,
+    has_brand_batches: bool,
+    has_brand_judgments: bool,
+) -> str:
+    """Messaggio chiaro in italiano senza mai rivelare chi ha scritto i giudizi o fatto gli acquisti."""
+    if has_brand_batches and has_brand_judgments:
+        return "ha ancora acquisti e giudizi associati"
+    if has_brand_batches:
+        return "ha ancora acquisti associati"
+    if has_brand_judgments:
+        return "ha ancora giudizi associati"
+    if has_links:
+        return "è ancora collegata a prodotti nel catalogo"
+    return "è ancora utilizzata nel catalogo"
+
+
 def update_supplier(
     db: Session,
     current_user: User,
     supplier_id: int,
     supplier_in: ShoppingSupplierUpdate,
 ) -> ShoppingSupplier:
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo gli amministratori possono modificare negozi o marche.",
+        )
+
     db_supplier = repo.get_supplier(db, supplier_id)
     if not db_supplier:
         raise HTTPException(status_code=404, detail="Fornitore o brand non trovato")
@@ -1225,6 +1248,12 @@ def delete_supplier(
     supplier_id: int,
     as_type: Optional[int] = None,
 ) -> None:
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo gli amministratori possono eliminare negozi o marche.",
+        )
+
     db_supplier = repo.get_supplier(db, supplier_id)
     if not db_supplier:
         raise HTTPException(status_code=404, detail="Fornitore o brand non trovato")
@@ -1236,7 +1265,7 @@ def delete_supplier(
             if repo.supplier_has_batches(db, supplier_id):
                 raise HTTPException(
                     status_code=400,
-                    detail="Impossibile rimuovere il ruolo fornitore: ha acquisti/lotti associati.",
+                    detail="Impossibile rimuovere il ruolo negozio: ha ancora acquisti associati.",
                 )
             db_supplier.type_code = 2
             db_supplier.updated_at = _now()
@@ -1245,10 +1274,16 @@ def delete_supplier(
             return
         elif as_type == 2:
             # Eliminazione solo come Brand -> downgrade a Fornitore (1)
-            if repo.supplier_has_branded_products(db, supplier_id):
+            has_links, has_brand_batches, has_brand_judgments = repo.supplier_brand_usage(
+                db, supplier_id
+            )
+            if has_links or has_brand_batches or has_brand_judgments:
+                reason = _format_brand_in_use_reason(
+                    has_links, has_brand_batches, has_brand_judgments
+                )
                 raise HTTPException(
                     status_code=400,
-                    detail="Impossibile rimuovere il ruolo brand: ha prodotti associati.",
+                    detail=f"Impossibile rimuovere il ruolo marchio: la marca {reason}.",
                 )
             db_supplier.type_code = 1
             db_supplier.updated_at = _now()
@@ -1260,12 +1295,14 @@ def delete_supplier(
     if repo.supplier_has_batches(db, supplier_id):
         raise HTTPException(
             status_code=400,
-            detail="Impossibile eliminare l'entità: ha acquisti/lotti associati come fornitore.",
+            detail="Impossibile eliminare il negozio: ha ancora acquisti associati.",
         )
-    if repo.supplier_has_branded_products(db, supplier_id):
+    has_links, has_brand_batches, has_brand_judgments = repo.supplier_brand_usage(db, supplier_id)
+    if has_links or has_brand_batches or has_brand_judgments:
+        reason = _format_brand_in_use_reason(has_links, has_brand_batches, has_brand_judgments)
         raise HTTPException(
             status_code=400,
-            detail="Impossibile eliminare l'entità: ha prodotti associati come brand.",
+            detail=f"Impossibile eliminare la marca: {reason}.",
         )
 
     repo.delete(db, db_supplier)
@@ -1561,30 +1598,28 @@ def update_inventory_batch(
                 db_batch.list_item_id = new_item.id
 
     # Sync list item attributes if linked
-    if db_batch.list_item_id:
-        db_item = repo.get_item(db, db_batch.list_item_id)
-        if db_item:
-            if "product_name" in update_data and update_data["product_name"]:
-                db_item.name_normalized = _normalize_name(update_data["product_name"])
-            if "notes" in update_data:
-                db_item.notes = update_data["notes"]
-            if "unit_id" in update_data:
-                db_item.unit_id = update_data["unit_id"]
-            if "shopping_list_id" in update_data and update_data["shopping_list_id"]:
-                db_item.shopping_list_id = update_data["shopping_list_id"]
-            if "quantity_purchased" in update_data and update_data["quantity_purchased"] is not None:
-                db_item.quantity = update_data["quantity_purchased"]
-
-    # Sync product catalog item if linked
-    if db_batch.product:
+    db_item = repo.get_item(db, db_batch.list_item_id) if db_batch.list_item_id else None
+    if db_item:
         if "product_name" in update_data and update_data["product_name"]:
-            norm_name = _normalize_name(update_data["product_name"])
-            if norm_name != db_batch.product.name_normalized:
-                if admin_view and current_user.is_superuser:
-                    target_prod = repo.get_or_create_product_by_name(db, norm_name, current_user.id)
-                    db_batch.product_id = target_prod.id
-                else:
-                    db_batch.product.name_normalized = norm_name
+            db_item.name_normalized = _normalize_name(update_data["product_name"])
+        if "notes" in update_data:
+            db_item.notes = update_data["notes"]
+        if "unit_id" in update_data:
+            db_item.unit_id = update_data["unit_id"]
+        if "shopping_list_id" in update_data and update_data["shopping_list_id"]:
+            db_item.shopping_list_id = update_data["shopping_list_id"]
+        if "quantity_purchased" in update_data and update_data["quantity_purchased"] is not None:
+            db_item.quantity = update_data["quantity_purchased"]
+
+    # Sync product catalog link without EVER renaming the shared ShoppingProduct in place
+    if "product_name" in update_data and update_data["product_name"]:
+        norm_name = _normalize_name(update_data["product_name"])
+        current_prod_norm = db_batch.product.name_normalized if db_batch.product else None
+        if norm_name != current_prod_norm:
+            target_prod = repo.get_or_create_product_by_name(db, norm_name, current_user.id)
+            db_batch.product_id = target_prod.id
+            if db_item is not None:
+                db_item.product_id = target_prod.id
 
     for field, value in update_data.items():
         if hasattr(db_batch, field):
@@ -1955,7 +1990,13 @@ def unlink_product_brand(
     product_id: int,
     brand_id: int,
 ) -> None:
-    """Rimuove l'associazione tra prodotto e brand."""
+    """Rimuove l'associazione globale tra prodotto e brand (solo Admin)."""
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo gli amministratori possono scollegare un marchio dal catalogo comune.",
+        )
+
     db_product = repo.get_product(db, product_id)
     if not db_product:
         raise HTTPException(status_code=404, detail="Prodotto non trovato.")

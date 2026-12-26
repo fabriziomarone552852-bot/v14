@@ -30,6 +30,9 @@ export const useShoppingSupplierMutations = () => {
   const invalidateItems = (listId: number) =>
     queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.items(listId) });
 
+  const resolveErrorMessage = (err: unknown, fallback: string): string =>
+    err instanceof Error && err.message.trim() ? err.message.trim() : fallback;
+
   // 8. FORNITORI / NEGOZI
   const createSupplierMutation = useMutation({
     mutationFn: (payload: ShoppingSupplierCreatePayload) => createShoppingSupplier(payload),
@@ -38,6 +41,13 @@ export const useShoppingSupplierMutations = () => {
         queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.suppliers() }),
         queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.brands() }),
       ]);
+    },
+    onError: (err: unknown) => {
+      showTrackerToast(
+        resolveErrorMessage(err, 'Impossibile creare il negozio o marchio. Riprova.'),
+        'warning',
+        4500
+      );
     },
   });
 
@@ -49,6 +59,13 @@ export const useShoppingSupplierMutations = () => {
         queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.brands() }),
       ]);
     },
+    onError: (err: unknown) => {
+      showTrackerToast(
+        resolveErrorMessage(err, 'Impossibile modificare il negozio o marchio.'),
+        'warning',
+        4500
+      );
+    },
   });
 
   const deleteSupplierMutation = useMutation({
@@ -58,6 +75,13 @@ export const useShoppingSupplierMutations = () => {
         queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.suppliers() }),
         queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.brands() }),
       ]);
+    },
+    onError: (err: unknown) => {
+      showTrackerToast(
+        resolveErrorMessage(err, 'Impossibile eliminare il negozio o marchio.'),
+        'warning',
+        4500
+      );
     },
   });
 
