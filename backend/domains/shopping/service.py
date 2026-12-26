@@ -1443,6 +1443,8 @@ def update_inventory_batch(
     current_user: User,
     batch_id: int,
     batch_in: InventoryBatchUpdate,
+    *,
+    admin_view: bool = False,
 ) -> InventoryBatch:
     from backend.domains.shopping.batch_privacy_service import assert_can_manage_batch
 
@@ -1450,7 +1452,13 @@ def update_inventory_batch(
     if not db_batch:
         raise HTTPException(status_code=404, detail="Lotto/Acquisto non trovato")
 
-    assert_can_manage_batch(db, db_batch, current_user, action_verb="modificare")
+    assert_can_manage_batch(
+        db,
+        db_batch,
+        current_user,
+        action_verb="modificare",
+        admin_view=admin_view,
+    )
 
     update_data = batch_in.model_dump(exclude_unset=True)
 
@@ -1460,7 +1468,7 @@ def update_inventory_batch(
 
     if "product_id" in update_data and update_data["product_id"] is not None:
         if update_data["product_id"] != db_batch.product_id:
-            if not current_user.is_superuser:
+            if not (admin_view and current_user.is_superuser):
                 raise HTTPException(
                     status_code=400,
                     detail="Il product_id del lotto non può essere modificato.",
@@ -1542,7 +1550,7 @@ def update_inventory_batch(
         if "product_name" in update_data and update_data["product_name"]:
             norm_name = _normalize_name(update_data["product_name"])
             if norm_name != db_batch.product.name_normalized:
-                if current_user.is_superuser:
+                if admin_view and current_user.is_superuser:
                     target_prod = repo.get_or_create_product_by_name(db, norm_name, current_user.id)
                     db_batch.product_id = target_prod.id
                 else:
@@ -1560,14 +1568,26 @@ def update_inventory_batch(
     return db_batch
 
 
-def delete_inventory_batch(db: Session, current_user: User, batch_id: int) -> None:
+def delete_inventory_batch(
+    db: Session,
+    current_user: User,
+    batch_id: int,
+    *,
+    admin_view: bool = False,
+) -> None:
     from backend.domains.shopping.batch_privacy_service import assert_can_manage_batch
 
     db_batch = repo.get_batch(db, batch_id, current_user.id)
     if not db_batch:
         raise HTTPException(status_code=404, detail="Lotto/Acquisto non trovato")
 
-    assert_can_manage_batch(db, db_batch, current_user, action_verb="eliminare")
+    assert_can_manage_batch(
+        db,
+        db_batch,
+        current_user,
+        action_verb="eliminare",
+        admin_view=admin_view,
+    )
 
     db_batch.deleted_at = _today()
     db_batch.deleted_by_user_id = current_user.id

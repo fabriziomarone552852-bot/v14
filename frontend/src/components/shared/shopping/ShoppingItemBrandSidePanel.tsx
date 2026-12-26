@@ -1,7 +1,7 @@
 // src/components/shared/shopping/ShoppingItemBrandSidePanel.tsx
 import React, { useMemo } from 'react';
 import type { ShoppingProductOption, ShoppingSupplierOption } from '@/types/shopping';
-import { parseBrandPreference } from '@/utils/shoppingBrandPreference';
+import { getBrandJudgmentForDisplay } from '@/utils/shoppingBrandPreference';
 import { TagIcon, StoreIcon } from '@/components/shared/utils/Icons';
 import BrandPreferenceRatingControl from './BrandPreferenceRatingControl';
 
@@ -56,7 +56,7 @@ export function extractTriedBrandsForProduct(
 
   // Ordina mettendo prima i graditi (👍), poi i neutri, infine i da evitare (👎), e a parità A-Z
   const sentimentRank = (notes: string | null): number => {
-    const pref = parseBrandPreference(notes);
+    const pref = getBrandJudgmentForDisplay({ productName, notes });
     if (pref?.sentiment === 'positive') return 0;
     if (pref?.sentiment === 'negative') return 2;
     return 1;
@@ -167,7 +167,12 @@ export const ShoppingBrandJudgmentsList: React.FC<ShoppingBrandJudgmentsListProp
 
           <div className="flex flex-col gap-2">
             {otherTriedBrands.map((entry) => {
-              const pref = parseBrandPreference(entry.notes);
+              const pref = getBrandJudgmentForDisplay({
+                productName,
+                brandId: entry.brandId,
+                brandName: entry.brandName,
+                notes: entry.notes,
+              });
               const isPos = pref?.sentiment === 'positive';
               const isNeg = pref?.sentiment === 'negative';
               const displayComment = pref?.comment || '';

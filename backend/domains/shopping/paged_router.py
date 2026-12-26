@@ -3,6 +3,7 @@ Sub-router per gli endpoint scalabili della Spesa (`v15.9.17`, `PERF-003`):
 - `GET /shopping/inventory-batches/paged`
 - `GET /shopping/products/price-summaries`
 - `GET /shopping/products/{product_id}/inventory-batches`
+- `GET /shopping/products/{product_id}/price-insights`
 - `POST /shopping/items/bulk-delete`
 - `POST /shopping/items/bulk-move`
 - `POST /shopping/items/bulk-copy`
@@ -16,7 +17,12 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from backend.core import deps
-from backend.domains.shopping import bulk_items_service, paged_batches_service, price_summary_service
+from backend.domains.shopping import (
+    bulk_items_service,
+    paged_batches_service,
+    price_summary_service,
+    product_price_detail_service,
+)
 from backend.domains.shopping.schemas.bulk_and_paged import (
     BatchSortField,
     PagedBatchItemResponse,
@@ -27,6 +33,10 @@ from backend.domains.shopping.schemas.bulk_and_paged import (
     ShoppingItemsBulkMoveOrCopyRequest,
     ShoppingItemsBulkMoveOrCopyResponse,
     SortOrder,
+)
+from backend.domains.shopping.schemas.product_insights import (
+    ProductPriceInsightsResponse,
+    ProductPriceInsightsScope,
 )
 from backend.domains.users.models import User
 
@@ -51,6 +61,7 @@ def get_paged_inventory_batches(
     product_id: Optional[int] = Query(None),
     only_offers: bool = Query(False),
     only_anomalies: bool = Query(False),
+    only_personal: bool = Query(False),
     admin_view: bool = Query(False),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_app_user),
@@ -71,6 +82,7 @@ def get_paged_inventory_batches(
         product_id=product_id,
         only_offers=only_offers,
         only_anomalies=only_anomalies,
+        only_personal=only_personal,
         admin_view=admin_view,
     )
 
@@ -105,11 +117,38 @@ def get_product_inventory_batches(
         db,
         current_user,
         product_id=product_id,
+        only_personal=True,
         limit=limit,
         sort_by="purchaseDate",
         sort_order="desc",
     )
     return res.items
+
+
+@router.get(
+    "/products/{product_id}/price-insights",
+    response_model=ProductPriceInsightsResponse,
+)
+def get_product_price_insights(
+    product_id: int,
+    scope: ProductPriceInsightsScope = Query("personal"),
+    search: Optional[str] = Query(None, max_length=255),
+    brand_key: Optional[str] = Query(None, max_length=128),
+    cursor: Optional[str] = Query(None),
+    limit: int = Query(40, ge=1, le=200),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_app_user),
+) -> ProductPriceInsightsResponse:
+    return product_price_detail_service.get_product_price_insights(
+        db,
+        current_user,
+        product_id,
+        scope=scope,
+        search=search,
+        brand_key=brand_key,
+        cursor=cursor,
+        limit=limit,
+    )
 
 
 @router.post(

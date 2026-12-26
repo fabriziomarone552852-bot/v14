@@ -24,6 +24,7 @@ export function useMobilePurchasedItemDetailLogic({
 
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [view, setView] = useState<'personal' | 'community'>('personal');
+  const [allItemBatches, setAllItemBatches] = useState<ItemBatchRecord[]>([]);
   const [personalBatches, setPersonalBatches] = useState<ItemBatchRecord[]>([]);
   const [communityPrices, setCommunityPrices] = useState<CommunityPriceRecord[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
@@ -41,6 +42,7 @@ export function useMobilePurchasedItemDetailLogic({
 
   useEffect(() => {
     if (!isOpen || !item) {
+      setAllItemBatches([]);
       setPersonalBatches([]);
       setCommunityPrices([]);
       return;
@@ -52,7 +54,8 @@ export function useMobilePurchasedItemDetailLogic({
           fetchItemBatches(item.id),
           item.productId ? fetchCommunityPrices(item.productId) : Promise.resolve([]),
         ]);
-        setPersonalBatches(batches);
+        setAllItemBatches(batches);
+        setPersonalBatches(batches.filter((b) => b.isOwn === true));
         setCommunityPrices(community);
       } catch {
         // silently fail
@@ -64,7 +67,7 @@ export function useMobilePurchasedItemDetailLogic({
   }, [isOpen, item?.id, item?.productId, item?.brandId, item?.isPurchased]);
 
   const latestBatch = useMemo<ItemBatchRecord | null>(() => {
-    const linked = item ? personalBatches.find((b) => b.listItemId === item.id) : undefined;
+    const linked = item ? allItemBatches.find((b) => b.listItemId === item.id) : undefined;
     if (linked) return linked;
     const rawBatches = item?.inventoryBatches || [];
     if (rawBatches.length > 0) {
@@ -95,9 +98,9 @@ export function useMobilePurchasedItemDetailLogic({
         isOnSale: Boolean(b.is_on_sale ?? b.isOnSale),
       };
     }
-    const ownBatch = personalBatches.find((b) => b.isOwn !== false && b.id > 0);
+    const ownBatch = personalBatches.find((b) => b.isOwn === true && b.id > 0);
     return ownBatch ?? personalBatches[0] ?? null;
-  }, [personalBatches, item]);
+  }, [allItemBatches, personalBatches, item]);
 
   const currentStats = useMemo<PriceStatsData | null>(() => {
     const rawList = view === 'personal' ? personalBatches : communityPrices;

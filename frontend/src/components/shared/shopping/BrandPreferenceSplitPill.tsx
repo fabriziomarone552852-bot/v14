@@ -1,7 +1,7 @@
 // src/components/shared/shopping/BrandPreferenceSplitPill.tsx
 import React, { useState, useEffect, useRef, memo } from 'react';
 import {
-  parseBrandPreference,
+  getBrandJudgmentForDisplay,
   formatBrandPreference,
   type BrandSentiment,
 } from '@/utils/shoppingBrandPreference';
@@ -21,7 +21,7 @@ export const BrandPreferenceSplitPill: React.FC<BrandPreferenceSplitPillProps> =
   className = '',
   titlePrefix = 'Valutazione',
 }) => {
-  const parsed = parseBrandPreference(value);
+  const parsed = getBrandJudgmentForDisplay({ notes: value });
   const currentSentiment: BrandSentiment = parsed?.sentiment || 'neutral';
   const currentComment = parsed?.comment || '';
   const hasCustomComment = currentComment.trim().length > 0;

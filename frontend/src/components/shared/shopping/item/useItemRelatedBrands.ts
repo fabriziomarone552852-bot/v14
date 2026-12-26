@@ -9,7 +9,7 @@ import { useShoppingData } from '@/hooks/shopping/useShoppingData';
 import { useBrandRatingMutation } from '@/hooks/shopping/useBrandRatingMutation';
 import {
   formatBrandPreference,
-  parseBrandPreference,
+  getBrandJudgmentForDisplay,
   type BrandSentiment,
 } from '@/utils/shoppingBrandPreference';
 
@@ -156,7 +156,11 @@ export function useItemRelatedBrands({
     }
 
     const sentimentRank = (notes: string | null): number => {
-      const pref = parseBrandPreference(notes);
+      const pref = getBrandJudgmentForDisplay({
+        productId: resolvedProductId,
+        productName: item.productName,
+        notes,
+      });
       if (pref?.sentiment === 'positive') return 0;
       if (pref?.sentiment === 'negative') return 2;
       return 1;
@@ -172,7 +176,13 @@ export function useItemRelatedBrands({
   }, [item, resolvedProductId, products, brands, personalBatches, communityPrices]);
 
   const handleOpenEditBrand = (entry: RelatedBrandInfo) => {
-    const parsed = parseBrandPreference(entry.notes);
+    const parsed = getBrandJudgmentForDisplay({
+      productId: resolvedProductId,
+      productName: item.productName,
+      brandId: entry.brandId,
+      brandName: entry.brandName,
+      notes: entry.notes,
+    });
     setEditingBrandKey(entry.key);
     setDraftSentiment(parsed?.sentiment ?? 'neutral');
     setDraftComment(parsed?.comment ?? '');

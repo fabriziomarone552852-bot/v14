@@ -5,7 +5,7 @@ import type {
   ShoppingProductBrandLink,
   ShoppingListItem,
 } from '@/types/shopping';
-import { parseBrandPreference } from '@/utils/shoppingBrandPreference';
+import { getBrandJudgmentForDisplay } from '@/utils/shoppingBrandPreference';
 
 interface ShoppingQuickCatalogBrandSubRowProps {
   product: ShoppingProductOption;
@@ -27,7 +27,15 @@ export const ShoppingQuickCatalogBrandSubRow: React.FC<ShoppingQuickCatalogBrand
     ? 'Senza marca specifica (Generico)'
     : brandLink.brand?.nameNormalized || 'Marca';
 
-  const preference = !isGeneric ? parseBrandPreference(brandLink.notes) : null;
+  const preference = !isGeneric
+    ? getBrandJudgmentForDisplay({
+        productId: product.id,
+        productName: product.displayName || product.nameNormalized,
+        brandId: brandLink.brandId,
+        brandName,
+        notes: brandLink.notes,
+      })
+    : null;
 
   const rawLastPrice = isGeneric ? product.lastPurchasePrice : brandLink?.lastPrice;
   const lastPrice =

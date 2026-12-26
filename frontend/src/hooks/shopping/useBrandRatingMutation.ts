@@ -7,6 +7,7 @@ import {
 } from '@/api/shoppingApi';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import type {
+  ProductPriceInsightsResult,
   ShoppingListItem,
   ShoppingListSummary,
   ShoppingProductOption,
@@ -45,6 +46,7 @@ export function useBrandRatingMutation() {
       const cancelPromises: Promise<void>[] = [
         queryClient.cancelQueries({ queryKey: shoppingQueryKeys.products() }),
         queryClient.cancelQueries({ queryKey: shoppingQueryKeys.lists() }),
+        queryClient.cancelQueries({ queryKey: shoppingQueryKeys.productPriceInsightsRoot() }),
       ];
       if (shoppingListId != null) {
         cancelPromises.push(
@@ -58,6 +60,9 @@ export function useBrandRatingMutation() {
       });
       const prevLists = queryClient.getQueriesData<ShoppingListSummary[]>({
         queryKey: shoppingQueryKeys.lists(),
+      });
+      const prevInsights = queryClient.getQueriesData<ProductPriceInsightsResult>({
+        queryKey: shoppingQueryKeys.productPriceInsightsRoot(),
       });
       const prevItems =
         shoppingListId != null
@@ -145,7 +150,30 @@ export function useBrandRatingMutation() {
         }
       );
 
-      return { prevProducts, prevLists, prevItems, shoppingListId };
+      // 4. Aggiorna istantaneamente i gruppi brand in RAM per price-insights (0ms)
+      queryClient.setQueriesData<ProductPriceInsightsResult>(
+        { queryKey: shoppingQueryKeys.productPriceInsightsRoot() },
+        (old) => {
+          if (!old) return old;
+          const matchesProd =
+            (productId > 0 && old.overallSummary.productId === productId) ||
+            old.overallSummary.productName.trim().toLowerCase() === normProd;
+          if (!matchesProd) return old;
+
+          return {
+            ...old,
+            brands: old.brands.map((group) => {
+              if (group.isUnbranded) return group;
+              const matchesBrand =
+                (brandId && group.brandId === brandId) ||
+                group.brandName.trim().toLowerCase() === normBrand;
+              return matchesBrand ? { ...group, brandNotes: notes } : group;
+            }),
+          };
+        }
+      );
+
+      return { prevProducts, prevLists, prevItems, prevInsights, shoppingListId };
     },
     onError: (_err, _vars, context) => {
       if (context?.prevProducts) {
@@ -157,6 +185,9 @@ export function useBrandRatingMutation() {
       if (context?.prevItems) {
         context.prevItems.forEach(([key, val]) => queryClient.setQueryData(key, val));
       }
+      if (context?.prevInsights) {
+        context.prevInsights.forEach(([key, val]) => queryClient.setQueryData(key, val));
+      }
       showTrackerToast('Impossibile salvare il giudizio sul marchio. Riprova.', 'warning');
     },
     onSettled: (_data, _err, vars) => {
@@ -164,6 +195,7 @@ export function useBrandRatingMutation() {
         queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.products() }),
         queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.brands() }),
         queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.lists() }),
+        queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.productPriceInsightsRoot() }),
       ];
       if (vars.shoppingListId != null) {
         promises.push(

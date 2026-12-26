@@ -6,7 +6,7 @@ import { shoppingCardClass } from './shoppingUi';
 import { StoreIcon } from '@/components/shared/utils/Icons';
 import { formatUnitForQuantity } from './ShoppingUnitSelect';
 import { useLongPress } from '@/mobile/hooks/useLongPress';
-import { parseBrandPreference } from '@/utils/shoppingBrandPreference';
+import { getBrandJudgmentForDisplay } from '@/utils/shoppingBrandPreference';
 
 interface ShoppingItemRowProps {
   item: ShoppingListItem;
@@ -143,7 +143,13 @@ const ShoppingItemRow: React.FC<ShoppingItemRowProps> = ({
           {formattedName}
         </p>
         {item.brandName && (() => {
-          const pref = parseBrandPreference(item.brandNotes);
+          const pref = getBrandJudgmentForDisplay({
+            productId: item.productId,
+            productName: item.productName,
+            brandId: item.brandId,
+            brandName: item.brandName,
+            notes: item.brandNotes,
+          });
           const isPos = pref?.sentiment === 'positive';
           const isNeg = pref?.sentiment === 'negative';
 

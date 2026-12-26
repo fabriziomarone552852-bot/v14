@@ -13,6 +13,45 @@ interface UseDynamicPageSizeOptions {
   measureFirstChild?: boolean;
 }
 
+const WIDTH_CHANGE_TOLERANCE_PX = 2;
+const PLACEHOLDER_SINGLE_CHILD_RATIO = 2.2;
+const MAX_MEASURED_ROW_RATIO = 2.5;
+const RAPID_OSCILLATION_WINDOW_MS = 350;
+const MAX_RAPID_REVERSALS = 2;
+
+interface MeasuredRowsSample {
+  maxHeight: number;
+  validCount: number;
+}
+
+function measureValidRows(element: HTMLElement, baseRowHeight: number): MeasuredRowsSample | null {
+  const children = Array.from(element.children) as HTMLElement[];
+  if (children.length === 0) return null;
+
+  const validHeights: number[] = [];
+  for (const child of children) {
+    if (child.getAttribute?.('data-archive-placeholder') === 'true') {
+      continue;
+    }
+    const h = child.offsetHeight;
+    if (h <= 0) continue;
+    // Ignora contenitori placeholder singoli (spinner caricamento, stato vuoto o errore centrato)
+    if (children.length === 1 && h > baseRowHeight * PLACEHOLDER_SINGLE_CHILD_RATIO) {
+      continue;
+    }
+    validHeights.push(h);
+  }
+
+  if (validHeights.length === 0) return null;
+
+  const rawMax = Math.max(baseRowHeight, ...validHeights);
+  const cappedMax = Math.min(rawMax, Math.round(baseRowHeight * MAX_MEASURED_ROW_RATIO));
+  return {
+    maxHeight: cappedMax,
+    validCount: validHeights.length,
+  };
+}
+
 export function useDynamicPageSize<T extends HTMLElement = HTMLDivElement>({
   rowHeight,
   headerHeight = 0,
@@ -33,17 +72,115 @@ export function useDynamicPageSize<T extends HTMLElement = HTMLDivElement>({
   useEffect(() => {
     if (!element) return;
 
-    const calculate = () => {
+    let lockedRowHeight: number | null = null;
+    let measuredWidth: number | null = null;
+    let mutationObserver: MutationObserver | null = null;
+
+    // Guardia anti-oscillazione per ResizeObserver (es. footer paginazione sul bordo tra 1 e 2 pagine)
+    let committedPageSize: number | null = null;
+    let previousPageSize: number | null = null;
+    let rapidReversalCount = 0;
+    let lastTransitionAt = 0;
+    let oscillationLockedUntil = 0;
+
+    const disconnectMutationObserver = () => {
+      if (mutationObserver) {
+        mutationObserver.disconnect();
+        mutationObserver = null;
+      }
+    };
+
+    const ensureMutationObserver = () => {
+      if (!measureFirstChild || mutationObserver) return;
+      mutationObserver = new MutationObserver(() => {
+        calculate('mutation');
+      });
+      mutationObserver.observe(element, { childList: true });
+    };
+
+    const applyStablePageSize = (calculated: number, source: 'init' | 'resize' | 'mutation') => {
+      if (source === 'resize') {
+        const now = Date.now();
+        if (now < oscillationLockedUntil) {
+          return;
+        }
+        if (committedPageSize !== null && calculated !== committedPageSize) {
+          if (
+            previousPageSize !== null &&
+            calculated === previousPageSize &&
+            now - lastTransitionAt < RAPID_OSCILLATION_WINDOW_MS
+          ) {
+            rapidReversalCount += 1;
+            if (rapidReversalCount >= MAX_RAPID_REVERSALS) {
+              const conservative = Math.min(committedPageSize, calculated);
+              oscillationLockedUntil = now + RAPID_OSCILLATION_WINDOW_MS * 2;
+              rapidReversalCount = 0;
+              committedPageSize = conservative;
+              previousPageSize = conservative;
+              setPageSize((prev) => (prev !== conservative ? conservative : prev));
+              return;
+            }
+          } else {
+            rapidReversalCount = 0;
+          }
+          previousPageSize = committedPageSize;
+          committedPageSize = calculated;
+          lastTransitionAt = now;
+        } else if (committedPageSize === null) {
+          committedPageSize = calculated;
+        }
+      } else {
+        if (committedPageSize !== null && calculated !== committedPageSize) {
+          previousPageSize = committedPageSize;
+          lastTransitionAt = Date.now();
+        }
+        committedPageSize = calculated;
+      }
+
+      setPageSize((prev) => (prev !== calculated ? calculated : prev));
+    };
+
+    const calculate = (source: 'init' | 'resize' | 'mutation') => {
       const height = element.clientHeight;
       const width = element.clientWidth;
       if (height <= 0) return;
 
-      // Misuriamo l'altezza effettiva del primo elemento figlio nel DOM se abilitato e presente
-      let effectiveRowHeight = typeof rowHeight === 'function' ? rowHeight(width) : rowHeight;
+      const baseRowHeight = Math.max(
+        1,
+        typeof rowHeight === 'function' ? rowHeight(width) : rowHeight
+      );
+
+      // Se cambia la larghezza del contenitore (resize orizzontale / cambio breakpoint), ricalibra l'altezza riga
+      if (
+        measuredWidth !== null &&
+        Math.abs(width - measuredWidth) >= WIDTH_CHANGE_TOLERANCE_PX
+      ) {
+        lockedRowHeight = null;
+        measuredWidth = width;
+        ensureMutationObserver();
+      } else if (measuredWidth === null) {
+        measuredWidth = width;
+      }
+
+      let effectiveRowHeight = baseRowHeight;
       if (measureFirstChild) {
-        const firstChild = element.firstElementChild as HTMLElement | null;
-        if (firstChild && firstChild.offsetHeight > 0) {
-          effectiveRowHeight = firstChild.offsetHeight;
+        const sample = measureValidRows(element, baseRowHeight);
+        if (sample) {
+          // Altezza riga strettamente monotona non-decrescente a parità di larghezza:
+          // impedisce matematicamente qualsiasi ciclo ping-pong cambiando pagina con righe di altezze diverse.
+          lockedRowHeight =
+            lockedRowHeight === null
+              ? sample.maxHeight
+              : Math.max(lockedRowHeight, sample.maxHeight);
+
+          // Appena misurato un campione reale multi-riga, disconnetti MutationObserver:
+          // i cambi pagina non devono mai ricalcolare pageSize.
+          if (sample.validCount >= 2) {
+            disconnectMutationObserver();
+          }
+        }
+        if (lockedRowHeight !== null) {
+          effectiveRowHeight = lockedRowHeight;
         }
       }
 
@@ -60,30 +197,21 @@ export function useDynamicPageSize<T extends HTMLElement = HTMLDivElement>({
       }
 
       const calculated = Math.max(minItems, Math.min(maxItems, Math.max(1, rows) * cols));
-      setPageSize((prev) => (prev !== calculated ? calculated : prev));
+      applyStablePageSize(calculated, source);
     };
 
-    // Esecuzione immediata
-    calculate();
+    // Osserva i figli finché non viene misurato un campione reale multi-riga (poi si disconnette)
+    ensureMutationObserver();
+    calculate('init');
 
     const resizeObserver = new ResizeObserver(() => {
-      calculate();
+      calculate('resize');
     });
-
     resizeObserver.observe(element);
-
-    // Osserva le modifiche ai figli solo quando misuriamo davvero l'altezza della prima riga
-    let mutationObserver: MutationObserver | null = null;
-    if (measureFirstChild) {
-      mutationObserver = new MutationObserver(() => {
-        calculate();
-      });
-      mutationObserver.observe(element, { childList: true });
-    }
 
     return () => {
       resizeObserver.disconnect();
-      mutationObserver?.disconnect();
+      disconnectMutationObserver();
     };
   }, [element, rowHeight, headerHeight, safetyBuffer, columns, minItems, maxItems, measureFirstChild]);
 

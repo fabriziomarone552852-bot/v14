@@ -27,6 +27,7 @@ export interface FetchPagedInventoryBatchesParams {
   productId?: number | null;
   onlyOffers?: boolean;
   onlyAnomalies?: boolean;
+  onlyPersonal?: boolean;
   adminView?: boolean;
 }
 

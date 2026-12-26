@@ -29,7 +29,6 @@ export const ProductPriceSidePanel: React.FC<ProductPriceSidePanelProps> = ({
   const { user } = useAuth();
   const { confirm } = useConfirm();
   const { lists = [], groups = [] } = useShoppingData();
-  const isSuperuser = Boolean(user?.is_superuser);
 
   return (
     <div className="bg-white rounded-2xl shadow-2xl p-5 border border-gray-100 flex flex-col h-full w-full text-xs overflow-hidden">
@@ -83,23 +82,18 @@ export const ProductPriceSidePanel: React.FC<ProductPriceSidePanelProps> = ({
               if (b.canManage !== undefined) {
                 canModify = Boolean(b.canManage && b.id > 0);
               } else if (!isAnonRow) {
-                const isSeedBatch = Boolean(b.isSeed ?? (b.id <= 41));
-                if (isSeedBatch) {
-                  canModify = isSuperuser;
-                } else {
-                  const list = b.shoppingListId
-                    ? lists.find((l) => l.id === b.shoppingListId)
-                    : b.listName
-                    ? lists.find((l) => l.name.toLowerCase().trim() === b.listName?.toLowerCase().trim())
-                    : null;
-                  const group = list?.groupId ? groups.find((g) => g.id === list.groupId) : null;
+                const list = b.shoppingListId
+                  ? lists.find((l) => l.id === b.shoppingListId)
+                  : b.listName
+                  ? lists.find((l) => l.name.toLowerCase().trim() === b.listName?.toLowerCase().trim())
+                  : null;
+                const group = list?.groupId ? groups.find((g) => g.id === list.groupId) : null;
 
-                  if (group) {
-                    const role = group.userRole || 'reader';
-                    canModify = role !== 'reader';
-                  } else {
-                    canModify = Boolean(user?.id && b.createdByUserId === user.id);
-                  }
+                if (group) {
+                  const role = group.userRole || 'reader';
+                  canModify = role !== 'reader';
+                } else {
+                  canModify = Boolean(user?.id && b.createdByUserId === user.id);
                 }
               }
 

@@ -2,7 +2,7 @@
 import React from 'react';
 import { StoreIcon } from '@/components/shared/utils/Icons';
 import {
-  parseBrandPreference,
+  getBrandJudgmentForDisplay,
   type BrandSentiment,
 } from '@/utils/shoppingBrandPreference';
 import type { RelatedBrandInfo } from './item/useItemRelatedBrands';
@@ -42,7 +42,11 @@ export const ShoppingItemBrandsList: React.FC<ShoppingItemBrandsListProps> = ({
     <div className="space-y-2">
       {relatedBrands.map((entry) => {
         const isEditing = editingBrandKey === entry.key;
-        const pref = parseBrandPreference(entry.notes);
+        const pref = getBrandJudgmentForDisplay({
+          brandId: entry.brandId,
+          brandName: entry.brandName,
+          notes: entry.notes,
+        });
         const activeSentiment = isEditing ? draftSentiment : (pref?.sentiment ?? 'neutral');
         const isPos = activeSentiment === 'positive';
         const isNeg = activeSentiment === 'negative';

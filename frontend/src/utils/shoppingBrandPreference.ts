@@ -9,6 +9,15 @@ export interface BrandPreference {
   rawNotes: string;
 }
 
+export interface ResolveBrandJudgmentParams {
+  productId?: number | null;
+  productName?: string | null;
+  brandId?: number | null;
+  brandName?: string | null;
+  notes?: string | null;
+  products?: ReadonlyArray<ShoppingProductOption>;
+}
+
 /**
  * Analizza le note associate al legame Prodotto-Brand (shopping_product_brands.notes)
  * ed estrae il sentiment (👍 Gradito, 👎 Da evitare, ⚪ Neutro) e il commento pulito.
@@ -131,6 +140,42 @@ export function formatBrandPreference(
 }
 
 /**
+ * Unico punto di accesso centralizzato per risolvere e mostrare in UI il giudizio
+ * (👍 Gradito, 👎 Da evitare, ⚪ Neutro + commento) di una marca su un prodotto.
+ * Nella v15.9.18 (PRIV-001) basterà collegare questa singola funzione alla tabella
+ * personale dei giudizi per utente, senza dover modificare i componenti visivi.
+ */
+export function getBrandJudgmentForDisplay(
+  params: ResolveBrandJudgmentParams
+): BrandPreference | null {
+  let resolvedNotes = params.notes;
+
+  if (resolvedNotes === undefined && params.products && params.products.length > 0) {
+    const targetPid = params.productId && params.productId > 0 ? params.productId : null;
+    const pName = (params.productName || '').trim().toLowerCase();
+    const targetBid = params.brandId && params.brandId > 0 ? params.brandId : null;
+    const bName = (params.brandName || '').trim().toLowerCase();
+
+    if ((targetPid !== null || pName) && (targetBid !== null || bName)) {
+      const matchedProduct = params.products.find((p) => {
+        if (targetPid !== null && p.id === targetPid) return true;
+        return Boolean(pName && (p?.displayName || p?.nameNormalized || '').trim().toLowerCase() === pName);
+      });
+
+      const matchedBrandLink = matchedProduct?.productBrands?.find((pb) => {
+        if (targetBid !== null && pb.brandId === targetBid) return true;
+        const linkBName = (pb.brand?.nameNormalized || '').trim().toLowerCase();
+        return Boolean(bName && linkBName === bName);
+      });
+
+      resolvedNotes = matchedBrandLink?.notes ?? null;
+    }
+  }
+
+  return parseBrandPreference(resolvedNotes);
+}
+
+/**
  * Cerca se per il dato prodotto e marchio esiste già una valutazione salvata in memoria (RAM).
  */
 export function findBrandPreferenceInProducts(
@@ -138,20 +183,9 @@ export function findBrandPreferenceInProducts(
   productName?: string | null,
   brandName?: string | null
 ): BrandPreference | null {
-  const pName = (productName || '').trim().toLowerCase();
-  const bName = (brandName || '').trim().toLowerCase();
-  if (!pName || !bName) return null;
-
-  const matchedProduct = products.find(
-    (p) => (p?.displayName || p?.nameNormalized || '').toLowerCase() === pName
-  );
-  if (!matchedProduct || !matchedProduct.productBrands) return null;
-
-  const matchedBrandLink = matchedProduct.productBrands.find((pb) => {
-    const linkBName = (pb.brand?.nameNormalized || '').toLowerCase();
-    return linkBName === bName;
+  return getBrandJudgmentForDisplay({
+    products,
+    productName,
+    brandName,
   });
-
-  if (!matchedBrandLink || !matchedBrandLink.notes) return null;
-  return parseBrandPreference(matchedBrandLink.notes);
 }

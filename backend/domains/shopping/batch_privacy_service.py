@@ -14,7 +14,7 @@ from decimal import Decimal
 from typing import List, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import case, or_, select
+from sqlalchemy import and_, case, or_, select
 from sqlalchemy.orm import Session
 
 from backend.domains.shopping import repository as repo
@@ -40,25 +40,16 @@ def assert_can_manage_batch(
     current_user: User,
     *,
     action_verb: str = "modificare",
+    admin_view: bool = False,
 ) -> None:
-    """
-    Verifica rigorosa dei permessi di modifica/eliminazione di un `InventoryBatch`:
-    - `SuperUser`: consentito (Data Grid Admin / manutenzione catalogo).
-    - Seed (`id <= 41`): riservato ai `SuperUser` (`403`).
-    - Acquisto proprio (`created_by_user_id` o `purchased_by_user_id` == `current_user.id`): consentito
-      (anche se l'articolo di lista o la lista sono stati eliminati in seguito).
-    - Acquisto su lista condivisa attiva in cui `current_user` è `owner`, `admin` o `editor`: consentito
-      (`reader` -> `403`).
-    - Qualsiasi altro acquisto altrui (inclusi i `quick-add` con `list_item_id IS NULL`): `403 Forbidden`.
-    """
-    if current_user.is_superuser:
+    """Verifica rigorosa dei permessi di modifica/eliminazione di un `InventoryBatch` (`admin_view` solo in Admin)."""
+    if admin_view:
+        if not current_user.is_superuser:
+            raise HTTPException(
+                status_code=403,
+                detail="Accesso riservato agli amministratori.",
+            )
         return
-
-    if db_batch.id <= 41:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Solo gli utenti SuperUser possono {action_verb} i dati di primo inserimento.",
-        )
 
     is_own = (
         db_batch.created_by_user_id == current_user.id
@@ -95,34 +86,24 @@ def assert_can_manage_batch(
 
 
 def _matching_product_ids(db: Session, product_id: Optional[int], fallback_name: Optional[str] = None) -> List[int]:
+    target_name: Optional[str] = None
     if product_id:
-        prod_norm = db.scalar(
-            select(ShoppingProduct.name_normalized).where(ShoppingProduct.id == product_id)
-        )
-        if prod_norm:
-            ids = [
-                int(pid)
-                for (pid,) in db.execute(
-                    select(ShoppingProduct.id).where(
-                        ShoppingProduct.name_normalized == prod_norm,
-                        ShoppingProduct.deleted_at.is_(None),
-                    )
-                ).all()
-            ]
-            if ids:
-                return ids
-        return [int(product_id)]
-    if fallback_name:
-        return [
+        target_name = db.scalar(select(ShoppingProduct.name_normalized).where(ShoppingProduct.id == product_id))
+    elif fallback_name:
+        target_name = fallback_name
+    if target_name:
+        ids = [
             int(pid)
             for (pid,) in db.execute(
                 select(ShoppingProduct.id).where(
-                    ShoppingProduct.name_normalized == fallback_name,
+                    ShoppingProduct.name_normalized == target_name,
                     ShoppingProduct.deleted_at.is_(None),
                 )
             ).all()
         ]
-    return []
+        if ids:
+            return ids
+    return [int(product_id)] if product_id else []
 
 
 def _query_and_serialize_item_batches(
@@ -132,12 +113,13 @@ def _query_and_serialize_item_batches(
     *,
     force_full_access: bool = False,
     accessible_only: bool = False,
+    own_or_item_id: Optional[int] = None,
     prioritize_item_id: Optional[int] = None,
 ) -> List[dict]:
     core = build_pool_batches_core(db, current_user.id)
     eff_date = (
         InventoryBatch.purchase_date
-        if (force_full_access or accessible_only)
+        if (force_full_access or accessible_only or own_or_item_id is not None)
         else case(
             (core.is_accessible_expr.is_(True), InventoryBatch.purchase_date),
             else_=month_floor_sql(db, InventoryBatch.purchase_date),
@@ -145,7 +127,17 @@ def _query_and_serialize_item_batches(
     )
     acc_rank = case((core.is_accessible_expr.is_(True), 1), else_=0)
     where_clauses = [core.pool_cond, extra_filter]
-    if accessible_only:
+    if own_or_item_id is not None:
+        where_clauses.append(
+            or_(
+                core.is_own_expr.is_(True),
+                and_(
+                    InventoryBatch.list_item_id == int(own_or_item_id),
+                    core.is_accessible_expr.is_(True),
+                ),
+            )
+        )
+    elif accessible_only:
         where_clauses.append(core.is_accessible_expr.is_(True))
 
     order_clauses = []
@@ -243,7 +235,8 @@ def _query_and_serialize_item_batches(
                     "created_by_user_id": r[23],
                     "purchased_by_user_id": r[24],
                     "is_seed": bool(bid_val <= 41),
-                    "is_own": True,
+                    "is_own": is_own,
+                    "is_accessible": is_acc,
                     "can_manage": can_manage,
                     "notes": r[25],
                     "is_on_sale": bool(r[26]),
@@ -272,6 +265,7 @@ def _query_and_serialize_item_batches(
                     "purchased_by_user_id": None,
                     "is_seed": None,
                     "is_own": False,
+                    "is_accessible": False,
                     "can_manage": False,
                     "notes": None,
                     "is_on_sale": bool(r[26]),
@@ -319,7 +313,7 @@ def list_item_batches_anonymized(
         db,
         current_user,
         cond,
-        accessible_only=True,
+        own_or_item_id=item_id,
         prioritize_item_id=item_id,
     )
 

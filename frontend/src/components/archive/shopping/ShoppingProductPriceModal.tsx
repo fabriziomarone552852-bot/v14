@@ -1,16 +1,19 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import { TagIcon, ShoppingIcon } from '@/components/shared/utils/Icons';
 import type { ProductPriceSummary } from './ShoppingPriceTableRow';
 import type { ItemBatchRecord } from '@/types/shopping';
 import LookbackUnitSelect, { type LookbackUnit } from '@/components/shared/shopping/LookbackUnitSelect';
-import {
-  useProductPriceModalStats,
-  ProductPriceSummaryCards,
-  ProductPriceSidePanel,
-} from './price';
+import { computeCutoffDate, computePriceStatistics } from '@/components/shared/shopping/shoppingPriceUtils';
+import { formatUnitForQuantity } from '@/components/shared/shopping/ShoppingUnitSelect';
+import { ProductPriceSummaryCards } from './price';
 import ShoppingEditBatchModal from './price/ShoppingEditBatchModal';
+import { ProductPriceInsightsPanel } from './products/ProductPriceInsightsPanel';
+import { useProductPriceInsights } from './products/useProductPriceInsights';
+import { useConfirm } from '@/context/ConfirmContext';
+import { useShoppingData } from '@/hooks/shopping/useShoppingData';
 import { useShoppingMutations } from '@/hooks/shopping/useShoppingMutations';
+import { sanitizeDecimalString, parseDecimalValue } from '@/utils/decimalUtils';
 
 export type { LookbackUnit };
 
@@ -25,42 +28,128 @@ export const ShoppingProductPriceModal: React.FC<ShoppingProductPriceModalProps>
   onClose,
   productSummary,
 }) => {
+  const { confirm } = useConfirm();
+  const { products } = useShoppingData();
   const mutations = useShoppingMutations();
   const [editingBatch, setEditingBatch] = useState<ItemBatchRecord | null>(null);
+  const [lookbackInput, setLookbackInput] = useState<string>('1');
+  const [lookbackUnit, setLookbackUnit] = useState<LookbackUnit>('years');
 
-  const {
-    lookbackValue,
-    setLookbackValue,
+  const productId = productSummary?.productId ?? 0;
+  const priceInsights = useProductPriceInsights({ isOpen, productId });
+
+  const lookbackValue = Math.max(1, Math.min(99, Math.round(parseDecimalValue(lookbackInput, 1))));
+  const cutoffDate = useMemo(
+    () => computeCutoffDate(lookbackValue, lookbackUnit),
+    [lookbackValue, lookbackUnit]
+  );
+
+  const periodStats = useMemo(() => {
+    const ov = priceInsights.insights?.overallSummary;
+    const isSynced = ov != null && ov.scope === priceInsights.scope;
+    if (isSynced && priceInsights.chronologicalItems.length > 0 && lookbackUnit !== 'years') {
+      return computePriceStatistics(priceInsights.chronologicalItems, cutoffDate);
+    }
+    if (isSynced) {
+      return {
+        avg: ov.avgPrice,
+        bestPrice: ov.lowestPrice,
+        bestSupplier: ov.lowestSupplier,
+        bestDate: ov.lowestDate,
+        bestUnit: ov.lowestUnit,
+        latestPrice: ov.latestPrice,
+        latestSupplier: ov.latestSupplier,
+        latestDate: ov.latestDate,
+        latestUnit: ov.latestUnit,
+        count: ov.totalBatches,
+      };
+    }
+    if (priceInsights.scope === 'personal') {
+      return {
+        avg: null,
+        bestPrice: null,
+        bestSupplier: null,
+        bestDate: null,
+        bestUnit: null,
+        latestPrice: null,
+        latestSupplier: null,
+        latestDate: null,
+        latestUnit: null,
+        count: 0,
+      };
+    }
+    return {
+      avg: productSummary?.avgPrice ?? null,
+      bestPrice: productSummary?.lowestPrice ?? null,
+      bestSupplier: productSummary?.lowestSupplier ?? null,
+      bestDate: productSummary?.lowestDate ?? null,
+      bestUnit: productSummary?.unitName ?? null,
+      latestPrice: productSummary?.latestPrice ?? null,
+      latestSupplier: productSummary?.latestSupplier ?? null,
+      latestDate: productSummary?.latestDate ?? null,
+      latestUnit: productSummary?.unitName ?? null,
+      count: productSummary?.batchCount ?? 0,
+    };
+  }, [
+    priceInsights.insights,
+    priceInsights.scope,
+    priceInsights.chronologicalItems,
     lookbackUnit,
-    setLookbackUnit,
-    view,
-    setView,
-    communityPrices,
-    isLoadingCommunity,
-    personalBatches,
-    commonUnitDisplay,
-    stats,
-  } = useProductPriceModalStats({
-    isOpen,
+    cutoffDate,
     productSummary,
-  });
+  ]);
 
   if (!isOpen || !productSummary) return null;
 
-  const brandName =
-    personalBatches?.[0]?.brandName || productSummary.latestBrandName || null;
+  const ov = priceInsights.insights?.overallSummary;
+  const brandName = ov?.latestBrandName || productSummary.latestBrandName || null;
+  const rawUnit = ov?.primaryUnit || productSummary.unitName || null;
+  const commonUnitDisplay = rawUnit ? formatUnitForQuantity(rawUnit, 1) || rawUnit : null;
+
+  const handleConfirmDeleteBatch = (batch: ItemBatchRecord) => {
+    if (!batch.canManage || batch.id <= 0) return;
+    confirm({
+      title: 'Elimina Rilevazione Prezzo',
+      message: 'Sei sicuro di voler eliminare questa rilevazione di prezzo dallo storico?',
+      confirmText: 'Elimina',
+      isDestructive: true,
+      onConfirm: async () => {
+        await mutations.deleteInventoryBatch({ batchId: batch.id, listId: 0 });
+      },
+    });
+  };
 
   const sidePanel = (
-    <ProductPriceSidePanel
-      view={view}
-      setView={setView}
-      personalBatches={personalBatches}
-      communityPrices={communityPrices}
-      isLoadingCommunity={isLoadingCommunity}
+    <ProductPriceInsightsPanel
+      productId={productId}
+      productName={productSummary.productName}
+      productsCatalog={products}
+      scope={priceInsights.scope}
+      onScopeChange={priceInsights.setScope}
+      isMobile={false}
+      viewMode={priceInsights.viewMode}
+      onViewModeChange={priceInsights.setViewMode}
+      searchInput={priceInsights.searchInput}
+      onSearchInputChange={priceInsights.setSearchInput}
+      debouncedSearch={priceInsights.debouncedSearch}
+      insights={priceInsights.insights}
+      isLoading={priceInsights.isLoading}
+      hasLoadIssue={priceInsights.hasLoadIssue}
+      loadIssueMessage={priceInsights.loadIssueMessage}
+      onRetry={priceInsights.retryInsights}
+      expandedBrandKeys={priceInsights.expandedBrandKeys}
+      onToggleBrand={priceInsights.toggleBrandExpanded}
+      chronologicalItems={priceInsights.chronologicalItems}
+      hasMoreChronological={priceInsights.hasMoreChronological}
+      isLoadingMoreChrono={priceInsights.isLoadingMoreChrono}
+      chronoLoadMoreError={priceInsights.chronoLoadMoreError}
+      onLoadMoreChronological={priceInsights.loadMoreChronological}
+      getBrandBatches={priceInsights.getBrandBatches}
+      getBrandPaginationState={priceInsights.getBrandPaginationState}
+      onLoadMoreForBrand={priceInsights.loadMoreForBrand}
       onEditBatch={(b) => setEditingBatch(b)}
-      onDeleteBatch={async (batchId) => {
-        await mutations.deleteInventoryBatch({ batchId, listId: 0 });
-      }}
+      onDeleteBatch={handleConfirmDeleteBatch}
+      className="max-h-[85vh]"
     />
   );
 
@@ -80,7 +169,6 @@ export const ShoppingProductPriceModal: React.FC<ShoppingProductPriceModalProps>
       maxWidthClass="max-w-2xl"
     >
       <div className="space-y-4">
-        {/* Info Principale Prodotto */}
         <div className="p-4 rounded-2xl bg-gray-50 border border-gray-100 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-12 h-12 rounded-2xl bg-blue-100/60 border border-blue-200 text-blue-700 flex items-center justify-center text-xl shrink-0">
@@ -91,21 +179,19 @@ export const ShoppingProductPriceModal: React.FC<ShoppingProductPriceModalProps>
                 {productSummary.productName}
               </h3>
               {brandName && (
-                <span className="inline-block mt-0.5 text-xs font-semibold px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded-md border border-indigo-100">
+                <span className="inline-block mt-0.5 text-xs font-semibold px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded-md border border-indigo-100 capitalize">
                   {brandName}
                 </span>
               )}
             </div>
           </div>
 
-          {/* Selettore Finestra Temporale */}
           <div className="shrink-0 flex items-center gap-1.5">
             <input
-              type="number"
-              min="1"
-              max="99"
-              value={lookbackValue}
-              onChange={(e) => setLookbackValue(Math.max(1, Number(e.target.value) || 1))}
+              type="text"
+              inputMode="decimal"
+              value={lookbackInput}
+              onChange={(e) => setLookbackInput(sanitizeDecimalString(e.target.value))}
               className="w-12 px-2 py-1.5 text-xs font-bold text-center bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-hidden"
             />
             <LookbackUnitSelect
@@ -115,14 +201,13 @@ export const ShoppingProductPriceModal: React.FC<ShoppingProductPriceModalProps>
           </div>
         </div>
 
-        {/* Griglia Card Statistiche */}
         <ProductPriceSummaryCards
-          stats={stats}
+          stats={periodStats}
           commonUnitDisplay={commonUnitDisplay}
           currency="€"
+          isLoading={!priceInsights.hasLoadedInsights && priceInsights.isLoading}
         />
 
-        {/* Modale Modifica/Eliminazione Rilevazione Prezzo */}
         {editingBatch && (
           <ShoppingEditBatchModal
             isOpen={Boolean(editingBatch)}

@@ -861,13 +861,7 @@ def list_batches_for_item(
     item_id: int,
     include_catalog_history: bool = True,
 ) -> List[InventoryBatch]:
-    """Restituisce i batch/prezzi associati a un elemento o al prodotto di catalogo sottostante."""
-    admin_ids = [
-        u_id for (u_id,) in db.query(User.id).filter(User.is_superuser == True, User.deleted_at.is_(None)).all()
-    ]
-    if 1 not in admin_ids:
-        admin_ids.append(1)
-
+    """Restituisce i batch/prezzi personali associati a un elemento o al prodotto di catalogo sottostante."""
     target_item = db.query(ShoppingListItem).filter(ShoppingListItem.id == item_id).first()
     matching_product_ids: List[int] = []
 
@@ -933,15 +927,8 @@ def list_batches_for_item(
                 (ShoppingListItem.deleted_at.is_(None) & ShoppingList.deleted_at.is_(None)),
             ),
             or_(
-                InventoryBatch.list_item_id.is_(None),
-                InventoryBatch.list_item_id == 0,
                 InventoryBatch.created_by_user_id == user_id,
                 InventoryBatch.purchased_by_user_id == user_id,
-                InventoryBatch.created_by_user_id.in_(admin_ids),
-                InventoryBatch.purchased_by_user_id.in_(admin_ids),
-                ShoppingList.owner_id == user_id,
-                ShoppingGroup.owner_id == user_id,
-                ShoppingGroupMember.user_id == user_id,
             ),
         )
         .order_by(
@@ -957,13 +944,7 @@ def list_all_batches_for_user(
     db: Session,
     user_id: int,
 ) -> List[InventoryBatch]:
-    """Restituisce tutti i batch/prezzi di acquisto registrati dall'utente o nei suoi gruppi."""
-    admin_ids = [
-        u_id for (u_id,) in db.query(User.id).filter(User.is_superuser == True, User.deleted_at.is_(None)).all()
-    ]
-    if 1 not in admin_ids:
-        admin_ids.append(1)
-
+    """Restituisce tutti i batch/prezzi di acquisto registrati personalmente dall'utente."""
     return (
         db.query(InventoryBatch)
         .outerjoin(ShoppingListItem, ShoppingListItem.id == InventoryBatch.list_item_id)
@@ -991,19 +972,8 @@ def list_all_batches_for_user(
                 (ShoppingListItem.deleted_at.is_(None) & ShoppingList.deleted_at.is_(None)),
             ),
             or_(
-                InventoryBatch.id <= 41,
                 InventoryBatch.created_by_user_id == user_id,
                 InventoryBatch.purchased_by_user_id == user_id,
-                InventoryBatch.created_by_user_id.in_(admin_ids),
-                InventoryBatch.purchased_by_user_id.in_(admin_ids),
-                (
-                    InventoryBatch.list_item_id.is_not(None)
-                    & (
-                        (ShoppingList.owner_id == user_id)
-                        | (ShoppingGroup.owner_id == user_id)
-                        | (ShoppingGroupMember.user_id == user_id)
-                    )
-                ),
             ),
         )
         .order_by(

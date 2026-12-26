@@ -300,14 +300,20 @@ def test_pg17_full_data_parity_fap_distro_and_dana_darc() -> None:
                 assert len(pn.product_brands) == len(snap[4])
 
             sups = shop_svc.list_suppliers(db, user, type_code=1)
-            expected_sup_counts: Dict[int, int] = {}
+            expected_personal_sup_counts: Dict[int, int] = {}
+            expected_global_sup_counts: Dict[int, int] = {}
             for b in legacy_batches:
                 if b["supplier_id"] is not None:
-                    expected_sup_counts[b["supplier_id"]] = (
-                        expected_sup_counts.get(b["supplier_id"], 0) + 1
+                    expected_global_sup_counts[b["supplier_id"]] = (
+                        expected_global_sup_counts.get(b["supplier_id"], 0) + 1
                     )
+                    if b.get("is_own") is True:
+                        expected_personal_sup_counts[b["supplier_id"]] = (
+                            expected_personal_sup_counts.get(b["supplier_id"], 0) + 1
+                        )
             for s in sups:
-                assert s.purchase_count == expected_sup_counts.get(s.id, 0)
+                assert s.purchase_count == expected_personal_sup_counts.get(s.id, 0)
+                assert s.global_batch_count == expected_global_sup_counts.get(s.id, 0)
 
 
 def test_pg17_cursor_pagination_all_sorts_with_ties_and_today_rome() -> None:

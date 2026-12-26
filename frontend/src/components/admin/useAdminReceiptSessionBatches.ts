@@ -88,19 +88,23 @@ export const useAdminReceiptSessionBatches = ({
       }
     ) => {
       try {
-        await updateInventoryBatch(batchId, {
-          purchasePrice: data.purchasePrice,
-          purchaseDate: data.purchaseDate,
-          quantity: data.quantityPurchased,
-          supplierId: data.supplierId,
-          isOnSale: data.isOnSale,
-          productName: data.productName,
-          brandName: data.brandName,
-          brandId: data.brandId,
-          notes: data.notes,
-          unitId: data.unitId,
-          shoppingListId: data.shoppingListId,
-        });
+        await updateInventoryBatch(
+          batchId,
+          {
+            purchasePrice: data.purchasePrice,
+            purchaseDate: data.purchaseDate,
+            quantity: data.quantityPurchased,
+            supplierId: data.supplierId,
+            isOnSale: data.isOnSale,
+            productName: data.productName,
+            brandName: data.brandName,
+            brandId: data.brandId,
+            notes: data.notes,
+            unitId: data.unitId,
+            shoppingListId: data.shoppingListId,
+          },
+          { adminView: true }
+        );
 
         // Aggiorna lo stato in memoria (Mazzo di Carte)
         setSessionBatches((prev) =>
@@ -166,7 +170,7 @@ export const useAdminReceiptSessionBatches = ({
         isDestructive: true,
         onConfirm: async () => {
           try {
-            await deleteInventoryBatch(batchId);
+            await deleteInventoryBatch(batchId, { adminView: true });
             setSessionBatches((prev) => prev.filter((b) => b.id !== batchId));
             setFeedbackMessage({
               type: 'success',

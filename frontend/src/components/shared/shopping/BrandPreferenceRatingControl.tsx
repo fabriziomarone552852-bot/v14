@@ -1,7 +1,7 @@
 // src/components/shared/shopping/BrandPreferenceRatingControl.tsx
 import React, { useState, useEffect } from 'react';
 import {
-  parseBrandPreference,
+  getBrandJudgmentForDisplay,
   formatBrandPreference,
   type BrandSentiment,
 } from '@/utils/shoppingBrandPreference';
@@ -32,7 +32,11 @@ export const BrandPreferenceRatingControl: React.FC<BrandPreferenceRatingControl
   showPrice = true,
   readOnly = false,
 }) => {
-  const parsed = parseBrandPreference(value);
+  const parsed = getBrandJudgmentForDisplay({
+    productName,
+    brandName,
+    notes: value,
+  });
   const currentSentiment: BrandSentiment = parsed?.sentiment || 'neutral';
   const currentComment = parsed?.comment || '';
 

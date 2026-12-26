@@ -7,6 +7,8 @@ export interface YearSyncLoadOverlayProps {
   loadIssueMessage: string | null;
   onRetry: () => void;
   testIdPrefix?: string;
+  ariaLabel?: string;
+  defaultErrorMessage?: string;
 }
 
 export const YearSyncLoadOverlay: React.FC<YearSyncLoadOverlayProps> = ({
@@ -15,12 +17,14 @@ export const YearSyncLoadOverlay: React.FC<YearSyncLoadOverlayProps> = ({
   loadIssueMessage,
   onRetry,
   testIdPrefix = 'year-sync',
+  ariaLabel = 'Caricamento anno',
+  defaultErrorMessage = "Impossibile caricare i dati dell'anno selezionato.",
 }) => {
   if (isLoading) {
     return (
       <div
         data-testid={`${testIdPrefix}-loading-overlay`}
-        aria-label="Caricamento anno"
+        aria-label={ariaLabel}
         className="absolute inset-0 z-30 flex items-center justify-center bg-white/45 backdrop-blur-[1px] rounded-2xl pointer-events-none animate-fadeIn"
       >
         <div className="bg-white/95 p-3 rounded-full shadow-md border border-slate-100">
@@ -38,7 +42,7 @@ export const YearSyncLoadOverlay: React.FC<YearSyncLoadOverlayProps> = ({
           className="max-w-sm w-full px-4 py-3 rounded-2xl bg-amber-50/95 border border-amber-200 shadow-lg flex flex-col items-center text-center gap-2.5"
         >
           <span className="text-xs font-bold text-amber-900 leading-snug">
-            {loadIssueMessage || "Impossibile caricare i dati dell'anno selezionato."}
+            {loadIssueMessage || defaultErrorMessage}
           </span>
           <button
             type="button"

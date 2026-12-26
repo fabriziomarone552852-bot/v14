@@ -3,7 +3,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { CloseIcon, StoreIcon, TagIcon } from '@/components/shared/utils/Icons';
 import type { TriedBrandEntry } from '@/components/shared/shopping/ShoppingItemBrandSidePanel';
-import { parseBrandPreference } from '@/utils/shoppingBrandPreference';
+import { getBrandJudgmentForDisplay } from '@/utils/shoppingBrandPreference';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
@@ -77,7 +77,12 @@ export const MobileOtherTriedBrandsModal: React.FC<MobileOtherTriedBrandsModalPr
             </p>
           ) : (
             brands.map((entry) => {
-              const pref = parseBrandPreference(entry.notes);
+              const pref = getBrandJudgmentForDisplay({
+                productName,
+                brandId: entry.brandId,
+                brandName: entry.brandName,
+                notes: entry.notes,
+              });
               const isPos = pref?.sentiment === 'positive';
               const isNeg = pref?.sentiment === 'negative';
               const displayComment = pref?.comment || '';

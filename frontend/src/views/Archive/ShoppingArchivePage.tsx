@@ -26,7 +26,10 @@ export const ShoppingArchivePage: React.FC = () => {
   const logic = useShoppingArchivePageLogic();
 
   const productsWithPricesCount = useMemo(
-    () => logic.products.filter((p) => (p.userPurchaseCount ?? 0) > 0).length,
+    () =>
+      logic.products.filter(
+        (p) => (p.globalBatchCount ?? p.userPurchaseCount ?? 0) > 0
+      ).length,
     [logic.products]
   );
 

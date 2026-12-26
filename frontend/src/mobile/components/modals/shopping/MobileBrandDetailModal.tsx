@@ -33,7 +33,7 @@ export const MobileBrandDetailModal: React.FC<MobileBrandDetailModalProps> = ({
   const { data: pagedData } = useQuery({
     queryKey: shoppingQueryKeys.brandBatches(brandId),
     queryFn: ({ signal }) =>
-      fetchPagedInventoryBatches({ brandId, limit: 200 }, signal),
+      fetchPagedInventoryBatches({ brandId, onlyPersonal: true, limit: 200 }, signal),
     enabled: isOpen && brandId > 0,
     staleTime: 30_000,
   });

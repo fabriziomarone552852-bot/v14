@@ -11,7 +11,7 @@ import type {
   ShoppingProductBrandLink,
   ShoppingListItem,
 } from '@/types/shopping';
-import { parseBrandPreference } from '@/utils/shoppingBrandPreference';
+import { getBrandJudgmentForDisplay } from '@/utils/shoppingBrandPreference';
 import { formatCatalogShortDate } from '@/utils/dateUtils';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
@@ -161,7 +161,13 @@ export const MobileQuickCatalogBrandModal: React.FC<MobileQuickCatalogBrandModal
             const brandItem = getExistingItemForBrand(product, pb.brandId, pb.brand?.nameNormalized);
             const isChecked = Boolean(brandItem);
             const brandName = pb.brand?.nameNormalized || 'Marca';
-            const preference = parseBrandPreference(pb.notes);
+            const preference = getBrandJudgmentForDisplay({
+              productId: product.id,
+              productName: product.displayName || product.nameNormalized,
+              brandId: pb.brandId,
+              brandName,
+              notes: pb.notes,
+            });
             const lastPrice =
               pb.lastPrice != null && Number(pb.lastPrice) > 0
                 ? Number(pb.lastPrice).toLocaleString('it-IT', {

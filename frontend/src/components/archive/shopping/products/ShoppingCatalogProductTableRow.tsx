@@ -30,7 +30,7 @@ export const ShoppingCatalogProductTableRow: React.FC<ShoppingCatalogProductTabl
   return (
     <div
       onClick={() => onSelect(item)}
-      className="grid grid-cols-[1fr_92px_54px] sm:grid-cols-[1fr_230px_170px_100px] items-center gap-2 sm:gap-3 px-2 sm:px-4 py-2 sm:py-2.5 border-b border-slate-100 last:border-b-0 bg-white hover:bg-slate-50/90 transition-colors cursor-pointer group text-xs select-none"
+      className="grid grid-cols-[1fr_92px_54px] sm:grid-cols-[1fr_230px_170px_100px] items-center gap-2 sm:gap-3 px-2 sm:px-4 py-2 sm:py-2.5 sm:min-h-[58px] border-b border-slate-100 last:border-b-0 bg-white hover:bg-slate-50/90 transition-colors cursor-pointer group text-xs select-none"
     >
       {/* 1. Prodotto */}
       <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 pl-1">
@@ -96,11 +96,17 @@ export const ShoppingCatalogProductTableRow: React.FC<ShoppingCatalogProductTabl
                 </span>
               )}
             </span>
-            {(item.lastSupplierName || item.lastPurchaseDate) && (
-              <span className="hidden sm:inline text-[10px] text-slate-400 truncate max-w-[155px] mt-0.5">
+            {(item.lastSupplierName || item.lastPurchaseDate || item.isCommunityPriceFallback) && (
+              <span className="hidden sm:inline text-[10px] text-slate-400 truncate max-w-[165px] mt-0.5">
+                {item.isCommunityPriceFallback ? 'Community · ' : ''}
                 {item.lastSupplierName || ''}
                 {item.lastSupplierName && item.lastPurchaseDate ? ' • ' : ''}
                 {item.lastPurchaseDate ? formatToItalianShortDate(item.lastPurchaseDate) : ''}
+              </span>
+            )}
+            {item.isCommunityPriceFallback && (
+              <span className="sm:hidden text-[9px] font-semibold text-blue-600/80 mt-0.5">
+                Community
               </span>
             )}
           </div>

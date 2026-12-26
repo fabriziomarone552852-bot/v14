@@ -65,4 +65,8 @@ export const shoppingQueryKeys = {
     [...shoppingQueryKeys.all, 'batches', 'brand', brandId] as const,
   priceSummaries: (minDate: string | null) =>
     [...shoppingQueryKeys.all, 'price-summaries', minDate ?? 'all'] as const,
+  productPriceInsightsRoot: () =>
+    [...shoppingQueryKeys.all, 'batches', 'product-insights'] as const,
+  productPriceInsights: (productId: number, scope: string, search: string) =>
+    [...shoppingQueryKeys.all, 'batches', 'product-insights', productId, scope, search] as const,
 } as const;

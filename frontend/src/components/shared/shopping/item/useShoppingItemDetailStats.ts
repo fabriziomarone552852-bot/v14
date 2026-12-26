@@ -52,7 +52,7 @@ export const useShoppingItemDetailStats = ({
           fetchItemBatches(item.id),
           item.productId ? fetchCommunityPrices(item.productId) : Promise.resolve([]),
         ]);
-        setPersonalBatches(batches);
+        setPersonalBatches(batches.filter((b) => b.isOwn === true));
         setCommunityPrices(community);
       } catch {
         // silently fail

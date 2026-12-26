@@ -1,16 +1,19 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import MobileBaseModal from '../MobileBaseModal';
 import { TagIcon, CalendarIcon } from '@/components/shared/utils/Icons';
 import type { ProductPriceSummary } from '@/components/archive/shopping/ShoppingPriceTableRow';
 import type { ItemBatchRecord } from '@/types/shopping';
 import LookbackUnitSelect, { type LookbackUnit } from '@/components/shared/shopping/LookbackUnitSelect';
-import {
-  useMobileProductPriceStats,
-  MobileProductPriceSummaryCards,
-  MobileProductPriceBatchesList,
-} from './price';
+import { computeCutoffDate, computePriceStatistics } from '@/components/shared/shopping/shoppingPriceUtils';
+import { formatUnitForQuantity } from '@/components/shared/shopping/ShoppingUnitSelect';
+import { MobileProductPriceSummaryCards } from './price';
 import ShoppingEditBatchModal from '@/components/archive/shopping/price/ShoppingEditBatchModal';
+import { ProductPriceInsightsPanel } from '@/components/archive/shopping/products/ProductPriceInsightsPanel';
+import { useProductPriceInsights } from '@/components/archive/shopping/products/useProductPriceInsights';
+import { useConfirm } from '@/context/ConfirmContext';
+import { useShoppingData } from '@/hooks/shopping/useShoppingData';
 import { useShoppingMutations } from '@/hooks/shopping/useShoppingMutations';
+import { sanitizeDecimalString, parseDecimalValue } from '@/utils/decimalUtils';
 
 export type { LookbackUnit };
 
@@ -27,27 +30,83 @@ export const MobileShoppingProductPriceModal: React.FC<MobileShoppingProductPric
   productSummary,
   zIndexClass = 'z-[10010]',
 }) => {
+  const { confirm } = useConfirm();
+  const { products } = useShoppingData();
   const mutations = useShoppingMutations();
   const [editingBatch, setEditingBatch] = useState<ItemBatchRecord | null>(null);
+  const [lookbackInput, setLookbackInput] = useState<string>('1');
+  const [lookbackUnit, setLookbackUnit] = useState<LookbackUnit>('years');
 
-  const {
-    lookbackValue,
-    setLookbackValue,
+  const productId = productSummary?.productId ?? 0;
+  const priceInsights = useProductPriceInsights({ isOpen, productId });
+
+  const lookbackValue = Math.max(1, Math.min(999, Math.round(parseDecimalValue(lookbackInput, 1))));
+  const cutoffDate = useMemo(
+    () => computeCutoffDate(lookbackValue, lookbackUnit),
+    [lookbackValue, lookbackUnit]
+  );
+
+  const periodStats = useMemo(() => {
+    const ov = priceInsights.insights?.overallSummary;
+    const isSynced = ov != null && ov.scope === priceInsights.scope;
+    if (isSynced && priceInsights.chronologicalItems.length > 0 && lookbackUnit !== 'years') {
+      return computePriceStatistics(priceInsights.chronologicalItems, cutoffDate);
+    }
+    if (isSynced) {
+      return {
+        bestPrice: ov.lowestPrice,
+        bestSupplier: ov.lowestSupplier,
+        avg: ov.avgPrice,
+        count: ov.totalBatches,
+        latestPrice: ov.latestPrice,
+        latestDate: ov.latestDate,
+      };
+    }
+    if (priceInsights.scope === 'personal') {
+      return {
+        bestPrice: null,
+        bestSupplier: null,
+        avg: null,
+        count: 0,
+        latestPrice: null,
+        latestDate: null,
+      };
+    }
+    return {
+      bestPrice: productSummary?.lowestPrice ?? null,
+      bestSupplier: productSummary?.lowestSupplier ?? null,
+      avg: productSummary?.avgPrice ?? null,
+      count: productSummary?.batchCount ?? 0,
+      latestPrice: productSummary?.latestPrice ?? null,
+      latestDate: productSummary?.latestDate ?? null,
+    };
+  }, [
+    priceInsights.insights,
+    priceInsights.scope,
+    priceInsights.chronologicalItems,
     lookbackUnit,
-    setLookbackUnit,
-    view,
-    setView,
-    personalBatches,
-    communityPrices,
-    isLoadingCommunity,
-    commonUnitDisplay,
-    stats,
-  } = useMobileProductPriceStats({
-    isOpen,
+    cutoffDate,
     productSummary,
-  });
+  ]);
 
   if (!isOpen || !productSummary) return null;
+
+  const ov = priceInsights.insights?.overallSummary;
+  const rawUnit = ov?.primaryUnit || productSummary.unitName || null;
+  const commonUnitDisplay = rawUnit ? formatUnitForQuantity(rawUnit, 1) || rawUnit : null;
+
+  const handleConfirmDeleteBatch = (batch: ItemBatchRecord) => {
+    if (!batch.canManage || batch.id <= 0) return;
+    confirm({
+      title: 'Elimina Rilevazione Prezzo',
+      message: 'Sei sicuro di voler eliminare questa rilevazione di prezzo dallo storico?',
+      confirmText: 'Elimina',
+      isDestructive: true,
+      onConfirm: async () => {
+        await mutations.deleteInventoryBatch({ batchId: batch.id, listId: 0 });
+      },
+    });
+  };
 
   return (
     <MobileBaseModal
@@ -62,7 +121,6 @@ export const MobileShoppingProductPriceModal: React.FC<MobileShoppingProductPric
       }
     >
       <div className="space-y-3.5 text-xs max-w-lg mx-auto pb-6">
-        {/* Info Principale Prodotto */}
         <div className="flex items-center gap-3 p-3 rounded-2xl bg-gray-50 border border-gray-200/90 shadow-2xs">
           <div className="w-10 h-10 rounded-xl flex items-center justify-center border border-emerald-200 bg-emerald-100 text-emerald-700 text-lg font-extrabold shrink-0">
             <TagIcon className="w-5 h-5" />
@@ -73,13 +131,12 @@ export const MobileShoppingProductPriceModal: React.FC<MobileShoppingProductPric
             </h3>
             {commonUnitDisplay && (
               <p className="text-[11px] text-gray-500 mt-0.5">
-                Unità registrata: <span className="font-bold text-gray-700">{commonUnitDisplay}</span>
+                Unità di confronto: <span className="font-bold text-gray-700">{commonUnitDisplay}</span>
               </p>
             )}
           </div>
         </div>
 
-        {/* Selettore Periodo di Riferimento */}
         <div className="p-3 bg-white rounded-2xl border border-gray-200/90 shadow-2xs space-y-2">
           <span className="text-xs font-bold uppercase tracking-wider text-gray-600 flex items-center gap-1.5">
             <CalendarIcon className="w-3.5 h-3.5 text-blue-600" />
@@ -89,11 +146,10 @@ export const MobileShoppingProductPriceModal: React.FC<MobileShoppingProductPric
           <div className="flex items-center gap-2 pt-0.5">
             <span className="text-gray-500 font-medium shrink-0">Ultimi</span>
             <input
-              type="number"
-              min={1}
-              max={999}
-              value={lookbackValue}
-              onChange={(e) => setLookbackValue(Math.max(1, parseInt(e.target.value, 10) || 1))}
+              type="text"
+              inputMode="decimal"
+              value={lookbackInput}
+              onChange={(e) => setLookbackInput(sanitizeDecimalString(e.target.value))}
               className="w-14 px-2 py-1.5 text-xs font-bold text-gray-800 bg-gray-50 border border-gray-200 rounded-xl text-center focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
             <LookbackUnitSelect
@@ -104,26 +160,46 @@ export const MobileShoppingProductPriceModal: React.FC<MobileShoppingProductPric
           </div>
         </div>
 
-        {/* Card Statistiche Prezzi */}
-        <MobileProductPriceSummaryCards view={view} stats={stats} />
-
-        {/* Switcher Schede Storico & Elenco */}
-        <MobileProductPriceBatchesList
-          view={view}
-          setView={setView}
-          personalBatches={personalBatches}
-          communityPrices={communityPrices}
-          isLoadingCommunity={isLoadingCommunity}
-          onEditBatch={(b) => setEditingBatch(b)}
-          onDeleteBatch={async (batchId) => {
-            await mutations.deleteInventoryBatch({
-              batchId,
-              listId: 0,
-            });
-          }}
+        <MobileProductPriceSummaryCards
+          view={priceInsights.scope}
+          stats={periodStats}
+          isLoading={!priceInsights.hasLoadedInsights && priceInsights.isLoading}
         />
 
-        {/* Modale Modifica/Eliminazione Rilevazione Prezzo */}
+        <div className="bg-white rounded-2xl border border-gray-200 p-4">
+          <ProductPriceInsightsPanel
+            productId={productId}
+            productName={productSummary.productName}
+            productsCatalog={products}
+            scope={priceInsights.scope}
+            onScopeChange={priceInsights.setScope}
+            isMobile={true}
+            viewMode={priceInsights.viewMode}
+            onViewModeChange={priceInsights.setViewMode}
+            searchInput={priceInsights.searchInput}
+            onSearchInputChange={priceInsights.setSearchInput}
+            debouncedSearch={priceInsights.debouncedSearch}
+            insights={priceInsights.insights}
+            isLoading={priceInsights.isLoading}
+            hasLoadIssue={priceInsights.hasLoadIssue}
+            loadIssueMessage={priceInsights.loadIssueMessage}
+            onRetry={priceInsights.retryInsights}
+            expandedBrandKeys={priceInsights.expandedBrandKeys}
+            onToggleBrand={priceInsights.toggleBrandExpanded}
+            chronologicalItems={priceInsights.chronologicalItems}
+            hasMoreChronological={priceInsights.hasMoreChronological}
+            isLoadingMoreChrono={priceInsights.isLoadingMoreChrono}
+            chronoLoadMoreError={priceInsights.chronoLoadMoreError}
+            onLoadMoreChronological={priceInsights.loadMoreChronological}
+            getBrandBatches={priceInsights.getBrandBatches}
+            getBrandPaginationState={priceInsights.getBrandPaginationState}
+            onLoadMoreForBrand={priceInsights.loadMoreForBrand}
+            onEditBatch={(b) => setEditingBatch(b)}
+            onDeleteBatch={handleConfirmDeleteBatch}
+            embedded={true}
+          />
+        </div>
+
         {editingBatch && (
           <ShoppingEditBatchModal
             isOpen={Boolean(editingBatch)}
@@ -146,6 +222,12 @@ export const MobileShoppingProductPriceModal: React.FC<MobileShoppingProductPric
                   unitId: data.unitId,
                   shoppingListId: data.shoppingListId,
                 },
+              });
+            }}
+            onDelete={async (batchId) => {
+              await mutations.deleteInventoryBatch({
+                batchId,
+                listId: 0,
               });
             }}
           />

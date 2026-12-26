@@ -4,7 +4,7 @@ import type { ItemBatchRecord, ShoppingProductBrandLink, ShoppingProductOption }
 import { useDynamicPageSize } from '@/hooks/useDynamicPageSize';
 import { paginate } from '@/utils/paginationUtils';
 import { formatDateString } from '@/utils/dateUtils';
-import { parseBrandPreference, type BrandSentiment } from '@/utils/shoppingBrandPreference';
+import { getBrandJudgmentForDisplay, type BrandSentiment } from '@/utils/shoppingBrandPreference';
 
 export type ShoppingCatalogSortField = 'name' | 'brands' | 'latestPrice' | 'purchases';
 export type ShoppingCatalogSortDirection = 'asc' | 'desc';
@@ -28,6 +28,7 @@ export interface EnrichedCatalogProduct {
   brands: ProductBrandBadgeSummary[];
   batches: ItemBatchRecord[];
   purchaseCount: number;
+  isCommunityPriceFallback: boolean;
   lastPrice: number | null;
   lastSupplierName: string | null;
   lastPurchaseDate: string | null;
@@ -52,7 +53,13 @@ const buildBrandsList = (product: ShoppingProductOption): ProductBrandBadgeSumma
     if (seen.has(key)) continue;
     seen.add(key);
 
-    const pref = parseBrandPreference(link.notes);
+    const pref = getBrandJudgmentForDisplay({
+      productId: product.id,
+      productName: product.displayName || product.nameNormalized,
+      brandId: link.brandId,
+      brandName: rawName,
+      notes: link.notes,
+    });
     list.push({
       key: `b-${link.brandId}-${key}`,
       name: rawName,
@@ -146,12 +153,19 @@ export const useShoppingArchiveProductsLogic = ({
         ? prodBatches.length
         : product.userPurchaseCount ?? prodBatches.length;
 
+      const hasPersonalPrice =
+        latestBatch != null ||
+        (purchaseCount > 0 && product.userLastUnitPrice != null);
+      const isCommunityPriceFallback =
+        !hasPersonalPrice && purchaseCount === 0 && product.lastPurchasePrice != null;
+
       return {
         product,
         displayName,
         brands: buildBrandsList(product),
         batches: prodBatches,
         purchaseCount,
+        isCommunityPriceFallback,
         lastPrice: latestUnitPrice,
         lastSupplierName:
           latestBatch?.supplierName ??

@@ -259,13 +259,15 @@ def compute_row_can_manage(
     group_owner_id: Optional[int],
     group_role_code: Optional[str],
 ) -> bool:
-    """Determina se l'utente può modificare/eliminare la rilevazione nella vista corrente."""
+    """
+    Determina se l'utente può modificare/eliminare la rilevazione nella vista corrente.
+    Fuori dalle sezioni Admin (`admin_view=False`), `is_superuser` non concede alcun privilegio aggiuntivo.
+    """
+    _ = batch_id
     if admin_view and viewer_is_superuser:
         return True
     if not is_accessible:
         return False
-    if batch_id <= 41:
-        return viewer_is_superuser
     if is_own:
         return True
     if list_owner_id == viewer_id:
@@ -304,7 +306,7 @@ def fetch_pool_batch_tuples(db: Session, user_id: Optional[int]):
             core.unit_cfg.code_value,
             core.unit_cfg.code_name,
             core.is_accessible_expr,
-            core.is_buyer_expr,
+            core.is_own_expr,
         )
         .where(core.pool_cond)
         .order_by(eff_date.desc(), acc_rank.desc(), InventoryBatch.id.desc())

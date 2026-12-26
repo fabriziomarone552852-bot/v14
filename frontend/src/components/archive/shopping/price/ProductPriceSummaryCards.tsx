@@ -13,12 +13,14 @@ export interface ProductPriceSummaryCardsProps {
   stats: ComputedPriceStats;
   commonUnitDisplay: string | null;
   currency: string;
+  isLoading?: boolean;
 }
 
 export const ProductPriceSummaryCards: React.FC<ProductPriceSummaryCardsProps> = ({
   stats,
   commonUnitDisplay,
   currency,
+  isLoading = false,
 }) => {
   const displayUnit = stats.bestUnit || commonUnitDisplay;
 
@@ -68,7 +70,7 @@ export const ProductPriceSummaryCards: React.FC<ProductPriceSummaryCardsProps> =
         </div>
         <div>
           <span className="text-xl font-black text-purple-900">
-            {stats.count}
+            {isLoading ? '—' : stats.count}
           </span>
           <span className="block text-[10px] font-semibold text-purple-600 truncate">
             nel periodo selezionato

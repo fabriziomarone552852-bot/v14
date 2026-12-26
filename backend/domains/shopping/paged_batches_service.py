@@ -65,6 +65,7 @@ def list_paged_batches(
     product_id: Optional[int] = None,
     only_offers: bool = False,
     only_anomalies: bool = False,
+    only_personal: bool = False,
     admin_view: bool = False,
 ) -> PagedInventoryBatchesResponse:
     if admin_view and not current_user.is_superuser:
@@ -73,7 +74,7 @@ def list_paged_batches(
     core = build_pool_batches_core(db, current_user.id)
     sup, br_direct, sole_br = core.sup, core.br_direct, core.sole_br
     is_acc_expr = core.is_accessible_expr
-    is_buyer_expr = core.is_buyer_expr
+    is_own_expr = core.is_own_expr
 
     eff_prod_name = case(
         (ShoppingProduct.name_normalized.is_not(None), ShoppingProduct.name_normalized),
@@ -119,11 +120,13 @@ def list_paged_batches(
     )
 
     filters = [core.pool_cond]
+    if only_personal and not admin_view:
+        filters.append(is_own_expr.is_(True))
     if today_rome:
         if admin_view:
             filters.append(InventoryBatch.purchase_date == today_in_rome())
         else:
-            filters.append(and_(is_acc_expr.is_(True), InventoryBatch.purchase_date == today_in_rome()))
+            filters.append(and_(is_own_expr.is_(True), InventoryBatch.purchase_date == today_in_rome()))
     else:
         if start_date is not None:
             if admin_view:
@@ -196,12 +199,12 @@ def list_paged_batches(
     amount_expr = (
         InventoryBatch.purchase_price
         if admin_view
-        else case((is_buyer_expr.is_(True), InventoryBatch.purchase_price), else_=Decimal("0.00"))
+        else case((is_own_expr.is_(True), InventoryBatch.purchase_price), else_=Decimal("0.00"))
     )
     sum_row = db.execute(
         core.base_from.with_only_columns(
             func.count(InventoryBatch.id),
-            func.coalesce(func.sum(case((is_buyer_expr.is_(True), 1), else_=0)), 0),
+            func.coalesce(func.sum(case((is_own_expr.is_(True), 1), else_=0)), 0),
             func.coalesce(func.sum(amount_expr), Decimal("0.00")),
             func.coalesce(func.sum(case((anomaly_cond.is_(True), 1), else_=0)), 0),
             func.coalesce(func.sum(case((InventoryBatch.is_on_sale.is_(True), 1), else_=0)), 0),

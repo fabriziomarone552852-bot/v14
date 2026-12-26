@@ -170,6 +170,7 @@ export const useShoppingSupplierMutations = () => {
         queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.products() }),
         queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.brands() }),
         queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.allBatches() }),
+        queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.productPriceInsightsRoot() }),
         queryClient.invalidateQueries({ queryKey: ['community_prices'] }),
       ]);
     },

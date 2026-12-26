@@ -201,7 +201,7 @@ def enrich_products_fast(
     all_counts: Dict[int, int] = {}
     latest_by_prod: Dict[int, Tuple[Decimal, str, Optional[int], Optional[str]]] = {}
     latest_by_pb: Dict[Tuple[int, int], Tuple[Decimal, str, Optional[str]]] = {}
-    pool_stats: Dict[int, Tuple[int, Optional[Decimal], Optional[str], Optional[str], Optional[str]]] = {}
+    own_stats: Dict[int, Tuple[int, Optional[Decimal], Optional[str], Optional[str], Optional[str]]] = {}
 
     for r in pool_rows:
         pid = r[1]
@@ -213,14 +213,16 @@ def enrich_products_fast(
         sup_id, sup_norm = r[9], r[10]
         u_name = (r[11] or r[12]) if (r[11] or r[12]) else None
         is_acc = bool(r[13])
+        is_own = bool(r[14])
         fmt_date = format_batch_date(p_date, is_acc)
 
-        prev_st = pool_stats.get(pid)
-        if prev_st is None:
-            u_price = (p_price / qty).quantize(Decimal("0.01")) if qty else p_price
-            pool_stats[pid] = (1, u_price, sup_norm, fmt_date, u_name)
-        else:
-            pool_stats[pid] = (prev_st[0] + 1, prev_st[1], prev_st[2], prev_st[3], prev_st[4])
+        if is_own:
+            prev_st = own_stats.get(pid)
+            if prev_st is None:
+                u_price = (p_price / qty).quantize(Decimal("0.01")) if qty else p_price
+                own_stats[pid] = (1, u_price, sup_norm, format_batch_date(p_date, True), u_name)
+            else:
+                own_stats[pid] = (prev_st[0] + 1, prev_st[1], prev_st[2], prev_st[3], prev_st[4])
 
         if p_price is None or p_price <= 0:
             continue
@@ -272,18 +274,18 @@ def enrich_products_fast(
             p.last_supplier_id = None
             p.last_supplier_name = None
 
-        u_st = pool_stats.get(p.id)
+        u_st = own_stats.get(p.id)
         if u_st:
             p.user_purchase_count = u_st[0]
             p.user_last_unit_price = u_st[1]
-            p.user_last_supplier_name = u_st[2] or p.last_supplier_name
-            p.user_last_purchase_date = u_st[3] or p.last_purchase_date
+            p.user_last_supplier_name = u_st[2]
+            p.user_last_purchase_date = u_st[3]
             p.user_last_unit_name = u_st[4]
         else:
             p.user_purchase_count = 0
-            p.user_last_unit_price = p.last_purchase_price
-            p.user_last_supplier_name = p.last_supplier_name
-            p.user_last_purchase_date = p.last_purchase_date
+            p.user_last_unit_price = None
+            p.user_last_supplier_name = None
+            p.user_last_purchase_date = None
             p.user_last_unit_name = None
 
         if p.product_brands:
@@ -323,19 +325,20 @@ def enrich_suppliers_or_brands_fast(
 
     pool_rows = fetch_pool_batch_tuples(db, user_id)
     if not as_brands:
-        by_sup: Dict[int, Tuple[int, Tuple[date, int], str]] = {}
+        by_sup: Dict[int, Tuple[int, date, str]] = {}
         for r in pool_rows:
+            if not bool(r[14]):
+                continue
             sid = r[9]
             if sid is None:
                 continue
-            p_date, is_acc = r[6], bool(r[13])
-            rank = (p_date if is_acc else month_floor_date(p_date), 1 if is_acc else 0)
-            fmt = format_batch_date(p_date, is_acc)
+            p_date = r[6]
+            fmt = format_batch_date(p_date, True)
             cur = by_sup.get(sid)
             if cur is None:
-                by_sup[sid] = (1, rank, fmt)
-            elif rank > cur[1]:
-                by_sup[sid] = (cur[0] + 1, rank, fmt)
+                by_sup[sid] = (1, p_date, fmt)
+            elif p_date > cur[1]:
+                by_sup[sid] = (cur[0] + 1, p_date, fmt)
             else:
                 by_sup[sid] = (cur[0] + 1, cur[1], cur[2])
 
@@ -349,15 +352,13 @@ def enrich_suppliers_or_brands_fast(
     pb_map = load_product_brand_lookup(db)
     by_bid: Dict[int, set[int]] = {}
     by_bname: Dict[str, set[int]] = {}
-    meta_by_batch: Dict[int, Tuple[Tuple[date, int], str]] = {}
+    meta_by_batch: Dict[int, Tuple[date, str]] = {}
 
     for r in pool_rows:
+        if not bool(r[14]):
+            continue
         batch_id, pid, item_norm, direct_bid, direct_bname, p_date = int(r[0]), r[1], r[3], r[4], r[5], r[6]
-        is_acc = bool(r[13])
-        meta_by_batch[batch_id] = (
-            (p_date if is_acc else month_floor_date(p_date), 1 if is_acc else 0),
-            format_batch_date(p_date, is_acc),
-        )
+        meta_by_batch[batch_id] = (p_date, format_batch_date(p_date, True))
         eff_bid, eff_bname = (
             (int(direct_bid), direct_bname)
             if direct_bid is not None

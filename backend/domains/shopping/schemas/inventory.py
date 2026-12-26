@@ -245,6 +245,7 @@ class ItemBatchResponse(ORMBaseModel):
     purchased_by_user_id: Optional[int] = None
     is_seed: Optional[bool] = None
     is_own: bool = False
+    is_accessible: bool = False
     can_manage: bool = False
     notes: Optional[str] = None
     is_on_sale: bool = False

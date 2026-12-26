@@ -75,7 +75,10 @@ export const ArchiveTableContainer: React.FC<ArchiveTableContainerProps> = ({
           className={`flex-1 min-h-0 overflow-y-auto ${modalScrollbarClass}`}
         >
           {isError ? (
-            <div className="flex flex-col items-center justify-center py-20 text-slate-400">
+            <div
+              data-archive-placeholder="true"
+              className="flex flex-col items-center justify-center py-20 text-slate-400"
+            >
               <div className="text-3xl mb-3">⚠️</div>
               <p className="text-sm font-bold text-rose-700">{errorMessage}</p>
               {onRetry && (
@@ -91,12 +94,18 @@ export const ArchiveTableContainer: React.FC<ArchiveTableContainerProps> = ({
               )}
             </div>
           ) : loading ? (
-            <div className="flex flex-col items-center justify-center py-20 text-slate-400">
+            <div
+              data-archive-placeholder="true"
+              className="flex flex-col items-center justify-center py-20 text-slate-400"
+            >
               <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin mb-3" />
               <p className="text-sm font-medium">{loadingMessage}</p>
             </div>
           ) : isEmpty ? (
-            <div className="flex flex-col items-center justify-center py-20 text-slate-400">
+            <div
+              data-archive-placeholder="true"
+              className="flex flex-col items-center justify-center py-20 text-slate-400"
+            >
               {emptyIcon && <div className="p-3 bg-slate-100 rounded-2xl mb-3">{emptyIcon}</div>}
               <p className="text-sm font-bold text-slate-700">{emptyTitle}</p>
               <p className="text-xs text-slate-500 mt-1 max-w-sm text-center">

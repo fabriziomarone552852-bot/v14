@@ -555,10 +555,17 @@ def add_inventory_batch(
 def update_inventory_batch(
     batch_id: int,
     batch_in: InventoryBatchUpdate,
+    admin_view: bool = Query(False),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_app_user),
 ):
-    return service.update_inventory_batch(db, current_user, batch_id, batch_in)
+    return service.update_inventory_batch(
+        db,
+        current_user,
+        batch_id,
+        batch_in,
+        admin_view=admin_view,
+    )
 
 
 @router.delete(
@@ -568,8 +575,9 @@ def update_inventory_batch(
 )
 def delete_inventory_batch(
     batch_id: int,
+    admin_view: bool = Query(False),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_app_user),
 ):
-    service.delete_inventory_batch(db, current_user, batch_id)
+    service.delete_inventory_batch(db, current_user, batch_id, admin_view=admin_view)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -68,19 +68,25 @@ function assertWritablePositiveBatchId(batchId: number): void {
 
 export async function updateInventoryBatch(
   batchId: number,
-  payload: Partial<InventoryBatchCreatePayload>
+  payload: Partial<InventoryBatchCreatePayload>,
+  options?: { adminView?: boolean }
 ): Promise<void> {
   assertWritablePositiveBatchId(batchId);
   await apiRequest<void>(`/inventory-batches/${batchId}`, {
     method: 'PATCH',
+    params: options?.adminView ? { admin_view: true } : undefined,
     body: serializeInventoryBatchUpdatePayload(payload),
   });
 }
 
-export async function deleteInventoryBatch(batchId: number): Promise<void> {
+export async function deleteInventoryBatch(
+  batchId: number,
+  options?: { adminView?: boolean }
+): Promise<void> {
   assertWritablePositiveBatchId(batchId);
   await apiRequest<void>(`/inventory-batches/${batchId}`, {
     method: 'DELETE',
+    params: options?.adminView ? { admin_view: true } : undefined,
   });
 }
 
@@ -91,7 +97,7 @@ export async function fetchItemBatches(itemId: number): Promise<ItemBatchRecord[
   return (Array.isArray(data) ? data : []).map(normalizeBatchRecord);
 }
 
-interface RawBatchApiItem {
+export interface RawBatchApiItem {
   id: number;
   product_id?: number | null;
   product_name?: string | null;
@@ -113,12 +119,14 @@ interface RawBatchApiItem {
   notes?: string | null;
   is_seed?: boolean | null;
   is_own?: boolean;
+  is_accessible?: boolean;
   can_manage?: boolean;
   is_on_sale: boolean;
 }
 
-function normalizeBatchRecord(b: RawBatchApiItem): ItemBatchRecord {
+export function normalizeBatchRecord(b: RawBatchApiItem): ItemBatchRecord {
   const isOwn = b.is_own ?? (b.id > 0);
+  const isAccessible = b.is_accessible ?? isOwn;
   return {
     id: b.id,
     productId: b.product_id ?? null,
@@ -141,6 +149,7 @@ function normalizeBatchRecord(b: RawBatchApiItem): ItemBatchRecord {
     notes: b.notes ?? null,
     isSeed: b.is_seed ?? (b.id > 0 && b.id <= 41),
     isOwn,
+    isAccessible,
     canManage: b.can_manage ?? false,
     isOnSale: b.is_on_sale,
   };
@@ -174,6 +183,7 @@ export async function fetchPagedInventoryBatches(
   if (params.productId != null) queryParams.product_id = params.productId;
   if (params.onlyOffers) queryParams.only_offers = true;
   if (params.onlyAnomalies) queryParams.only_anomalies = true;
+  if (params.onlyPersonal) queryParams.only_personal = true;
   if (params.adminView) queryParams.admin_view = true;
 
   const data = await apiRequest<{

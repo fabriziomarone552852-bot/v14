@@ -2,7 +2,7 @@
 import React from 'react';
 import { useLongPress } from '@/mobile/hooks/useLongPress';
 import type { ShoppingListItem } from '@/types/shopping';
-import { parseBrandPreference } from '@/utils/shoppingBrandPreference';
+import { getBrandJudgmentForDisplay } from '@/utils/shoppingBrandPreference';
 
 export interface ShoppingItemRowProps {
   item: ShoppingListItem;
@@ -81,7 +81,13 @@ export const ShoppingItemRow: React.FC<ShoppingItemRowProps> = ({
 
         <div className="flex items-center gap-1.5 text-[11px] text-gray-400 mt-0.5 truncate">
           {item.brandName && (() => {
-            const pref = parseBrandPreference(item.brandNotes);
+            const pref = getBrandJudgmentForDisplay({
+              productId: item.productId,
+              productName: item.productName,
+              brandId: item.brandId,
+              brandName: item.brandName,
+              notes: item.brandNotes,
+            });
             const isPos = pref?.sentiment === 'positive';
             const isNeg = pref?.sentiment === 'negative';
 

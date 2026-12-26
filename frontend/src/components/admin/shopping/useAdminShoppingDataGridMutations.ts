@@ -98,17 +98,21 @@ export const useAdminShoppingDataGridMutations = ({
         effective = { ...effective, supplierId: newSupplier.id, supplierName: newSupplier.name };
       }
 
-      await updateInventoryBatch(batchId, {
-        purchasePrice: effective.purchasePrice,
-        purchaseDate: effective.purchaseDate,
-        quantity: effective.quantityPurchased,
-        supplierId: effective.supplierId,
-        isOnSale: effective.isOnSale,
-        productName: effective.productName ?? undefined,
-        productId: effective.productId ?? undefined,
-        brandId: effective.brandId ?? undefined,
-        notes: effective.notes ?? undefined,
-      });
+      await updateInventoryBatch(
+        batchId,
+        {
+          purchasePrice: effective.purchasePrice,
+          purchaseDate: effective.purchaseDate,
+          quantity: effective.quantityPurchased,
+          supplierId: effective.supplierId,
+          isOnSale: effective.isOnSale,
+          productName: effective.productName ?? undefined,
+          productId: effective.productId ?? undefined,
+          brandId: effective.brandId ?? undefined,
+          notes: effective.notes ?? undefined,
+        },
+        { adminView: true }
+      );
 
       if (effective.productId && effective.brandId) {
         try {
@@ -207,7 +211,7 @@ export const useAdminShoppingDataGridMutations = ({
           setSaving(true);
           setMessage(null);
           try {
-            await deleteInventoryBatch(batchId);
+            await deleteInventoryBatch(batchId, { adminView: true });
             setBatches((prev) => prev.filter((b) => b.id !== batchId));
             handleRevertRow(batchId);
             onBatchMutated?.();

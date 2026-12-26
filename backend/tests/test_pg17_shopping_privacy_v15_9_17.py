@@ -224,13 +224,10 @@ def test_pg17_unshared_users_anonymization_anti_inference_and_admin_views() -> N
         assert Decimal(str(tot_gaia["total_amount"])) == Decimal("0.00")
 
         pool_endpoints_for_gaia = [
-            f"/shopping/products/{prod_id}/inventory-batches",
             "/shopping/inventory-batches",
             "/shopping/products/price-summaries",
             f"/shopping/products?search={_TAG}_caffe",
             f"/shopping/products/{prod_id}",
-            f"/shopping/suppliers?search={_TAG}_negozio",
-            f"/shopping/brands?search={_TAG}_marca",
             f"/shopping/products/{prod_id}/community-prices",
             f"/analytics/shopping/items/{gaia_item['id']}/supplier-prices",
             f"/analytics/shopping/items/{gaia_item['id']}/price-history",
@@ -241,6 +238,17 @@ def test_pg17_unshared_users_anonymization_anti_inference_and_admin_views() -> N
             raw_txt = json.dumps(resp.json())
             assert exact_day not in raw_txt and secret_note not in raw_txt and dana_list_name not in raw_txt
             assert expected_month in raw_txt
+
+        # `/shopping/products/{id}/inventory-batches`, `/suppliers` e `/brands` espongono conteggi/liste PERSONALI (`0` per gaia)
+        assert client.get(f"/shopping/products/{prod_id}/inventory-batches", headers=h_gaia).json() == []
+        gaia_sups = client.get(f"/shopping/suppliers?search={_TAG}_negozio", headers=h_gaia).json()
+        assert len(gaia_sups) == 1
+        assert gaia_sups[0]["purchase_count"] == 0 and gaia_sups[0]["last_purchase_date"] is None
+        assert gaia_sups[0]["global_batch_count"] == 2
+        gaia_brands = client.get(f"/shopping/brands?search={_TAG}_marca", headers=h_gaia).json()
+        assert len(gaia_brands) == 1
+        assert gaia_brands[0]["purchase_count"] == 0 and gaia_brands[0]["last_purchase_date"] is None
+        assert gaia_brands[0]["global_batch_count"] == 1
 
         # `/shopping/items/{id}/inventory-batches` ("Miei acquisti" / `v15.9.15` `useShoppingItemsPurchase`)
         # restituisce solo acquisti propri/condivisi con `id > 0` (`[]` per `gaia`, mai ID negativi altrui!)

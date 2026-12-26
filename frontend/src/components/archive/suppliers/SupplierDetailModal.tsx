@@ -36,7 +36,7 @@ export const SupplierDetailModal: React.FC<SupplierDetailModalProps> = ({
   const { data: pagedData } = useQuery({
     queryKey: shoppingQueryKeys.supplierBatches(supplierId),
     queryFn: ({ signal }) =>
-      fetchPagedInventoryBatches({ supplierId, limit: 200 }, signal),
+      fetchPagedInventoryBatches({ supplierId, onlyPersonal: true, limit: 200 }, signal),
     enabled: isOpen && supplierId > 0,
     staleTime: 30_000,
   });
