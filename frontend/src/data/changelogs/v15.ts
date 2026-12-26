@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Reattività Server Non-Bloccante, Protezione Pool Database & Anti-Doppio Tocco',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Eliminati i blocchi del server durante le chiamate esterne lente (TMDB, cataloghi Libri, Cinema ed elaborazione immagini) isolando le operazioni database e CPU fuori dall\'event loop principale.',
       'Blindato il pool di connessioni PostgreSQL 17 con semafori dedicati, autenticazione effimera, contesto TLS condiviso e protezioni transazionali contro i doppi tocchi ravvicinati.',

@@ -1,8 +1,8 @@
 {
     "driveUrl":  "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
     "notes":  "Diario Serie TV a scorrimento continuo verso l\u0027alto, calendari statistiche con caricamento in sovraimpressione e selettore mese, etichette attori/registi integrate nel campo ricerca, scrollbar mobile a scomparsa e nuovo pacchetto Android release.",
+    "apkVersionCode":  16,
     "version":  "15.9.15",
     "apkVersion":  "15.9.15",
-    "apkVersionCode":  16,
     "serverVersion":  "15.9.16"
 }
