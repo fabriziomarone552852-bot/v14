@@ -183,7 +183,8 @@ from backend.core.backup_manager import create_full_database_backup
 freq, ts = os.environ["BKP_FREQ"], os.environ["BKP_TS"]
 with SessionLocal() as db:
     res = create_full_database_backup(db, note=f"Automatico ({freq.capitalize()})", subdir=freq, timestamp_override=ts)
-    print(f"  ✅ JSON creato: {res[\"filename\"]} | {res[\"size_kb\"]} KB | {res[\"tables_count\"]} tabelle | {res[\"total_records\"]} record")
+    fn, kb, tc, tr = res["filename"], res["size_kb"], res["tables_count"], res["total_records"]
+    print(f"  ✅ JSON creato: {fn} | {kb} KB | {tc} tabelle | {tr} record")
 '; then
     abort_local_stage "json_gz" "Creazione backup .json.gz fallita nel container $CONTAINER_NAME" "$DUMP_SIZE" 0 1
 fi

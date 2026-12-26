@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Backup Completo pg_dump, Copia Cifrata Off-Site & Watchdog Ripristino',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Backup notturno potenziato con `pg_dump` completo al 100% (tabelle, indici, trigger, funzioni e sequenze), export `.json.gz` integrale in snapshot coerente `REPEATABLE READ`, conservazione `14` giornalieri / `8` settimanali / `12` mensili con permessi `600`/`700` e copia cifrata `age` su Google Drive.',
       'Avvisi automatici `SYSTEM_ALERT` + Push Android su fallimenti di qualsiasi fase o silenzio oltre `48` ore, guardia anti-anomalia prima della rotazione, controllo mensile automatico di ripristino in PostgreSQL 17 isolato e guida Disaster Recovery passo-passo.',

@@ -169,19 +169,19 @@ SQL
 fi
 
 # 6. Ripristino reale con pg_restore come vita_app (non-superuser!)
+#    --clean --if-exists gestisce `CREATE SCHEMA public` quando presente nel dump prod;
+#    --no-owner --no-privileges evita errori su ACL di ruoli esterni (es. PostGre) assenti nel container isolato.
 echo "  → Esecuzione pg_restore come ruolo non-superuser vita_app..."
-if ! docker exec -e PGPASSWORD=dummy_drill_app "$DRILL_CONTAINER" \
-    pg_restore --no-owner --role=vita_app --exit-on-error \
-    -U vita_app -d vita_restore_check /backup/target.dump >/dev/null 2>&1; then
-    # Fallback diagnostico con output errore visibile
-    ERR_OUT="$(docker exec -e PGPASSWORD=dummy_drill_app "$DRILL_CONTAINER" \
-        pg_restore --no-owner --role=vita_app --exit-on-error \
-        -U vita_app -d vita_restore_check /backup/target.dump 2>&1 | head -n 5)"
+if ! RESTORE_OUT="$(docker exec -e PGPASSWORD=dummy_drill_app "$DRILL_CONTAINER" \
+    pg_restore --clean --if-exists --no-owner --no-privileges --role=vita_app --exit-on-error \
+    -U vita_app -d vita_restore_check /backup/target.dump 2>&1)"; then
+    ERR_OUT="$(printf '%s\n' "$RESTORE_OUT" | head -n 5)"
     fail_drill "pg_restore fallito su $DUMP_BASE: $ERR_OUT" "$DUMP_BASE"
 fi
 
-# Riallinea SELECT per vita_readonly sugli oggetti appena creati
+# Riallinea USAGE/SELECT per vita_readonly sullo schema public e sugli oggetti appena creati
 docker exec -i "$DRILL_CONTAINER" psql -U drill_admin -d vita_restore_check -v ON_ERROR_STOP=1 <<'SQL' >/dev/null
+GRANT USAGE ON SCHEMA public TO vita_readonly;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO vita_readonly;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vita_readonly;
 SQL

@@ -160,14 +160,14 @@ Questo è lo scenario più estremo: casa senza Proxmox e senza NAS, hai solo un 
    (
      export PGPASSWORD='CHANGE_ME_APP_PASSWORD'
      docker exec -e PGPASSWORD vita_pg17 \
-       pg_restore --no-owner --role=vita_app --exit-on-error \
+       pg_restore --clean --if-exists --no-owner --no-privileges --role=vita_app --exit-on-error \
        -U vita_app -d "family-smart" /backup/database.dump
    )
 
    docker exec -i vita_pg17 psql -U PostGre -d "family-smart" -v ON_ERROR_STOP=1 -c \
-     "GRANT SELECT ON ALL TABLES IN SCHEMA public TO vita_readonly; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vita_readonly;"
+     "GRANT USAGE ON SCHEMA public TO vita_readonly; GRANT SELECT ON ALL TABLES IN SCHEMA public TO vita_readonly; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vita_readonly;"
    ```
-   *(Su PowerShell Windows: `$env:PGPASSWORD='CHANGE_ME_APP_PASSWORD'; docker exec -e PGPASSWORD vita_pg17 pg_restore --no-owner --role=vita_app --exit-on-error -U vita_app -d family-smart /backup/database.dump; Remove-Item Env:PGPASSWORD`.)*
+   *(Su PowerShell Windows: `$env:PGPASSWORD='CHANGE_ME_APP_PASSWORD'; docker exec -e PGPASSWORD vita_pg17 pg_restore --clean --if-exists --no-owner --no-privileges --role=vita_app --exit-on-error -U vita_app -d family-smart /backup/database.dump; Remove-Item Env:PGPASSWORD`.)*
 
    **Cosa devi vedere**: il comando termina senza errori (`exit code 0`). Verifica veloce:
    ```bash
@@ -259,7 +259,7 @@ bash verify_backup_restore.sh
 Per confrontare riga per riga (e hash del contenuto, sequenze, indici, vincoli, trigger, funzioni e permessi) il primo `.dump` di produzione contro `family-smart` senza modificare nulla:
 ```bash
 cd /opt/docker-apps/vita
-DUMP_FILE="$(ls -1t backups/daily/backup_vita_*.dump | head -n 1)"
+DUMP_FILE="$(ls -1t /opt/docker-apps/vita/backups/daily/backup_vita_*.dump | head -n 1)"
 
 # 1. Avvia un PG17 temporaneo sulla porta locale 55432 (solo localhost)
 docker run -d --rm --name vita_prod_verify_pg17 -p 127.0.0.1:55432:5432 \
@@ -286,18 +286,17 @@ ALTER DEFAULT PRIVILEGES FOR ROLE vita_app IN SCHEMA public GRANT USAGE, SELECT 
 SQL
 
 docker exec -e PGPASSWORD=dummy_verify_app vita_prod_verify_pg17 \
-  pg_restore --no-owner --role=vita_app --exit-on-error \
+  pg_restore --clean --if-exists --no-owner --no-privileges --role=vita_app --exit-on-error \
   -U vita_app -d family_smart_verify /backup/prod.dump
 
 docker exec -i vita_prod_verify_pg17 psql -U verify_admin -d family_smart_verify -v ON_ERROR_STOP=1 -c \
-  "GRANT SELECT ON ALL TABLES IN SCHEMA public TO vita_readonly; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vita_readonly;"
+  "GRANT USAGE ON SCHEMA public TO vita_readonly; GRANT SELECT ON ALL TABLES IN SCHEMA public TO vita_readonly; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vita_readonly;"
 
 # 3. Confronto 1:1 in SOLA LETTURA contro family-smart (zero password in CLI)
 (
-  set -a; source /opt/vita/.env; set +a
-  export SOURCE_DB_URL="$DATABASE_URL"
+  export SOURCE_DB_URL="$(python3 /opt/docker-apps/vita/scripts/backup_ops_helper.py read-env --file /opt/vita/.env --key DATABASE_URL)"
   export RESTORED_DB_URL="postgresql+psycopg://verify_admin:dummy_verify_admin@127.0.0.1:55432/family_smart_verify"
-  docker run --rm --network host -e SOURCE_DB_URL -e RESTORED_DB_URL \
+  docker run --rm --network host --add-host PostGreSqlFG:192.168.11.15 -e SOURCE_DB_URL -e RESTORED_DB_URL \
     vxame14_backend:latest python -m backend.scripts.verify_restore_parity
 )
 
