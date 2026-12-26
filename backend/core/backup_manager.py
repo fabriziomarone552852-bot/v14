@@ -1,13 +1,16 @@
 """
-Modulo per il Backup e Restore Generale del Database su NAS e/o archiviazione locale.
+Modulo per il Backup e Restore Generale del Database (Proxmox + NAS + archivio JSON portabile).
 
-Caratteristiche:
-- Dump completo in JSON compresso (.json.gz o .zip) di tutte le tabelle del DB secondo l'ordine topologico di SQLAlchemy.
-- Gestione di date, datetime, Decimal, UUID e booleani.
-- Salvataggio automatico nella cartella NAS (/app/backups o BACKUP_STORAGE_DIR).
-- Elenco storico dei backup con metadati (dimensione, data, conteggio record).
-- Restore transazionale atomico con cancellazione ordinata (chiavi esterne rispettate) o merge.
-- Sincronizzazione automatica finale di tutte le sequenze PostgreSQL (sync_all_table_sequences).
+Caratteristiche (aggiornato INFRA-011 / v15.9.17.1):
+- Dump completo in JSON compresso (.json.gz) di TUTTE le tabelle fisiche dello schema `public`
+  (tramite reflection SQLAlchemy: inclusa `alembic_version` e tutte le colonne fisiche reali)
+  in un'unica transazione coerente `REPEATABLE READ` su PostgreSQL.
+- Nessun salto silenzioso su errore: un errore di lettura su qualsiasi tabella fallisce il backup.
+- Scrittura atomica con permessi restrittivi (`0600` file, `0700` cartelle).
+- Supporto completo alle fasce `database`, `daily`, `weekly`, `monthly`.
+- Rotazione sicura confinata ai soli file gestiti `backup_vita_YYYYMMDD_HHMMSS.json.gz`
+  (non tocca mai `pre_v15_9_*.dump`, `conserva_*` o altri file manuali) con guardia anti-svuotamento.
+- Restore transazionale atomico delegato a `backend/core/backup_restore.py`.
 """
 from __future__ import annotations
 
@@ -15,32 +18,59 @@ import gzip
 import json
 import logging
 import os
-import shutil
-from datetime import date, datetime, timezone
+import re
+import tempfile
+from datetime import date, datetime, time as dt_time, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import delete, insert, inspect, select, text
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.core.database import Base
+from backend.core.backup_restore import reflect_all_tables, restore_database_from_json_file
 from backend.core.env import BACKEND_DIR
 from backend.core.models import import_all_models
-from backend.core.sequence_sync import sync_all_table_sequences
 
 logger = logging.getLogger(__name__)
 
-# Assicuriamoci che tutti i modelli siano noti
 import_all_models()
 
 BACKUPS_BASE_DIR = Path(os.environ.get("BACKUP_STORAGE_DIR", str(BACKEND_DIR.parent / "backups")))
 BACKUPS_SYSTEM_DIR = BACKUPS_BASE_DIR / "database"
+BACKUP_SUBDIRS: Tuple[str, ...] = ("database", "daily", "weekly", "monthly")
+MANAGED_JSON_RE = re.compile(r"^backup_vita_\d{8}_\d{6}\.json\.gz$")
+MIN_SIZE_RATIO_GUARD = 0.5
+MIN_PREV_BYTES_FOR_RATIO = 10 * 1024  # 10 KB
+
+
+def _chmod_safe(path: Path, mode: int) -> None:
+    try:
+        os.chmod(path, mode)
+    except OSError:
+        pass
+
+
+def _ensure_private_dir(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    _chmod_safe(path, 0o700)
+
+
+def _read_app_version() -> str:
+    pkg_json = BACKEND_DIR.parent / "frontend" / "package.json"
+    if pkg_json.is_file():
+        try:
+            ver = str(json.loads(pkg_json.read_text(encoding="utf-8")).get("version") or "").strip()
+            if ver:
+                return ver
+        except Exception:
+            pass
+    return "15.9.17.1"
 
 
 def _json_serial(obj: Any) -> Any:
     """Serializzatore custom per tipi non JSON-nativi."""
-    if isinstance(obj, (datetime, date)):
+    if isinstance(obj, (datetime, date, dt_time)):
         return obj.isoformat()
     if isinstance(obj, Decimal):
         return str(obj)
@@ -50,22 +80,16 @@ def _json_serial(obj: Any) -> Any:
 
 
 def find_backup_file(filename: str) -> Optional[Path]:
-    """
-    Cerca in modo sicuro un file di backup per nome all'interno di BACKUPS_BASE_DIR
-    (nelle sottocartelle database, daily, weekly o altrove).
-    Previene categoricamente directory traversal.
-    """
+    """Cerca in modo sicuro un file .json.gz in BACKUPS_BASE_DIR prevenendo directory traversal."""
     clean_name = Path(filename).name
     if not clean_name or clean_name != filename or not clean_name.endswith(".json.gz"):
         return None
 
-    # Controllo rapido nei percorsi standard più frequenti
-    for candidate_dir in (BACKUPS_SYSTEM_DIR, BACKUPS_BASE_DIR / "daily", BACKUPS_BASE_DIR / "weekly", BACKUPS_BASE_DIR):
+    for candidate_dir in [BACKUPS_BASE_DIR / sub for sub in BACKUP_SUBDIRS] + [BACKUPS_BASE_DIR]:
         target = candidate_dir / clean_name
         if target.is_file():
             return target
 
-    # Fallback ricerca ricorsiva controllata
     base_resolved = BACKUPS_BASE_DIR.resolve()
     for p in BACKUPS_BASE_DIR.glob(f"**/{clean_name}"):
         if p.is_file():
@@ -77,31 +101,56 @@ def find_backup_file(filename: str) -> Optional[Path]:
     return None
 
 
-def rotate_backups(subdir: str = "daily", keep: int = 2) -> List[str]:
+def _is_protected_filename(name: str) -> bool:
+    low = name.lower()
+    return low.startswith("pre_v15_9_") or low.startswith("conserva_")
+
+
+def rotate_backups(
+    subdir: str = "daily",
+    keep: int = 14,
+    *,
+    enforce_size_guard: bool = True,
+) -> List[str]:
     """
-    Politica di retention FIFO (max N copie):
-    mantiene solo gli ultimi `keep` file di backup (.json.gz) nella cartella specificata
-    ordinati per data di modifica discendente ed elimina i più obsoleti.
-    Restituisce l'elenco dei nomi di file eliminati.
+    Rotazione sicura FIFO dei soli file gestiti `backup_vita_YYYYMMDD_HHMMSS.json.gz`.
+    Non elimina MAI `pre_v15_9_*`, `conserva_*` o file manuali; blocca su anomalia dimensione.
     """
     target_dir = BACKUPS_BASE_DIR / subdir
     if not target_dir.is_dir():
         return []
 
-    files = sorted(
-        [f for f in target_dir.glob("*.json.gz") if f.is_file()],
+    managed_files = sorted(
+        [
+            f for f in target_dir.iterdir()
+            if f.is_file() and MANAGED_JSON_RE.match(f.name) and not _is_protected_filename(f.name)
+        ],
         key=lambda f: f.stat().st_mtime,
         reverse=True,
     )
-    deleted = []
-    if len(files) > keep:
-        for old_file in files[keep:]:
-            try:
-                old_file.unlink()
-                deleted.append(old_file.name)
-                logger.info("Rotazione backup %s: rimosso file eccedente %s", subdir, old_file.name)
-            except Exception as e:
-                logger.warning("Impossibile eliminare backup eccedente %s: %s", old_file, e)
+    if not managed_files:
+        return []
+
+    if enforce_size_guard:
+        newest_size = managed_files[0].stat().st_size
+        if newest_size <= 0:
+            raise RuntimeError(f"Backup più recente vuoto ({managed_files[0].name}): rotazione bloccata.")
+        if len(managed_files) >= 2:
+            prev_size = managed_files[1].stat().st_size
+            if prev_size >= MIN_PREV_BYTES_FOR_RATIO and newest_size < int(prev_size * MIN_SIZE_RATIO_GUARD):
+                raise RuntimeError(
+                    f"Anomalia dimensione su {managed_files[0].name} ({newest_size} B vs precedente {prev_size} B): "
+                    "rotazione bloccata per preservare i backup validi."
+                )
+
+    deleted: List[str] = []
+    for old_file in managed_files[keep:]:
+        try:
+            old_file.unlink()
+            deleted.append(old_file.name)
+            logger.info("Rotazione backup %s: rimosso file eccedente %s", subdir, old_file.name)
+        except Exception as exc:
+            logger.warning("Impossibile eliminare backup eccedente %s: %s", old_file, exc)
     return deleted
 
 
@@ -109,115 +158,111 @@ def create_full_database_backup(
     db: Session,
     note: Optional[str] = None,
     subdir: Optional[str] = None,
+    timestamp_override: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Estrae tutte le tabelle registrate nel sistema in ordine topologico
-    e salva un file compresso .json.gz nella cartella di destinazione (database, daily, weekly).
-    Crea automaticamente la cartella target se non esiste.
+    Estrae TUTTE le tabelle e colonne fisiche dello schema `public` in transazione coerente
+    `REPEATABLE READ` (su PostgreSQL) e scrive un file `.json.gz` atomico (`chmod 600`).
     """
     target_category = (subdir or "database").strip().lower()
-    target_dir = BACKUPS_BASE_DIR / target_category
-    target_dir.mkdir(parents=True, exist_ok=True)
+    if target_category not in BACKUP_SUBDIRS:
+        raise ValueError(f"Categoria backup non valida: {target_category}")
 
-    timestamp_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    _ensure_private_dir(BACKUPS_BASE_DIR)
+    target_dir = BACKUPS_BASE_DIR / target_category
+    _ensure_private_dir(target_dir)
+
+    timestamp_str = timestamp_override or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     filename = f"backup_vita_{timestamp_str}.json.gz"
     filepath = target_dir / filename
+
+    bind = db.get_bind()
+    dialect_name = getattr(bind.dialect, "name", "")
+    sorted_tables, all_table_names = reflect_all_tables(bind)
 
     tables_data: Dict[str, List[Dict[str, Any]]] = {}
     table_counts: Dict[str, int] = {}
     total_records = 0
 
-    sorted_tables = Base.metadata.sorted_tables
-    inspector = inspect(db.get_bind())
-    existing_db_tables = set(inspector.get_table_names())
+    conn_ctx = (
+        bind.connect().execution_options(isolation_level="REPEATABLE READ", postgresql_readonly=True)
+        if dialect_name == "postgresql"
+        else bind.connect()
+    )
+    with conn_ctx as snap_conn:
+        for table in sorted_tables:
+            tname = table.name
+            rows = snap_conn.execute(select(table)).mappings().all()
+            serialized_rows: List[Dict[str, Any]] = []
+            for row in rows:
+                row_dict: Dict[str, Any] = {}
+                for col_name, val in row.items():
+                    if isinstance(val, (datetime, date, dt_time)):
+                        row_dict[col_name] = val.isoformat()
+                    elif isinstance(val, Decimal):
+                        row_dict[col_name] = str(val)
+                    elif isinstance(val, bytes):
+                        row_dict[col_name] = val.hex()
+                    else:
+                        row_dict[col_name] = val
+                serialized_rows.append(row_dict)
 
-    for table in sorted_tables:
-        tname = table.name
-        if tname not in existing_db_tables:
-            # Tabella non presente nel DB reale, saltala con sicurezza
-            continue
-
-        # Ispeziona le colonne realmente esistenti nella tabella del DB fisico
-        real_cols = {c["name"] for c in inspector.get_columns(tname)}
-        # Seleziona solo le colonne del modello che esistono fisicamente sul database
-        valid_cols = [c for c in table.columns if c.name in real_cols]
-        if not valid_cols:
-            continue
-
-        stmt = select(*valid_cols)
-        try:
-            rows = db.execute(stmt).mappings().all()
-        except Exception as q_exc:
-            logger.warning("Salto backup tabella %s per errore query: %s", tname, q_exc)
-            continue
-
-        serialized_rows = []
-        for r in rows:
-            row_dict = {}
-            for col_name, val in r.items():
-                if isinstance(val, (datetime, date)):
-                    row_dict[col_name] = val.isoformat()
-                elif isinstance(val, Decimal):
-                    row_dict[col_name] = str(val)
-                elif isinstance(val, bytes):
-                    row_dict[col_name] = val.hex()
-                else:
-                    row_dict[col_name] = val
-            serialized_rows.append(row_dict)
-
-        tables_data[tname] = serialized_rows
-        table_counts[tname] = len(serialized_rows)
-        total_records += len(serialized_rows)
-
+            tables_data[tname] = serialized_rows
+            table_counts[tname] = len(serialized_rows)
+            total_records += len(serialized_rows)
 
     metadata = {
         "app": "Vita (Smart Agenda)",
-        "version": "15.4.0",
+        "version": _read_app_version(),
+        "format_version": 2,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "total_records": total_records,
-        "tables_count": len(sorted_tables),
+        "tables_count": len(all_table_names),
         "note": note or "",
         "category": target_category,
         "table_counts": table_counts,
     }
 
-    full_payload = {
-        "metadata": metadata,
-        "data": tables_data,
-    }
+    json_bytes = json.dumps({"metadata": metadata, "data": tables_data}, default=_json_serial, indent=None).encode("utf-8")
 
-    # Scrittura compressa con gzip
-    json_bytes = json.dumps(full_payload, default=_json_serial, indent=None).encode("utf-8")
-    with gzip.open(filepath, "wb") as f:
-        f.write(json_bytes)
+    fd, tmp_name = tempfile.mkstemp(prefix=".tmp_vita_backup_", suffix=".json.gz", dir=str(target_dir))
+    tmp_path = Path(tmp_name)
+    try:
+        os.close(fd)
+        _chmod_safe(tmp_path, 0o600)
+        with gzip.open(tmp_path, "wb") as gz_f:
+            gz_f.write(json_bytes)
+        _chmod_safe(tmp_path, 0o600)
+        os.replace(tmp_path, filepath)
+        _chmod_safe(filepath, 0o600)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
 
     file_size_bytes = filepath.stat().st_size
-    file_size_kb = round(file_size_bytes / 1024, 2)
-
     return {
         "filename": filename,
         "path": str(filepath),
         "category": target_category,
         "created_at": metadata["created_at"],
-        "size_kb": file_size_kb,
+        "size_bytes": file_size_bytes,
+        "size_kb": round(file_size_bytes / 1024, 2),
+        "tables_count": len(all_table_names),
         "total_records": total_records,
         "table_counts": table_counts,
     }
 
 
 def list_database_backups() -> List[Dict[str, Any]]:
-    """
-    Restituisce l'elenco cronologico di tutti i file di backup presenti nelle cartelle di archiviazione
-    (database, daily, weekly), ordinati per data discendente.
-    Garantisce la creazione difensiva di tutte le cartelle se non esistono.
-    """
-    for sub in ("database", "daily", "weekly"):
-        (BACKUPS_BASE_DIR / sub).mkdir(parents=True, exist_ok=True)
+    """Restituisce l'elenco cronologico di tutti i file `.json.gz` (database, daily, weekly, monthly)."""
+    _ensure_private_dir(BACKUPS_BASE_DIR)
+    for sub in BACKUP_SUBDIRS:
+        _ensure_private_dir(BACKUPS_BASE_DIR / sub)
 
-    results = []
-    seen_filenames = set()
+    results: List[Dict[str, Any]] = []
+    seen_filenames: set[str] = set()
 
-    # Esplora ricorsivamente tutti i file .json.gz in BACKUPS_BASE_DIR
     for file_p in BACKUPS_BASE_DIR.glob("**/*.json.gz"):
         if not file_p.is_file() or file_p.name in seen_filenames:
             continue
@@ -226,22 +271,20 @@ def list_database_backups() -> List[Dict[str, Any]]:
         try:
             stat = file_p.stat()
             mod_time = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat()
-            size_kb = round(stat.st_size / 1024, 2)
             category = file_p.parent.name if file_p.parent != BACKUPS_BASE_DIR else "database"
-
-            records_count = None
-            note = None
+            records_count: Optional[int] = None
+            note: Optional[str] = None
             try:
-                with gzip.open(file_p, "rt", encoding="utf-8") as f:
-                    chunk = f.read(4096)
+                with gzip.open(file_p, "rt", encoding="utf-8") as gz_f:
+                    chunk = gz_f.read(8192)
                     meta_start = chunk.find('"metadata":')
-                    if meta_start != -1:
-                        data_parsed = json.loads(chunk + '}}')
-                        if "metadata" in data_parsed:
-                            records_count = data_parsed["metadata"].get("total_records")
-                            note = data_parsed["metadata"].get("note")
-                            if "category" in data_parsed["metadata"]:
-                                category = data_parsed["metadata"]["category"]
+                    data_start = chunk.find('"data":')
+                    if meta_start != -1 and data_start != -1 and data_start > meta_start:
+                        meta_parsed = json.loads(chunk[meta_start + len('"metadata":') : data_start].strip().rstrip(","))
+                        records_count = meta_parsed.get("total_records")
+                        note = meta_parsed.get("note")
+                        if "category" in meta_parsed:
+                            category = meta_parsed["category"]
             except Exception:
                 pass
 
@@ -249,7 +292,7 @@ def list_database_backups() -> List[Dict[str, Any]]:
                 "filename": file_p.name,
                 "category": category,
                 "created_at": mod_time,
-                "size_kb": size_kb,
+                "size_kb": round(stat.st_size / 1024, 2),
                 "total_records": records_count,
                 "note": note,
             })
@@ -261,7 +304,7 @@ def list_database_backups() -> List[Dict[str, Any]]:
 
 
 def delete_database_backup(filename: str) -> bool:
-    """Elimina in modo sicuro un file di backup dalla cartella di archiviazione."""
+    """Elimina in modo sicuro un file di backup `.json.gz`."""
     target = find_backup_file(filename)
     if target and target.is_file():
         target.unlink()
@@ -270,89 +313,5 @@ def delete_database_backup(filename: str) -> bool:
 
 
 def restore_full_database_backup(db: Session, filename: str) -> Dict[str, Any]:
-    """
-    Ripristina il database completo da un file di backup .json.gz (ricercato in modo sicuro).
-    Esegue un'operazione transazionale atomica:
-    1. Legge e convalida il backup.
-    2. Svuota tutte le tabelle in ordine inverso rispetto alle dipendenze (foreign key).
-    3. Reinserisce i dati in ordine diretto.
-    4. Sincronizza tutte le sequenze autoincrement in PostgreSQL.
-    """
-    target = find_backup_file(filename)
-    if not target or not target.is_file():
-        raise FileNotFoundError(f"File di backup '{filename}' non trovato nella directory di archiviazione")
-
-    with gzip.open(target, "rt", encoding="utf-8") as f:
-        full_payload = json.load(f)
-
-    tables_data = full_payload.get("data", {})
-    metadata = full_payload.get("metadata", {})
-
-    sorted_tables = Base.metadata.sorted_tables
-    reversed_tables = list(reversed(sorted_tables))
-
-    restored_counts: Dict[str, int] = {}
-
-    try:
-        # Disabilita temporaneamente i controlli di integrità se postgres o svuota a cascata
-        # Svuotamento in ordine inverso di foreign key
-        for table in reversed_tables:
-            db.execute(delete(table))
-        db.flush()
-
-        # Reinserimento in ordine diretto di dipendenza
-        for table in sorted_tables:
-            tname = table.name
-            rows = tables_data.get(tname, [])
-            if not rows:
-                restored_counts[tname] = 0
-                continue
-
-            # Prepariamo i valori per le colonne
-            table_cols = {col.name: col for col in table.columns}
-            cleaned_rows = []
-
-            for r in rows:
-                row_dict = {}
-                for k, v in r.items():
-                    if k in table_cols:
-                        col_type = str(table_cols[k].type).lower()
-                        if v is not None:
-                            if "date" in col_type or "time" in col_type:
-                                try:
-                                    row_dict[k] = datetime.fromisoformat(v) if "time" in col_type else date.fromisoformat(v)
-                                except Exception:
-                                    row_dict[k] = v
-                            elif "numeric" in col_type or "decimal" in col_type:
-                                row_dict[k] = Decimal(str(v))
-                            else:
-                                row_dict[k] = v
-                        else:
-                            row_dict[k] = None
-                cleaned_rows.append(row_dict)
-
-            # Inserimento a blocchi se molti record
-            batch_size = 500
-            for i in range(0, len(cleaned_rows), batch_size):
-                batch = cleaned_rows[i:i + batch_size]
-                db.execute(insert(table), batch)
-
-            restored_counts[tname] = len(cleaned_rows)
-            db.flush()
-
-        # Sincronizzazione sequenze ID autoincrement
-        synced_sequences = sync_all_table_sequences(db)
-        db.commit()
-
-        return {
-            "status": "success",
-            "message": f"Ripristino completato con successo da {filename}",
-            "restored_tables_count": len(restored_counts),
-            "total_restored_records": sum(restored_counts.values()),
-            "synced_sequences_count": len(synced_sequences),
-            "restored_counts": restored_counts,
-        }
-    except Exception as exc:
-        db.rollback()
-        logger.error("Errore critico durante il ripristino del database: %s", exc, exc_info=True)
-        raise RuntimeError(f"Ripristino fallito: {exc}")
+    """Ripristina i dati del database da `.json.gz` in un'unica transazione atomica."""
+    return restore_database_from_json_file(db, filename, find_backup_file)

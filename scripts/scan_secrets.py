@@ -33,7 +33,8 @@ FORBIDDEN_FILE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("File ambiente .env reale (ammesso solo *.example)", re.compile(r"(?:^|/)\.env(?:\..+)?$", re.IGNORECASE)),
     ("Credenziali firma Android (keystore.properties)", re.compile(r"(?:^|/)keystore\.properties$", re.IGNORECASE)),
     ("Keystore / Certificato privato (*.keystore, *.jks, *.p12, *.pem)", re.compile(r"\.(?:keystore|jks|p12|pem)$", re.IGNORECASE)),
-    ("Dump database (*.dump)", re.compile(r"\.dump$", re.IGNORECASE)),
+    ("Dump database (*.dump) e archivi cifrati (*.age)", re.compile(r"\.(?:dump|age)$", re.IGNORECASE)),
+    ("Configurazione rclone (rclone.conf)", re.compile(r"(?:^|/)rclone\.conf$", re.IGNORECASE)),
     ("Cartella backups/", re.compile(r"^backups/", re.IGNORECASE)),
     (
         "Credenziali JSON private (Firebase / Google OAuth)",
@@ -68,6 +69,7 @@ HIGH_CONFIDENCE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("Google OAuth Client Secret (GOCSPX-...)", re.compile(r"\b(GOCSPX-[A-Za-z0-9_\-]{18,})\b")),
     ("Google API Key (AIzaSy...)", re.compile(r"\b(AIzaSy[A-Za-z0-9_\-]{30,})\b")),
     ("Chiave Privata PEM", re.compile(r"(-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)")),
+    ("Chiave Privata age (AGE-SECRET-KEY-1...)", re.compile(r"\b(AGE-SECRET-KEY-1[A-Z0-9]{40,})\b")),
     ("Token JWT / Bearer hardcoded (eyJhbGci...)", re.compile(r"\b(eyJhbGciOiJIUzI1NiJ9\.[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{10,})\b")),
     ("Token GitHub / AWS / Stripe / Slack", re.compile(r"\b(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|sk_live_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9\-]{20,})\b")),
     ("Password in chiaro su sshpass -p", re.compile(r"sshpass\s+-p\s+['\"]?([^$\s'\"]\S+)['\"]?")),

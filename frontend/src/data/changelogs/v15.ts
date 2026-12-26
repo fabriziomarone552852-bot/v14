@@ -3,11 +3,32 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.17.1',
+    version: '15.9.17.1',
+    date: 'Dicembre 2026',
+    title: 'Backup Completo pg_dump, Copia Cifrata Off-Site & Watchdog Ripristino',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Backup notturno potenziato con `pg_dump` completo al 100% (tabelle, indici, trigger, funzioni e sequenze), export `.json.gz` integrale in snapshot coerente `REPEATABLE READ`, conservazione `14` giornalieri / `8` settimanali / `12` mensili con permessi `600`/`700` e copia cifrata `age` su Google Drive.',
+      'Avvisi automatici `SYSTEM_ALERT` + Push Android su fallimenti di qualsiasi fase o silenzio oltre `48` ore, guardia anti-anomalia prima della rotazione, controllo mensile automatico di ripristino in PostgreSQL 17 isolato e guida Disaster Recovery passo-passo.',
+    ],
+    features: [],
+    improvements: [
+      'Completezza & Integrità Backup (`INFRA-011`): aggiunto `pg_dump --format=custom` con verifica immediata `pg_restore --list` e checksum `.sha256` accanto al `.json.gz` (ora esteso tramite reflection a tutte le `62` tabelle e colonne fisiche inclusa `alembic_version`, senza salti silenziosi e con supporto alla fascia `monthly`).',
+      'Conservazione, Permessi & Copia Off-Site Cifrata: rotazione sicura `14`/`8`/`12` applicata solo dopo verifica del nuovo backup e guardia dimensione anti-svuotamento (preservando sempre i dump manuali `pre_v15_9_*` e `conserva_*`), permessi `600`/`700`, replica indipendente su NAS QNAP e su Google Drive via `rclone` (`scope=drive.file`, eliminazioni solo nel Cestino) con cifratura `age` a chiave pubblica (chiave privata mai sul server) che include database, `uploads/` e bundle cifrato `/opt/vita/.env` + Firebase.',
+      'Monitoraggio & Test Mensile di Ripristino: watchdog giornaliero `09:00 Europe/Rome` nel backend per rilevare oltre `48` ore senza backup riuscito (locale, NAS o off-site), ping opzionale `BACKUP_HEALTHCHECK_URL`, script mensile `verify_backup_restore.sh` su container PostgreSQL 17 effimero isolato e guida completa `docs/DISASTER_RECOVERY_GUIDE.md` valida anche su un computer nuovo senza Proxmox né NAS.',
+    ],
+    fixes: [
+      'Corretta nel ripristino da `.json.gz` la gestione delle chiavi esterne auto-referenziali (`tasks.parent_id`, `users.deleted_by_user_id`) e rimossi i salti silenziosi su errore di tabella in `backup_manager.py`.',
+    ],
+  },
+  {
     id: 'v15.9.17',
     version: '15.9.17',
     date: 'Dicembre 2026',
     title: 'Spesa Scalabile, Pool Prezzi Anonimo, Ricerca Prezzi per Brand & Vista Anno Unificata',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Storico scontrini paginato a cursore con pool comune dei prezzi anonimizzato sul server (mese/anno e zero dati privati sugli acquisti altrui, prezzi conservati anche eliminando articoli/liste e totali di spesa solo personali).',

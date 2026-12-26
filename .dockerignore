@@ -30,6 +30,10 @@ token.json
 scripts/credentials.json
 scripts/token.json
 client_secret*.json
+rclone.conf
+*.age
+*.dump
+backups/
 
 # Frontend artifacts & node_modules
 frontend/node_modules/

@@ -1,71 +1,47 @@
 #!/bin/bash
 # ==========================================================================
-#  Vita (VxAme14) - Script di Backup Automatico (Proxmox + NAS QNAP)
-#  Posizione: /opt/docker-apps/vita/auto_backup.sh
-#
-#  Frequenze ammesse:
-#    bash auto_backup.sh daily   (eseguito ogni notte via cron)
-#    bash auto_backup.sh weekly  (eseguito ogni domenica via cron)
-#
-#  Sicurezza & Affidabilita' (INFRA-003, v15.9.14+):
-#  - Nessuna password hardcoded nello script: configurazione letta da /opt/vita/.env (chmod 600).
-#  - Modalita' predefinita NAS_PROTOCOL='smb' tramite smbclient user-space (nessun mount kernel
-#    richiesto nell'LXC e zero password in ps aux grazie a file auth volatile in /dev/shm),
-#    usando l'utente QNAP NON-admin 'vita_backup' confinato alla sola share 'VitaBackups'.
-#  - Se la replica sul NAS fallisce: la copia locale su Proxmox resta INTATTA, viene registrato
-#    l'errore nel log, viene inviata una notifica permanente SYSTEM_ALERT sulla campanella
-#    agli amministratori e lo script termina con exit code 2.
+#  Vita (VxAme14) - Backup Completo (Proxmox + NAS QNAP + Google Drive Cifrato)
+#  Posizione: /opt/docker-apps/vita/auto_backup.sh  (INFRA-011 / v15.9.17.1)
+#  Frequenze: daily (14, 00:30 UTC) | weekly (8, 01:00 UTC dom) | monthly (12, 01:30 UTC 1° mese)
+#  Garanzie: umask 077 (600/700), pg_dump -Fc + .json.gz + .sha256, rotazione solo DOPO verifica
+#  e guardia dimensione (>=50%), esclusi pre_v15_9_* e conserva_*, NAS e Drive indipendenti,
+#  cifratura age a sola chiave pubblica, rclone scope drive.file con eliminazioni nel Cestino.
 # ==========================================================================
 
+set -u
+umask 077
+
 FREQ="${1:-daily}"
-if [ "$FREQ" != "daily" ] && [ "$FREQ" != "weekly" ]; then
-    echo "⚠️ Frequenza '$FREQ' non valida. Usa 'daily' o 'weekly'."
-    exit 1
-fi
+case "$FREQ" in
+    daily)   KEEP=14 ;;
+    weekly)  KEEP=8  ;;
+    monthly) KEEP=12 ;;
+    *) echo "⚠️ Frequenza '$FREQ' non valida. Usa 'daily', 'weekly' o 'monthly'."; exit 1 ;;
+esac
 
 DEPLOY_DIR="$(cd "$(dirname "$0")" && pwd)"
+HELPER_PY="${VITA_BACKUP_HELPER:-$DEPLOY_DIR/scripts/backup_ops_helper.py}"
 BACKUP_DIR="${VITA_BACKUP_DIR:-$DEPLOY_DIR/backups}"
 TARGET_LOCAL_DIR="$BACKUP_DIR/$FREQ"
+CONFIG_LOCAL_DIR="$BACKUP_DIR/config"
 UPLOADS_DIR="${VITA_UPLOADS_DIR:-$DEPLOY_DIR/uploads}"
 ENV_SECRET_FILE="${VITA_ENV_FILE:-/opt/vita/.env}"
+FIREBASE_SECRET_FILE="${VITA_FIREBASE_FILE:-/opt/vita/firebase-service-account.json}"
 CONTAINER_NAME="${CONTAINER_NAME:-vita_backend}"
+STATUS_FILE="$BACKUP_DIR/.backup_status.json"
+MIN_FREE_MB="${VITA_BACKUP_MIN_FREE_MB:-500}"
 
-read_env_key_safe() {
-    local key="$1"
-    local file_path="$2"
-    if [ ! -f "$file_path" ]; then
-        return 0
-    fi
-    python3 - "$file_path" "$key" <<'PY' 2>/dev/null || true
-import sys
-path, target = sys.argv[1], sys.argv[2]
-with open(path, "r", encoding="utf-8") as fh:
-    for raw in fh:
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, v = line.split("=", 1)
-        if k.strip() != target:
-            continue
-        v = v.strip()
-        if len(v) >= 2 and v[0] == "'" and v[-1] == "'":
-            v = v[1:-1]
-        elif len(v) >= 2 and v[0] == '"' and v[-1] == '"':
-            v = v[1:-1].replace("$$", "$").replace('\\"', '"').replace("\\\\", "\\")
-        sys.stdout.write(v)
-        break
-PY
-}
+[ -f "$HELPER_PY" ] || { echo "❌ Helper non trovato: $HELPER_PY"; exit 1; }
+
+read_env_val() { python3 "$HELPER_PY" read-env --file "$ENV_SECRET_FILE" --key "$1" 2>/dev/null || true; }
 
 if [ -f "$ENV_SECRET_FILE" ]; then
     ENV_PERMS="$(stat -c '%a' "$ENV_SECRET_FILE" 2>/dev/null || true)"
-    if [ "$ENV_PERMS" != "600" ]; then
-        echo "⚠️ [AVVISO SICUREZZA] $ENV_SECRET_FILE ha permessi '$ENV_PERMS' invece di '600'!"
-    fi
-    for var_name in NAS_PROTOCOL NAS_HOST NAS_PORT NAS_SHARE NAS_USER NAS_PASSWORD NAS_BACKUP_DIR NAS_UPLOADS_DIR; do
-        if [ -z "${!var_name:-}" ]; then
-            printf -v "$var_name" '%s' "$(read_env_key_safe "$var_name" "$ENV_SECRET_FILE")"
-        fi
+    [ -n "$ENV_PERMS" ] && [ "$ENV_PERMS" != "600" ] && echo "⚠️ [AVVISO SICUREZZA] $ENV_SECRET_FILE ha permessi '$ENV_PERMS' invece di '600'!"
+    for var_name in DATABASE_URL NAS_PROTOCOL NAS_HOST NAS_PORT NAS_SHARE NAS_USER NAS_PASSWORD \
+        NAS_BACKUP_DIR NAS_UPLOADS_DIR BACKUP_AGE_PUBLIC_KEY_FILE BACKUP_OFFSITE_ENABLED \
+        BACKUP_RCLONE_CONFIG BACKUP_RCLONE_REMOTE BACKUP_HEALTHCHECK_URL; do
+        [ -z "${!var_name:-}" ] && printf -v "$var_name" '%s' "$(read_env_val "$var_name")"
     done
 fi
 
@@ -75,280 +51,299 @@ NAS_PORT="${NAS_PORT:-445}"
 NAS_SHARE="${NAS_SHARE:-VitaBackups}"
 NAS_USER="${NAS_USER:-vita_backup}"
 NAS_PASSWORD="${NAS_PASSWORD:-}"
-NAS_BACKUP_DIR="${NAS_BACKUP_DIR:-/share/CACHEDEV1_DATA/Container/backups/vita}"
-NAS_TARGET_DIR="$NAS_BACKUP_DIR/$FREQ"
-NAS_UPLOADS_DIR="${NAS_UPLOADS_DIR:-/share/CACHEDEV1_DATA/Container/uploads}"
+BACKUP_AGE_PUBLIC_KEY_FILE="${BACKUP_AGE_PUBLIC_KEY_FILE:-/opt/vita/backup.age.pub}"
+BACKUP_OFFSITE_ENABLED="${BACKUP_OFFSITE_ENABLED:-false}"
+BACKUP_RCLONE_CONFIG="${BACKUP_RCLONE_CONFIG:-/opt/vita/rclone.conf}"
+BACKUP_RCLONE_REMOTE="${BACKUP_RCLONE_REMOTE:-vita_gdrive:Vita-Backups-Encrypted}"
+BACKUP_HEALTHCHECK_URL="${BACKUP_HEALTHCHECK_URL:-}"
+PG_IMAGE="${VITA_PG_IMAGE:-postgres:17-alpine}"
 
-NAS_SYNC_FAILED=0
-NAS_FAILURE_REASON=""
+TS="$(date -u '+%Y%m%d_%H%M%S')"
+DUMP_NAME="backup_vita_${TS}.dump"
+JSON_NAME="backup_vita_${TS}.json.gz"
+SHA_NAME="backup_vita_${TS}.sha256"
+DUMP_PATH="$TARGET_LOCAL_DIR/$DUMP_NAME"
+JSON_PATH="$TARGET_LOCAL_DIR/$JSON_NAME"
+SHA_PATH="$TARGET_LOCAL_DIR/$SHA_NAME"
 
-sync_dir_to_smb() {
-    # Sincronizza ricorsivamente local_dir -> //NAS_HOST/NAS_SHARE/<remote_subdir> usando smbclient
-    # con file credenziali volatile in /dev/shm (0600). Se mirror_delete=1, rimuove i file remoti obsoleti.
-    local local_dir="$1"
-    local remote_subdir="$2"
-    local mirror_delete="$3"
+TMP_STAGE_BASE="/dev/shm"
+[ -d "$TMP_STAGE_BASE" ] && [ -w "$TMP_STAGE_BASE" ] || TMP_STAGE_BASE="/tmp"
+STAGE_DIR="$(mktemp -d "$TMP_STAGE_BASE/vita_bkp_stage.XXXXXX")"
+chmod 700 "$STAGE_DIR"
 
-    if ! command -v smbclient >/dev/null 2>&1; then
-        echo "❌ 'smbclient' non installato sull'LXC! Installalo con: apt-get update && apt-get install -y smbclient"
-        return 1
+cleanup_all() {
+    rm -rf "$STAGE_DIR" 2>/dev/null || true
+    unset DATABASE_URL NAS_PASSWORD DB_PG_URI 2>/dev/null || true
+}
+trap cleanup_all EXIT
+
+notify_admin_alert() {
+    docker exec "$CONTAINER_NAME" python -m backend.scripts.notify_backup_failure \
+        --stage "$1" --freq "$FREQ" --reason "$2" \
+        || echo "⚠️ Impossibile inviare notifica SYSTEM_ALERT ($1) dal container."
+}
+
+ping_healthcheck() {
+    if [ -n "$BACKUP_HEALTHCHECK_URL" ] && command -v curl >/dev/null 2>&1; then
+        curl -fsS -m 10 --retry 2 "${BACKUP_HEALTHCHECK_URL%/}${1:-}" >/dev/null 2>&1 || echo "⚠️ Ping healthcheck fallito (${1:-ok})."
     fi
-    if [ -z "$NAS_PASSWORD" ]; then
-        echo "❌ NAS_PASSWORD mancante in $ENV_SECRET_FILE!"
-        return 1
-    fi
+}
 
-    (
-        umask 077
-        TMP_BASE="/dev/shm"
-        [ -d "$TMP_BASE" ] && [ -w "$TMP_BASE" ] || TMP_BASE="/tmp"
-        AUTH_TMP="$(mktemp "$TMP_BASE/vita_smb.XXXXXX")"
-        trap 'rm -f "$AUTH_TMP"' EXIT
-        printf "username=%s\npassword=%s\n" "$NAS_USER" "$NAS_PASSWORD" > "$AUTH_TMP"
+update_status_safe() {
+    local off_en="0"
+    [ "${BACKUP_OFFSITE_ENABLED,,}" = "true" ] || [ "$BACKUP_OFFSITE_ENABLED" = "1" ] && off_en="1"
+    python3 "$HELPER_PY" update-status --file "$STATUS_FILE" --freq "$FREQ" \
+        --local-ok "$1" --nas-status "$2" --offsite-enabled "$off_en" \
+        --offsite-status "$3" --dump-size "$4" --json-size "$5" --last-error "$6" || true
+}
 
-        python3 - "$AUTH_TMP" "$NAS_HOST" "$NAS_PORT" "$NAS_SHARE" "$local_dir" "$remote_subdir" "$mirror_delete" <<'PY'
-import pathlib
-import re
-import subprocess
-import sys
+abort_local_stage() {
+    local stage="$1" msg="$2" dsz="${3:-0}" jsz="${4:-0}" rc="${5:-1}"
+    echo "❌ $msg"
+    update_status_safe "0" "skipped" "skipped" "$dsz" "$jsz" "$msg"
+    notify_admin_alert "$stage" "$msg"
+    ping_healthcheck "/fail"
+    exit "$rc"
+}
 
-auth_file, host, port, share, local_root_s, remote_base_raw, mirror_del_s = sys.argv[1:8]
-local_root = pathlib.Path(local_root_s)
-remote_base = remote_base_raw.strip("/").replace("\\", "/")
-mirror_del = mirror_del_s == "1"
-service = f"//{host}/{share}"
-
-# Formato riga `ls` di smbclient (Samba 4.x, con o senza attributi DOS es. N / A / D / DA):
-# "  filename.ext                       N     7821  Thu Dec 24 08:55:00 2026"
-LS_LINE_RE = re.compile(
-    r"^\s{2}(.+?)\s+(?:([A-Za-z]+)\s+)?(\d+)\s+[A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+[\d\s]\d\s+\d{2}:\d{2}:\d{2}\s+\d{4}\s*$"
-)
-
-def run_smb(cmds: list[str], check: bool = True) -> subprocess.CompletedProcess:
-    joined = "; ".join(cmds)
-    res = subprocess.run(
-        ["smbclient", service, "-p", str(port), "-A", auth_file, "-c", joined],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if check and res.returncode != 0:
-        err = (res.stdout + "\n" + res.stderr).strip()
-        raise RuntimeError(f"smbclient errore: {err}")
-    return res
-
-def ensure_remote_dir(rdir: str) -> None:
-    parts = [p for p in rdir.split("/") if p]
-    cur = ""
-    mk_cmds = []
-    for p in parts:
-        cur = f"{cur}/{p}" if cur else p
-        mk_cmds.append(f'mkdir "{cur}"')
-    if mk_cmds:
-        run_smb(mk_cmds, check=False)
-
-def list_remote_files(rdir: str) -> dict[str, int]:
-    ls_res = run_smb([f'cd "{rdir}"', "ls"], check=True)
-    files: dict[str, int] = {}
-    for line in ls_res.stdout.splitlines():
-        m = LS_LINE_RE.match(line)
-        if not m:
-            continue
-        fname = m.group(1).strip()
-        attrs = m.group(2) or ""
-        fsize = int(m.group(3))
-        if fname in (".", "..") or "D" in attrs.upper():
-            continue
-        files[fname] = fsize
-    return files
-
-# Raccogli tutte le sottocartelle locali (inclusa la radice "")
-subdirs: list[pathlib.Path] = [pathlib.Path(".")]
-for p in sorted(local_root.rglob("*")):
-    if p.is_dir():
-        subdirs.append(p.relative_to(local_root))
-
-total_uploaded = 0
-total_deleted = 0
-total_local = 0
-
-for rel_sub in subdirs:
-    local_dir_cur = local_root if rel_sub == pathlib.Path(".") else (local_root / rel_sub)
-    rel_posix = "" if rel_sub == pathlib.Path(".") else rel_sub.as_posix()
-    remote_dir_cur = f"{remote_base}/{rel_posix}".strip("/")
-
-    local_files = {p.name: p for p in sorted(local_dir_cur.iterdir()) if p.is_file()}
-    if not local_files and not (mirror_del and rel_posix == ""):
-        continue
-
-    ensure_remote_dir(remote_dir_cur)
-    remote_files = list_remote_files(remote_dir_cur)
-    total_local += len(local_files)
-
-    ops: list[str] = []
-    for fname, fpath in local_files.items():
-        if not mirror_del and remote_files.get(fname) == fpath.stat().st_size:
-            continue
-        ops.append(f'put "{fpath}" "{fname}"')
-        total_uploaded += 1
-
-    if mirror_del:
-        for rname in sorted(remote_files.keys()):
-            if rname not in local_files:
-                ops.append(f'del "{rname}"')
-                total_deleted += 1
-
-    header = f'cd "{remote_dir_cur}"'
-    for i in range(0, len(ops), 50):
-        run_smb([header] + ops[i : i + 50], check=True)
-
-print(
-    f"  → SMB //{host}/{share}/{remote_base}: "
-    f"caricati={total_uploaded}, rimossi_obsoleti={total_deleted}, totale_locale={total_local}"
-)
-PY
-    )
+run_smb_helper() {
+    local local_dir="$1" remote_sub="$2" mirror_flag="$3"
+    command -v smbclient >/dev/null 2>&1 || { echo "❌ 'smbclient' non installato sull'LXC."; return 1; }
+    [ -n "$NAS_PASSWORD" ] || { echo "❌ NAS_PASSWORD mancante in $ENV_SECRET_FILE."; return 1; }
+    local auth_tmp="$STAGE_DIR/smb.auth"
+    printf "username=%s\npassword=%s\n" "$NAS_USER" "$NAS_PASSWORD" > "$auth_tmp"
+    chmod 600 "$auth_tmp"
+    local args=(--auth-file "$auth_tmp" --host "$NAS_HOST" --port "$NAS_PORT" --share "$NAS_SHARE" --local-dir "$local_dir" --remote-subdir "$remote_sub")
+    [ "$mirror_flag" = "1" ] && args+=(--mirror-delete)
+    python3 "$HELPER_PY" sync-smb "${args[@]}"
+    local rc=$?
+    rm -f "$auth_tmp"
+    return $rc
 }
 
 echo "==========================================================="
-echo " 🛡️ Avvio Backup Automatico Vita ($FREQ | protocollo NAS: $NAS_PROTOCOL)"
-echo " Data: $(date '+%Y-%m-%d %H:%M:%S')"
-echo " Host: $(hostname)"
+echo " 🛡️ Backup Automatico Vita ($FREQ | keep=$KEEP | NAS=$NAS_PROTOCOL | Off-site=$BACKUP_OFFSITE_ENABLED)"
+echo " Data UTC: $(date -u '+%Y-%m-%d %H:%M:%S UTC') | Host: $(hostname)"
 echo "==========================================================="
 
-# ------------------------------------------------------------------
-# [1/4] Verifica e creazione cartelle locali
-# ------------------------------------------------------------------
+# [1/7] Guardia spazio disco e permessi cartelle (700)
 echo ""
-echo "[1/4] Verifica e creazione cartelle locali..."
-mkdir -p "$TARGET_LOCAL_DIR" "$BACKUP_DIR/database"
-echo "  → Cartella locale pronta: $TARGET_LOCAL_DIR"
+echo "[1/7] Verifica spazio disco (>= ${MIN_FREE_MB} MB) e permessi cartelle (700)..."
+mkdir -p "$BACKUP_DIR" "$TARGET_LOCAL_DIR" "$BACKUP_DIR/database" "$CONFIG_LOCAL_DIR"
+chmod 700 "$BACKUP_DIR" "$TARGET_LOCAL_DIR" "$BACKUP_DIR/database" "$CONFIG_LOCAL_DIR"
 
-# ------------------------------------------------------------------
-# [2/4] Generazione dump nel container backend (solo "family-smart")
-# ------------------------------------------------------------------
+FREE_MB="$(df -Pm "$BACKUP_DIR" | awk 'NR==2 {print $4}')"
+if [ -n "$FREE_MB" ] && [ "$FREE_MB" -lt "$MIN_FREE_MB" ]; then
+    abort_local_stage "disk_space" "Spazio libero su $BACKUP_DIR insufficiente: ${FREE_MB} MB (< ${MIN_FREE_MB} MB)"
+fi
+echo "  → Spazio libero: ${FREE_MB} MB | Cartella: $TARGET_LOCAL_DIR (chmod 700)"
+
+# [2/7] pg_dump completo (-Fc) + verifica immediata pg_restore --list
 echo ""
-echo "[2/4] Esecuzione backup nel container '$CONTAINER_NAME'..."
+echo "[2/7] Esecuzione pg_dump completo (--format=custom)..."
+[ -n "${DATABASE_URL:-}" ] || abort_local_stage "pg_dump" "DATABASE_URL non trovata in $ENV_SECRET_FILE"
 
+DB_PG_URI="${DATABASE_URL/postgresql+psycopg:\/\//postgresql://}"
+DUMP_TMP="$STAGE_DIR/$DUMP_NAME"
+PG_DUMP_OK=0
+if command -v pg_dump >/dev/null 2>&1 && pg_dump --version 2>/dev/null | grep -qE " 1[789]\."; then
+    if PG_URI="$DB_PG_URI" bash -c 'pg_dump --format=custom --compress=6 --no-password --dbname="$PG_URI" --file="$1"' _ "$DUMP_TMP" \
+        && pg_restore --list "$DUMP_TMP" >/dev/null 2>&1; then
+        PG_DUMP_OK=1
+    fi
+else
+    if (
+        export PG_URI="$DB_PG_URI"
+        docker run --rm --network host -e PG_URI -v "$STAGE_DIR:/stage" "$PG_IMAGE" \
+            sh -c 'pg_dump --format=custom --compress=6 --no-password --dbname="$PG_URI" --file="/stage/'"$DUMP_NAME"'" && pg_restore --list "/stage/'"$DUMP_NAME"'" >/dev/null && chmod 600 "/stage/'"$DUMP_NAME"'"'
+    ); then
+        PG_DUMP_OK=1
+    fi
+fi
+[ "$PG_DUMP_OK" -eq 1 ] && [ -s "$DUMP_TMP" ] || abort_local_stage "pg_dump" "pg_dump o verifica pg_restore --list fallita per $DUMP_NAME"
+
+chmod 600 "$DUMP_TMP"
+mv "$DUMP_TMP" "$DUMP_PATH"
+chmod 600 "$DUMP_PATH"
+DUMP_SIZE="$(stat -c '%s' "$DUMP_PATH")"
+echo "  ✅ pg_dump verificato (pg_restore --list OK): $DUMP_NAME ($DUMP_SIZE byte, chmod 600)"
+
+# [3/7] Backup .json.gz completo nel container + .sha256
+echo ""
+echo "[3/7] Generazione copia .json.gz completa (tutte le tabelle/colonne in REPEATABLE READ)..."
 if ! docker ps --filter "name=^${CONTAINER_NAME}$" --filter "status=running" | grep -q "$CONTAINER_NAME"; then
-    echo "❌ [ERRORE CRITICO] Il container '$CONTAINER_NAME' non è in esecuzione!"
-    unset NAS_PASSWORD
-    exit 1
+    rm -f "$DUMP_PATH"
+    abort_local_stage "json_gz" "Container '$CONTAINER_NAME' non in esecuzione"
 fi
 
-if ! docker exec "$CONTAINER_NAME" python -c "
+if ! docker exec -e BKP_FREQ="$FREQ" -e BKP_TS="$TS" "$CONTAINER_NAME" python -c '
+import os
 from backend.core.database import SessionLocal
-from backend.core.backup_manager import create_full_database_backup, rotate_backups
-
-freq = '$FREQ'
+from backend.core.backup_manager import create_full_database_backup
+freq, ts = os.environ["BKP_FREQ"], os.environ["BKP_TS"]
 with SessionLocal() as db:
-    res = create_full_database_backup(db, note=f'Automatico ({freq.capitalize()})', subdir=freq)
-    print(f'✅ Backup locale creato con successo: {res[\"filename\"]}')
-    print(f'   Dimensione: {res[\"size_kb\"]} KB | Record: {res[\"total_records\"]}')
-
-    deleted = rotate_backups(subdir=freq, keep=2)
-    if deleted:
-        print(f'🧹 Rotazione locale (max 2 copie): rimossi vecchi file: {deleted}')
-    else:
-        print('📌 Nessun file locale obsoleto da rimuovere (entro limite di 2 copie).')
-"; then
-    echo "❌ [ERRORE CRITICO] Creazione del backup locale fallita!"
-    unset NAS_PASSWORD
-    exit 1
+    res = create_full_database_backup(db, note=f"Automatico ({freq.capitalize()})", subdir=freq, timestamp_override=ts)
+    print(f"  ✅ JSON creato: {res[\"filename\"]} | {res[\"size_kb\"]} KB | {res[\"tables_count\"]} tabelle | {res[\"total_records\"]} record")
+'; then
+    abort_local_stage "json_gz" "Creazione backup .json.gz fallita nel container $CONTAINER_NAME" "$DUMP_SIZE" 0 1
 fi
 
-# ------------------------------------------------------------------
-# [3/4] Sincronizzazione copia verso il NAS QNAP
-# ------------------------------------------------------------------
-echo ""
-echo "[3/4] Sincronizzazione verso il NAS ($NAS_HOST | utente: $NAS_USER | modalita': $NAS_PROTOCOL)..."
+chmod 600 "$JSON_PATH"
+JSON_SIZE="$(stat -c '%s' "$JSON_PATH")"
+(cd "$TARGET_LOCAL_DIR" && sha256sum "$DUMP_NAME" "$JSON_NAME" > "$SHA_PATH")
+chmod 600 "$SHA_PATH"
 
+# [4/7] Guardia anomalia dimensione PRIMA della rotazione
+echo ""
+echo "[4/7] Controllo anomalia dimensione e rotazione locale sicura (keep=$KEEP)..."
+ANOMALY_MSG=""
+if ! OUT_D="$(python3 "$HELPER_PY" check-size-anomaly --dir "$TARGET_LOCAL_DIR" --file "$DUMP_PATH")"; then
+    ANOMALY_MSG="$OUT_D"
+elif ! OUT_J="$(python3 "$HELPER_PY" check-size-anomaly --dir "$TARGET_LOCAL_DIR" --file "$JSON_PATH")"; then
+    ANOMALY_MSG="$OUT_J"
+fi
+
+if [ -n "$ANOMALY_MSG" ]; then
+    mv "$DUMP_PATH" "${DUMP_PATH}.suspect" 2>/dev/null || true
+    mv "$JSON_PATH" "${JSON_PATH}.suspect" 2>/dev/null || true
+    mv "$SHA_PATH"  "${SHA_PATH}.suspect"  2>/dev/null || true
+    abort_local_stage "size_anomaly" "[ANOMALIA DIMENSIONE] $ANOMALY_MSG" "$DUMP_SIZE" "$JSON_SIZE" 3
+fi
+echo "  → Controllo dimensione OK ($OUT_D)"
+python3 "$HELPER_PY" rotate-local --dir "$TARGET_LOCAL_DIR" --keep "$KEEP"
+
+# [5/7] Cifratura age (sola chiave pubblica) per off-site + bundle segreti (weekly/monthly)
+echo ""
+echo "[5/7] Preparazione archivi cifrati 'age' (sola chiave pubblica sul server)..."
+ENCRYPT_FAILED=0; ENCRYPT_REASON=""
+AGE_DB_FILE="$STAGE_DIR/vita_db_${FREQ}_${TS}.dump.age"
+AGE_UPLOADS_FILE="$STAGE_DIR/vita_uploads_${FREQ}_${TS}.tar.gz.age"
+AGE_CONFIG_NAME="vita_config_${FREQ}_${TS}.tar.gz.age"
+AGE_CONFIG_FILE="$CONFIG_LOCAL_DIR/$AGE_CONFIG_NAME"
+HAS_AGE_DB=0; HAS_AGE_UPLOADS=0; HAS_AGE_CONFIG=0
+OFFSITE_ACTIVE=0
+([ "${BACKUP_OFFSITE_ENABLED,,}" = "true" ] || [ "$BACKUP_OFFSITE_ENABLED" = "1" ]) && OFFSITE_ACTIVE=1
+
+if [ -f "$BACKUP_AGE_PUBLIC_KEY_FILE" ] && command -v age >/dev/null 2>&1; then
+    if age -R "$BACKUP_AGE_PUBLIC_KEY_FILE" -o "$AGE_DB_FILE" "$DUMP_PATH"; then
+        chmod 600 "$AGE_DB_FILE"; HAS_AGE_DB=1
+        echo "  ✅ DB cifrato con age: $(basename "$AGE_DB_FILE") ($(stat -c '%s' "$AGE_DB_FILE") B)"
+    else
+        ENCRYPT_FAILED=1; ENCRYPT_REASON="Cifratura age del dump DB fallita"
+    fi
+
+    if [ "$FREQ" = "weekly" ] || [ "$FREQ" = "monthly" ]; then
+        if [ -d "$UPLOADS_DIR" ]; then
+            if tar -czf - -C "$(dirname "$UPLOADS_DIR")" "$(basename "$UPLOADS_DIR")" \
+                | age -R "$BACKUP_AGE_PUBLIC_KEY_FILE" -o "$AGE_UPLOADS_FILE"; then
+                chmod 600 "$AGE_UPLOADS_FILE"; HAS_AGE_UPLOADS=1
+                echo "  ✅ uploads/ cifrato con age: $(basename "$AGE_UPLOADS_FILE") ($(stat -c '%s' "$AGE_UPLOADS_FILE") B)"
+            else
+                ENCRYPT_FAILED=1; ENCRYPT_REASON="${ENCRYPT_REASON:-Cifratura age di uploads/ fallita}"
+            fi
+        fi
+
+        CFG_WORK="$STAGE_DIR/cfg_bundle"
+        mkdir -p "$CFG_WORK"; chmod 700 "$CFG_WORK"
+        [ -f "$ENV_SECRET_FILE" ] && cp "$ENV_SECRET_FILE" "$CFG_WORK/vita.env"
+        [ -f "$FIREBASE_SECRET_FILE" ] && cp "$FIREBASE_SECRET_FILE" "$CFG_WORK/firebase-service-account.json"
+        [ -f "$DEPLOY_DIR/docker-compose.proxmox.yml" ] && cp "$DEPLOY_DIR/docker-compose.proxmox.yml" "$CFG_WORK/"
+        crontab -l > "$CFG_WORK/crontab.txt" 2>/dev/null || true
+
+        if tar -czf - -C "$CFG_WORK" . | age -R "$BACKUP_AGE_PUBLIC_KEY_FILE" -o "$AGE_CONFIG_FILE"; then
+            chmod 600 "$AGE_CONFIG_FILE"; HAS_AGE_CONFIG=1
+            python3 "$HELPER_PY" rotate-local --dir "$CONFIG_LOCAL_DIR" --keep "$KEEP"
+            echo "  ✅ Bundle segreti cifrato: $AGE_CONFIG_NAME ($(stat -c '%s' "$AGE_CONFIG_FILE") B, mai in chiaro su disco)"
+        else
+            ENCRYPT_FAILED=1; ENCRYPT_REASON="${ENCRYPT_REASON:-Cifratura age del bundle segreti fallita}"
+        fi
+        rm -rf "$CFG_WORK"
+    fi
+elif [ "$OFFSITE_ACTIVE" -eq 1 ]; then
+    ENCRYPT_FAILED=1
+    ENCRYPT_REASON="age non installato o chiave pubblica mancante ($BACKUP_AGE_PUBLIC_KEY_FILE)"
+    echo "❌ [ERRORE CIFRATURA] $ENCRYPT_REASON (proseguo comunque con la replica NAS)."
+else
+    echo "  ℹ️ Cifratura off-site non ancora attivata (BACKUP_OFFSITE_ENABLED=false o chiave pubblica assente)."
+fi
+
+# [6/7] Replica su NAS QNAP (indipendente da Google Drive!)
+echo ""
+echo "[6/7] Replica su NAS QNAP ($NAS_HOST | utente: $NAS_USER | modalita': $NAS_PROTOCOL)..."
+NAS_FAILED=0; NAS_REASON=""
 if [ "$NAS_PROTOCOL" = "smb" ]; then
-    if sync_dir_to_smb "$TARGET_LOCAL_DIR" "vita/$FREQ" "1"; then
-        echo "✅ Sincronizzazione SMB verso //$NAS_HOST/$NAS_SHARE/vita/$FREQ completata"
-    else
-        NAS_SYNC_FAILED=1
-        NAS_FAILURE_REASON="Replica SMB database ($FREQ) verso //$NAS_HOST/$NAS_SHARE non riuscita"
-        echo "❌ [ERRORE REPLICA NAS] $NAS_FAILURE_REASON (la copia locale in $TARGET_LOCAL_DIR è SALVA)."
-    fi
-else
-    if [ -n "$NAS_PASSWORD" ] && command -v sshpass >/dev/null 2>&1; then
-        export SSHPASS="$NAS_PASSWORD"
-        SSH_CMD="sshpass -e ssh -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
-        SCP_CMD="sshpass -e scp -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
-        RSYNC_SSH="sshpass -e ssh -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
-    else
-        SSH_CMD="ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
-        SCP_CMD="scp -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
-        RSYNC_SSH="ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
-    fi
-
-    $SSH_CMD "$NAS_USER@$NAS_HOST" "mkdir -p '$NAS_TARGET_DIR' '$NAS_BACKUP_DIR/database'" 2>/dev/null || true
-    if command -v rsync >/dev/null 2>&1; then
-        if rsync -avz --delete -e "$RSYNC_SSH" "$TARGET_LOCAL_DIR/" "$NAS_USER@$NAS_HOST:$NAS_TARGET_DIR/" 2>/dev/null; then
-            echo "✅ Sincronizzazione rsync SSH verso $NAS_TARGET_DIR completata"
-        else
-            NAS_SYNC_FAILED=1
-            NAS_FAILURE_REASON="Replica SSH/rsync database ($FREQ) verso $NAS_HOST non riuscita"
-            echo "❌ [ERRORE REPLICA NAS] $NAS_FAILURE_REASON (la copia locale in $TARGET_LOCAL_DIR è SALVA)."
+    run_smb_helper "$TARGET_LOCAL_DIR" "vita/$FREQ" "1" || { NAS_FAILED=1; NAS_REASON="Replica SMB database ($FREQ) verso //$NAS_HOST/$NAS_SHARE non riuscita"; }
+    if [ "$FREQ" = "weekly" ] || [ "$FREQ" = "monthly" ]; then
+        if [ -d "$UPLOADS_DIR" ]; then
+            run_smb_helper "$UPLOADS_DIR" "uploads" "0" || { NAS_FAILED=1; NAS_REASON="${NAS_REASON:-Replica SMB uploads verso //$NAS_HOST/$NAS_SHARE non riuscita}"; }
         fi
-    else
-        if $SCP_CMD "$TARGET_LOCAL_DIR/"*.json.gz "$NAS_USER@$NAS_HOST:$NAS_TARGET_DIR/" 2>/dev/null; then
-            echo "✅ Copia remota SCP su NAS completata"
-        else
-            NAS_SYNC_FAILED=1
-            NAS_FAILURE_REASON="Copia SCP database ($FREQ) verso $NAS_HOST non riuscita"
-            echo "❌ [ERRORE REPLICA NAS] $NAS_FAILURE_REASON (la copia locale in $TARGET_LOCAL_DIR è SALVA)."
-        fi
-    fi
-fi
-
-# ------------------------------------------------------------------
-# [4/4] Copia settimanale allegati/immagini (se frequenza weekly)
-# ------------------------------------------------------------------
-if [ "$FREQ" = "weekly" ]; then
-    echo ""
-    echo "[4/4] Sincronizzazione settimanale uploads multimediali verso il NAS..."
-    if [ -d "$UPLOADS_DIR" ]; then
-        if [ "$NAS_PROTOCOL" = "smb" ]; then
-            if sync_dir_to_smb "$UPLOADS_DIR" "uploads" "0"; then
-                echo "✅ Cartella uploads sincronizzata via SMB su //$NAS_HOST/$NAS_SHARE/uploads"
-            else
-                NAS_SYNC_FAILED=1
-                NAS_FAILURE_REASON="${NAS_FAILURE_REASON:-Replica SMB cartella uploads verso //$NAS_HOST/$NAS_SHARE non riuscita}"
-                echo "❌ [ERRORE REPLICA NAS] Sincronizzazione uploads via SMB fallita."
-            fi
-        else
-            $SSH_CMD "$NAS_USER@$NAS_HOST" "mkdir -p '$NAS_UPLOADS_DIR'" 2>/dev/null || true
-            if rsync -avz -e "$RSYNC_SSH" "$UPLOADS_DIR/" "$NAS_USER@$NAS_HOST:$NAS_UPLOADS_DIR/" 2>/dev/null; then
-                echo "✅ Cartella uploads sincronizzata sul NAS con successo"
-            else
-                NAS_SYNC_FAILED=1
-                NAS_FAILURE_REASON="${NAS_FAILURE_REASON:-Replica SSH/rsync cartella uploads non riuscita}"
-                echo "❌ [ERRORE REPLICA NAS] Sincronizzazione uploads verso il NAS fallita."
-            fi
+        if [ "$HAS_AGE_CONFIG" -eq 1 ]; then
+            run_smb_helper "$CONFIG_LOCAL_DIR" "vita/config" "1" || { NAS_FAILED=1; NAS_REASON="${NAS_REASON:-Replica SMB bundle segreti cifrato non riuscita}"; }
         fi
     fi
 else
-    echo ""
-    echo "[4/4] Backup giornaliero completato (la sincronizzazione uploads avviene nel backup settimanale)."
+    NAS_FAILED=1; NAS_REASON="Protocollo NAS '$NAS_PROTOCOL' non supportato (usa NAS_PROTOCOL='smb')"
 fi
+[ "$NAS_FAILED" -eq 0 ] && echo "  ✅ Replica NAS QNAP completata (pre_v15_9_* e conserva_* protetti)." \
+    || echo "❌ [ERRORE NAS] $NAS_REASON (la copia locale è salva; proseguo con Google Drive)."
 
-unset SSHPASS NAS_PASSWORD
-
-if [ "$NAS_SYNC_FAILED" -ne 0 ]; then
-    echo ""
-    echo "⚠️ [ALERT REPLICA NAS] Backup locale salvato in $TARGET_LOCAL_DIR, invio notifica SYSTEM_ALERT agli admin..."
-    docker exec "$CONTAINER_NAME" python -m backend.scripts.notify_backup_failure \
-        --freq "$FREQ" --reason "$NAS_FAILURE_REASON" \
-        || echo "⚠️ Impossibile registrare la notifica SYSTEM_ALERT nel container."
-    echo "==========================================================="
-    echo " ⚠️ Backup ($FREQ) salvato IN LOCALE, ma REPLICA NAS FALLITA alle $(date '+%H:%M:%S') (exit 2)"
-    echo "==========================================================="
-    exit 2
-fi
-
+# [7/7] Copia Off-Site cifrata su Google Drive via rclone (indipendente dal NAS!)
 echo ""
-echo "==========================================================="
-echo " 🎉 Backup ($FREQ) terminato regolarmente alle $(date '+%H:%M:%S')"
-echo "==========================================================="
+echo "[7/7] Copia Off-Site cifrata su Google Drive (rclone, scope drive.file, Cestino attivo)..."
+OFFSITE_FAILED=0; OFFSITE_REASON=""; OFFSITE_STATUS="disabled"
+if [ "$OFFSITE_ACTIVE" -eq 1 ]; then
+    OFFSITE_STATUS="ok"
+    if [ "$ENCRYPT_FAILED" -ne 0 ] || [ "$HAS_AGE_DB" -ne 1 ]; then
+        OFFSITE_FAILED=1; OFFSITE_STATUS="failed"; OFFSITE_REASON="${ENCRYPT_REASON:-Archivio cifrato DB non disponibile}"
+    elif ! command -v rclone >/dev/null 2>&1; then
+        OFFSITE_FAILED=1; OFFSITE_STATUS="failed"; OFFSITE_REASON="rclone non installato sull'LXC"
+    elif [ ! -f "$BACKUP_RCLONE_CONFIG" ]; then
+        OFFSITE_FAILED=1; OFFSITE_STATUS="failed"; OFFSITE_REASON="Configurazione rclone mancante: $BACKUP_RCLONE_CONFIG"
+    else
+        python3 "$HELPER_PY" rclone-upload-rotate --config "$BACKUP_RCLONE_CONFIG" \
+            --remote-dir "$BACKUP_RCLONE_REMOTE/$FREQ" --file "$AGE_DB_FILE" --kind db --freq "$FREQ" --keep "$KEEP" \
+            || { OFFSITE_FAILED=1; OFFSITE_STATUS="failed"; OFFSITE_REASON="Upload/rotazione Drive DB ($FREQ) fallito"; }
+        if [ "$HAS_AGE_UPLOADS" -eq 1 ]; then
+            python3 "$HELPER_PY" rclone-upload-rotate --config "$BACKUP_RCLONE_CONFIG" \
+                --remote-dir "$BACKUP_RCLONE_REMOTE/uploads/$FREQ" --file "$AGE_UPLOADS_FILE" --kind uploads --freq "$FREQ" --keep "$KEEP" \
+                || { OFFSITE_FAILED=1; OFFSITE_STATUS="failed"; OFFSITE_REASON="${OFFSITE_REASON:-Upload/rotazione Drive uploads ($FREQ) fallito}"; }
+        fi
+        if [ "$HAS_AGE_CONFIG" -eq 1 ]; then
+            python3 "$HELPER_PY" rclone-upload-rotate --config "$BACKUP_RCLONE_CONFIG" \
+                --remote-dir "$BACKUP_RCLONE_REMOTE/config" --file "$AGE_CONFIG_FILE" --kind config --freq "$FREQ" --keep "$KEEP" \
+                || { OFFSITE_FAILED=1; OFFSITE_STATUS="failed"; OFFSITE_REASON="${OFFSITE_REASON:-Upload/rotazione Drive config cifrato fallito}"; }
+        fi
+    fi
+    [ "$OFFSITE_FAILED" -eq 0 ] && echo "  ✅ Copia off-site cifrata su Google Drive completata e verificata." \
+        || echo "❌ [ERRORE GOOGLE DRIVE] $OFFSITE_REASON (locale e NAS restano intatti)."
+else
+    echo "  ℹ️ Copia off-site Google Drive disabilitata (imposta BACKUP_OFFSITE_ENABLED='true' dopo il setup guidato)."
+fi
+
+# Chiusura, aggiornamento stato (.backup_status.json), notifiche e healthcheck
+NAS_STATUS="ok"; [ "$NAS_FAILED" -ne 0 ] && NAS_STATUS="failed"
+COMBINED_ERR="$NAS_REASON"
+[ -n "$OFFSITE_REASON" ] && COMBINED_ERR="${COMBINED_ERR:+$COMBINED_ERR | }$OFFSITE_REASON"
+update_status_safe "1" "$NAS_STATUS" "$OFFSITE_STATUS" "$DUMP_SIZE" "$JSON_SIZE" "$COMBINED_ERR"
+
+EXIT_CODE=0
+[ "$NAS_FAILED" -ne 0 ] && { notify_admin_alert "nas" "$NAS_REASON"; EXIT_CODE=2; }
+if [ "$OFFSITE_FAILED" -ne 0 ]; then
+    [ "$ENCRYPT_FAILED" -ne 0 ] && notify_admin_alert "encrypt" "$OFFSITE_REASON" || notify_admin_alert "offsite" "$OFFSITE_REASON"
+    EXIT_CODE=2
+fi
+
+if [ "$EXIT_CODE" -eq 0 ]; then
+    ping_healthcheck ""
+    echo ""
+    echo "==========================================================="
+    echo " 🎉 Backup ($FREQ) completato e verificato alle $(date -u '+%H:%M:%S UTC')"
+    echo "==========================================================="
+else
+    ping_healthcheck "/fail"
+    echo ""
+    echo "==========================================================="
+    echo " ⚠️ Backup ($FREQ) salvato IN LOCALE ma con errori remoti (exit $EXIT_CODE)"
+    echo "==========================================================="
+fi
+exit "$EXIT_CODE"

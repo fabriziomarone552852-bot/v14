@@ -54,7 +54,7 @@ export const AdminDatabaseBackupsCard: React.FC<AdminDatabaseBackupsCardProps> =
           <div>
             <h4 className="text-sm font-bold text-slate-900">Backup & Restore Generale Database (Server Proxmox & NAS)</h4>
             <p className="text-xs text-slate-500 mt-0.5">
-              Copia di sicurezza globale compressa (<code className="text-slate-700 font-mono">.json.gz</code>) di tutte le tabelle. Archiviazione locale su Proxmox con replica automatica sul NAS (giornaliera e settimanale, max 2 copie) e ripristino istantaneo.
+              Copia di sicurezza globale compressa (<code className="text-slate-700 font-mono">.json.gz</code>, affiancata da <code className="text-slate-700 font-mono">pg_dump</code> notturno). Archiviazione locale su Proxmox con replica NAS e off-site cifrata (14 giornalieri, 8 settimanali, 12 mensili).
             </p>
           </div>
         </div>
@@ -166,7 +166,7 @@ export const AdminDatabaseBackupsCard: React.FC<AdminDatabaseBackupsCardProps> =
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="bg-slate-50/80 px-4 py-2.5 border-b border-slate-100 flex items-center justify-between text-xs font-bold text-slate-700">
           <span>Archivio Backup su Server ({backups.length})</span>
-          <span className="text-[11px] text-slate-400 font-normal">Posizione server: /app/backups (database, daily, weekly)</span>
+          <span className="text-[11px] text-slate-400 font-normal">Posizione server: /app/backups (database, daily, weekly, monthly)</span>
         </div>
 
         {backups.length === 0 ? (
@@ -191,6 +191,11 @@ export const AdminDatabaseBackupsCard: React.FC<AdminDatabaseBackupsCardProps> =
                     {b.category === 'weekly' && (
                       <span className="font-sans px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 text-[10px] font-bold border border-purple-100">
                         📅 Settimanale
+                      </span>
+                    )}
+                    {b.category === 'monthly' && (
+                      <span className="font-sans px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 text-[10px] font-bold border border-amber-200">
+                        📆 Mensile
                       </span>
                     )}
                     {(!b.category || b.category === 'database') && (

@@ -1,8 +1,8 @@
 {
-    "driveUrl":  "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
-    "notes":  "Storico prezzi spesa paginato con pool comune anonimo, ricerca e confronto prezzi per marca nel dettaglio prodotto, azioni multiple rapide sulle liste, vista Agenda Anno istantanea e bug fix",
-    "version":  "15.9.17",
-    "apkVersion":  "15.9.17",
-    "apkVersionCode":  17,
-    "serverVersion":  "15.9.17"
+    "driveUrl": "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
+    "notes": "Sistema backup potenziato con pg_dump completo, copia cifrata off-site su Google Drive, avvisi oltre 48 ore, controllo mensile automatico di ripristino e bug fix",
+    "version": "15.9.17",
+    "apkVersion": "15.9.17",
+    "apkVersionCode": 17,
+    "serverVersion": "15.9.17.1"
 }

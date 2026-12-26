@@ -132,23 +132,48 @@ bash deploy_proxmox.sh
 
 ---
 
-## 🛡️ 8. Strategia & Pianificazione Backup Automatici (Proxmox + NAS QNAP)
+## 🛡️ 8. Strategia & Pianificazione Backup Automatici (Proxmox + NAS QNAP + Google Drive Cifrato)
 
-Per garantire la massima sicurezza dei dati (principio 3-2-1), l'infrastruttura include lo script automatizzato `auto_backup.sh`:
-- **Backup Giornaliero (`daily`)**: eseguito ogni notte, genera il dump compresso (`.json.gz`) dell'intero DB in locale (`./backups/daily/`) e lo replica istantaneamente sul NAS QNAP (`/share/CACHEDEV1_DATA/Container/backups/vita/daily/`).
-- **Backup Settimanale (`weekly`)**: eseguito ogni domenica notte, genera il dump in `./backups/weekly/`, lo replica sul NAS e sincronizza in modo incrementale anche la cartella immagini/allegati `uploads/`.
-- **Politica di Retention (Max 2 copie)**: sia per il giornaliero che per il settimanale vengono conservati unicamente il backup corrente e quello precedente (FIFO), rimuovendo automaticamente i file più vecchi per non saturare lo spazio.
-- **Creazione Difensiva delle Cartelle**: lo script crea preventivamente con `mkdir -p` sia le cartelle locali su Proxmox che quelle remote sul NAS prima di avviare il salvataggio o la sincronizzazione.
+Per garantire la massima sicurezza dei dati (strategia **3-2-1 cifrata**, `INFRA-011` / `v15.9.17.1`), l'infrastruttura include `auto_backup.sh` (affiancato da `scripts/backup_ops_helper.py` e `scripts/backup_remote_sync.py`) e il controllo mensile `verify_backup_restore.sh`:
+- **Doppio formato completo**: ogni esecuzione crea sia **`pg_dump --format=custom`** (`.dump`, 100% del database: tutte le 62 tabelle inclusa `alembic_version`, 250 indici, 10 trigger, 10 funzioni e 55 sequenze, verificato subito con `pg_restore --list`) sia **`.json.gz`** (tutte le 62 tabelle/colonne in transazione `REPEATABLE READ`) + impronte **`.sha256`**.
+- **Conservazione (Locale + NAS QNAP + Google Drive)**:
+  - **`daily`**: **14** copie (solo DB);
+  - **`weekly`**: **8** copie (DB + `uploads/` + bundle cifrato `.age` con `/opt/vita/.env`, Firebase, `docker-compose.proxmox.yml`, `crontab`);
+  - **`monthly`**: **12** copie (DB + `uploads/` + bundle segreti cifrato `.age`).
+- **Sicurezza, permessi & guardia rotazione**:
+  - `umask 077`, cartelle `chmod 700`, file `chmod 600`.
+  - La rotazione elimina i vecchi file **solo dopo** verifica integrità e controllo dimensione (`>= 50%` del backup buono precedente), **senza mai toccare** file manuali/storici come `pre_v15_9_*.dump` o `conserva_*`.
+  - NAS QNAP (`smbclient`, utente dedicato `vita_backup`) e Google Drive (`rclone` con client OAuth dedicato `scope=drive.file`, eliminazioni **solo nel Cestino** `--drive-use-trash=true`, archivi cifrati con **`age`** a sola chiave pubblica `/opt/vita/backup.age.pub`, chiave privata MAI sul server) operano in modo **indipendente**: se fallisce uno, l'altro prosegue.
+- **Avvisi & Controllo Mensile**:
+  - Notifica permanente `SYSTEM_ALERT` + Push Android su fallimento di qualsiasi fase e **watchdog `> 48 ore`** nel backend (`09:00 Europe/Rome`) + ping opzionale `BACKUP_HEALTHCHECK_URL`.
+  - `verify_backup_restore.sh` ripristina ogni mese l'ultimo `.dump` in un container `postgres:17-alpine` effimero isolato (`--network none`) verificando tabelle, righe, trigger, funzioni e permessi `vita_app`/`vita_readonly`.
+  - Per la ripartenza da zero (anche su un computer nuovo senza Proxmox né NAS), fare riferimento a **[`docs/DISASTER_RECOVERY_GUIDE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/DISASTER_RECOVERY_GUIDE.md)**.
 
-### Configurazione su `crontab` dell'LXC Proxmox (`192.168.11.14`):
+### Configurazione su `crontab` dell'LXC Proxmox (`192.168.11.14` — server in **UTC**)
+
+> ⏰ **Verifica fuso orario**: l'LXC lavora in **UTC**, mentre il controllo notturno Serie TV (`series_progress_jobs.py`) gira alle **`04:15 Europe/Rome`** (`03:15 UTC` d'inverno CET / `02:15 UTC` d'estate CEST). Gli orari sotto garantiscono **zero sovrapposizioni** sia con ora solare sia con ora legale:
+
+| Attività | `cron` (UTC) | Ora italiana (Inverno CET / Estate CEST) |
+| :--- | :--- | :--- |
+| Backup giornaliero (`14` copie) | `30 0 * * *` (`00:30 UTC`) | **`01:30`** inverno / **`02:30`** estate |
+| Backup settimanale + `uploads` + segreti (`8` copie) | `0 1 * * 0` (`01:00 UTC` dom) | **`02:00`** inverno / **`03:00`** estate |
+| Backup mensile + `uploads` + segreti (`12` copie) | `30 1 1 * *` (`01:30 UTC` 1° mese) | **`02:30`** inverno / **`03:30`** estate |
+| Controllo Serie TV *(automatico nel backend)* | *`04:15 Europe/Rome`* | **`04:15`** tutto l'anno (`03:15`/`02:15 UTC`) |
+| Controllo mensile ripristino PG17 isolato | `0 4 2 * *` (`04:00 UTC` 2 mese) | **`05:00`** inverno / **`06:00`** estate |
+
 ```bash
 crontab -e
 ```
-Aggiungere le due righe seguenti:
 ```cron
-# Backup Giornaliero Vita (ogni notte alle 03:00) + replica NAS (max 2 copie)
-0 3 * * * /opt/docker-apps/vita/auto_backup.sh daily >> /var/log/vita_backup.log 2>&1
+# Backup Giornaliero Vita (00:30 UTC = 01:30 inverno / 02:30 estate, 14 copie)
+30 0 * * * /opt/docker-apps/vita/auto_backup.sh daily >> /var/log/vita_backup.log 2>&1
 
-# Backup Settimanale Vita + uploads (ogni domenica alle 03:30) + replica NAS (max 2 copie)
-30 3 * * 0 /opt/docker-apps/vita/auto_backup.sh weekly >> /var/log/vita_backup.log 2>&1
+# Backup Settimanale Vita + uploads + bundle segreti cifrato (dom 01:00 UTC = 02:00/03:00, 8 copie)
+0 1 * * 0 /opt/docker-apps/vita/auto_backup.sh weekly >> /var/log/vita_backup.log 2>&1
+
+# Backup Mensile Vita + uploads + bundle segreti cifrato (1° mese 01:30 UTC = 02:30/03:30, 12 copie)
+30 1 1 * * /opt/docker-apps/vita/auto_backup.sh monthly >> /var/log/vita_backup.log 2>&1
+
+# Controllo automatico mensile di ripristinabilita' su PG17 isolato (2 del mese 04:00 UTC = 05:00/06:00)
+0 4 2 * * /opt/docker-apps/vita/verify_backup_restore.sh >> /var/log/vita_restore_drill.log 2>&1
 ```

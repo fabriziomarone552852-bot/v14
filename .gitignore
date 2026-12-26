@@ -111,4 +111,6 @@ keystore.properties
 **/keystore.properties
 !**/keystore.properties.example
 *.dump
+*.age
+rclone.conf
 backups/
