@@ -7,18 +7,25 @@ from sqlalchemy import and_, or_, func, extract
 from sqlalchemy.orm import Session, selectinload, with_loader_criteria
 
 from backend.core.settings import get_settings
+from backend.domains.bingo.models import BingoEntry
+from backend.domains.bingo import repository as bingo_repo
 from backend.domains.categories.models import UserCategory
 from backend.domains.countdowns.models import Countdown
 from backend.domains.events.models import Event
 from backend.domains.events.recurrence import expand_events_for_range
 from backend.domains.events.service import populate_category_name as populate_event_category_name
 from backend.domains.habits.models import Habit, HabitLog, HabitPeriod
+from backend.domains.habits import habits_repository as habits_repo
 from backend.domains.planning.models import DailyEntry
+from backend.domains.planning import repository as planning_repo
 from backend.domains.shopping.models import ShoppingList, ShoppingListItem
 from backend.domains.tasks.models import Task
+from backend.domains.tasks import repository as tasks_repo
 from backend.domains.tasks.service import populate_category_name as populate_task_category_name
 from backend.domains.monthly_entries.models import MonthlyEntry
 from backend.domains.monthly_entries.repository import list_entries as get_monthly_entries
+from backend.domains.yearly_entries.models import YearlyEntry
+from backend.domains.yearly_entries import repository as yearly_entries_repo
 
 UTC = timezone.utc
 _settings = get_settings()
@@ -60,42 +67,39 @@ class MonthReviewBundle:
     tasks_completed: int = 0
     tasks_total: int = 0
 
-def _recent_task_threshold() -> datetime:
-    return datetime.now(UTC) - timedelta(days=DEFAULT_COMPLETED_TASK_LOOKBACK_DAYS)
+
+@dataclass
+class YearSyncBundle:
+    entries: list[YearlyEntry] = field(default_factory=list)
+    bingo: list[BingoEntry] = field(default_factory=list)
+    events: list = field(default_factory=list)
+    tasks: list[Task] = field(default_factory=list)
+    daily_entries: list[DailyEntry] = field(default_factory=list)
+    habits: list[Habit] = field(default_factory=list)
+
+
+def _recent_task_threshold(now_utc: datetime | None = None) -> datetime:
+    return tasks_repo.recent_completed_task_cutoff_utc(
+        DEFAULT_COMPLETED_TASK_LOOKBACK_DAYS, now_utc=now_utc
+    )
 
 
 def get_recent_tasks(db: Session, user_id: int) -> list[Task]:
-    tasks = (
-        db.query(Task)
-        .filter(Task.user_id == user_id)
-        .filter(
-            or_(
-                Task.fatto.is_(False),
-                and_(Task.fatto.is_(True), Task.data_fatto >= _recent_task_threshold()),
-            )
-        )
-        .options(selectinload(Task.category), selectinload(Task.subtasks))
-        .all()
-    )
+    tasks = tasks_repo.list_active(db, user_id, DEFAULT_COMPLETED_TASK_LOOKBACK_DAYS)
     populate_task_category_name(tasks)
     return tasks
 
 
-def get_expanded_events(db: Session, user_id: int, start_date: date, end_date: date) -> list[Event]:
+def get_expanded_events(db: Session, user_id: int, start_date: date, end_date: date) -> list:
     events = (
         db.query(Event)
         .filter(Event.user_id == user_id)
         .options(selectinload(Event.category))
+        .order_by(Event.data_inizio.asc())
         .all()
     )
     populate_event_category_name(events)
-    expanded = expand_events_for_range(events, start_date, end_date)
-    expanded.sort(
-        key=lambda event: event.data_inizio.astimezone(UTC).replace(tzinfo=None)
-        if event.data_inizio.tzinfo
-        else event.data_inizio
-    )
-    return expanded
+    return expand_events_for_range(events, start_date, end_date)
 
 
 def get_categories(db: Session, user_id: int) -> list[UserCategory]:
@@ -314,4 +318,36 @@ def build_month_review_bundle(
         weekly_negative_events=weekly_en,
         tasks_completed=tasks_completed,
         tasks_total=tasks_total,
+    )
+
+
+def build_year_bundle(db: Session, user_id: int, year: int) -> YearSyncBundle:
+    start_date = date(year, 1, 1)
+    end_date = date(year, 12, 31)
+    entries = yearly_entries_repo.list_entries(db, user_id=user_id, year=year)
+    bingo_items = sorted(
+        bingo_repo.list_entries(db, user_id=user_id, year=year),
+        key=lambda b: (b.posizione if b.posizione is not None else b.id, b.id),
+    )
+    events = get_expanded_events(db, user_id, start_date, end_date)
+    tasks = get_recent_tasks(db, user_id)
+    pixel_entries = planning_repo.list_for_user(
+        db=db,
+        user_id=user_id,
+        start_date=start_date,
+        end_date=end_date,
+        tipo="PX",
+    )
+    habits = habits_repo.list_habits(
+        db,
+        user_id,
+        _settings.default_habit_log_lookback_days,
+    )
+    return YearSyncBundle(
+        entries=entries,
+        bingo=bingo_items,
+        events=events,
+        tasks=tasks,
+        daily_entries=pixel_entries,
+        habits=habits,
     )

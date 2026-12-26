@@ -6,12 +6,12 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     id: 'v15.9.17',
     version: '15.9.17',
     date: 'Dicembre 2026',
-    title: 'Spesa Scalabile, Pool Prezzi Comune Anonimo & Storico Prezzi Indipendente dalle Liste',
+    title: 'Spesa Scalabile, Pool Prezzi Comune Anonimo, Storico Indipendente & Vista Anno Unificata',
     isLatest: true,
     published: false,
     highlights: [
       'Storico scontrini paginato a cursore con pool comune dei prezzi anonimizzato sul server (mese/anno e zero dati privati sugli acquisti altrui, totali di spesa solo personali e vista completa riservata agli Admin).',
-      'Prezzi conservati nello storico anche quando si eliminano articoli, liste o gruppi, e azioni multiple (elimina, sposta e copia per differenza) in un\'unica richiesta atomica.',
+      'Prezzi conservati nello storico anche eliminando articoli/liste/gruppi, azioni multiple per differenza in un\'unica richiesta e Vista Agenda Anno unificata (`1` sola chiamata con cambio anno rapido e caricamento in sovraimpressione).',
     ],
     features: [
       'Pool Prezzi Comune & Privacy Server-Side: tutti gli utenti consultano i prezzi rilevati sull\'app, ma per gli acquisti altrui il server espone solo prodotto, marca, negozio, prezzo, quantità, unità, offerta e mese/anno (`MM/AAAA`), proteggendo acquirente, giorno esatto, note e nomi liste (mentre gli acquisti propri e delle liste condivise restano completi).',
@@ -21,9 +21,10 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     improvements: [
       'Storico Scontrini & Prezzi Scalabili (`PERF-003`): nuovo endpoint paginato a cursore cifrato `GET /shopping/inventory-batches/paged` (con chiavi `HKDF-SHA256` dedicate, ID anonimi biunivoci senza collisioni e ripartenza automatica dalla prima pagina se un cursore scade), filtri anti-deduzione, ordinamenti e totali personali SQL lato server, riepiloghi prezzi `1:1` per prodotto, rimozione dei `lazy="selectin"` a cascata ed esclusione dello storico scontrini da IndexedDB.',
       'Eliminazione Multipla & Outbox Offline: eliminazione di più articoli in una sola richiesta atomica e idempotente (conservando i prezzi già registrati nello storico e ripristinando eventuali spunte offline pendenti se il server rifiuta l\'operazione).',
+      'Vista Agenda Anno Unificata (`PERF-004`, Desktop e Mobile): nuovo endpoint `GET /sync/year` che sostituisce le 18 chiamate simultanee all\'apertura con una singola richiesta cancellabile, precaricamento differito degli anni adiacenti e caricamento con `"Riprova"` in sovraimpressione senza spostamenti durante i cambi rapidi d\'anno.',
     ],
     fixes: [
-      'Impedita qualsiasi modifica o eliminazione di rilevazioni di prezzo appartenenti ad altri utenti non condivisi, separati i totali di spesa personali dal pool prezzi comune e corretto il calcolo degli "Scontrini di oggi" con la data italiana `Europe/Rome` lato server.',
+      'Impedita qualsiasi modifica o eliminazione di rilevazioni di prezzo appartenenti ad altri utenti non condivisi, separati i totali di spesa personali dal pool prezzi comune e allineati all\'ora italiana `Europe/Rome` sia gli "Scontrini di oggi" sia la finestra di 90 giorni dei task completati.',
     ],
   },
   {

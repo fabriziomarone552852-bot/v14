@@ -1,15 +1,26 @@
 // frontend/src/hooks/useAgendaYear.ts
 import { useEffect } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
-import { yearlyEntriesApi } from '@/api/yearlyEntriesApi';
-import { bingoApi } from '@/api/bingoApi';
+import {
+  useWatchCalendarLoadGuard,
+  type WatchCalendarLoadIssueReason,
+} from '@/hooks/trackers/useWatchCalendarLoadGuard';
 import type { DbYearlyEntry, DbBingoEntry } from '@/types/yearlyentries';
 import type { DbEvent } from '@/types/events';
 import type { DbTask } from '@/types/tasks';
 import type { DailyEntry } from '@/types/dailyentries';
 import type { Habit } from '@/types/habits';
-import { getHabits } from '@/api/habitsApi';
+
+export interface SyncYearApiPayload {
+  year: number;
+  entries?: DbYearlyEntry[];
+  bingo?: DbBingoEntry[];
+  events?: DbEvent[];
+  tasks?: DbTask[];
+  daily_entries?: DailyEntry[];
+  habits?: Habit[];
+}
 
 export interface SyncYearResponse {
   year: number;
@@ -21,71 +32,131 @@ export interface SyncYearResponse {
   habits: Habit[];
 }
 
-export const fetchYearData = async (year: number): Promise<SyncYearResponse> => {
-  const startStr = `${year}-01-01`;
-  const endStr = `${year}-12-31`;
+const YEAR_SYNC_STALE_TIME_MS = 5 * 60 * 1000;
+const YEAR_SYNC_GC_TIME_MS = 30 * 60 * 1000;
+const ADJACENT_PREFETCH_IDLE_DELAY_MS = 150;
 
-  const [entries, bingoRaw, eventsRaw, tasksRaw, dailyEntriesRaw, habitsRaw] = await Promise.all([
-    yearlyEntriesApi.getAll(year),
-    bingoApi.getAll(year),
-    api.get<{ items?: DbEvent[] } | DbEvent[]>(`/events?start_date=${startStr}&end_date=${endStr}`),
-    api.get<{ items?: DbTask[] } | DbTask[]>('/tasks'),
-    api.get<DailyEntry[]>(`/daily-entries?start_date=${startStr}&end_date=${endStr}`),
-    getHabits(),
-  ]);
+export function getYearSyncLoadIssueMessage(
+  reason: WatchCalendarLoadIssueReason | null
+): string | null {
+  if (reason === 'error') {
+    return "Impossibile caricare i dati dell'anno selezionato.";
+  }
+  if (reason === 'paused') {
+    return "Connessione in attesa. Tocca Riprova per caricare l'anno.";
+  }
+  if (reason === 'timeout') {
+    return "Il caricamento dell'anno sta impiegando più del previsto.";
+  }
+  return null;
+}
 
-  const events = Array.isArray(eventsRaw) ? eventsRaw : (eventsRaw?.items ?? []);
-  const tasks = Array.isArray(tasksRaw) ? tasksRaw : (tasksRaw?.items ?? []);
-  const bingo = (bingoRaw || []).sort((a, b) => (a.posizione ?? a.id) - (b.posizione ?? b.id));
-  const dailyEntries = Array.isArray(dailyEntriesRaw) ? dailyEntriesRaw.filter(e => e.tipo === 'PX') : [];
-  const habits = Array.isArray(habitsRaw) ? habitsRaw : [];
+export const fetchYearData = async (
+  year: number,
+  signal?: AbortSignal
+): Promise<SyncYearResponse> => {
+  const raw = await api.get<SyncYearApiPayload>(`/sync/year?year=${year}`, { signal });
+  if (!raw) {
+    throw new Error(`Impossibile caricare i dati dell'anno ${year}`);
+  }
+
+  const bingo = Array.isArray(raw.bingo)
+    ? [...raw.bingo].sort((a, b) => (a.posizione ?? a.id) - (b.posizione ?? b.id))
+    : [];
+  const dailyEntries = Array.isArray(raw.daily_entries)
+    ? raw.daily_entries.filter((e) => e.tipo === 'PX')
+    : [];
 
   return {
-    year,
-    entries: entries || [],
-    bingo: bingo || [],
-    events: events || [],
-    tasks: tasks || [],
+    year: typeof raw.year === 'number' ? raw.year : year,
+    entries: Array.isArray(raw.entries) ? raw.entries : [],
+    bingo,
+    events: Array.isArray(raw.events) ? raw.events : [],
+    tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
     dailyEntries,
-    habits,
+    habits: Array.isArray(raw.habits) ? raw.habits : [],
   };
 };
 
-export const useAgendaYear = (year: number) => {
-  const queryClient = useQueryClient();
-  const queryKey = ['yearSync', year];
+export const getYearSyncQueryOptions = (year: number) => ({
+  queryKey: ['yearSync', year] as const,
+  queryFn: ({ signal }: { signal: AbortSignal }) => fetchYearData(year, signal),
+  staleTime: YEAR_SYNC_STALE_TIME_MS,
+  gcTime: YEAR_SYNC_GC_TIME_MS,
+});
 
-  // 1. QUERY UNIFICATA DELL'ANNO (Esattamente come monthSync, weekSync e daySync)
-  const { data: yearData, isLoading, isError } = useQuery<SyncYearResponse>({
+export function resolveVisibleYearData(
+  rawYearData: SyncYearResponse | undefined,
+  selectedYear: number
+): SyncYearResponse | undefined {
+  return rawYearData && rawYearData.year === selectedYear ? rawYearData : undefined;
+}
+
+export function prefetchAdjacentYears(queryClient: QueryClient, year: number): void {
+  const nextYear = year + 1;
+  const prevYear = year - 1;
+
+  void queryClient.prefetchQuery(getYearSyncQueryOptions(nextYear));
+  void queryClient.prefetchQuery(getYearSyncQueryOptions(prevYear));
+}
+
+export interface UseAgendaYearOptions {
+  slowTimeoutMs?: number;
+  idleStallTimeoutMs?: number;
+}
+
+export const useAgendaYear = (year: number, options?: UseAgendaYearOptions) => {
+  const queryClient = useQueryClient();
+  const queryOptions = getYearSyncQueryOptions(year);
+  const queryKey = queryOptions.queryKey;
+
+  const {
+    data: rawYearData,
+    isPending,
+    isFetching,
+    isSuccess,
+    isError,
+    fetchStatus,
+    refetch,
+  } = useQuery<SyncYearResponse>(queryOptions);
+
+  // Garantisce che anche cambiando anno velocemente siano esposti solo i dati dell'anno selezionato
+  const yearData = resolveVisibleYearData(rawYearData, year);
+
+  const loadGuard = useWatchCalendarLoadGuard({
+    enabled: true,
     queryKey,
-    queryFn: () => fetchYearData(year),
-    staleTime: 5 * 60 * 1000,
-    gcTime: 30 * 60 * 1000,
-    placeholderData: (previousData) => previousData,
+    isPending: isPending || yearData === undefined,
+    isFetching,
+    isPlaceholderData: false,
+    isError,
+    isPaused: fetchStatus === 'paused',
+    refetch,
+    slowTimeoutMs: options?.slowTimeoutMs,
+    idleStallTimeoutMs: options?.idleStallTimeoutMs,
   });
 
-  // 2. PREFETCHING DEGLI ANNI ADIACENTI (Mazzo di Carte in RAM)
+  // Prefetch differito di year + 1 e year - 1 SOLO dopo il completamento dell'anno a schermo
   useEffect(() => {
-    const nextYear = year + 1;
-    const prevYear = year - 1;
+    if (!isSuccess || isFetching || !yearData) return;
 
-    queryClient.prefetchQuery({
-      queryKey: ['yearSync', nextYear],
-      queryFn: () => fetchYearData(nextYear),
-      staleTime: 5 * 60 * 1000,
-    });
+    const timerId = setTimeout(() => {
+      prefetchAdjacentYears(queryClient, year);
+    }, ADJACENT_PREFETCH_IDLE_DELAY_MS);
 
-    queryClient.prefetchQuery({
-      queryKey: ['yearSync', prevYear],
-      queryFn: () => fetchYearData(prevYear),
-      staleTime: 5 * 60 * 1000,
-    });
-  }, [year, queryClient]);
+    return () => {
+      clearTimeout(timerId);
+    };
+  }, [year, isSuccess, isFetching, yearData, queryClient]);
 
   return {
     yearData,
-    isLoading,
+    isLoading: loadGuard.isLoading,
     isError,
+    hasLoadIssue: loadGuard.hasLoadIssue,
+    loadIssueReason: loadGuard.loadIssueReason,
+    loadIssueMessage: getYearSyncLoadIssueMessage(loadGuard.loadIssueReason),
+    retryYear: loadGuard.retryMonth,
     queryKey,
   };
 };

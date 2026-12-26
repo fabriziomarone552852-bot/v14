@@ -1,6 +1,7 @@
 """Repository del dominio Tasks — solo accesso ai dati."""
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy import and_, or_, select
@@ -9,13 +10,41 @@ from sqlalchemy.orm import Session, selectinload
 from backend.domains.tasks.models import Task
 from backend.domains.users.models import User
 
+ROME_TZ = ZoneInfo("Europe/Rome")
+
+
+def recent_completed_task_cutoff_utc(
+    lookback_days: int = 90,
+    *,
+    now_utc: Optional[datetime] = None,
+) -> datetime:
+    """
+    Calcola in UTC la mezzanotte italiana (`00:00:00 Europe/Rome`, ora legale inclusa)
+    di `oggi_roma - lookback_days` giorni (zero `AT TIME ZONE` in SQL).
+    """
+    ref_utc = now_utc if now_utc is not None else datetime.now(timezone.utc)
+    if ref_utc.tzinfo is None:
+        ref_utc = ref_utc.replace(tzinfo=timezone.utc)
+    rome_today = ref_utc.astimezone(ROME_TZ).date()
+    cutoff_day = rome_today - timedelta(days=lookback_days)
+    rome_midnight = datetime(
+        cutoff_day.year, cutoff_day.month, cutoff_day.day, 0, 0, 0, tzinfo=ROME_TZ
+    )
+    return rome_midnight.astimezone(timezone.utc)
+
 
 def _with_relations(query):
     return query.options(selectinload(Task.category), selectinload(Task.subtasks))
 
 
-def list_active(db: Session, user_id: int, lookback_days: int = 90) -> List[Task]:
-    threshold = datetime.now(timezone.utc) - timedelta(days=lookback_days)
+def list_active(
+    db: Session,
+    user_id: int,
+    lookback_days: int = 90,
+    *,
+    now_utc: Optional[datetime] = None,
+) -> List[Task]:
+    threshold = recent_completed_task_cutoff_utc(lookback_days, now_utc=now_utc)
     query = (
         db.query(Task)
         .filter(Task.user_id == user_id)

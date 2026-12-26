@@ -48,6 +48,7 @@ export const MobileYearCalendarSlide: React.FC<MobileYearCalendarSlideProps> = (
     >
       {/* OBIETTIVO E PRIORITÀ ANNUALI COMPATTI A CHIPS */}
       <MobileGoalsAndPrioritiesChips
+        key={`mobile-year-goals-${year}`}
         goalText={goalText}
         priorities={priorities}
         onSaveGoal={onSaveGoal}

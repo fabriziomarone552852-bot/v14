@@ -1,26 +1,22 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import { useDay } from '@/context/DayContext';
 import { useYearPageLogic } from '@/hooks/uiYear/useYearPageLogic';
 import { SharedAgendaHeader } from '@/components/shared/SharedAgendaHeader';
 import { GoalsAndPrioritiesPanel } from '@/components/shared/GoalsAndPrioritiesPanel';
 import YearCalendar from '@/components/year/YearCalendar';
 import YearResolutionsColumn from '@/components/year/YearResolutionsColumn';
+import YearSyncLoadOverlay from '@/components/year/YearSyncLoadOverlay';
 import MiniBingoCard from '@/components/year/MiniBingoCard';
 import BingoModal from '@/components/year/BingoModal';
 import { YearReviewModal } from '@/components/year/review/YearReviewModal';
 
-import PageLoadingState from '@/components/shared/feedback/PageLoadingState';
-import PageErrorState from '@/components/shared/feedback/PageErrorState';
-import { LOADING_MESSAGES, ERROR_MESSAGES } from '@/data/loadingMessages';
-
 const YearPage: React.FC = () => {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const { changeDate } = useDay();
   const { state, handlers, nav, apiData, highlights, bingo, review } = useYearPageLogic();
   const [isBingoModalOpen, setIsBingoModalOpen] = useState(false);
+  const isBusyOrBlocked = state.isLoading || state.hasLoadIssue;
 
   const handleMonthClick = (yr: number, monthIndex: number) => {
     const d = new Date(yr, monthIndex, 1);
@@ -34,15 +30,6 @@ const YearPage: React.FC = () => {
     changeDate(new Date(y, m - 1, d));
     navigate('/giorno', { state: { selectedDate: dateStr } });
   };
-
-  // Caricamento iniziale e gestione errori uniformata a MonthPage, WeekPage e DayPage
-  if (state.isLoading && !state.yearData) {
-    return <PageLoadingState messages={LOADING_MESSAGES.year} />;
-  }
-
-  if (state.isError && !state.yearData) {
-    return <PageErrorState message={ERROR_MESSAGES.year} onRetry={() => queryClient.refetchQueries()} />;
-  }
 
   return (
     <div className="flex flex-col gap-4 max-w-[1600px] mx-auto min-h-full xl:h-full xl:overflow-hidden relative">
@@ -63,7 +50,11 @@ const YearPage: React.FC = () => {
           onOpenReview={review.openReview}
         />
         
-        <div className="flex-1 max-w-[1200px]">
+        <div
+          className={`flex-1 max-w-[1200px] transition-opacity duration-150 ${
+            isBusyOrBlocked ? 'opacity-55 pointer-events-none' : ''
+          }`}
+        >
           <GoalsAndPrioritiesPanel
             goalTitle="Obiettivo dell'Anno"
             placeholder="Qual è il tuo obiettivo per quest'anno?"
@@ -86,46 +77,58 @@ const YearPage: React.FC = () => {
         </div>
       </div>
 
-      {/* DUE COLONNE PRINCIPALI:
-          SINISTRA: Mini Bingo centrato in alto, Buoni Propositi sotto (colonna ridotta)
-          DESTRA: Calendario dell'anno in grande e fixato alla pagina
-      */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 min-h-0">
-        
-        {/* SPAZIO DI SINISTRA */}
-        <div className="lg:col-span-4 xl:col-span-3 flex flex-col gap-4 h-full min-h-0">
-          {/* Mini preview del Bingo CENTRATO */}
-          <div className="flex justify-center w-full shrink-0">
-            <MiniBingoCard
-              cells={bingo.cells}
-              onOpenModal={() => setIsBingoModalOpen(true)}
-            />
+      {/* DUE COLONNE PRINCIPALI CON CARICAMENTO / "RIPROVA" IN SOVRAIMPRESSIONE (0px layout shift) */}
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          className={`grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 min-h-0 transition-opacity duration-150 ${
+            isBusyOrBlocked ? 'opacity-55 pointer-events-none' : ''
+          }`}
+        >
+          {/* SPAZIO DI SINISTRA */}
+          <div className="lg:col-span-4 xl:col-span-3 flex flex-col gap-4 h-full min-h-0">
+            {/* Mini preview del Bingo CENTRATO */}
+            <div className="flex justify-center w-full shrink-0">
+              <MiniBingoCard
+                cells={bingo.cells}
+                onOpenModal={() => setIsBingoModalOpen(true)}
+              />
+            </div>
+
+            {/* Sotto il bingo: Solo i Buoni Propositi */}
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <YearResolutionsColumn
+                propositi={apiData.entries.propositi}
+                onAdd={apiData.entries.handleAddProposito}
+                onUpdate={apiData.entries.handleUpdateProposito}
+                onDelete={apiData.entries.handleDeleteProposito}
+              />
+            </div>
           </div>
 
-          {/* Sotto il bingo: Solo i Buoni Propositi */}
-          <div className="flex-1 min-h-0 overflow-hidden">
-            <YearResolutionsColumn
-              propositi={apiData.entries.propositi}
-              onAdd={apiData.entries.handleAddProposito}
-              onUpdate={apiData.entries.handleUpdateProposito}
-              onDelete={apiData.entries.handleDeleteProposito}
+          {/* SPAZIO DI DESTRA: Calendario dell'anno espanso */}
+          <div className="lg:col-span-8 xl:col-span-9 flex flex-col h-full min-h-0">
+            <YearCalendar
+              year={state.selectedYear}
+              events={highlights.events}
+              tasks={highlights.tasks}
+              taskDays={highlights.taskDays}
+              eventDays={highlights.eventDays}
+              highlightedDays={highlights.highlightedDays}
+              onDayClick={handleDayClick}
+              onMonthClick={handleMonthClick}
             />
           </div>
         </div>
 
-        {/* SPAZIO DI DESTRA: Calendario dell'anno espanso */}
-        <div className="lg:col-span-8 xl:col-span-9 flex flex-col h-full min-h-0">
-          <YearCalendar
-            year={state.selectedYear}
-            events={highlights.events}
-            tasks={highlights.tasks}
-            taskDays={highlights.taskDays}
-            eventDays={highlights.eventDays}
-            highlightedDays={highlights.highlightedDays}
-            onDayClick={handleDayClick}
-            onMonthClick={handleMonthClick}
-          />
-        </div>
+        <YearSyncLoadOverlay
+          isLoading={state.isLoading}
+          hasLoadIssue={state.hasLoadIssue}
+          loadIssueMessage={state.loadIssueMessage}
+          onRetry={() => {
+            void handlers.handleRetryYear();
+          }}
+          testIdPrefix="desktop-year"
+        />
       </div>
 
       {/* MODAL BINGO CARD INTERATTIVA */}

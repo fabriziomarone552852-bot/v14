@@ -5,7 +5,13 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from backend.domains.sync import repository, mappers
-from backend.domains.sync.schemas import SyncDayResponse, SyncWeekResponse, SyncMonthResponse, MonthReviewResponse
+from backend.domains.sync.schemas import (
+    MonthReviewResponse,
+    SyncDayResponse,
+    SyncMonthResponse,
+    SyncWeekResponse,
+    SyncYearResponse,
+)
 from backend.domains.users.models import User
 
 
@@ -27,3 +33,8 @@ def get_month_sync(db: Session, current_user: User, start_date: date, end_date: 
 def get_month_review(db: Session, current_user: User, year: int, month: int) -> MonthReviewResponse:
     bundle = repository.build_month_review_bundle(db, current_user.id, year, month)
     return mappers.to_month_review_response(bundle, year, month)
+
+
+def get_year_sync(db: Session, current_user: User, year: int) -> SyncYearResponse:
+    bundle = repository.build_year_bundle(db, current_user.id, year)
+    return mappers.to_year_response(bundle, year)

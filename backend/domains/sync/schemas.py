@@ -6,6 +6,7 @@ from typing import Optional, List
 from pydantic import Field, BaseModel
 
 from backend.core.schemas import ORMBaseModel
+from backend.domains.bingo.schemas import BingoEntryResponse
 from backend.domains.categories.schemas import CategoryResponse
 from backend.domains.countdowns.schemas import CountdownResponse
 from backend.domains.events.schemas import EventResponse
@@ -14,6 +15,7 @@ from backend.domains.planning.schemas import DailyEntryResponse
 from backend.domains.shopping.schemas import ShoppingListResponse
 from backend.domains.tasks.schemas import TaskResponse
 from backend.domains.monthly_entries.schemas import MonthlyEntryResponse
+from backend.domains.yearly_entries.schemas import YearlyEntryResponse
 
 class SyncDayResponse(ORMBaseModel):
     data_riferimento: date
@@ -58,4 +60,16 @@ class MonthReviewResponse(ORMBaseModel):
     tasks_completed: int = 0
     tasks_total: int = 0
 
+
+class SyncYearResponse(ORMBaseModel):
+    year: int
+    entries: List[YearlyEntryResponse] = Field(default_factory=list)
+    bingo: List[BingoEntryResponse] = Field(default_factory=list)
+    events: List[EventResponse] = Field(default_factory=list)
+    tasks: List[TaskResponse] = Field(default_factory=list)
+    daily_entries: List[DailyEntryResponse] = Field(default_factory=list)
+    habits: List[HabitResponse] = Field(default_factory=list)
+
+
 SyncMonthResponse.model_rebuild()
+SyncYearResponse.model_rebuild()

@@ -18,6 +18,8 @@ export interface UseYearPageLogicResult {
     isCurrentYear: boolean;
     isLoading: boolean;
     isError: boolean;
+    hasLoadIssue: boolean;
+    loadIssueMessage: string | null;
     yearData: SyncYearResponse | undefined;
     activeSidebarTab: YearSidebarTab;
     setActiveSidebarTab: (tab: YearSidebarTab) => void;
@@ -37,6 +39,7 @@ export interface UseYearPageLogicResult {
     handleNextYear: () => void;
     handleResetCurrentYear: () => void;
     handleSelectYear: (year: number) => void;
+    handleRetryYear: () => Promise<void>;
   };
   highlights: ReturnType<typeof useYearHighlights>;
   review: ReturnType<typeof useYearReview>;
@@ -72,6 +75,8 @@ export const useYearPageLogic = (): UseYearPageLogicResult => {
       isCurrentYear: nav.isCurrentYear,
       isLoading: agendaYear.isLoading,
       isError: agendaYear.isError,
+      hasLoadIssue: agendaYear.hasLoadIssue,
+      loadIssueMessage: agendaYear.loadIssueMessage,
       yearData: agendaYear.yearData,
       activeSidebarTab,
       setActiveSidebarTab,
@@ -123,6 +128,7 @@ export const useYearPageLogic = (): UseYearPageLogicResult => {
       handleNextYear: nav.handleNextYear,
       handleResetCurrentYear: nav.handleResetCurrentYear,
       handleSelectYear: nav.setSelectedYear,
+      handleRetryYear: agendaYear.retryYear,
     },
     highlights,
     review,

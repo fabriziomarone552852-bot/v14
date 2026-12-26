@@ -11,10 +11,11 @@ from backend.core import deps
 from backend.domains.users.models import User
 from backend.domains.sync import service
 from backend.domains.sync.schemas import (
-    SyncDayResponse,
-    SyncWeekResponse,
-    SyncMonthResponse,
     MonthReviewResponse,
+    SyncDayResponse,
+    SyncMonthResponse,
+    SyncWeekResponse,
+    SyncYearResponse,
 )
 
 router = APIRouter(prefix="/sync", tags=["sync"])
@@ -72,3 +73,17 @@ def get_month_review(
     habits con log, eventi settimanali, statistiche task.
     """
     return service.get_month_review(db, current_user, year, month)
+
+
+@router.get("/year", response_model=SyncYearResponse)
+def get_year_sync(
+    year: int = Query(..., ge=1900, le=2200),
+    current_user: User = Depends(deps.get_current_app_user),
+    db: Session = Depends(deps.get_db),
+):
+    """
+    Endpoint aggregato per la vista Anno (`PERF-004`):
+    yearly_entries, bingo, events espansi, tasks recenti (90gg `Europe/Rome`),
+    daily_entries filtrati su `tipo='PX'` in SQL e habits con log recenti.
+    """
+    return service.get_year_sync(db, current_user, year)

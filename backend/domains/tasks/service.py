@@ -140,7 +140,8 @@ def create_task(db: Session, current_user: User, task_in: schemas.TaskCreate) ->
 
 
 def list_tasks(db: Session, current_user: User) -> schemas.PaginatedTasks:
-    results = repo.list_active(db, current_user.id, _COMPLETED_LOOKBACK_DAYS)
+    lookback_days = settings.default_completed_task_lookback_days
+    results = repo.list_active(db, current_user.id, lookback_days)
     populate_category_name(results)
     total = len(results)
     return schemas.PaginatedTasks(

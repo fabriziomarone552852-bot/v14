@@ -2,16 +2,30 @@ from __future__ import annotations
 
 from datetime import date
 
+from backend.domains.bingo.schemas import BingoEntryResponse
 from backend.domains.categories.schemas import CategoryResponse
 from backend.domains.countdowns.schemas import CountdownResponse
 from backend.domains.events.schemas import EventResponse
 from backend.domains.habits.schemas import HabitResponse
 from backend.domains.planning.schemas import DailyEntryResponse
 from backend.domains.shopping.schemas import ShoppingListResponse
-from backend.domains.sync.repository import DaySyncBundle, MonthSyncBundle, WeekSyncBundle, MonthReviewBundle
-from backend.domains.sync.schemas import SyncDayResponse, SyncMonthResponse, SyncWeekResponse, MonthReviewResponse
+from backend.domains.sync.repository import (
+    DaySyncBundle,
+    MonthReviewBundle,
+    MonthSyncBundle,
+    WeekSyncBundle,
+    YearSyncBundle,
+)
+from backend.domains.sync.schemas import (
+    MonthReviewResponse,
+    SyncDayResponse,
+    SyncMonthResponse,
+    SyncWeekResponse,
+    SyncYearResponse,
+)
 from backend.domains.tasks.schemas import TaskResponse
 from backend.domains.monthly_entries.schemas import MonthlyEntryResponse
+from backend.domains.yearly_entries.schemas import YearlyEntryResponse
 
 DAY_OBJECTIVE_TYPES = {"OD"}
 DAY_PRIORITY_TYPES = {"PD"}
@@ -104,4 +118,16 @@ def to_month_review_response(bundle: MonthReviewBundle, year: int, month: int) -
         weekly_negative_events=_daily_entries_to_response(bundle.weekly_negative_events),
         tasks_completed=bundle.tasks_completed,
         tasks_total=bundle.tasks_total,
+    )
+
+
+def to_year_response(bundle: YearSyncBundle, year: int) -> SyncYearResponse:
+    return SyncYearResponse(
+        year=year,
+        entries=[YearlyEntryResponse.model_validate(x) for x in bundle.entries],
+        bingo=[BingoEntryResponse.model_validate(x) for x in bundle.bingo],
+        events=[EventResponse.model_validate(x) for x in bundle.events],
+        tasks=[TaskResponse.model_validate(x) for x in bundle.tasks],
+        daily_entries=_daily_entries_to_response(bundle.daily_entries),
+        habits=[HabitResponse.model_validate(x) for x in bundle.habits],
     )
