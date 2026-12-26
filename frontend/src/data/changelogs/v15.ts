@@ -3,11 +3,27 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.18',
+    version: '15.9.18',
+    date: 'Dicembre 2026',
+    title: 'Privacy & Permessi — Giudizi Marche Personali, Catalogo Protetto & Notifiche Blindate',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Giudizi sulle marche della Spesa ora strettamente personali per ogni utente: ognuno vede e modifica solo il proprio pollice e il proprio testo personale, anche dai dispositivi con versioni precedenti.',
+    ],
+    features: [],
+    improvements: [
+      'Giudizi Marche Personali (`PRIV-001`): introdotta la tabella dedicata `shopping_user_brand_judgments` con vincolo di unicita\' per utente/prodotto/marca e protezione fail-closed su catalogo prodotti, dettaglio prezzi, liste e unione prodotti.',
+    ],
+    fixes: [],
+  },
+  {
     id: 'v15.9.17.1',
     version: '15.9.17.1',
     date: 'Dicembre 2026',
     title: 'Backup Completo pg_dump, Copia Cifrata Off-Site & Watchdog Ripristino',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Backup notturno potenziato con `pg_dump` completo al 100% (tabelle, indici, trigger, funzioni e sequenze), export `.json.gz` integrale in snapshot coerente `REPEATABLE READ`, conservazione `14` giornalieri / `8` settimanali / `12` mensili con permessi `600`/`700` e copia cifrata `age` su Google Drive.',

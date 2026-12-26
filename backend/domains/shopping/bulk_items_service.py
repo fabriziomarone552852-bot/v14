@@ -16,6 +16,7 @@ from typing import List, Literal
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from backend.domains.shopping import brand_judgment_service
 from backend.domains.shopping import repository as repo
 from backend.domains.shopping.models.lists import ShoppingList, ShoppingListItem
 from backend.domains.shopping.schemas.bulk_and_paged import (
@@ -336,6 +337,9 @@ def bulk_move_or_copy_items(
         )
         by_eid = {it.id: it for it in fetched}
         loaded_results = [by_eid[eid] for eid in result_entity_ids if eid in by_eid]
+        brand_judgment_service.attach_user_brand_judgments_to_items(
+            db, loaded_results, current_user.id
+        )
 
     response = ShoppingItemsBulkMoveOrCopyResponse(
         action=action,

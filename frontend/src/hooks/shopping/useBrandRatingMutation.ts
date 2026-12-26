@@ -6,6 +6,7 @@ import {
   shoppingQueryKeys,
 } from '@/api/shoppingApi';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
+import { getBrandJudgmentForDisplay } from '@/utils/shoppingBrandPreference';
 import type {
   ProductPriceInsightsResult,
   ShoppingListItem,
@@ -73,6 +74,9 @@ export function useBrandRatingMutation() {
 
       const normProd = productName.trim().toLowerCase();
       const normBrand = brandName.trim().toLowerCase();
+      const parsedOptimistic = getBrandJudgmentForDisplay({ notes });
+      const optimisticSentiment = parsedOptimistic?.sentiment ?? null;
+      const optimisticComment = parsedOptimistic?.comment || null;
 
       // 1. Aggiorna istantaneamente il catalogo prodotti in RAM
       queryClient.setQueriesData<ShoppingProductOption[]>(
@@ -93,7 +97,14 @@ export function useBrandRatingMutation() {
 
             if (foundIdx >= 0) {
               const nextLinks = existingLinks.map((pb, idx) =>
-                idx === foundIdx ? { ...pb, notes } : pb
+                idx === foundIdx
+                  ? {
+                      ...pb,
+                      notes,
+                      sentiment: optimisticSentiment,
+                      comment: optimisticComment,
+                    }
+                  : pb
               );
               return { ...prod, productBrands: nextLinks };
             }
@@ -107,6 +118,8 @@ export function useBrandRatingMutation() {
                   productId: prod.id,
                   brandId: brandId ?? 0,
                   notes,
+                  sentiment: optimisticSentiment,
+                  comment: optimisticComment,
                   brand: {
                     id: brandId ?? 0,
                     nameNormalized: brandName.trim(),
@@ -167,7 +180,14 @@ export function useBrandRatingMutation() {
               const matchesBrand =
                 (brandId && group.brandId === brandId) ||
                 group.brandName.trim().toLowerCase() === normBrand;
-              return matchesBrand ? { ...group, brandNotes: notes } : group;
+              return matchesBrand
+                ? {
+                    ...group,
+                    brandNotes: notes,
+                    brandSentiment: optimisticSentiment,
+                    brandComment: optimisticComment,
+                  }
+                : group;
             }),
           };
         }

@@ -8,7 +8,7 @@ from datetime import datetime
 from decimal import Decimal, ROUND_DOWN
 from typing import List, Optional
 
-from pydantic import Field, computed_field, field_validator
+from pydantic import Field, computed_field, field_validator, model_validator
 
 from backend.core.schemas import ORMBaseModel, StrictBaseModel
 from .inventory import InventoryBatchResponse
@@ -180,6 +180,20 @@ class _ShoppingProductBrandLiteResponse(ORMBaseModel):
     brand_id: int
     notes: Optional[str] = None
     brand: Optional[_ShoppingSupplierLiteResponse] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _extract_personal_judgment_only(cls, data: object) -> object:
+        """Fail-closed: espone in `brand_notes` solo il giudizio personale dell'utente corrente."""
+        if isinstance(data, dict):
+            return data
+        return {
+            "id": getattr(data, "id"),
+            "product_id": getattr(data, "product_id"),
+            "brand_id": getattr(data, "brand_id"),
+            "notes": getattr(data, "user_brand_notes", None),
+            "brand": getattr(data, "brand", None),
+        }
 
 
 class _ShoppingProductLiteResponse(ORMBaseModel):

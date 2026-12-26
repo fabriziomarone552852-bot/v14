@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.core.database import Base
@@ -147,6 +147,76 @@ class ShoppingProductBrand(Base):
         return (
             f"<ShoppingProductBrand id={self.id} product_id={self.product_id} "
             f"brand_id={self.brand_id} notes={self.notes!r}>"
+        )
+
+
+class ShoppingUserBrandJudgment(Base):
+    """Giudizio personale per utente su una marca di un prodotto (solo pollice + testo personale).
+
+    Sostituisce la vecchia colonna globale `shopping_product_brands.notes` (conservata per
+    compatibilita' Expand/Contract con i rollback ma non piu' letta ne' scritta).
+    """
+
+    __tablename__ = "shopping_user_brand_judgments"
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "product_id", "brand_id", name="uq_shopping_user_brand_judgment"),
+        CheckConstraint(
+            "sentiment IN ('positive', 'negative', 'neutral')",
+            name="ck_shopping_user_brand_judgments_sentiment",
+        ),
+        Index("ix_shopping_user_brand_judgments_user_product", "user_id", "product_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+
+    user_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    product_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("shopping_products.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    brand_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("shopping_suppliers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    sentiment: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="neutral",
+        server_default="neutral",
+    )
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    updated_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    user: Mapped["User"] = relationship("User")
+    product: Mapped["ShoppingProduct"] = relationship("ShoppingProduct")
+    brand: Mapped["ShoppingSupplier"] = relationship("ShoppingSupplier")
+
+    def __repr__(self) -> str:
+        return (
+            f"<ShoppingUserBrandJudgment id={self.id} user_id={self.user_id} "
+            f"product_id={self.product_id} brand_id={self.brand_id} sentiment={self.sentiment!r}>"
         )
 
 

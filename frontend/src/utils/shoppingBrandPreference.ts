@@ -15,6 +15,8 @@ export interface ResolveBrandJudgmentParams {
   brandId?: number | null;
   brandName?: string | null;
   notes?: string | null;
+  sentiment?: BrandSentiment | null;
+  comment?: string | null;
   products?: ReadonlyArray<ShoppingProductOption>;
 }
 
@@ -141,16 +143,23 @@ export function formatBrandPreference(
 
 /**
  * Unico punto di accesso centralizzato per risolvere e mostrare in UI il giudizio
- * (👍 Gradito, 👎 Da evitare, ⚪ Neutro + commento) di una marca su un prodotto.
- * Nella v15.9.18 (PRIV-001) basterà collegare questa singola funzione alla tabella
- * personale dei giudizi per utente, senza dover modificare i componenti visivi.
+ * personale dell'utente corrente (👍 Gradito, 👎 Da evitare, ⚪ Neutro + testo personale).
+ * Legge prioritariamente i campi strutturati (`sentiment` / `comment`) provenienti dalla
+ * tabella personale `shopping_user_brand_judgments` con fallback automatico su `notes`.
  */
 export function getBrandJudgmentForDisplay(
   params: ResolveBrandJudgmentParams
 ): BrandPreference | null {
   let resolvedNotes = params.notes;
+  let resolvedSentiment = params.sentiment;
+  let resolvedComment = params.comment;
 
-  if (resolvedNotes === undefined && params.products && params.products.length > 0) {
+  if (
+    resolvedSentiment === undefined &&
+    resolvedNotes === undefined &&
+    params.products &&
+    params.products.length > 0
+  ) {
     const targetPid = params.productId && params.productId > 0 ? params.productId : null;
     const pName = (params.productName || '').trim().toLowerCase();
     const targetBid = params.brandId && params.brandId > 0 ? params.brandId : null;
@@ -169,7 +178,20 @@ export function getBrandJudgmentForDisplay(
       });
 
       resolvedNotes = matchedBrandLink?.notes ?? null;
+      resolvedSentiment = matchedBrandLink?.sentiment ?? null;
+      resolvedComment = matchedBrandLink?.comment ?? null;
     }
+  }
+
+  if (resolvedSentiment) {
+    const cleanComment = (resolvedComment || '').trim();
+    const formatted = formatBrandPreference(resolvedSentiment, cleanComment);
+    if (!formatted) return null;
+    return {
+      sentiment: resolvedSentiment,
+      comment: cleanComment,
+      rawNotes: (resolvedNotes && resolvedNotes.trim()) || formatted,
+    };
   }
 
   return parseBrandPreference(resolvedNotes);

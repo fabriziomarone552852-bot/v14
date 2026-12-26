@@ -24,6 +24,8 @@ class BrandInsightsAccumulator:
     brand_name: str
     is_unbranded: bool
     brand_notes: Optional[str] = None
+    brand_sentiment: Optional[str] = None
+    brand_comment: Optional[str] = None
     rows: list = field(default_factory=list)
     observations: List[RawPriceObservation] = field(default_factory=list)
     personal_count: int = 0

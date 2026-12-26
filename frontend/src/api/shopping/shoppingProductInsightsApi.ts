@@ -1,5 +1,6 @@
 // src/api/shopping/shoppingProductInsightsApi.ts
 import type {
+  BrandJudgmentSentiment,
   FetchProductPriceInsightsParams,
   ProductBrandPriceGroup,
   ProductPriceInsightsResult,
@@ -39,6 +40,8 @@ interface RawProductBrandPriceGroupApi {
   brand_name: string;
   is_unbranded?: boolean;
   brand_notes?: string | null;
+  brand_sentiment?: BrandJudgmentSentiment | null;
+  brand_comment?: string | null;
   batch_count: number;
   valid_price_count?: number;
   personal_batch_count?: number;
@@ -66,6 +69,8 @@ function normalizeBrandGroup(g: RawProductBrandPriceGroupApi): ProductBrandPrice
     brandName: g.brand_name,
     isUnbranded: Boolean(g.is_unbranded),
     brandNotes: g.brand_notes ?? null,
+    brandSentiment: g.brand_sentiment ?? null,
+    brandComment: g.brand_comment ?? null,
     batchCount: Number(g.batch_count ?? 0),
     validPriceCount: Number(g.valid_price_count ?? 0),
     personalBatchCount: Number(g.personal_batch_count ?? 0),

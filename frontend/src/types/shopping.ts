@@ -101,11 +101,15 @@ export interface ShoppingSupplierOption {
 }
 
 
+export type BrandJudgmentSentiment = 'positive' | 'negative' | 'neutral';
+
 export interface ShoppingProductBrandLink {
   id: number;
   productId: number;
   brandId: number;
   notes?: string | null;
+  sentiment?: BrandJudgmentSentiment | null;
+  comment?: string | null;
   brand?: {
     id: number;
     nameNormalized: string;

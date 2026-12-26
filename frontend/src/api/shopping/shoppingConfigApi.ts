@@ -1,5 +1,6 @@
 // src/api/shopping/shoppingConfigApi.ts
 import type {
+  BrandJudgmentSentiment,
   ShoppingConfigBundle,
   ShoppingProductOption,
   ShoppingProductBrandLink,
@@ -35,6 +36,8 @@ export type ShoppingProductBrandApi = {
   product_id: number;
   brand_id: number;
   notes?: string | null;
+  sentiment?: BrandJudgmentSentiment | null;
+  comment?: string | null;
   brand?: { id: number; name_normalized: string; type_code: number } | null;
   last_price?: number | string | null;
   last_supplier_name?: string | null;
@@ -110,6 +113,8 @@ export function normalizeShoppingProductOption(
       productId: Number(pb.product_id),
       brandId: Number(pb.brand_id),
       notes: pb.notes ?? null,
+      sentiment: pb.sentiment ?? null,
+      comment: pb.comment ?? null,
       brand: pb.brand
         ? {
             id: Number(pb.brand.id),
@@ -209,6 +214,8 @@ export async function saveProductBrandPreference(
     productId: Number(data.product_id),
     brandId: Number(data.brand_id),
     notes: data.notes ?? null,
+    sentiment: data.sentiment ?? null,
+    comment: data.comment ?? null,
     brand: data.brand
       ? {
           id: Number(data.brand.id),

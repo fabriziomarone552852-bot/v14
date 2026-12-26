@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session, selectinload
 
 from backend.core.seeders import register_seeder
+from backend.domains.shopping import brand_judgment_service
 from backend.domains.shopping import repository as repo
 from backend.domains.shopping.models.catalog import ShoppingProduct, ShoppingProductBrand, ShoppingSupplier
 
@@ -640,7 +641,9 @@ def get_or_create_default_list(db: Session, current_user: User) -> ShoppingList:
 def list_lists(db: Session, current_user: User) -> List[ShoppingList]:
     if not repo.has_default_list(db, current_user.id):
         get_or_create_default_list(db, current_user)
-    return repo.list_lists(db, current_user.id)
+    lists = repo.list_lists(db, current_user.id)
+    brand_judgment_service.attach_user_brand_judgments_to_lists(db, lists, current_user.id)
+    return lists
 
 
 def create_list(db: Session, current_user: User, list_in: ShoppingListCreate) -> ShoppingList:
@@ -710,7 +713,9 @@ def create_list(db: Session, current_user: User, list_in: ShoppingListCreate) ->
             import logging
             logging.getLogger(__name__).warning("Errore invio notifica SHOPPING_GROUP_NEW_LIST: %s", notif_err)
 
-    return repo.get_list_accessible(db, db_list.id, current_user.id) or db_list
+    loaded_list = repo.get_list_accessible(db, db_list.id, current_user.id) or db_list
+    brand_judgment_service.attach_user_brand_judgments_to_lists(db, [loaded_list], current_user.id)
+    return loaded_list
 
 
 def update_list(
@@ -740,7 +745,9 @@ def update_list(
     db_list.updated_at = _now()
 
     repo.commit(db)
-    return repo.get_list_accessible(db, db_list.id, current_user.id) or db_list
+    loaded_list = repo.get_list_accessible(db, db_list.id, current_user.id) or db_list
+    brand_judgment_service.attach_user_brand_judgments_to_lists(db, [loaded_list], current_user.id)
+    return loaded_list
 
 
 def delete_list(db: Session, current_user: User, list_id: int) -> None:
@@ -806,7 +813,9 @@ def list_items(
     is_purchased: Optional[bool] = None,
     shopping_list_id: Optional[int] = None,
 ) -> List[ShoppingListItem]:
-    return repo.list_items(db, current_user.id, shopping_list_id, is_purchased)
+    items = repo.list_items(db, current_user.id, shopping_list_id, is_purchased)
+    brand_judgment_service.attach_user_brand_judgments_to_items(db, items, current_user.id)
+    return items
 
 
 def create_item(
@@ -860,9 +869,14 @@ def create_item(
                 brand_id=resolved_brand_id,
             )
             if resolved_brand_id and item_in.brand_notes is not None:
-                link = repo.get_or_create_product_brand_link(db, db_product.id, resolved_brand_id)
-                link.notes = item_in.brand_notes.strip() if item_in.brand_notes.strip() else None
-                link.updated_at = _now()
+                repo.get_or_create_product_brand_link(db, db_product.id, resolved_brand_id)
+                brand_judgment_service.upsert_user_brand_judgment(
+                    db,
+                    user_id=current_user.id,
+                    product_id=db_product.id,
+                    brand_id=resolved_brand_id,
+                    raw_notes=item_in.brand_notes,
+                )
             now = _now()
 
             db_item = ShoppingListItem(
@@ -887,7 +901,11 @@ def create_item(
                     status_code=409,
                     detail="Esiste già un articolo aperto con questo prodotto nella lista.",
                 )
-            return repo.get_item(db, db_item.id) or db_item
+            loaded_item = repo.get_item(db, db_item.id) or db_item
+            brand_judgment_service.attach_user_brand_judgments_to_items(
+                db, [loaded_item], current_user.id
+            )
+            return loaded_item
 
 
 def update_item(
@@ -1014,20 +1032,28 @@ def update_item(
 
     if "brand_notes" in update_data:
         brand_notes_val = update_data.pop("brand_notes")
-        target_brand_id = (
-            resolved_brand_id
-            if (has_brand_change and resolved_brand_id)
-            else (db_item.product.brand_id if db_item.product else None)
+        target_brand_id: Optional[int] = (
+            resolved_brand_id if (has_brand_change and resolved_brand_id) else None
         )
         if not target_brand_id and db_item.product and getattr(db_item.product, "product_brands", None):
-            for pb in db_item.product.product_brands:
-                if getattr(pb, "brand_id", None):
-                    target_brand_id = pb.brand_id
-                    break
+            item_norm_low = (db_item.name_normalized or "").strip().lower()
+            if "(" in item_norm_low and ")" in item_norm_low:
+                cand_brand = item_norm_low.split("(")[-1].split(")")[0].strip().lower()
+                for pb in db_item.product.product_brands:
+                    if pb.brand and pb.brand.name_normalized.strip().lower() == cand_brand:
+                        target_brand_id = pb.brand_id
+                        break
+            if not target_brand_id and len(db_item.product.product_brands) == 1:
+                target_brand_id = db_item.product.product_brands[0].brand_id
         if target_brand_id and db_item.product_id:
-            link = repo.get_or_create_product_brand_link(db, db_item.product_id, target_brand_id)
-            link.notes = brand_notes_val.strip() if (brand_notes_val and brand_notes_val.strip()) else None
-            link.updated_at = _now()
+            repo.get_or_create_product_brand_link(db, db_item.product_id, target_brand_id)
+            brand_judgment_service.upsert_user_brand_judgment(
+                db,
+                user_id=current_user.id,
+                product_id=db_item.product_id,
+                brand_id=target_brand_id,
+                raw_notes=brand_notes_val,
+            )
 
     for field, value in update_data.items():
         setattr(db_item, field, value)
@@ -1053,7 +1079,11 @@ def update_item(
     db_item.updated_by_user_id = current_user.id
 
     repo.commit(db)
-    return repo.get_item(db, db_item.id) or db_item
+    loaded_item = repo.get_item(db, db_item.id) or db_item
+    brand_judgment_service.attach_user_brand_judgments_to_items(
+        db, [loaded_item], current_user.id
+    )
+    return loaded_item
 
 
 def delete_item(db: Session, current_user: User, item_id: int) -> None:
@@ -1799,7 +1829,11 @@ def create_product(
         except IntegrityError:
             db.rollback()
             raise HTTPException(status_code=400, detail="Esiste già un prodotto con questo nome nel catalogo.")
-        return repo.get_product(db, db_product.id) or db_product
+        loaded_prod = repo.get_product(db, db_product.id) or db_product
+        brand_judgment_service.attach_user_brand_judgments_to_products(
+            db, [loaded_prod], current_user.id
+        )
+        return loaded_prod
 
 
 def update_product(
@@ -1839,8 +1873,10 @@ def link_product_brand(
     product_id: int,
     brand_id: int,
     notes: Optional[str] = None,
+    sentiment: Optional[str] = None,
+    comment: Optional[str] = None,
 ) -> ShoppingProductBrand:
-    """Collega un brand a un prodotto con relative note o aggiorna le note se già collegato."""
+    """Collega un brand a un prodotto e salva/aggiorna il giudizio personale dell'utente corrente."""
     db_product = repo.get_product(db, product_id)
     if not db_product:
         raise HTTPException(status_code=404, detail="Prodotto non trovato.")
@@ -1855,27 +1891,62 @@ def link_product_brand(
         brand.updated_by_user_id = current_user.id
 
     link = repo.get_product_brand_link(db, product_id, brand_id)
-    if link:
-        link.notes = notes
-        link.updated_at = _now()
-    else:
+    if link is None:
         link = ShoppingProductBrand(
             product_id=product_id,
             brand_id=brand_id,
-            notes=notes,
+            notes=None,
             created_at=_now(),
             updated_at=_now(),
         )
         db.add(link)
+        db.flush()
+
+    saved_judgment = brand_judgment_service.upsert_user_brand_judgment(
+        db,
+        user_id=current_user.id,
+        product_id=product_id,
+        brand_id=brand_id,
+        raw_notes=notes,
+        sentiment=sentiment,
+        comment=comment,
+    )
 
     repo.commit(db)
-    return (
+    loaded = (
         db.query(ShoppingProductBrand)
         .options(selectinload(ShoppingProductBrand.brand))
         .filter(ShoppingProductBrand.id == link.id)
         .first()
         or link
     )
+    dto = (
+        brand_judgment_service.make_judgment_dto(saved_judgment)
+        if saved_judgment is not None
+        else None
+    )
+    brand_judgment_service.apply_judgment_dto_to_link(loaded, dto)
+    return loaded
+
+
+def delete_user_brand_judgment(
+    db: Session,
+    current_user: User,
+    product_id: int,
+    brand_id: int,
+) -> None:
+    """Rimuove solo il giudizio personale dell'utente corrente senza toccare il link globale."""
+    db_product = repo.get_product(db, product_id)
+    if not db_product:
+        raise HTTPException(status_code=404, detail="Prodotto non trovato.")
+
+    brand_judgment_service.delete_user_brand_judgment(
+        db,
+        user_id=current_user.id,
+        product_id=product_id,
+        brand_id=brand_id,
+    )
+    repo.commit(db)
 
 
 def unlink_product_brand(
@@ -1975,7 +2046,7 @@ def merge_products(
         {ShoppingListItem.product_id: target_product_id}, synchronize_session=False
     )
 
-    # 3. Sposta i product_brands
+    # 3. Sposta i product_brands (senza copiare note legacy globali) e migra i giudizi personali
     for link in list(source_product.product_brands):
         existing_target_link = (
             db.query(ShoppingProductBrand)
@@ -1989,10 +2060,16 @@ def merge_products(
             new_link = ShoppingProductBrand(
                 product_id=target_product_id,
                 brand_id=link.brand_id,
-                notes=link.notes,
+                notes=None,
             )
             db.add(new_link)
     source_product.product_brands.clear()
+
+    brand_judgment_service.merge_user_brand_judgments_for_products(
+        db,
+        source_product_id=source_product_id,
+        target_product_id=target_product_id,
+    )
 
     # 4. Elimina il prodotto duplicato
     db.delete(source_product)

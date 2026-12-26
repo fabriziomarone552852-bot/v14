@@ -32,6 +32,7 @@ from backend.domains.shopping.models.catalog import (
     ShoppingProduct,
     ShoppingProductBrand,
     ShoppingSupplier,
+    ShoppingUserBrandJudgment,
 )
 from backend.domains.shopping.models.inventory import InventoryBatch
 from backend.domains.shopping.models.lists import ShoppingList, ShoppingListItem
@@ -142,9 +143,18 @@ def test_pg17_shopping_004_full_history_search_units_and_privacy() -> None:
             pb_link = ShoppingProductBrand(
                 product_id=prod.id,
                 brand_id=brand_alpha.id,
-                notes="👍 Ottima tenuta in cottura",
+                notes=None,
             )
             db.add(pb_link)
+            db.add(
+                ShoppingUserBrandJudgment(
+                    user_id=user_a.id,
+                    product_id=prod.id,
+                    brand_id=brand_alpha.id,
+                    sentiment="positive",
+                    notes="Ottima tenuta in cottura",
+                )
+            )
             db.flush()
             created_pb_ids.append(int(pb_link.id))
 

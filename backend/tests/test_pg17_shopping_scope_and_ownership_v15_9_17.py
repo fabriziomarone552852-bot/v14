@@ -28,6 +28,7 @@ from backend.domains.shopping.models.catalog import (
     ShoppingProduct,
     ShoppingProductBrand,
     ShoppingSupplier,
+    ShoppingUserBrandJudgment,
 )
 from backend.domains.shopping.models.groups import ShoppingGroup, ShoppingGroupMember
 from backend.domains.shopping.models.inventory import InventoryBatch
@@ -117,12 +118,12 @@ def test_pg17_personal_vs_community_shared_list_superuser_and_judged_unpurchased
         created_item_ids.append(int(shared_item["id"]))
         created_prod_id = int(shared_item["product_id"])
 
-        # Collega 2 marche al prodotto: una GIUDICATA (mai comprata) e una NON giudicata (mai comprata)
+        # Collega 2 marche al prodotto: una GIUDICATA personalmente da Dana (mai comprata) e una NON giudicata
         with core_db.SessionLocal() as db:
             pb_judged = ShoppingProductBrand(
                 product_id=created_prod_id,
                 brand_id=brand_judged_only_id,
-                notes="👍 Da provare presto",
+                notes=None,
             )
             pb_plain = ShoppingProductBrand(
                 product_id=created_prod_id,
@@ -130,6 +131,15 @@ def test_pg17_personal_vs_community_shared_list_superuser_and_judged_unpurchased
                 notes=None,
             )
             db.add_all([pb_judged, pb_plain])
+            db.add(
+                ShoppingUserBrandJudgment(
+                    user_id=dana_id,
+                    product_id=created_prod_id,
+                    brand_id=brand_judged_only_id,
+                    sentiment="positive",
+                    notes="Da provare presto",
+                )
+            )
             db.commit()
             created_pb_ids.extend([int(pb_judged.id), int(pb_plain.id)])
 

@@ -1,5 +1,5 @@
 // src/types/shoppingProductInsights.ts
-import type { ItemBatchRecord } from './shopping';
+import type { BrandJudgmentSentiment, ItemBatchRecord } from './shopping';
 
 export type ProductPriceInsightsViewMode = 'by_brand' | 'chronological';
 export type ProductPriceInsightsScope = 'personal' | 'community';
@@ -44,6 +44,8 @@ export interface ProductBrandPriceGroup {
   brandName: string;
   isUnbranded: boolean;
   brandNotes: string | null;
+  brandSentiment?: BrandJudgmentSentiment | null;
+  brandComment?: string | null;
   batchCount: number;
   validPriceCount: number;
   personalBatchCount: number;

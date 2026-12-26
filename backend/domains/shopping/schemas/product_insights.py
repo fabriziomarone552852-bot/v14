@@ -53,6 +53,8 @@ class ProductBrandPriceGroupResponse(ORMBaseModel):
     brand_name: str
     is_unbranded: bool = False
     brand_notes: Optional[str] = None
+    brand_sentiment: Optional[Literal["positive", "negative", "neutral"]] = None
+    brand_comment: Optional[str] = None
     batch_count: int
     valid_price_count: int = 0
     personal_batch_count: int = 0

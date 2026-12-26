@@ -320,7 +320,26 @@ def link_product_brand(
         product_id=product_id,
         brand_id=brand_in.brand_id,
         notes=brand_in.notes,
+        sentiment=brand_in.sentiment,
+        comment=brand_in.comment,
     )
+
+
+@router.delete(
+    "/products/{product_id}/brands/{brand_id}/judgment",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
+def delete_user_brand_judgment(
+    product_id: int,
+    brand_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_app_user),
+):
+    service.delete_user_brand_judgment(
+        db, current_user, product_id=product_id, brand_id=brand_id
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete(

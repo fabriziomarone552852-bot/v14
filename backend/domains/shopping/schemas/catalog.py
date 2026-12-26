@@ -3,8 +3,8 @@ Schemas for canonical shopping products, product-brand links and suppliers/brand
 """
 from datetime import datetime, date
 from decimal import Decimal
-from typing import List, Optional
-from pydantic import Field, field_validator
+from typing import List, Literal, Optional
+from pydantic import Field, field_validator, model_validator
 from backend.core.schemas import ORMBaseModel, StrictBaseModel
 
 
@@ -17,13 +17,17 @@ class ShoppingSupplierSummary(ORMBaseModel):
 # ------------------------------------------------------------------ ProductBrand (tabella ponte)
 
 class ShoppingProductBrandCreate(StrictBaseModel):
-    """Crea o aggiorna un legame prodotto-brand con note opzionali."""
+    """Crea o aggiorna un legame prodotto-brand e il giudizio personale dell'utente corrente."""
     brand_id: int
     notes: Optional[str] = Field(None, max_length=1000)
+    sentiment: Optional[Literal["positive", "negative", "neutral"]] = None
+    comment: Optional[str] = Field(None, max_length=1000)
 
 
 class ShoppingProductBrandUpdate(StrictBaseModel):
     notes: Optional[str] = Field(None, max_length=1000)
+    sentiment: Optional[Literal["positive", "negative", "neutral"]] = None
+    comment: Optional[str] = Field(None, max_length=1000)
 
 
 class ShoppingProductBrandResponse(ORMBaseModel):
@@ -31,12 +35,36 @@ class ShoppingProductBrandResponse(ORMBaseModel):
     product_id: int
     brand_id: int
     notes: Optional[str] = None
+    sentiment: Optional[Literal["positive", "negative", "neutral"]] = None
+    comment: Optional[str] = None
     brand: Optional[ShoppingSupplierSummary] = None
     last_price: Optional[Decimal] = None
     last_supplier_name: Optional[str] = None
     last_purchase_date: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _extract_personal_judgment_only(cls, data: object) -> object:
+        """Fail-closed: per oggetti ORM legge solo il giudizio personale transitorio, mai `pb.notes`."""
+        if isinstance(data, dict):
+            return data
+        return {
+            "id": getattr(data, "id"),
+            "product_id": getattr(data, "product_id"),
+            "brand_id": getattr(data, "brand_id"),
+            "notes": getattr(data, "user_brand_notes", None),
+            "sentiment": getattr(data, "user_brand_sentiment", None),
+            "comment": getattr(data, "user_brand_comment", None),
+            "brand": getattr(data, "brand", None),
+            "last_price": getattr(data, "last_price", None),
+            "last_supplier_name": getattr(data, "last_supplier_name", None),
+            "last_purchase_date": getattr(data, "last_purchase_date", None),
+            "created_at": getattr(data, "created_at"),
+            "updated_at": getattr(data, "user_judgment_updated_at", None)
+            or getattr(data, "updated_at", None),
+        }
 
     @field_validator("last_purchase_date", mode="before")
     @classmethod

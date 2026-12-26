@@ -11,7 +11,12 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload, with_loader_criteria
 
 from backend.domains.config import ConfigCode
-from backend.domains.shopping.models.catalog import ShoppingProduct, ShoppingProductBrand, ShoppingSupplier
+from backend.domains.shopping.models.catalog import (
+    ShoppingProduct,
+    ShoppingProductBrand,
+    ShoppingSupplier,
+    ShoppingUserBrandJudgment,
+)
 from backend.domains.shopping.models.groups import ShoppingGroup, ShoppingGroupMember
 from backend.domains.shopping.models.inventory import InventoryBatch
 from backend.domains.shopping.models.lists import ShoppingList, ShoppingListItem
@@ -825,9 +830,26 @@ def supplier_has_batches(db: Session, supplier_id: int) -> bool:
 
 
 def supplier_has_branded_products(db: Session, supplier_id: int) -> bool:
-    return (
+    if (
         db.query(ShoppingProductBrand.id)
         .filter(ShoppingProductBrand.brand_id == supplier_id)
+        .first()
+        is not None
+    ):
+        return True
+    if (
+        db.query(ShoppingUserBrandJudgment.id)
+        .filter(ShoppingUserBrandJudgment.brand_id == supplier_id)
+        .first()
+        is not None
+    ):
+        return True
+    return (
+        db.query(InventoryBatch.id)
+        .filter(
+            InventoryBatch.brand_id == supplier_id,
+            InventoryBatch.deleted_at.is_(None),
+        )
         .first()
         is not None
     )

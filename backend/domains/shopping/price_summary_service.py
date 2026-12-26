@@ -20,6 +20,9 @@ from backend.domains.shopping.batches_query_core import (
     month_floor_date,
     resolve_fallback_brand,
 )
+from backend.domains.shopping.brand_judgment_service import (
+    attach_user_brand_judgments_to_products,
+)
 from backend.domains.shopping.models.catalog import ShoppingProduct, ShoppingSupplier
 from backend.domains.shopping.models.inventory import InventoryBatch
 from backend.domains.shopping.schemas.bulk_and_paged import ProductPriceSummaryItemResponse
@@ -300,6 +303,7 @@ def enrich_products_fast(
                     pb.last_purchase_date = None
                     pb.last_supplier_name = None
 
+    attach_user_brand_judgments_to_products(db, products, user_id)
     return products
 
 

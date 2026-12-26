@@ -20,10 +20,12 @@ from backend.domains.shopping.batches_query_core import (
     month_floor_sql,
     resolve_fallback_brand,
 )
+from backend.domains.shopping.brand_judgment_service import format_legacy_brand_notes
 from backend.domains.shopping.models.catalog import (
     ShoppingProduct,
     ShoppingProductBrand,
     ShoppingSupplier,
+    ShoppingUserBrandJudgment,
 )
 from backend.domains.shopping.models.groups import ShoppingGroup
 from backend.domains.shopping.models.inventory import InventoryBatch
@@ -86,7 +88,6 @@ def get_product_price_insights(
             ShoppingProductBrand.product_id,
             ShoppingSupplier.id,
             ShoppingSupplier.name_normalized,
-            ShoppingProductBrand.notes,
         )
         .join(
             ShoppingSupplier,
@@ -99,17 +100,68 @@ def get_product_price_insights(
         .order_by(ShoppingProductBrand.id.asc())
     ).all()
 
+    user_judgment_rows = db.execute(
+        select(
+            ShoppingUserBrandJudgment.brand_id,
+            ShoppingSupplier.name_normalized,
+            ShoppingUserBrandJudgment.sentiment,
+            ShoppingUserBrandJudgment.notes,
+        )
+        .join(
+            ShoppingSupplier,
+            and_(
+                ShoppingSupplier.id == ShoppingUserBrandJudgment.brand_id,
+                ShoppingSupplier.deleted_at.is_(None),
+            ),
+        )
+        .where(
+            ShoppingUserBrandJudgment.user_id == current_user.id,
+            ShoppingUserBrandJudgment.product_id.in_(matching_pids),
+        )
+        .order_by(
+            ShoppingUserBrandJudgment.updated_at.desc(),
+            ShoppingUserBrandJudgment.id.desc(),
+        )
+    ).all()
+
+    user_judgments_by_norm: Dict[str, Tuple[int, str, Optional[str], str, Optional[str]]] = {}
+    for j_bid, j_bname, j_sent, j_notes in user_judgment_rows:
+        j_clean = str(j_bname or "").strip()
+        if not j_clean:
+            continue
+        norm_jb = j_clean.lower()
+        if norm_jb not in user_judgments_by_norm:
+            formatted = format_legacy_brand_notes(str(j_sent), j_notes)
+            user_judgments_by_norm[norm_jb] = (
+                int(j_bid),
+                j_clean,
+                formatted,
+                str(j_sent),
+                j_notes,
+            )
+
     pb_map: Dict[int, List[Tuple[int, str]]] = {}
-    catalog_brands_by_norm: Dict[str, Tuple[int, str, Optional[str]]] = {}
-    for pid_val, bid_val, bname_val, bnotes_val in pb_rows:
+    catalog_brands_by_norm: Dict[
+        str, Tuple[int, str, Optional[str], Optional[str], Optional[str]]
+    ] = {}
+    for pid_val, bid_val, bname_val in pb_rows:
         bname_clean = str(bname_val or "").strip()
         if not bname_clean:
             continue
         pb_map.setdefault(int(pid_val), []).append((int(bid_val), bname_clean))
         norm_b = bname_clean.lower()
-        existing_cb = catalog_brands_by_norm.get(norm_b)
-        if existing_cb is None or (existing_cb[2] is None and bnotes_val):
-            catalog_brands_by_norm[norm_b] = (int(bid_val), bname_clean, bnotes_val)
+        if norm_b not in catalog_brands_by_norm:
+            uj = user_judgments_by_norm.get(norm_b)
+            catalog_brands_by_norm[norm_b] = (
+                int(bid_val),
+                bname_clean,
+                uj[2] if uj else None,
+                uj[3] if uj else None,
+                uj[4] if uj else None,
+            )
+    for norm_jb, (j_bid, j_bname, j_fmt, j_sent, j_notes) in user_judgments_by_norm.items():
+        if norm_jb not in catalog_brands_by_norm:
+            catalog_brands_by_norm[norm_jb] = (j_bid, j_bname, j_fmt, j_sent, j_notes)
 
     core = build_pool_batches_core(db, current_user.id)
     is_acc_expr = core.is_accessible_expr
@@ -168,8 +220,9 @@ def get_product_price_insights(
     overall_personal = 0
     brand_acc_by_norm: Dict[str, BrandInsightsAccumulator] = {}
 
-    for norm_b, (cb_id, cb_name, cb_notes) in catalog_brands_by_norm.items():
-        # In "Personale" includiamo anche le marche giudicate ma mai comprate; in "Community" tutte quelle del catalogo.
+    for norm_b, (cb_id, cb_name, cb_notes, cb_sent, cb_comment) in catalog_brands_by_norm.items():
+        # In "Personale" includiamo anche le marche giudicate dall'utente corrente ma mai comprate;
+        # in "Community" tutte quelle del catalogo, mostrando sempre solo il giudizio personale corrente.
         if scope == "personal" and not (cb_notes and cb_notes.strip()):
             continue
         if q and q not in norm_b:
@@ -181,6 +234,8 @@ def get_product_price_insights(
             brand_name=cb_name,
             is_unbranded=False,
             brand_notes=cb_notes,
+            brand_sentiment=cb_sent,
+            brand_comment=cb_comment,
         )
 
     for r in scoped_rows:
@@ -231,6 +286,8 @@ def get_product_price_insights(
             cb_entry = catalog_brands_by_norm.get(norm_b)
             eff_bid = resolved_bid or (cb_entry[0] if cb_entry else None)
             eff_notes = cb_entry[2] if cb_entry else None
+            eff_sent = cb_entry[3] if cb_entry else None
+            eff_comment = cb_entry[4] if cb_entry else None
             acc = brand_acc_by_norm.get(norm_b)
             if acc is None:
                 acc = BrandInsightsAccumulator(
@@ -240,6 +297,8 @@ def get_product_price_insights(
                     brand_name=clean_bname,
                     is_unbranded=False,
                     brand_notes=eff_notes,
+                    brand_sentiment=eff_sent,
+                    brand_comment=eff_comment,
                 )
                 brand_acc_by_norm[norm_b] = acc
             elif acc.brand_id is None and eff_bid is not None:
@@ -288,6 +347,8 @@ def get_product_price_insights(
                 brand_name=acc.brand_name,
                 is_unbranded=acc.is_unbranded,
                 brand_notes=acc.brand_notes,
+                brand_sentiment=acc.brand_sentiment,
+                brand_comment=acc.brand_comment,
                 batch_count=len(acc.rows),
                 valid_price_count=b_stats.valid_price_count,
                 personal_batch_count=acc.personal_count,

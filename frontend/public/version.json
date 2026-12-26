@@ -1,8 +1,8 @@
 {
     "driveUrl":  "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
-    "notes":  "Sistema backup potenziato con pg_dump completo, copia cifrata off-site su Google Drive, avvisi oltre 48 ore, controllo mensile automatico di ripristino e bug fix",
+    "notes":  "Giudizi sulle marche personali per ogni utente, modifica negozi e marche solo Admin e notifiche blindate",
     "apkVersionCode":  17,
-    "version":  "15.9.17",
-    "apkVersion":  "15.9.17",
-    "serverVersion":  "15.9.17.1"
+    "version":  "15.9.18",
+    "apkVersion":  "15.9.18",
+    "serverVersion":  "15.9.18"
 }
