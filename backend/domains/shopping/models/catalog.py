@@ -75,7 +75,6 @@ class ShoppingProduct(Base):
         "ShoppingProductBrand",
         back_populates="product",
         cascade="all, delete-orphan",
-        lazy="selectin",
     )
 
     list_items: Mapped[List["ShoppingListItem"]] = relationship(

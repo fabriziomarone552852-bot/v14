@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { ItemBatchRecord, ShoppingSupplierOption } from '@/types/shopping';
 import {
-  fetchAllInventoryBatches,
+  fetchPagedInventoryBatches,
   updateInventoryBatch,
   deleteInventoryBatch,
 } from '@/api/shopping/shoppingInventoryApi';
@@ -25,18 +25,17 @@ export const useAdminReceiptSessionBatches = ({
     type: 'success' | 'error';
   } | null>(null);
 
-  // Caricamento iniziale dei lotti registrati oggi per la continuità della sessione
+  // Caricamento iniziale dei lotti registrati oggi (in ora italiana Europe/Rome lato server)
   const loadTodayBatches = useCallback(async () => {
     setLoadingSessionBatches(true);
     try {
-      const todayStr = new Date().toISOString().slice(0, 10);
-      const allBatches = await fetchAllInventoryBatches();
-      // Filtra i lotti di oggi ordinati dal più recente (ID decrescente)
-      const todays = allBatches
-        .filter((b) => b.purchaseDate === todayStr)
-        .sort((a, b) => b.id - a.id);
-
-      setSessionBatches(todays);
+      const page = await fetchPagedInventoryBatches({
+        todayRome: true,
+        sortBy: 'id',
+        sortOrder: 'desc',
+        limit: 200,
+      });
+      setSessionBatches(page.items);
     } catch {
       // Non bloccare in caso di errore di rete iniziale
     } finally {

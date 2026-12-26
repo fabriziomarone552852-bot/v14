@@ -26,8 +26,8 @@ export const ShoppingArchivePage: React.FC = () => {
   const logic = useShoppingArchivePageLogic();
 
   const productsWithPricesCount = useMemo(
-    () => new Set(logic.allBatches.map((b) => b.productId ?? (b.productName || '').toLowerCase())).size,
-    [logic.allBatches]
+    () => logic.products.filter((p) => (p.userPurchaseCount ?? 0) > 0).length,
+    [logic.products]
   );
 
   // Configurazione Selettore Viste
@@ -135,7 +135,6 @@ export const ShoppingArchivePage: React.FC = () => {
       ) : logic.activeTab === 'prodotti' ? (
         <ShoppingArchiveProductsTab
           products={logic.products}
-          batches={logic.allBatches}
           loading={logic.productsLoading}
           isFilterModalOpen={logic.isProductFilterModalOpen}
           onCloseFilterModal={() => logic.setIsProductFilterModalOpen(false)}
@@ -146,9 +145,7 @@ export const ShoppingArchivePage: React.FC = () => {
         />
       ) : (
         <ShoppingArchivePricesTab
-          batches={logic.allBatches}
           products={logic.products}
-          loading={logic.batchesLoading}
           isFilterModalOpen={logic.isPriceFilterModalOpen}
           onCloseFilterModal={() => logic.setIsPriceFilterModalOpen(false)}
           filterState={logic.priceFilters}

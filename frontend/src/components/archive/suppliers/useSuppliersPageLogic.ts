@@ -1,14 +1,13 @@
 // src/components/archive/suppliers/useSuppliersPageLogic.ts
 import { useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { useShoppingData } from '@/hooks/shopping/useShoppingData';
 import { useShoppingMutations } from '@/hooks/shopping/useShoppingMutations';
 import { useConfirm } from '@/context/ConfirmContext';
 import { useModal } from '@/hooks/useModals';
 import { useDynamicPageSize } from '@/hooks/useDynamicPageSize';
-import { fetchAllInventoryBatches, shoppingQueryKeys } from '@/api/shoppingApi';
-import type { ItemBatchRecord, ShoppingSupplierOption } from '@/types/shopping';
+import type { ShoppingSupplierOption } from '@/types/shopping';
 import { useArchiveHeader } from '@/context/ArchiveHeaderContext';
 import { useIsMobile } from '@/mobile/hooks/useIsMobile';
 import {
@@ -43,18 +42,11 @@ export const useSuppliersPageLogic = () => {
   const isSuperuser = Boolean(user?.is_superuser);
   const [activeTab, setActiveTab] = useState<SupplierArchiveTab>('negozi');
 
-  const { suppliers, brands, config, suppliersLoading, brandsLoading } = useShoppingData();
+  const { suppliers, brands, config, suppliersLoading, brandsLoading, isError } = useShoppingData();
   const mutations = useShoppingMutations();
   const { confirm } = useConfirm();
 
-  // Caricamento lotti d'inventario
-  const { data: allBatches = [], isLoading: batchesLoading, isError } = useQuery<ItemBatchRecord[]>({
-    queryKey: shoppingQueryKeys.allBatches(),
-    queryFn: ({ signal }) => fetchAllInventoryBatches(signal),
-    staleTime: 30_000,
-  });
-
-  const loading = (activeTab === 'negozi' ? suppliersLoading : brandsLoading) || batchesLoading;
+  const loading = activeTab === 'negozi' ? suppliersLoading : brandsLoading;
 
   // Filtri & Ordinamento
   const [supplierFilters, setSupplierFilters] = useState<SupplierFilterState>(initialSupplierFilterState);
@@ -91,7 +83,6 @@ export const useSuppliersPageLogic = () => {
     totalPages: totalSupplierPages,
   } = useSupplierArchiveData({
     suppliers,
-    batches: allBatches,
     filters: supplierFilters,
     sortField: supplierSortField,
     sortDirection: supplierSortDirection,
@@ -106,7 +97,6 @@ export const useSuppliersPageLogic = () => {
     totalPages: totalBrandPages,
   } = useBrandArchiveData({
     brands,
-    batches: allBatches,
     filters: brandFilters,
     sortField: brandSortField,
     sortDirection: brandSortDirection,

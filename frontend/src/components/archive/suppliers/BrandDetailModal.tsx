@@ -1,5 +1,6 @@
 // src/components/archive/suppliers/BrandDetailModal.tsx
 import React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import {
   EditIcon,
@@ -9,6 +10,7 @@ import {
   TagIcon,
   StoreIcon,
 } from '@/components/shared/utils/Icons';
+import { fetchPagedInventoryBatches, shoppingQueryKeys } from '@/api/shoppingApi';
 import type { EnrichedBrand } from '@/hooks/useBrandArchiveData';
 import { formatUnitForQuantity } from '@/components/shared/shopping/ShoppingUnitSelect';
 import { formatToItalianShortDate } from '@/utils/dateUtils';
@@ -28,9 +30,18 @@ export const BrandDetailModal: React.FC<BrandDetailModalProps> = ({
   onEditClick,
   onDeleteClick,
 }) => {
+  const brandId = brand?.id ?? 0;
+  const { data: pagedData } = useQuery({
+    queryKey: shoppingQueryKeys.brandBatches(brandId),
+    queryFn: ({ signal }) =>
+      fetchPagedInventoryBatches({ brandId, limit: 200 }, signal),
+    enabled: isOpen && brandId > 0,
+    staleTime: 30_000,
+  });
+
   if (!isOpen || !brand) return null;
 
-  const batches = brand.batches || [];
+  const batches = pagedData?.items ?? brand.batches ?? [];
 
   const HeaderTags = (
     <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">

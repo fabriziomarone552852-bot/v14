@@ -36,7 +36,7 @@ export interface EnrichedCatalogProduct {
 
 interface UseShoppingArchiveProductsLogicParams {
   products: ShoppingProductOption[];
-  batches: ItemBatchRecord[];
+  batches?: ItemBatchRecord[];
   filterState: ShoppingCatalogProductFilterState;
 }
 
@@ -77,7 +77,7 @@ const buildBrandsList = (product: ShoppingProductOption): ProductBrandBadgeSumma
 
 export const useShoppingArchiveProductsLogic = ({
   products,
-  batches,
+  batches = [],
   filterState,
 }: UseShoppingArchiveProductsLogicParams) => {
   const [sortField, setSortField] = useState<ShoppingCatalogSortField>('name');
@@ -114,6 +114,7 @@ export const useShoppingArchiveProductsLogic = ({
   }, [batches]);
 
   const enrichedProducts = useMemo<EnrichedCatalogProduct[]>(() => {
+    const hasExplicitBatches = batches.length > 0;
     return products.map((product) => {
       const displayName = (product.displayName || product.nameNormalized || '').trim();
       const prodBatches = batchesByProductId.get(product.id) ?? [];
@@ -124,30 +125,48 @@ export const useShoppingArchiveProductsLogic = ({
           ? Number(latestBatch.unitPrice)
           : latestBatch?.purchasePrice != null
           ? Number(latestBatch.purchasePrice)
+          : product.userLastUnitPrice != null
+          ? Number(product.userLastUnitPrice)
           : product.lastPurchasePrice != null
           ? Number(product.lastPurchasePrice)
           : null;
 
-      const rawDate = latestBatch?.purchaseDate ?? product.lastPurchaseDate ?? null;
+      const rawDate =
+        latestBatch?.purchaseDate ??
+        product.userLastPurchaseDate ??
+        product.lastPurchaseDate ??
+        null;
       const lastPurchaseDate = rawDate
         ? rawDate.includes('T')
           ? formatDateString(new Date(rawDate))
           : rawDate
         : null;
 
+      const purchaseCount = hasExplicitBatches
+        ? prodBatches.length
+        : product.userPurchaseCount ?? prodBatches.length;
+
       return {
         product,
         displayName,
         brands: buildBrandsList(product),
         batches: prodBatches,
-        purchaseCount: prodBatches.length,
+        purchaseCount,
         lastPrice: latestUnitPrice,
-        lastSupplierName: latestBatch?.supplierName ?? product.lastSupplierName ?? null,
+        lastSupplierName:
+          latestBatch?.supplierName ??
+          product.userLastSupplierName ??
+          product.lastSupplierName ??
+          null,
         lastPurchaseDate,
-        lastUnitName: latestBatch?.unitName ?? product.defaultUnitCodeName ?? null,
+        lastUnitName:
+          latestBatch?.unitName ??
+          product.userLastUnitName ??
+          product.defaultUnitCodeName ??
+          null,
       };
     });
-  }, [products, batchesByProductId]);
+  }, [products, batches.length, batchesByProductId]);
 
   const filteredProducts = useMemo(() => {
     const keyword = filterState.keyword.trim().toLowerCase();

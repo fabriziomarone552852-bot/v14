@@ -242,13 +242,32 @@ apiClient.interceptors.response.use(
         }
       }
 
-      await useOutboxStore.getState().enqueue({
+      const enqueued = await useOutboxStore.getState().enqueue({
         url: originalRequest.url || '',
         method,
         data: parsedData,
       });
 
-      const pendingCount = useOutboxStore.getState().items.length;
+      if (
+        (originalRequest.url || '').includes('/shopping/items/bulk-delete') &&
+        typeof parsedData === 'object' &&
+        parsedData !== null &&
+        'item_ids' in parsedData &&
+        Array.isArray((parsedData as { item_ids?: unknown }).item_ids)
+      ) {
+        const rawIds = ((parsedData as { item_ids: unknown[] }).item_ids || [])
+          .map(Number)
+          .filter((n) => Number.isFinite(n));
+        await useOutboxStore
+          .getState()
+          .supersedeShoppingItemPatches(rawIds, enqueued.id);
+      }
+
+      const pendingCount = useOutboxStore
+        .getState()
+        .items.filter(
+          (i) => !i.supersededByBulkId && (i.status === 'pending' || i.status === 'failed')
+        ).length;
       useNetworkStore.getState().setPendingCount(pendingCount);
 
       // Risposta sintetica positiva per abilitare l'aggiornamento ottimistico senza blocchi
@@ -258,8 +277,8 @@ apiClient.interceptors.response.use(
 
       return {
         data: parsedData && typeof parsedData === 'object'
-          ? { ...(parsedData as object), id: fallbackId, _offlineQueued: true }
-          : { success: true, id: fallbackId, _offlineQueued: true },
+          ? { ...(parsedData as object), id: fallbackId, _offlineQueued: true, _outboxId: enqueued.id }
+          : { success: true, id: fallbackId, _offlineQueued: true, _outboxId: enqueued.id },
         status: 200,
         statusText: 'OK (Offline Queued)',
         headers: {},

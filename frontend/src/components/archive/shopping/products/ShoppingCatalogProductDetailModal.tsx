@@ -1,7 +1,7 @@
 // src/components/archive/shopping/products/ShoppingCatalogProductDetailModal.tsx
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import MobileBaseModal from '@/mobile/components/modals/MobileBaseModal';
 import {
   ShoppingIcon,
@@ -11,6 +11,7 @@ import {
 } from '@/components/shared/utils/Icons';
 import {
   fetchCommunityPrices,
+  fetchProductInventoryBatches,
   updateShoppingProduct,
   shoppingQueryKeys,
 } from '@/api/shoppingApi';
@@ -21,7 +22,7 @@ import { MobileShoppingItemInsightsTabs } from '@/mobile/components/modals/shopp
 import { computePriceStatistics } from '@/components/shared/shopping/shoppingPriceUtils';
 import { formatUnitForQuantity } from '@/components/shared/shopping/ShoppingUnitSelect';
 import type { PriceStatsData } from '@/components/shared/shopping/ShoppingItemPriceAnalysisCard';
-import type { CommunityPriceRecord, ShoppingListItem } from '@/types/shopping';
+import type { CommunityPriceRecord, ItemBatchRecord, ShoppingListItem } from '@/types/shopping';
 import type { EnrichedCatalogProduct } from './useShoppingArchiveProductsLogic';
 
 interface ShoppingCatalogProductDetailModalProps {
@@ -44,45 +45,43 @@ export const ShoppingCatalogProductDetailModal: React.FC<
   const isSuperuser = Boolean(user?.is_superuser);
 
   const [view, setView] = useState<'personal' | 'community'>('personal');
-  const [communityPrices, setCommunityPrices] = useState<CommunityPriceRecord[]>([]);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
-
   const [isEditingName, setIsEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [isSavingName, setIsSavingName] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
 
+  const productId = product?.product.id ?? 0;
+
+  const { data: fetchedPersonalBatches, isLoading: loadingPersonal } = useQuery<ItemBatchRecord[]>({
+    queryKey: shoppingQueryKeys.productBatches(productId),
+    queryFn: ({ signal }) => fetchProductInventoryBatches(productId, signal),
+    enabled: isOpen && productId > 0,
+    staleTime: 30_000,
+  });
+
+  const { data: communityPrices = [], isLoading: loadingCommunity } = useQuery<CommunityPriceRecord[]>({
+    queryKey: ['community_prices', productId],
+    queryFn: () => fetchCommunityPrices(productId),
+    enabled: isOpen && productId > 0,
+    staleTime: 60_000,
+  });
+
+  const personalBatches = useMemo<ItemBatchRecord[]>(
+    () => fetchedPersonalBatches ?? product?.batches ?? [],
+    [fetchedPersonalBatches, product?.batches]
+  );
+
+  const isLoadingHistory = view === 'personal' ? loadingPersonal : loadingCommunity;
+
   useEffect(() => {
     if (!isOpen || !product) {
-      setCommunityPrices([]);
       setIsEditingName(false);
       setNameError(null);
       return;
     }
-
     setDraftName(product.displayName);
     setIsEditingName(false);
     setNameError(null);
-
-    let cancelled = false;
-    const loadCommunity = async () => {
-      setIsLoadingHistory(true);
-      try {
-        const res = await fetchCommunityPrices(product.product.id);
-        if (!cancelled) {
-          setCommunityPrices(res);
-        }
-      } catch {
-        if (!cancelled) setCommunityPrices([]);
-      } finally {
-        if (!cancelled) setIsLoadingHistory(false);
-      }
-    };
-    loadCommunity();
-
-    return () => {
-      cancelled = true;
-    };
   }, [isOpen, product?.product.id, product?.displayName]);
 
   const virtualItem = useMemo<ShoppingListItem | null>(() => {
@@ -98,13 +97,13 @@ export const ShoppingCatalogProductDetailModal: React.FC<
       quantity: 1,
       unitCodeName: product.lastUnitName ?? null,
       isPurchased: false,
-      inventoryBatches: product.batches,
+      inventoryBatches: personalBatches,
     };
-  }, [product]);
+  }, [product, personalBatches]);
 
   const currentStats = useMemo<PriceStatsData | null>(() => {
     if (!product) return null;
-    const records = view === 'personal' ? product.batches : communityPrices;
+    const records = view === 'personal' ? personalBatches : communityPrices;
     const computed = computePriceStatistics(records);
     if (computed.count === 0 || computed.avg == null || computed.bestPrice == null) {
       return null;
@@ -119,7 +118,7 @@ export const ShoppingCatalogProductDetailModal: React.FC<
       unit: formattedUnit,
       count: computed.count,
     };
-  }, [product, view, communityPrices]);
+  }, [product, view, personalBatches, communityPrices]);
 
   if (!isOpen || !product || !virtualItem) return null;
 
@@ -260,7 +259,7 @@ export const ShoppingCatalogProductDetailModal: React.FC<
             item={virtualItem}
             view={view}
             onViewChange={setView}
-            personalBatches={product.batches}
+            personalBatches={personalBatches}
             communityPrices={communityPrices}
             isLoadingHistory={isLoadingHistory}
             currentStats={currentStats}
@@ -281,7 +280,7 @@ export const ShoppingCatalogProductDetailModal: React.FC<
       >
         <ShoppingItemDetailBrandsPanel
           item={virtualItem}
-          personalBatches={product.batches}
+          personalBatches={personalBatches}
           communityPrices={communityPrices}
           className="w-full lg:w-76 shrink-0"
         />
@@ -289,7 +288,7 @@ export const ShoppingCatalogProductDetailModal: React.FC<
         <ShoppingItemPriceHistoryPanel
           view={view}
           onViewChange={setView}
-          personalBatches={product.batches}
+          personalBatches={personalBatches}
           communityPrices={communityPrices}
           isLoading={isLoadingHistory}
           currentStats={currentStats}

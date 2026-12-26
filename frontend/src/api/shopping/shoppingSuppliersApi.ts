@@ -13,6 +13,9 @@ export type ShoppingSupplierOptionApi = {
   status_id?: number | null;
   status_code_name?: string | null;
   is_active?: boolean;
+  purchase_count?: number;
+  last_purchase_date?: string | null;
+  global_batch_count?: number;
 };
 
 export function normalizeShoppingSupplierOption(
@@ -26,6 +29,9 @@ export function normalizeShoppingSupplierOption(
     statusId: supplier.status_id ?? null,
     statusCodeName: supplier.status_code_name ?? null,
     isActive: supplier.is_active ?? true,
+    purchaseCount: Number(supplier.purchase_count ?? 0),
+    lastPurchaseDate: supplier.last_purchase_date ?? null,
+    globalBatchCount: Number(supplier.global_batch_count ?? 0),
   };
 }
 

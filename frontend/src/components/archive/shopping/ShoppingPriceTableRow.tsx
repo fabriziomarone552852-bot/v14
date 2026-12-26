@@ -7,7 +7,8 @@ import { formatUnitForQuantity } from '@/components/shared/shopping/ShoppingUnit
 export interface ProductPriceSummary {
   productId: number;
   productName: string;
-  batches: ItemBatchRecord[];
+  batchCount?: number;
+  batches?: ItemBatchRecord[];
   lowestPrice: number | null;
   lowestSupplier?: string | null;
   lowestDate?: string | null;
@@ -15,6 +16,7 @@ export interface ProductPriceSummary {
   latestPrice: number | null;
   latestSupplier?: string | null;
   latestDate?: string | null;
+  latestBrandName?: string | null;
   unitName?: string | null;
 }
 
@@ -30,11 +32,14 @@ export const ShoppingPriceTableRow: React.FC<ShoppingPriceTableRowProps> = ({
   // Hook SEMPRE chiamato per primo (regola di React: mai dopo un return condizionale)
   const uniqueUnits = useMemo(() => {
     if (!productSummary) return [];
-    const set = new Set<string>();
-    for (const b of productSummary.batches || []) {
-      if (b.unitName) set.add(b.unitName);
+    if (productSummary.batches && productSummary.batches.length > 0) {
+      const set = new Set<string>();
+      for (const b of productSummary.batches) {
+        if (b.unitName) set.add(b.unitName);
+      }
+      return Array.from(set);
     }
-    return Array.from(set);
+    return productSummary.unitName ? [productSummary.unitName] : [];
   }, [productSummary]);
 
   if (!productSummary) return null;
@@ -45,7 +50,7 @@ export const ShoppingPriceTableRow: React.FC<ShoppingPriceTableRowProps> = ({
     : null;
 
   const unitSuffix = commonUnitDisplay ? `/${commonUnitDisplay}` : '';
-  const batchCount = productSummary.batches?.length || 0;
+  const batchCount = productSummary.batchCount ?? productSummary.batches?.length ?? 0;
 
   return (
     <div

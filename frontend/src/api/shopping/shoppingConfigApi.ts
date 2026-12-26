@@ -58,6 +58,12 @@ export type ShoppingProductOptionApi = {
   last_supplier_id?: number | null;
   last_supplier_name?: string | null;
   last_purchase_date?: string | null;
+  user_purchase_count?: number;
+  user_last_unit_price?: number | string | null;
+  user_last_supplier_name?: string | null;
+  user_last_purchase_date?: string | null;
+  user_last_unit_name?: string | null;
+  global_batch_count?: number;
 };
 
 export function normalizeShoppingConfigBundle(
@@ -125,6 +131,12 @@ export function normalizeShoppingProductOption(
     lastSupplierId: product.last_supplier_id ?? null,
     lastSupplierName: product.last_supplier_name ?? null,
     lastPurchaseDate: product.last_purchase_date ?? null,
+    userPurchaseCount: Number(product.user_purchase_count ?? 0),
+    userLastUnitPrice: toNumberOrNull(product.user_last_unit_price),
+    userLastSupplierName: product.user_last_supplier_name ?? null,
+    userLastPurchaseDate: product.user_last_purchase_date ?? null,
+    userLastUnitName: product.user_last_unit_name ?? null,
+    globalBatchCount: Number(product.global_batch_count ?? 0),
   };
 }
 

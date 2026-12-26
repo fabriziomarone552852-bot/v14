@@ -75,13 +75,13 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
     await outboxStore.init();
   }
 
-  const pendingItems = outboxStore.items.filter(
-    (item) => item.status === 'pending' || item.status === 'failed'
+  const initialPending = outboxStore.items.filter(
+    (item) => !item.supersededByBulkId && (item.status === 'pending' || item.status === 'failed')
   );
 
-  networkStore.setPendingCount(pendingItems.length);
+  networkStore.setPendingCount(initialPending.length);
 
-  if (pendingItems.length === 0) {
+  if (initialPending.length === 0) {
     networkStore.setSyncState('idle');
     return { processed: 0, succeeded: 0, failed: 0 };
   }
@@ -108,7 +108,21 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
   const touchedEpisodeIds = new Set<number>();
   const touchedMovieTmdbIds = new Set<number>();
 
-  for (const item of pendingItems) {
+  const attemptedIds = new Set<string>();
+
+  while (true) {
+    const item = useOutboxStore
+      .getState()
+      .items.find(
+        (cand) =>
+          !cand.supersededByBulkId &&
+          !attemptedIds.has(cand.id) &&
+          (cand.status === 'pending' || cand.status === 'failed')
+      );
+    if (!item) break;
+    attemptedIds.add(item.id);
+    const isBulkDelete = item.url.includes('/shopping/items/bulk-delete');
+
     await outboxStore.updateItem(item.id, { status: 'syncing' });
 
     try {
@@ -129,7 +143,11 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
         timeout: 15000,
       });
 
-      await outboxStore.dequeue(item.id);
+      if (isBulkDelete) {
+        await outboxStore.commitSupersededByBulkId(item.id);
+      } else {
+        await outboxStore.dequeue(item.id);
+      }
       succeeded++;
       processed++;
       if (item.url.includes('/trackers/')) {
@@ -182,7 +200,11 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
           console.warn(
             `[SyncEngine] Richiesta irrecuperabile (${status}: ${errMsg}). Rimuovo dalla coda per evitare loop.`
           );
-          await outboxStore.dequeue(item.id);
+          if (isBulkDelete) {
+            await outboxStore.restoreSupersededByBulkId(item.id);
+          } else {
+            await outboxStore.dequeue(item.id);
+          }
         } else {
           await outboxStore.updateItem(item.id, {
             status: 'failed',
@@ -197,7 +219,9 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
   isSyncing = false;
   const remainingPending = useOutboxStore
     .getState()
-    .items.filter((i) => i.status === 'pending' || i.status === 'failed');
+    .items.filter(
+      (i) => !i.supersededByBulkId && (i.status === 'pending' || i.status === 'failed')
+    );
   networkStore.setPendingCount(remainingPending.length);
 
   if (succeeded > 0) {

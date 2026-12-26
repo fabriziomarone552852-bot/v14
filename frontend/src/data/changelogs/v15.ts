@@ -3,11 +3,33 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.17',
+    version: '15.9.17',
+    date: 'Dicembre 2026',
+    title: 'Spesa Scalabile a Cursore, Azioni Multiple per Differenza & Ottimizzazioni Archivio',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Storico scontrini paginato a cursore con ricerca, filtri e totali calcolati sul server su tutto lo storico e sessione giornaliera in ora italiana.',
+      'Elimina, sposta e copia di più articoli della lista spesa in un\'unica richiesta atomica, con spostamento e copia intelligenti per differenza senza errori sui prodotti già presenti.',
+    ],
+    features: [
+      'Sposta e Copia Multipli per Differenza (Desktop e Mobile): selezionando più articoli da spostare o copiare in un\'altra lista, gli articoli già aperti a destinazione vengono saltati automaticamente (restando nella lista di origine in caso di spostamento) con riepilogo chiaro degli articoli elaborati e di quelli già presenti.',
+    ],
+    improvements: [
+      'Storico Scontrini & Prezzi Scalabili (`PERF-003`): nuovo endpoint paginato a cursore `GET /shopping/inventory-batches/paged` con filtri, ordinamenti e totali SQL lato server, riepiloghi prezzi `1:1` per prodotto, conteggi acquisti pre-aggregati su prodotti/negozi/marche, rimozione dei caricamenti `lazy="selectin"` a cascata ed esclusione dello storico scontrini da IndexedDB preservando intatta la coda offline.',
+      'Eliminazione Multipla & Outbox Offline: eliminazione di più articoli in una sola richiesta atomica e idempotente (preservando lo storico prezzi come l\'eliminazione singola e ripristinando eventuali spunte offline pendenti se il server rifiuta l\'operazione).',
+    ],
+    fixes: [
+      'Corretto il calcolo degli "Scontrini di oggi" nell\'inserimento rapido prezzi utilizzando la data italiana `Europe/Rome` lato server anziché UTC nel browser.',
+    ],
+  },
+  {
     id: 'v15.9.16',
     version: '15.9.16',
     date: 'Dicembre 2026',
     title: 'Reattività Server Non-Bloccante, Protezione Pool Database & Anti-Doppio Tocco',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Eliminati i blocchi del server durante le chiamate esterne lente (TMDB, cataloghi Libri, Cinema ed elaborazione immagini) isolando le operazioni database e CPU fuori dall\'event loop principale.',

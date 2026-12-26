@@ -69,12 +69,10 @@ class ShoppingGroup(Base):
         "ShoppingGroupMember",
         back_populates="group",
         cascade="all, delete-orphan",
-        lazy="selectin",
     )
     shopping_lists: Mapped[List["ShoppingList"]] = relationship(
         "ShoppingList",
         back_populates="group",
-        lazy="selectin",
     )
 
     def __repr__(self) -> str:

@@ -76,6 +76,12 @@ class ShoppingProductResponse(ORMBaseModel):
     last_supplier_id: Optional[int] = None
     last_supplier_name: Optional[str] = None
     last_purchase_date: Optional[date] = None
+    user_purchase_count: int = 0
+    user_last_unit_price: Optional[Decimal] = None
+    user_last_supplier_name: Optional[str] = None
+    user_last_purchase_date: Optional[date] = None
+    user_last_unit_name: Optional[str] = None
+    global_batch_count: int = 0
     created_by_user_id: int
     updated_by_user_id: Optional[int] = None
     created_at: datetime
@@ -120,6 +126,9 @@ class ShoppingSupplierResponse(ORMBaseModel):
     name_normalized: str
     type_code: int = 1
     status_id: int
+    purchase_count: int = 0
+    last_purchase_date: Optional[date] = None
+    global_batch_count: int = 0
     created_by_user_id: int
     updated_by_user_id: Optional[int] = None
     created_at: datetime

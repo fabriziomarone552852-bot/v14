@@ -1,11 +1,10 @@
 // src/components/admin/shopping/useAdminShoppingMergeLogic.ts
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import type { ShoppingProductOption, ItemBatchRecord } from '@/types/shopping';
+import type { ShoppingProductOption } from '@/types/shopping';
 import {
   fetchShoppingProducts,
   mergeShoppingProducts,
 } from '@/api/shopping/shoppingConfigApi';
-import { fetchAllInventoryBatches } from '@/api/shopping/shoppingInventoryApi';
 import { extractErrorMessage } from '@/utils/errorUtils';
 
 export interface UseAdminShoppingMergeLogicReturn {
@@ -28,7 +27,6 @@ export interface UseAdminShoppingMergeLogicReturn {
 
 export const useAdminShoppingMergeLogic = (): UseAdminShoppingMergeLogicReturn => {
   const [products, setProducts] = useState<ShoppingProductOption[]>([]);
-  const [batches, setBatches] = useState<ItemBatchRecord[]>([]);
   const [sourceProductId, setSourceProductId] = useState<number | ''>('');
   const [targetProductId, setTargetProductId] = useState<number | ''>('');
   const [merging, setMerging] = useState(false);
@@ -39,15 +37,11 @@ export const useAdminShoppingMergeLogic = (): UseAdminShoppingMergeLogicReturn =
     setLoading(true);
     setMessage(null);
     try {
-      const [prods, bts] = await Promise.all([
-        fetchShoppingProducts(),
-        fetchAllInventoryBatches(),
-      ]);
+      const prods = await fetchShoppingProducts();
       const sortedProds = [...prods].sort((a, b) =>
         (a.displayName || a.nameNormalized).localeCompare(b.displayName || b.nameNormalized)
       );
       setProducts(sortedProds);
-      setBatches(bts);
     } catch (err: unknown) {
       setMessage({
         type: 'error',
@@ -62,16 +56,14 @@ export const useAdminShoppingMergeLogic = (): UseAdminShoppingMergeLogicReturn =
     loadData();
   }, [loadData]);
 
-  // Conteggio lotti associati a ciascun prodotto
+  // Conteggio lotti associati a ciascun prodotto (pre-aggregato dal server)
   const productBatchCounts = useMemo(() => {
     const counts: Record<number, number> = {};
-    batches.forEach((b) => {
-      if (b.productId) {
-        counts[b.productId] = (counts[b.productId] || 0) + 1;
-      }
+    products.forEach((p) => {
+      counts[p.id] = p.globalBatchCount ?? 0;
     });
     return counts;
-  }, [batches]);
+  }, [products]);
 
   const sourceProduct = useMemo(() => {
     return products.find((p) => p.id === sourceProductId);

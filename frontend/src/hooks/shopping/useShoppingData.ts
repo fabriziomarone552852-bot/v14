@@ -41,17 +41,10 @@ export const useShoppingData = (): UseShoppingDataResult => {
     gcTime: 10 * 60_000,
   });
 
-  const suppliersQuery = useQuery<ShoppingSupplierOption[]>({
-    queryKey: [...shoppingQueryKeys.suppliers(), userId],
-    queryFn: ({ signal }) => fetchShoppingSuppliers(signal),
-    staleTime: 60_000,
-    gcTime: 30 * 60_000,
-  });
-
-  const brandsQuery = useQuery<ShoppingSupplierOption[]>({
-    queryKey: [...shoppingQueryKeys.brands(), userId],
-    queryFn: ({ signal }) => fetchShoppingBrands(signal),
-    staleTime: 60_000,
+  const groupsQuery = useQuery<ShoppingGroupSummary[]>({
+    queryKey: [...shoppingQueryKeys.groups(), userId],
+    queryFn: ({ signal }) => fetchShoppingGroups(signal),
+    staleTime: 10_000,
     gcTime: 30 * 60_000,
   });
 
@@ -60,20 +53,38 @@ export const useShoppingData = (): UseShoppingDataResult => {
     queryFn: ({ signal }) => fetchShoppingConfig(signal),
     staleTime: 30 * 60_000,
     gcTime: 60 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+
+  // Priorità alle 3 viste primarie entro le 6 connessioni dell'APK Android:
+  // i cataloghi secondari partono appena `groups` o `lists` sono pronti (`0 ms` se già in cache).
+  const canLoadSecondaryCatalogs = !groupsQuery.isLoading || !listsQuery.isLoading;
+
+  const suppliersQuery = useQuery<ShoppingSupplierOption[]>({
+    queryKey: [...shoppingQueryKeys.suppliers(), userId],
+    queryFn: ({ signal }) => fetchShoppingSuppliers(signal),
+    enabled: canLoadSecondaryCatalogs,
+    staleTime: 60_000,
+    gcTime: 30 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+
+  const brandsQuery = useQuery<ShoppingSupplierOption[]>({
+    queryKey: [...shoppingQueryKeys.brands(), userId],
+    queryFn: ({ signal }) => fetchShoppingBrands(signal),
+    enabled: canLoadSecondaryCatalogs,
+    staleTime: 60_000,
+    gcTime: 30 * 60_000,
+    refetchOnWindowFocus: false,
   });
 
   const productsQuery = useQuery<ShoppingProductOption[]>({
     queryKey: [...shoppingQueryKeys.products(), userId],
     queryFn: ({ signal }) => fetchShoppingProducts(signal),
+    enabled: canLoadSecondaryCatalogs,
     staleTime: 60_000,
     gcTime: 30 * 60_000,
-  });
-
-  const groupsQuery = useQuery<ShoppingGroupSummary[]>({
-    queryKey: [...shoppingQueryKeys.groups(), userId],
-    queryFn: ({ signal }) => fetchShoppingGroups(signal),
-    staleTime: 10_000,
-    gcTime: 30 * 60_000,
+    refetchOnWindowFocus: false,
   });
 
   const hasActiveList = activeListId !== null;

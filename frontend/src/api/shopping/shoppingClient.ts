@@ -55,4 +55,14 @@ export const shoppingQueryKeys = {
   groupMembers: (groupId: number) =>
     [...shoppingQueryKeys.all, 'groups', groupId, 'members'] as const,
   allBatches: () => [...shoppingQueryKeys.all, 'batches', 'all'] as const,
+  pagedBatches: (params?: Record<string, unknown>) =>
+    [...shoppingQueryKeys.all, 'batches', 'paged', params ?? {}] as const,
+  productBatches: (productId: number) =>
+    [...shoppingQueryKeys.all, 'batches', 'product', productId] as const,
+  supplierBatches: (supplierId: number) =>
+    [...shoppingQueryKeys.all, 'batches', 'supplier', supplierId] as const,
+  brandBatches: (brandId: number) =>
+    [...shoppingQueryKeys.all, 'batches', 'brand', brandId] as const,
+  priceSummaries: (minDate: string | null) =>
+    [...shoppingQueryKeys.all, 'price-summaries', minDate ?? 'all'] as const,
 } as const;

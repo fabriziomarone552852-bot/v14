@@ -5,6 +5,7 @@ import {
   experimental_createQueryPersister,
   type PersistedQuery,
 } from '@tanstack/react-query-persist-client';
+import { IDB_OUTBOX_KEY } from './outboxStore';
 import {
   MOVIE_DETAIL_KEY_SUBSTRING,
   PER_QUERY_IDB_PREFIX,
@@ -21,10 +22,12 @@ export { PER_QUERY_IDB_PREFIX };
 export type { PersisterKvAdapter };
 
 export const LEGACY_IDB_QUERY_CACHE_KEY = 'SMART_AGENDA_QUERY_CACHE_V14';
-export const QUERY_CACHE_BUSTER = 'v15.9.13';
+export const QUERY_CACHE_BUSTER = 'v15.9.17';
 
 const LEGACY_FULL_SERIES_PER_QUERY_KEY = `${PER_QUERY_IDB_PREFIX}-["trackers","series"]`;
 const LEGACY_FULL_MOVIES_PER_QUERY_KEY = `${PER_QUERY_IDB_PREFIX}-["trackers","movies"]`;
+const LEGACY_SHOPPING_ALL_BATCHES_KEY = `${PER_QUERY_IDB_PREFIX}-["shopping","batches","all"]`;
+const SHOPPING_BATCHES_KEY_PREFIX = `${PER_QUERY_IDB_PREFIX}-["shopping","batches"`;
 
 const PERSIST_DEBOUNCE_MS = 2500;
 const SEVEN_DAYS_MS = 1000 * 60 * 60 * 24 * 7;
@@ -68,6 +71,13 @@ export function shouldPersistQuery(query: Query): boolean {
 
   const root = String(key[0]);
   if (VOLATILE_ROOT_KEYS.has(root)) return false;
+
+  if (root === 'shopping') {
+    const sub = key.length > 1 ? String(key[1]) : '';
+    if (sub === 'batches' || sub === 'admin') {
+      return false;
+    }
+  }
 
   if (root === 'trackers') {
     for (let i = 1; i < key.length; i += 1) {
@@ -198,6 +208,7 @@ function createDebouncedPerKeyIdbStorage(
       pendingTimers.set(key, nextTimer);
     },
     removeItem: async (key: string): Promise<void> => {
+      if (key === IDB_OUTBOX_KEY) return;
       const existingTimer = pendingTimers.get(key);
       if (existingTimer !== undefined) {
         clearTimeout(existingTimer);
@@ -338,13 +349,22 @@ export function attachOptimisticQueryPersistence(
   });
 }
 
-export async function cleanupLegacyMonolithicCache(): Promise<void> {
+export async function cleanupLegacyMonolithicCache(
+  kv: PersisterKvAdapter = defaultIdbKvAdapter
+): Promise<void> {
   try {
-    await del(LEGACY_IDB_QUERY_CACHE_KEY);
-    await del(LEGACY_FULL_SERIES_PER_QUERY_KEY);
-    await del(LEGACY_FULL_MOVIES_PER_QUERY_KEY);
-    await pruneSeriesDetailLru(defaultIdbKvAdapter);
-    await pruneMovieDetailLru(defaultIdbKvAdapter);
+    await kv.del(LEGACY_IDB_QUERY_CACHE_KEY);
+    await kv.del(LEGACY_FULL_SERIES_PER_QUERY_KEY);
+    await kv.del(LEGACY_FULL_MOVIES_PER_QUERY_KEY);
+    await kv.del(LEGACY_SHOPPING_ALL_BATCHES_KEY);
+    const allEntries = await kv.entries();
+    for (const [k] of allEntries) {
+      if (k !== IDB_OUTBOX_KEY && k.startsWith(SHOPPING_BATCHES_KEY_PREFIX)) {
+        await kv.del(k);
+      }
+    }
+    await pruneSeriesDetailLru(kv);
+    await pruneMovieDetailLru(kv);
   } catch {
     // Best-effort cleanup
   }

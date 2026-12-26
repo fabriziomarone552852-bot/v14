@@ -633,7 +633,7 @@ def get_or_create_default_list(db: Session, current_user: User) -> ShoppingList:
         )
         repo.add(db, default_list)
         repo.commit(db)
-        repo.refresh(db, default_list)
+        default_list = repo.get_list_accessible(db, default_list.id, current_user.id) or default_list
     return default_list
 
 
@@ -710,7 +710,7 @@ def create_list(db: Session, current_user: User, list_in: ShoppingListCreate) ->
             import logging
             logging.getLogger(__name__).warning("Errore invio notifica SHOPPING_GROUP_NEW_LIST: %s", notif_err)
 
-    return db_list
+    return repo.get_list_accessible(db, db_list.id, current_user.id) or db_list
 
 
 def update_list(
@@ -740,8 +740,7 @@ def update_list(
     db_list.updated_at = _now()
 
     repo.commit(db)
-    repo.refresh(db, db_list)
-    return db_list
+    return repo.get_list_accessible(db, db_list.id, current_user.id) or db_list
 
 
 def delete_list(db: Session, current_user: User, list_id: int) -> None:
@@ -888,8 +887,7 @@ def create_item(
                     status_code=409,
                     detail="Esiste già un articolo aperto con questo prodotto nella lista.",
                 )
-            repo.refresh(db, db_item)
-            return db_item
+            return repo.get_item(db, db_item.id) or db_item
 
 
 def update_item(
@@ -1055,8 +1053,7 @@ def update_item(
     db_item.updated_by_user_id = current_user.id
 
     repo.commit(db)
-    repo.refresh(db, db_item)
-    return db_item
+    return repo.get_item(db, db_item.id) or db_item
 
 
 def delete_item(db: Session, current_user: User, item_id: int) -> None:
@@ -1099,12 +1096,20 @@ def list_suppliers(
     type_code: Optional[int] = None,
     limit: Optional[int] = None,
 ) -> List[ShoppingSupplier]:
+    from backend.domains.shopping.price_summary_service import enrich_suppliers_or_brands_fast
+
     if search:
-        return repo.search_suppliers(db, search=search, type_code=type_code, limit=limit)
-    suppliers = repo.list_suppliers(db, type_code=type_code)
-    if limit is not None:
-        return suppliers[:limit]
-    return suppliers
+        suppliers = repo.search_suppliers(db, search=search, type_code=type_code, limit=limit)
+    else:
+        suppliers = repo.list_suppliers(db, type_code=type_code)
+        if limit is not None:
+            suppliers = suppliers[:limit]
+    return enrich_suppliers_or_brands_fast(
+        db,
+        suppliers,
+        current_user.id,
+        as_brands=(type_code == 2),
+    )
 
 
 def list_brands(
@@ -1329,6 +1334,8 @@ def create_quick_price_batch(
     db: Session,
     current_user: User,
     batch_in: QuickPriceBatchCreate,
+    *,
+    only_created: bool = False,
 ) -> list:
     created_batches = []
     today = _today()
@@ -1434,10 +1441,21 @@ def create_quick_price_batch(
         created_batches.append(batch)
 
     db.commit()
-    for b in created_batches:
-        db.refresh(b)
 
-    # Ritorna serializzato coerente con list_all_batches
+    if only_created:
+        created_ids = [b.id for b in created_batches]
+        if not created_ids:
+            return []
+        fresh = (
+            db.query(InventoryBatch)
+            .options(*repo._batch_loaders(), *repo._soft_delete_criteria())
+            .filter(InventoryBatch.id.in_(created_ids))
+            .order_by(InventoryBatch.id.desc())
+            .all()
+        )
+        return _serialize_batch_orm_list(fresh)
+
+    # Ritorna serializzato coerente con list_all_batches (retrocompatibile v15.9.15)
     return list_all_batches(db, current_user)
 
 
@@ -1721,10 +1739,9 @@ def list_item_batches(
     return result
 
 
-def list_all_batches(db: Session, current_user: User) -> list:
-    """Restituisce tutti i prezzi/batch registrati dall'utente o nei suoi gruppi."""
+def _serialize_batch_orm_list(batches: List[InventoryBatch]) -> list:
     from decimal import Decimal as D
-    batches = repo.list_all_batches_for_user(db, current_user.id)
+
     result = []
     for b in batches:
         qty = b.quantity_purchased
@@ -1757,8 +1774,6 @@ def list_all_batches(db: Session, current_user: User) -> list:
                 list_name = b.list_item.shopping_list.name
             if b.list_item.unit:
                 unit_name = b.list_item.unit.code_value or b.list_item.unit.code_name
-        
-        is_seed = (b.id <= 41)
 
         result.append({
             "id": b.id,
@@ -1778,11 +1793,17 @@ def list_all_batches(db: Session, current_user: User) -> list:
             "list_name": list_name,
             "list_item_id": b.list_item_id,
             "created_by_user_id": b.created_by_user_id,
-            "is_seed": is_seed,
+            "is_seed": (b.id <= 41),
             "notes": notes,
             "is_on_sale": b.is_on_sale,
         })
     return result
+
+
+def list_all_batches(db: Session, current_user: User) -> list:
+    """Restituisce tutti i prezzi/batch registrati dall'utente o nei suoi gruppi."""
+    batches = repo.list_all_batches_for_user(db, current_user.id)
+    return _serialize_batch_orm_list(batches)
 
 
 def list_community_prices(
@@ -1930,9 +1951,12 @@ def list_products(
     search: Optional[str] = None,
     brand_id: Optional[int] = None,
     limit: Optional[int] = None,
+    user_id: Optional[int] = None,
 ) -> List[ShoppingProduct]:
+    from backend.domains.shopping.price_summary_service import enrich_products_fast
+
     products = repo.list_products(db, search=search, brand_id=brand_id, limit=limit)
-    return _enrich_products_with_last_purchases(db, products)
+    return enrich_products_fast(db, products, user_id=user_id)
 
 
 def get_product(
@@ -1940,10 +1964,12 @@ def get_product(
     current_user: User,
     product_id: int,
 ) -> ShoppingProduct:
+    from backend.domains.shopping.price_summary_service import enrich_products_fast
+
     db_product = repo.get_product(db, product_id)
     if not db_product:
         raise HTTPException(status_code=404, detail="Prodotto non trovato")
-    _enrich_products_with_last_purchases(db, [db_product])
+    enrich_products_fast(db, [db_product], user_id=current_user.id)
     return db_product
 
 
@@ -1975,8 +2001,7 @@ def create_product(
         except IntegrityError:
             db.rollback()
             raise HTTPException(status_code=400, detail="Esiste già un prodotto con questo nome nel catalogo.")
-        repo.refresh(db, db_product)
-        return db_product
+        return repo.get_product(db, db_product.id) or db_product
 
 
 def update_product(
@@ -2003,8 +2028,11 @@ def update_product(
     db_product.updated_at = _now()
     db_product.updated_by_user_id = current_user.id
     repo.commit(db)
-    repo.refresh(db, db_product)
-    return db_product
+    loaded = repo.get_product(db, db_product.id) or db_product
+    from backend.domains.shopping.price_summary_service import enrich_products_fast
+
+    enrich_products_fast(db, [loaded], user_id=current_user.id)
+    return loaded
 
 
 def link_product_brand(
@@ -2043,8 +2071,13 @@ def link_product_brand(
         db.add(link)
 
     repo.commit(db)
-    repo.refresh(db, link)
-    return link
+    return (
+        db.query(ShoppingProductBrand)
+        .options(selectinload(ShoppingProductBrand.brand))
+        .filter(ShoppingProductBrand.id == link.id)
+        .first()
+        or link
+    )
 
 
 def unlink_product_brand(

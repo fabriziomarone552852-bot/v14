@@ -8,6 +8,11 @@ import type {
   ShoppingListItemUpdatePayload,
   ShoppingListSummary,
   ShoppingListUpdatePayload,
+  ShoppingItemsBulkDeletePayload,
+  ShoppingItemsBulkDeleteResult,
+  ShoppingItemsBulkMoveOrCopyPayload,
+  ShoppingItemsBulkMoveOrCopyResult,
+  BulkSkipReason,
 } from '@/types/shopping';
 import { apiRequest, toNumberOrNull } from './shoppingClient';
 
@@ -248,4 +253,104 @@ export async function toggleShoppingListItemPurchased(
     body: { is_purchased: payload.isPurchased },
   });
   return normalizeShoppingListItem(data);
+}
+
+interface RawBulkDeleteApi {
+  deleted_ids?: number[];
+  already_deleted_ids?: number[];
+  deleted_count?: number;
+  _offlineQueued?: boolean;
+  _outboxId?: string;
+}
+
+interface RawBulkMoveOrCopyApi {
+  action?: 'move' | 'copy';
+  target_list_id?: number;
+  processed_items?: ShoppingListItemApi[];
+  processed_ids?: number[];
+  skipped_items?: {
+    source_item_id: number;
+    product_name: string;
+    name_normalized: string;
+    reason: BulkSkipReason;
+  }[];
+  processed_count?: number;
+  skipped_count?: number;
+  _offlineQueued?: boolean;
+  _outboxId?: string;
+}
+
+export async function bulkDeleteShoppingItems(
+  payload: ShoppingItemsBulkDeletePayload
+): Promise<ShoppingItemsBulkDeleteResult> {
+  const data = await apiRequest<RawBulkDeleteApi>('/items/bulk-delete', {
+    method: 'POST',
+    body: {
+      item_ids: payload.itemIds,
+      ...(payload.shoppingListId != null ? { shopping_list_id: payload.shoppingListId } : {}),
+      ...(payload.clientOperationId ? { client_operation_id: payload.clientOperationId } : {}),
+    },
+  });
+  return {
+    deletedIds: data.deleted_ids ?? [],
+    alreadyDeletedIds: data.already_deleted_ids ?? [],
+    deletedCount: Number(data.deleted_count ?? 0),
+    _offlineQueued: data._offlineQueued,
+    _outboxId: data._outboxId,
+  };
+}
+
+function normalizeBulkMoveOrCopyResponse(
+  data: RawBulkMoveOrCopyApi,
+  fallbackAction: 'move' | 'copy',
+  fallbackTargetListId: number
+): ShoppingItemsBulkMoveOrCopyResult {
+  const processedItems = (data.processed_items ?? []).map(normalizeShoppingListItem);
+  const skippedItems = (data.skipped_items ?? []).map((s) => ({
+    sourceItemId: Number(s.source_item_id),
+    productName: s.product_name,
+    nameNormalized: s.name_normalized,
+    reason: s.reason,
+  }));
+  return {
+    action: data.action ?? fallbackAction,
+    targetListId: Number(data.target_list_id ?? fallbackTargetListId),
+    processedItems,
+    processedIds: data.processed_ids ?? processedItems.map((it) => it.id),
+    skippedItems,
+    processedCount: Number(data.processed_count ?? processedItems.length),
+    skippedCount: Number(data.skipped_count ?? skippedItems.length),
+    _offlineQueued: data._offlineQueued,
+    _outboxId: data._outboxId,
+  };
+}
+
+export async function bulkMoveShoppingItems(
+  payload: ShoppingItemsBulkMoveOrCopyPayload
+): Promise<ShoppingItemsBulkMoveOrCopyResult> {
+  const data = await apiRequest<RawBulkMoveOrCopyApi>('/items/bulk-move', {
+    method: 'POST',
+    body: {
+      ...(payload.sourceListId != null ? { source_list_id: payload.sourceListId } : {}),
+      target_list_id: payload.targetListId,
+      item_ids: payload.itemIds,
+      ...(payload.clientOperationId ? { client_operation_id: payload.clientOperationId } : {}),
+    },
+  });
+  return normalizeBulkMoveOrCopyResponse(data, 'move', payload.targetListId);
+}
+
+export async function bulkCopyShoppingItems(
+  payload: ShoppingItemsBulkMoveOrCopyPayload
+): Promise<ShoppingItemsBulkMoveOrCopyResult> {
+  const data = await apiRequest<RawBulkMoveOrCopyApi>('/items/bulk-copy', {
+    method: 'POST',
+    body: {
+      ...(payload.sourceListId != null ? { source_list_id: payload.sourceListId } : {}),
+      target_list_id: payload.targetListId,
+      item_ids: payload.itemIds,
+      ...(payload.clientOperationId ? { client_operation_id: payload.clientOperationId } : {}),
+    },
+  });
+  return normalizeBulkMoveOrCopyResponse(data, 'copy', payload.targetListId);
 }

@@ -1,7 +1,13 @@
 // src/components/archive/shopping/price/useProductPriceModalStats.ts
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { fetchCommunityPrices, type CommunityPriceRecord } from '@/api/shoppingApi';
+import {
+  fetchCommunityPrices,
+  fetchProductInventoryBatches,
+  shoppingQueryKeys,
+  type CommunityPriceRecord,
+  type ItemBatchRecord,
+} from '@/api/shoppingApi';
 import type { ProductPriceSummary } from '../ShoppingPriceTableRow';
 import { formatUnitForQuantity } from '@/components/shared/shopping/ShoppingUnitSelect';
 import type { LookbackUnit } from '@/components/shared/shopping/LookbackUnitSelect';
@@ -35,12 +41,20 @@ export const useProductPriceModalStats = ({
     staleTime: 60_000,
   });
 
+  const { data: fetchedBatches, isLoading: isLoadingPersonal } = useQuery<ItemBatchRecord[]>({
+    queryKey: shoppingQueryKeys.productBatches(productId),
+    queryFn: ({ signal }) =>
+      productId ? fetchProductInventoryBatches(productId, signal) : Promise.resolve([]),
+    enabled: isOpen && Boolean(productId),
+    staleTime: 30_000,
+  });
+
   // Data limite per il calcolo delle statistiche
   const cutoffDate = useMemo(() => {
     return computeCutoffDate(lookbackValue, lookbackUnit);
   }, [lookbackValue, lookbackUnit]);
 
-  const personalBatches = productSummary?.batches || [];
+  const personalBatches = fetchedBatches ?? productSummary?.batches ?? [];
 
   // Verifica se i record condividono una sola unità
   const uniqueUnits = useMemo(() => {
@@ -70,6 +84,7 @@ export const useProductPriceModalStats = ({
     setView,
     communityPrices,
     isLoadingCommunity,
+    isLoadingPersonal,
     personalBatches,
     isSingleUnit,
     commonUnit,

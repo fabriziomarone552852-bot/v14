@@ -18,7 +18,7 @@ export interface BrandFilterState {
 
 interface UseBrandArchiveDataOptions {
   brands: ShoppingSupplierOption[];
-  batches: ItemBatchRecord[];
+  batches?: ItemBatchRecord[];
   filters: BrandFilterState;
   sortField: BrandSortField;
   sortDirection: SupplierSortDirection;
@@ -36,7 +36,7 @@ export interface BrandArchiveDataResult {
 
 export const useBrandArchiveData = ({
   brands,
-  batches,
+  batches = [],
   filters,
   sortField,
   sortDirection,
@@ -44,7 +44,8 @@ export const useBrandArchiveData = ({
   pageSize = 8,
 }: UseBrandArchiveDataOptions): BrandArchiveDataResult => {
   return useMemo(() => {
-    // Mappatura batch per brand (sia per brandId che per brandName)
+    const hasExplicitBatches = batches.length > 0;
+    // Mappatura batch per brand (solo se passati esplicitamente)
     const batchesByBrandId = new Map<number, ItemBatchRecord[]>();
     const batchesByBrandName = new Map<string, ItemBatchRecord[]>();
 
@@ -64,7 +65,7 @@ export const useBrandArchiveData = ({
       }
     }
 
-    // 1. Arricchimento dei brand con statistiche acquisti
+    // 1. Arricchimento dei brand con statistiche acquisti (pre-aggregate dal server o da batch)
     const enrichedList: EnrichedBrand[] = brands.map((br) => {
       const byId = batchesByBrandId.get(br.id) || [];
       const byName = batchesByBrandName.get(br.name.trim().toLowerCase()) || [];
@@ -78,8 +79,8 @@ export const useBrandArchiveData = ({
         }
       }
 
-      const purchaseCount = combinedBatches.length;
-      let lastPurchaseDate: string | null = null;
+      const purchaseCount = hasExplicitBatches ? combinedBatches.length : (br.purchaseCount ?? 0);
+      let lastPurchaseDate: string | null = br.lastPurchaseDate ?? null;
       if (combinedBatches.length > 0) {
         const sortedBatches = [...combinedBatches].sort((a, b) => {
           const tA = new Date(a.purchaseDate).getTime();

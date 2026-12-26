@@ -18,8 +18,6 @@ import {
   fetchShoppingGroups,
   updateShoppingGroup,
 } from '@/api/shopping/shoppingGroupsApi';
-import { fetchAllInventoryBatches } from '@/api/shopping/shoppingInventoryApi';
-import type { ItemBatchRecord } from '@/types/shopping';
 import type {
   AdminShoppingEntityTab,
   EnrichedProductItem,
@@ -70,45 +68,8 @@ export const useAdminShoppingEntitiesLogic = () => {
     staleTime: 60_000,
   });
 
-  const { data: batches = [], isLoading: loadingBatches } = useQuery<ItemBatchRecord[]>({
-    queryKey: ['shopping', 'admin', 'batches-summary'],
-    queryFn: ({ signal }) => fetchAllInventoryBatches(signal),
-    staleTime: 120_000,
-  });
-
   const isLoading =
-    loadingProducts || loadingBrands || loadingSuppliers || loadingLists || loadingGroups || loadingBatches;
-
-  // 2. CONTEGGI IN RAM (Mazzo di carte)
-  const productBatchCounts = useMemo(() => {
-    const map = new Map<number, number>();
-    batches.forEach((b: ItemBatchRecord) => {
-      if (b.productId) {
-        map.set(b.productId, (map.get(b.productId) ?? 0) + 1);
-      }
-    });
-    return map;
-  }, [batches]);
-
-  const brandBatchCounts = useMemo(() => {
-    const map = new Map<number, number>();
-    batches.forEach((b: ItemBatchRecord) => {
-      if (b.brandId) {
-        map.set(b.brandId, (map.get(b.brandId) ?? 0) + 1);
-      }
-    });
-    return map;
-  }, [batches]);
-
-  const supplierBatchCounts = useMemo(() => {
-    const map = new Map<number, number>();
-    batches.forEach((b: ItemBatchRecord) => {
-      if (b.supplierId) {
-        map.set(b.supplierId, (map.get(b.supplierId) ?? 0) + 1);
-      }
-    });
-    return map;
-  }, [batches]);
+    loadingProducts || loadingBrands || loadingSuppliers || loadingLists || loadingGroups;
 
   const brandProductCounts = useMemo(() => {
     const map = new Map<number, number>();
@@ -122,17 +83,17 @@ export const useAdminShoppingEntitiesLogic = () => {
     return map;
   }, [products]);
 
-  // 3. DATI ARRICCHITI CON BOZZE E STATISTICHE
+  // 3. DATI ARRICCHITI CON BOZZE E STATISTICHE PRE-AGGREGATE DAL SERVER
   const enrichedProducts: EnrichedProductItem[] = useMemo(() => {
     return products.map((p) => {
       const draft = drafts[`products-${p.id}`];
       return {
         ...p,
-        batchCount: productBatchCounts.get(p.id) ?? 0,
+        batchCount: p.globalBatchCount ?? 0,
         draftName: draft?.name !== undefined ? draft.name : (p.displayName || p.nameNormalized),
       };
     });
-  }, [products, drafts, productBatchCounts]);
+  }, [products, drafts]);
 
   const enrichedBrands: EnrichedBrandItem[] = useMemo(() => {
     return brands.map((b) => {
@@ -140,22 +101,22 @@ export const useAdminShoppingEntitiesLogic = () => {
       return {
         ...b,
         productCount: brandProductCounts.get(b.id) ?? 0,
-        batchCount: brandBatchCounts.get(b.id) ?? 0,
+        batchCount: b.globalBatchCount ?? 0,
         draftName: draft?.name !== undefined ? draft.name : (b.name || b.nameNormalized || ''),
       };
     });
-  }, [brands, drafts, brandProductCounts, brandBatchCounts]);
+  }, [brands, drafts, brandProductCounts]);
 
   const enrichedSuppliers: EnrichedSupplierItem[] = useMemo(() => {
     return suppliers.map((s) => {
       const draft = drafts[`suppliers-${s.id}`];
       return {
         ...s,
-        batchCount: supplierBatchCounts.get(s.id) ?? 0,
+        batchCount: s.globalBatchCount ?? 0,
         draftName: draft?.name !== undefined ? draft.name : (s.name || s.nameNormalized || ''),
       };
     });
-  }, [suppliers, drafts, supplierBatchCounts]);
+  }, [suppliers, drafts]);
 
   const enrichedLists: EnrichedListItem[] = useMemo(() => {
     return lists.map((l) => {

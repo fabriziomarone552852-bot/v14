@@ -1,9 +1,8 @@
 // src/components/archive/shopping/useShoppingArchivePageLogic.ts
 import { useState, useMemo } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useShoppingData } from '@/hooks/shopping/useShoppingData';
 import { useShoppingMutations } from '@/hooks/shopping/useShoppingMutations';
-import { fetchAllInventoryBatches, shoppingQueryKeys, type ItemBatchRecord } from '@/api/shoppingApi';
 import { useModal } from '@/hooks/useModals';
 import { useArchiveHeader } from '@/context/ArchiveHeaderContext';
 import { useIsMobile } from '@/mobile/hooks/useIsMobile';
@@ -59,14 +58,8 @@ export const useShoppingArchivePageLogic = () => {
     isError: shoppingError,
   } = useShoppingData();
 
-  const { data: allBatches = [], isLoading: batchesLoading, isError: batchesError } = useQuery<ItemBatchRecord[]>({
-    queryKey: shoppingQueryKeys.allBatches(),
-    queryFn: ({ signal }) => fetchAllInventoryBatches(signal),
-    staleTime: 30_000,
-  });
-
   const isOverallLoading = groupsLoading || listsLoading;
-  const isError = Boolean(shoppingError || batchesError);
+  const isError = Boolean(shoppingError);
 
   // Modali Creazione
   const groupCreateModal = useModal<null>();
@@ -187,8 +180,6 @@ export const useShoppingArchivePageLogic = () => {
     brands,
     suppliers,
     config,
-    allBatches,
-    batchesLoading,
     productsLoading,
     isOverallLoading,
     isError,

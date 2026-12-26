@@ -17,6 +17,7 @@ export interface OutboxItem {
   retryCount: number;
   status: OutboxItemStatus;
   errorMessage?: string;
+  supersededByBulkId?: string;
 }
 
 export type SyncState = 'idle' | 'syncing' | 'offline' | 'error';

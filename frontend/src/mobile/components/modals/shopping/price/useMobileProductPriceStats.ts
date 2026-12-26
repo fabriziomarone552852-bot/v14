@@ -1,7 +1,13 @@
 // src/mobile/components/modals/shopping/price/useMobileProductPriceStats.ts
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { fetchCommunityPrices, type CommunityPriceRecord } from '@/api/shoppingApi';
+import {
+  fetchCommunityPrices,
+  fetchProductInventoryBatches,
+  shoppingQueryKeys,
+  type CommunityPriceRecord,
+  type ItemBatchRecord,
+} from '@/api/shoppingApi';
 import type { ProductPriceSummary } from '@/components/archive/shopping/ShoppingPriceTableRow';
 import { formatUnitForQuantity } from '@/components/shared/shopping/ShoppingUnitSelect';
 import type { LookbackUnit } from '@/components/shared/shopping/LookbackUnitSelect';
@@ -34,11 +40,22 @@ export function useMobileProductPriceStats({
     staleTime: 60_000,
   });
 
+  const { data: fetchedBatches, isLoading: isLoadingPersonal } = useQuery<ItemBatchRecord[]>({
+    queryKey: shoppingQueryKeys.productBatches(productId),
+    queryFn: ({ signal }) =>
+      productId ? fetchProductInventoryBatches(productId, signal) : Promise.resolve([]),
+    enabled: isOpen && Boolean(productId),
+    staleTime: 30_000,
+  });
+
   const cutoffDate = useMemo(() => {
     return computeCutoffDate(lookbackValue, lookbackUnit);
   }, [lookbackValue, lookbackUnit]);
 
-  const personalBatches = useMemo(() => productSummary?.batches || [], [productSummary?.batches]);
+  const personalBatches = useMemo(
+    () => fetchedBatches ?? productSummary?.batches ?? [],
+    [fetchedBatches, productSummary?.batches]
+  );
 
   const uniqueUnits = useMemo(() => {
     const set = new Set<string>();
@@ -67,6 +84,7 @@ export function useMobileProductPriceStats({
     personalBatches,
     communityPrices,
     isLoadingCommunity,
+    isLoadingPersonal,
     commonUnitDisplay,
     stats,
   };

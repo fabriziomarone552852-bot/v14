@@ -102,15 +102,20 @@ export const useMobileShoppingLogic = () => {
 
   const handleDeleteSelectedShoppingItems = useCallback(
     async (ids: (number | string)[]) => {
-      if (!ids || ids.length === 0) return;
+      if (!ids || ids.length === 0 || !activeListId) return;
       const numIds = ids.map(Number);
-      const itemsToDelete = columnLogic.filteredItems.filter((item) => numIds.includes(item.id));
-      await Promise.all(
-        itemsToDelete.map((item) => mutations.deleteItem({ id: item.id, listId: item.shoppingListId }))
-      );
+      const validIds = columnLogic.filteredItems
+        .filter((item) => numIds.includes(item.id))
+        .map((item) => item.id);
+      if (validIds.length > 0) {
+        await mutations.bulkDeleteItems({
+          listId: activeListId,
+          itemIds: validIds,
+        });
+      }
       clearSelection();
     },
-    [columnLogic.filteredItems, mutations, clearSelection]
+    [activeListId, columnLogic.filteredItems, mutations, clearSelection]
   );
 
   const handleOpenMoveSelectedShoppingItems = useCallback(() => {
@@ -127,32 +132,23 @@ export const useMobileShoppingLogic = () => {
     async (targetListId: number) => {
       const selectedIds = selectionState.selectedIds.map(Number);
       if (!activeListId || selectedIds.length === 0) return;
-      const itemsToProcess = items.filter((it) => selectedIds.includes(it.id));
+      const orderedIds = items
+        .filter((it) => selectedIds.includes(it.id))
+        .map((it) => it.id);
+      if (orderedIds.length === 0) return;
 
       if (moveOrCopyAction === 'move') {
-        await Promise.all(
-          itemsToProcess.map((item) =>
-            mutations.updateItem({
-              id: item.id,
-              listId: activeListId,
-              data: { shoppingListId: targetListId },
-            })
-          )
-        );
+        await mutations.bulkMoveItems({
+          sourceListId: activeListId,
+          targetListId,
+          itemIds: orderedIds,
+        });
       } else {
-        await Promise.all(
-          itemsToProcess.map((item) =>
-            mutations.createItem({
-              shoppingListId: targetListId,
-              productName: item.productName,
-              brandId: item.brandId ?? undefined,
-              brandName: item.brandName ?? undefined,
-              unitId: item.unitId ?? undefined,
-              quantity: item.quantity ?? 1,
-              notes: item.notes ?? undefined,
-            })
-          )
-        );
+        await mutations.bulkCopyItems({
+          sourceListId: activeListId,
+          targetListId,
+          itemIds: orderedIds,
+        });
       }
 
       setIsMoveOrCopyModalOpen(false);

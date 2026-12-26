@@ -217,34 +217,23 @@ export function useShoppingItemsColumn({
   const handleConfirmMoveOrCopy = useCallback(
     async (targetListId: number) => {
       if (!activeListId || selectedItemIds.length === 0) return;
-      const itemsToProcess = items.filter((it) => selectedItemIds.includes(it.id));
+      const orderedIds = items
+        .filter((it) => selectedItemIds.includes(it.id))
+        .map((it) => it.id);
+      if (orderedIds.length === 0) return;
 
       if (moveOrCopyAction === 'move') {
-        // Trasferisci articoli
-        await Promise.all(
-          itemsToProcess.map((item) =>
-            mutations.updateItem({
-              id: item.id,
-              listId: activeListId,
-              data: { shoppingListId: targetListId },
-            })
-          )
-        );
+        await mutations.bulkMoveItems({
+          sourceListId: activeListId,
+          targetListId,
+          itemIds: orderedIds,
+        });
       } else {
-        // Clona articoli nella nuova lista come da acquistare
-        await Promise.all(
-          itemsToProcess.map((item) =>
-            mutations.createItem({
-              shoppingListId: targetListId,
-              productName: item.productName,
-              brandId: item.brandId ?? undefined,
-              brandName: item.brandName ?? undefined,
-              unitId: item.unitId ?? undefined,
-              quantity: item.quantity ?? 1,
-              notes: item.notes ?? undefined,
-            })
-          )
-        );
+        await mutations.bulkCopyItems({
+          sourceListId: activeListId,
+          targetListId,
+          itemIds: orderedIds,
+        });
       }
 
       exitSelectionMode();
@@ -254,15 +243,10 @@ export function useShoppingItemsColumn({
 
   const handleDeleteSelected = useCallback(async () => {
     if (!activeListId || selectedItemIds.length === 0) return;
-    const idsToDelete = [...selectedItemIds];
-    await Promise.all(
-      idsToDelete.map((id) =>
-        mutations.deleteItem({
-          id,
-          listId: activeListId,
-        })
-      )
-    );
+    await mutations.bulkDeleteItems({
+      listId: activeListId,
+      itemIds: [...selectedItemIds],
+    });
     exitSelectionMode();
   }, [activeListId, selectedItemIds, mutations, exitSelectionMode]);
 

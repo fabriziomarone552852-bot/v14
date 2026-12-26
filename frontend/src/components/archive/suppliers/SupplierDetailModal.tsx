@@ -1,5 +1,6 @@
 // src/components/archive/suppliers/SupplierDetailModal.tsx
 import React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import {
   EditIcon,
@@ -9,6 +10,7 @@ import {
   TagIcon,
   StoreIcon,
 } from '@/components/shared/utils/Icons';
+import { fetchPagedInventoryBatches, shoppingQueryKeys } from '@/api/shoppingApi';
 import type { EnrichedSupplier } from '@/hooks/useSupplierArchiveData';
 import { formatUnitForQuantity } from '@/components/shared/shopping/ShoppingUnitSelect';
 import { formatToItalianShortDate } from '@/utils/dateUtils';
@@ -30,9 +32,18 @@ export const SupplierDetailModal: React.FC<SupplierDetailModalProps> = ({
   onDeleteClick,
   isSuperuser = false,
 }) => {
+  const supplierId = supplier?.id ?? 0;
+  const { data: pagedData } = useQuery({
+    queryKey: shoppingQueryKeys.supplierBatches(supplierId),
+    queryFn: ({ signal }) =>
+      fetchPagedInventoryBatches({ supplierId, limit: 200 }, signal),
+    enabled: isOpen && supplierId > 0,
+    staleTime: 30_000,
+  });
+
   if (!isOpen || !supplier) return null;
 
-  const batches = supplier.batches || [];
+  const batches = pagedData?.items ?? supplier.batches ?? [];
 
   const HeaderTags = isSuperuser ? (
     <span

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from backend.core import deps
 from backend.domains.shopping import service
+from backend.domains.shopping.paged_router import router as paged_router
 from backend.domains.shopping.schemas.groups import (
     ShoppingGroupCreate,
     ShoppingGroupMemberCreate,
@@ -49,6 +50,7 @@ from backend.domains.shopping.schemas.config import ShoppingConfigBundle
 from backend.domains.users.models import User
 
 router = APIRouter(prefix="/shopping", tags=["shopping"])
+router.include_router(paged_router)
 
 
 @router.get("/groups", response_model=List[ShoppingGroupResponse])
@@ -231,7 +233,13 @@ def list_products(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_app_user),
 ):
-    return service.list_products(db, search=search, brand_id=brand_id, limit=limit)
+    return service.list_products(
+        db,
+        search=search,
+        brand_id=brand_id,
+        limit=limit,
+        user_id=current_user.id,
+    )
 
 
 @router.post(
@@ -485,10 +493,16 @@ def list_all_inventory_batches(
 )
 def create_quick_price_batch(
     batch_in: QuickPriceBatchCreate,
+    only_created: bool = Query(False),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_app_user),
 ):
-    return service.create_quick_price_batch(db, current_user, batch_in)
+    return service.create_quick_price_batch(
+        db,
+        current_user,
+        batch_in,
+        only_created=only_created,
+    )
 
 
 @router.get(

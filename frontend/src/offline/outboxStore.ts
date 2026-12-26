@@ -20,6 +20,12 @@ interface OutboxState {
   }) => Promise<OutboxItem>;
   dequeue: (id: string) => Promise<void>;
   updateItem: (id: string, updates: Partial<OutboxItem>) => Promise<void>;
+  supersedeShoppingItemPatches: (
+    itemIds: ReadonlyArray<number>,
+    bulkOutboxId: string
+  ) => Promise<void>;
+  commitSupersededByBulkId: (bulkOutboxId: string) => Promise<void>;
+  restoreSupersededByBulkId: (bulkOutboxId: string) => Promise<void>;
   clear: () => Promise<void>;
 }
 
@@ -49,6 +55,15 @@ const inferEntitySummary = (method: OutboxHttpMethod, url: string, data?: unknow
       entityName: 'Nota / Diario',
       summary: `${methodLabel} appunto/nota`,
     };
+  }
+  if (url.includes('/shopping/items/bulk-delete')) {
+    return { entityName: 'Articoli Spesa', summary: 'Eliminazione multipla articoli spesa' };
+  }
+  if (url.includes('/shopping/items/bulk-move')) {
+    return { entityName: 'Articoli Spesa', summary: 'Spostamento multiplo articoli spesa' };
+  }
+  if (url.includes('/shopping/items/bulk-copy')) {
+    return { entityName: 'Articoli Spesa', summary: 'Copia multipla articoli spesa' };
   }
   if (url.includes('/shopping/items')) {
     const name = typeof data === 'object' && data !== null && 'name' in data ? String((data as { name?: unknown }).name) : '';
@@ -155,6 +170,63 @@ export const useOutboxStore = create<OutboxState>((setStore, getStore) => ({
       await set(IDB_OUTBOX_KEY, updated);
     } catch (err) {
       console.error('[OutboxStore] Errore aggiornamento item in IndexedDB:', err);
+    }
+  },
+
+  supersedeShoppingItemPatches: async (itemIds, bulkOutboxId) => {
+    const idSet = new Set(itemIds.map(Number));
+    if (idSet.size === 0) return;
+    let touched = false;
+    const updated = getStore().items.map((item) => {
+      if (
+        item.id === bulkOutboxId ||
+        item.supersededByBulkId ||
+        item.status === 'syncing' ||
+        (item.method !== 'PATCH' && item.method !== 'PUT')
+      ) {
+        return item;
+      }
+      const match = item.url.match(/\/shopping\/items\/(\d+)(?:[/?#]|$)/);
+      if (!match) return item;
+      const targetId = Number(match[1]);
+      if (!idSet.has(targetId)) return item;
+      touched = true;
+      return { ...item, supersededByBulkId: bulkOutboxId };
+    });
+    if (!touched) return;
+    setStore({ items: updated });
+    try {
+      await set(IDB_OUTBOX_KEY, updated);
+    } catch (err) {
+      console.error('[OutboxStore] Errore marcatura patch superseded in IndexedDB:', err);
+    }
+  },
+
+  commitSupersededByBulkId: async (bulkOutboxId) => {
+    const updated = getStore().items.filter(
+      (item) => item.id !== bulkOutboxId && item.supersededByBulkId !== bulkOutboxId
+    );
+    setStore({ items: updated });
+    try {
+      await set(IDB_OUTBOX_KEY, updated);
+    } catch (err) {
+      console.error('[OutboxStore] Errore commit superseded in IndexedDB:', err);
+    }
+  },
+
+  restoreSupersededByBulkId: async (bulkOutboxId) => {
+    const updated = getStore()
+      .items.filter((item) => item.id !== bulkOutboxId)
+      .map((item) =>
+        item.supersededByBulkId === bulkOutboxId
+          ? { ...item, supersededByBulkId: undefined, status: 'pending' as const }
+          : item
+      );
+    setStore({ items: updated });
+    try {
+      await set(IDB_OUTBOX_KEY, updated);
+    } catch (err) {
+      console.error('[OutboxStore] Errore ripristino superseded in IndexedDB:', err);
     }
   },
 

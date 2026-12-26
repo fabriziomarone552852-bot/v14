@@ -20,7 +20,7 @@ export interface SupplierFilterState {
 
 interface UseSupplierArchiveDataOptions {
   suppliers: ShoppingSupplierOption[];
-  batches: ItemBatchRecord[];
+  batches?: ItemBatchRecord[];
   filters: SupplierFilterState;
   sortField: SupplierSortField;
   sortDirection: SupplierSortDirection;
@@ -39,7 +39,7 @@ export interface SupplierArchiveDataResult {
 
 export const useSupplierArchiveData = ({
   suppliers,
-  batches,
+  batches = [],
   filters,
   sortField,
   sortDirection,
@@ -47,7 +47,8 @@ export const useSupplierArchiveData = ({
   pageSize = 8,
 }: UseSupplierArchiveDataOptions): SupplierArchiveDataResult => {
   return useMemo(() => {
-    // Mappatura batch per fornitore
+    const hasExplicitBatches = batches.length > 0;
+    // Mappatura batch per fornitore (solo se passati esplicitamente)
     const batchesBySupplierId = new Map<number, ItemBatchRecord[]>();
     for (const b of batches) {
       if (b.supplierId != null) {
@@ -58,12 +59,12 @@ export const useSupplierArchiveData = ({
       }
     }
 
-    // 1. Arricchimento dei fornitori con statistiche acquisti
+    // 1. Arricchimento dei fornitori con statistiche acquisti (pre-aggregate dal server o da batch)
     const enrichedList: EnrichedSupplier[] = suppliers.map((s) => {
       const sBatches = batchesBySupplierId.get(s.id) || [];
-      const purchaseCount = sBatches.length;
+      const purchaseCount = hasExplicitBatches ? sBatches.length : (s.purchaseCount ?? 0);
 
-      let lastPurchaseDate: string | null = null;
+      let lastPurchaseDate: string | null = s.lastPurchaseDate ?? null;
       if (sBatches.length > 0) {
         const sortedBatches = [...sBatches].sort((a, b) => {
           const tA = new Date(a.purchaseDate).getTime();

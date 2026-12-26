@@ -67,9 +67,9 @@ export const TrackerToast: React.FC = () => {
       aria-live="polite"
       className="fixed top-16 left-1/2 -translate-x-1/2 z-[10070] pointer-events-none transition-all duration-300 ease-out transform animate-fadeIn max-w-[90vw] sm:max-w-md"
     >
-      <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-gray-900/95 text-white text-xs sm:text-sm font-medium shadow-2xl backdrop-blur-md border border-white/10 select-none">
+      <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-gray-900/95 text-white text-xs sm:text-sm font-medium shadow-2xl backdrop-blur-md border border-white/10 select-none">
         {getIcon()}
-        <span className="truncate">{toast.message}</span>
+        <span className="line-clamp-2 break-words">{toast.message}</span>
       </div>
     </div>
   );

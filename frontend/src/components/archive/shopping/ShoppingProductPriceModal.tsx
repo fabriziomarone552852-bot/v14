@@ -47,7 +47,8 @@ export const ShoppingProductPriceModal: React.FC<ShoppingProductPriceModalProps>
 
   if (!isOpen || !productSummary) return null;
 
-  const brandName = productSummary.batches?.[0]?.brandName || null;
+  const brandName =
+    personalBatches?.[0]?.brandName || productSummary.latestBrandName || null;
 
   const sidePanel = (
     <ProductPriceSidePanel

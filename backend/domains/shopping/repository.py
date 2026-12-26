@@ -66,46 +66,23 @@ def _batch_loaders():
 def _list_loaders():
     return (
         selectinload(ShoppingList.group),
-        selectinload(ShoppingList.items).selectinload(ShoppingListItem.product).selectinload(ShoppingProduct.product_brands).selectinload(ShoppingProductBrand.brand),
-        selectinload(ShoppingList.items).selectinload(ShoppingListItem.unit),
-        selectinload(ShoppingList.items).selectinload(ShoppingListItem.created_by_user),
-        selectinload(ShoppingList.items).selectinload(ShoppingListItem.updated_by_user),
         selectinload(ShoppingList.items)
-        .selectinload(ShoppingListItem.inventory_batches)
-        .selectinload(InventoryBatch.product)
+        .selectinload(ShoppingListItem.product)
         .selectinload(ShoppingProduct.product_brands)
         .selectinload(ShoppingProductBrand.brand),
-        selectinload(ShoppingList.items)
-        .selectinload(ShoppingListItem.inventory_batches)
-        .selectinload(InventoryBatch.supplier),
-        selectinload(ShoppingList.items)
-        .selectinload(ShoppingListItem.inventory_batches)
-        .selectinload(InventoryBatch.brand),
-        selectinload(ShoppingList.items)
-        .selectinload(ShoppingListItem.inventory_batches)
-        .selectinload(InventoryBatch.created_by_user),
-        selectinload(ShoppingList.items)
-        .selectinload(ShoppingListItem.inventory_batches)
-        .selectinload(InventoryBatch.updated_by_user),
-        selectinload(ShoppingList.items)
-        .selectinload(ShoppingListItem.inventory_batches)
-        .selectinload(InventoryBatch.purchased_by_user),
+        selectinload(ShoppingList.items).selectinload(ShoppingListItem.unit),
+        selectinload(ShoppingList.items).selectinload(ShoppingListItem.inventory_batches),
     )
 
 
 def _item_loaders():
     return (
         selectinload(ShoppingListItem.shopping_list).selectinload(ShoppingList.group),
-        selectinload(ShoppingListItem.product).selectinload(ShoppingProduct.product_brands).selectinload(ShoppingProductBrand.brand),
+        selectinload(ShoppingListItem.product)
+        .selectinload(ShoppingProduct.product_brands)
+        .selectinload(ShoppingProductBrand.brand),
         selectinload(ShoppingListItem.unit),
-        selectinload(ShoppingListItem.created_by_user),
-        selectinload(ShoppingListItem.updated_by_user),
-        selectinload(ShoppingListItem.inventory_batches).selectinload(InventoryBatch.product).selectinload(ShoppingProduct.product_brands).selectinload(ShoppingProductBrand.brand),
-        selectinload(ShoppingListItem.inventory_batches).selectinload(InventoryBatch.supplier),
-        selectinload(ShoppingListItem.inventory_batches).selectinload(InventoryBatch.brand),
-        selectinload(ShoppingListItem.inventory_batches).selectinload(InventoryBatch.created_by_user),
-        selectinload(ShoppingListItem.inventory_batches).selectinload(InventoryBatch.updated_by_user),
-        selectinload(ShoppingListItem.inventory_batches).selectinload(InventoryBatch.purchased_by_user),
+        selectinload(ShoppingListItem.inventory_batches),
     )
 
 
@@ -465,6 +442,7 @@ def get_list_accessible(db: Session, list_id: int, user_id: int) -> Optional[Sho
         .outerjoin(
             ShoppingGroupMember,
             (ShoppingGroup.id == ShoppingGroupMember.group_id)
+            & (ShoppingGroupMember.user_id == user_id)
             & (ShoppingGroupMember.removed_at.is_(None)),
         )
         .options(*_list_loaders(), *_soft_delete_criteria())
@@ -737,6 +715,7 @@ def get_item_accessible(db: Session, item_id: int, user_id: int) -> Optional[Sho
         .outerjoin(
             ShoppingGroupMember,
             (ShoppingGroup.id == ShoppingGroupMember.group_id)
+            & (ShoppingGroupMember.user_id == user_id)
             & (ShoppingGroupMember.removed_at.is_(None)),
         )
         .options(*_item_loaders(), *_soft_delete_criteria())
@@ -922,6 +901,7 @@ def list_batches_for_item(
         .outerjoin(
             ShoppingGroupMember,
             (ShoppingGroup.id == ShoppingGroupMember.group_id)
+            & (ShoppingGroupMember.user_id == user_id)
             & (ShoppingGroupMember.removed_at.is_(None)),
         )
         .options(
@@ -964,7 +944,11 @@ def list_batches_for_item(
                 ShoppingGroupMember.user_id == user_id,
             ),
         )
-        .order_by(InventoryBatch.purchase_date.desc(), InventoryBatch.created_at.desc())
+        .order_by(
+            InventoryBatch.purchase_date.desc(),
+            InventoryBatch.created_at.desc(),
+            InventoryBatch.id.desc(),
+        )
         .all()
     )
 
@@ -988,6 +972,7 @@ def list_all_batches_for_user(
         .outerjoin(
             ShoppingGroupMember,
             (ShoppingGroup.id == ShoppingGroupMember.group_id)
+            & (ShoppingGroupMember.user_id == user_id)
             & (ShoppingGroupMember.removed_at.is_(None)),
         )
         .options(
@@ -1021,7 +1006,11 @@ def list_all_batches_for_user(
                 ),
             ),
         )
-        .order_by(InventoryBatch.purchase_date.desc(), InventoryBatch.created_at.desc())
+        .order_by(
+            InventoryBatch.purchase_date.desc(),
+            InventoryBatch.created_at.desc(),
+            InventoryBatch.id.desc(),
+        )
         .all()
     )
 
@@ -1080,6 +1069,7 @@ def get_batch(db: Session, batch_id: int, user_id: int) -> Optional[InventoryBat
         .outerjoin(
             ShoppingGroupMember,
             (ShoppingGroup.id == ShoppingGroupMember.group_id)
+            & (ShoppingGroupMember.user_id == user_id)
             & (ShoppingGroupMember.removed_at.is_(None)),
         )
         .options(*_batch_loaders(), *_soft_delete_criteria())

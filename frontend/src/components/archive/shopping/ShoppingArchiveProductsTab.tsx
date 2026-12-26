@@ -15,7 +15,7 @@ import { ShoppingCatalogProductDetailModal } from './products/ShoppingCatalogPro
 
 interface ShoppingArchiveProductsTabProps {
   products: ShoppingProductOption[];
-  batches: ItemBatchRecord[];
+  batches?: ItemBatchRecord[];
   loading?: boolean;
   isFilterModalOpen: boolean;
   onCloseFilterModal: () => void;
@@ -27,7 +27,7 @@ interface ShoppingArchiveProductsTabProps {
 
 export const ShoppingArchiveProductsTab: React.FC<ShoppingArchiveProductsTabProps> = ({
   products,
-  batches,
+  batches = [],
   loading = false,
   isFilterModalOpen,
   onCloseFilterModal,

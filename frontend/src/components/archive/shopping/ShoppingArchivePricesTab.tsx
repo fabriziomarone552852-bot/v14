@@ -15,7 +15,7 @@ import {
 import { useShoppingArchivePricesLogic } from './useShoppingArchivePricesLogic';
 
 interface ShoppingArchivePricesTabProps {
-  batches: ItemBatchRecord[];
+  batches?: ItemBatchRecord[];
   products?: ShoppingProductOption[];
   loading?: boolean;
   isFilterModalOpen: boolean;
@@ -48,6 +48,7 @@ export const ShoppingArchivePricesTab: React.FC<ShoppingArchivePricesTabProps> =
     totalPages,
     containerRef,
     paginatedProducts,
+    summariesLoading,
     hasActiveFilters,
     setSelectedProductForModal,
     activeProductSummary,
@@ -67,7 +68,7 @@ export const ShoppingArchivePricesTab: React.FC<ShoppingArchivePricesTabProps> =
             onSort={handleSort}
           />
         }
-        loading={loading}
+        loading={loading || summariesLoading}
         loadingMessage="Caricamento prezzi prodotti in corso..."
         isEmpty={paginatedProducts.length === 0}
         emptyIcon={<TagIcon className="w-8 h-8 text-slate-400" />}

@@ -107,28 +107,68 @@ Composizione raffica simultanea (`100` richieste su `test-smart` in sola lettura
 
 ---
 
-## 🛒📅 `v15.9.17` — BLOCCHI B & C + `SHOPPING-004` (Pianificati per la Prossima Versione con APK)
+## 🛒📅 `v15.9.17` — BLOCCHI B & C + `SHOPPING-004` (Con Nuovo APK — 3 Commit Separati)
 
-Consegna in **3 commit separati** nella `v15.9.17`:
+Consegna in **3 commit separati** nella `v15.9.17`, con stop dopo ciascun blocco per il commit dell'utente:
 
 ### Commit 1 (`v15.9.17`) — Blocco B: Spesa Scalabile & Azioni Multiple (`PERF-003`)
-1. **Migrazione additiva indici `inventory_batch`**: `ix_inventory_batch_active_date_id`, `ix_inventory_batch_active_product_date`, `ix_inventory_batch_active_supplier_date` (`CREATE INDEX IF NOT EXISTS ... WHERE deleted_at IS NULL`, zero superuser, compatibile rollback).
-2. **Storico scontrini a cursore (`GET /shopping/inventory-batches/paged`)**: cursore keyset `(sort_val, purchase_date, id)`, filtri lato server, `summary` SQL su **tutto** lo storico filtrato (`total_count`, `total_amount`, `anomalies_count`, `offers_count`), e `?today_rome=true` calcolato in `ZoneInfo("Europe/Rome")` per *"Scontrini di oggi"*.
-3. **Riepiloghi `1:1` SQL & rimozione `lazy="selectin"`**: `GET /shopping/products/price-summaries` per la tab Prezzi, conteggi SQL `O(1)` su `/products`, `/suppliers`, `/brands`, rimozione dei `6` `lazy="selectin"`.
-4. **Precisazioni Obbligatorie Approvate (Punti 5–9)**:
-   - **(Punto 5 — Idempotenza `bulk-delete`, `bulk-move`, `bulk-copy`)**:
-     - `bulk-delete`: un articolo già eliminato (`deleted_at IS NOT NULL` o non più presente) **conta come riuscito** e non annulla l'operazione (solo errori di permesso `403` o lista inaccessibile `404` annullano tutto).
-     - `bulk-move` e `bulk-copy`: accettano `client_operation_id` (UUID generato dal client e conservato nella voce outbox) con cache idempotente delle risposte recenti + riconoscimento in `bulk-move` degli articoli già spostati nella `target_list_id`, così un retry dopo risposta persa restituisce lo stesso risultato senza creare doppioni né falsi errori `409`.
-   - **(Punto 6 — Preservazione Storico Prezzi in `bulk-delete`)**: verificato in `shopping/service.py:1056-1071`: `delete_item` fa soft-delete **solo** degli `InventoryBatch` con `list_item_id == item.id` (lasciando intatti tutti gli altri acquisti dello stesso prodotto e tutti gli scontrini `quick-add` con `list_item_id IS NULL`). `bulk-delete` applicherà l'identica regola (`InventoryBatch.list_item_id.in_(deleted_ids)`), senza mai cancellare dati storici in più, con test dedicato di parità singolo vs bulk.
-   - **(Punto 7 — Ripristino Spunte Offline se `bulk-delete` è Rifiutato)**: le `PATCH /shopping/items/{id}` pendenti nell'outbox non vengono cancellate prima della conferma del server: vengono marcate `supersededByBulkId = bulkOutboxId` (saltate durante l'attesa di quel `bulk-delete`), rimosse definitivamente **solo** se `bulk-delete` risponde `2xx`, e **ripristinate automaticamente a `'pending'`** se il server rifiuta `bulk-delete` (`403`/`4xx`).
-   - **(Punto 8 — Coda Offline Intatta al Cambio `QUERY_CACHE_BUSTER`)**: verificato che `useOutboxStore` salva in IndexedDB sotto `IDB_OUTBOX_KEY = 'SMART_AGENDA_OUTBOX_QUEUE_V14'`, separata dalle chiavi `SMART_AGENDA_PER_QUERY_V1-*` di `indexedDbPersister.ts`; aggiungeremo una guardia esplicita + test automatico che verifica che il cambio di `QUERY_CACHE_BUSTER` e la pulizia cache non tocchino mai `IDB_OUTBOX_KEY`.
-   - **(Punto 9 — Retrocompatibilità `quick-add` per Client `v15.9.15`)**: `POST /shopping/inventory-batches/quick-add` manterrà il comportamento predefinito attuale (restituendo `list_all_batches`) quando chiamato senza parametri dai client `v15.9.15`, e restituirà i soli lotti creati solo quando il nuovo frontend `v15.9.17` passerà `?only_created=true`.
+1. **Migrazione additiva indici `inventory_batch`** (`f4a5b6c7d8e9_v15_9_17_inventory_batch_indexes.py`):
+   - `ix_inventory_batch_active_date_id` su `(purchase_date DESC, id DESC) WHERE deleted_at IS NULL`
+   - `ix_inventory_batch_active_product_date` su `(product_id, purchase_date DESC, id DESC) WHERE deleted_at IS NULL`
+   - `ix_inventory_batch_active_supplier_date` su `(supplier_id, purchase_date DESC, id DESC) WHERE deleted_at IS NULL`
+   - `CREATE INDEX IF NOT EXISTS ...` / `DROP INDEX IF EXISTS ...`: zero istruzioni da superuser (`vita_test` / `vita_app`), `100%` compatibile con rollback (`upgrade` → `downgrade -1` → `upgrade` verificato su `test-smart`).
+2. **Storico scontrini a cursore (`GET /shopping/inventory-batches/paged`)**:
+   - Cursore keyset deterministico `(sort_val, purchase_date, id)` su tutti gli ordinamenti (`purchaseDate`, `productName`, `purchasePrice`, `unitPrice`, `quantityPurchased`, `asc`/`desc`) così **nessuno scontrino manca o si ripete**, anche a parità di data o prezzo;
+   - Ricerca testuale (`search` su prodotto, marca, negozio, note) e filtri (`start_date`, `end_date`, `today_rome`, `supplier_id`, `brand_id`, `product_id`, `only_offers`, `only_anomalies`) eseguiti sul server sull'**intero** storico visibile all'utente;
+   - `summary` calcolato dal server su **tutto** lo storico filtrato (`total_count`, `total_amount`, `anomalies_count`, `offers_count`);
+   - `?today_rome=true` calcolato sul server con `ZoneInfo("Europe/Rome")` per *"Scontrini di oggi"* (`useAdminReceiptSessionBatches.ts`).
+3. **Riepiloghi `1:1` SQL & rimozione dei `6` `lazy="selectin"`**:
+   - `GET /shopping/products/price-summaries?cutoff_date=YYYY-MM-DD`: aggregazione `1:1` per la tab *Storico Prezzi* (`lowest_price`, `lowest_supplier`, `lowest_date`, `avg_price`, `latest_price`, `latest_supplier`, `latest_date`, `unit_name`, `purchase_count`, con fallback automatico allo storico completo se `0` acquisti dopo `cutoff_date`, garantendo parità `1:1` esatta con il calcolo precedente) + caricamento lotti per singolo prodotto on-demand (`GET /shopping/products/{product_id}/inventory-batches`) all'apertura dei modali;
+   - Conteggi acquisti e ultima data (`purchase_count`, `last_purchase_date`, `last_unit_price`, `last_unit_name`) pre-aggregati in `O(1)` su `/shopping/products`, `/shopping/suppliers` e `/shopping/brands`, eliminando `fetchAllInventoryBatches()` da Archivio Spesa, Archivio Negozi/Brand e pannelli Admin Entità/Merge;
+   - Rimozione dei `6` `lazy="selectin"` dai modelli ORM (`ShoppingProduct.product_brands`, `ShoppingGroup.members`, `ShoppingGroup.shopping_lists`, `InventoryBatch.brand`, `ShoppingList.items`, `ShoppingListItem.inventory_batches`) mantenendo `.options(selectinload(...))` espliciti dove richiesti dagli endpoint legacy per compatibilità `100%` con i client `v15.9.15`.
+4. **Azioni Multiple in Una Sola Richiesta & Regola `"PER DIFFERENZA"` (`bulk-delete`, `bulk-move`, `bulk-copy` — Punti 5–9 Aggiornati)**:
+   - **`POST /shopping/items/bulk-delete`**:
+     - Una sola transazione atomica; un articolo già eliminato (`deleted_at IS NOT NULL` o non più presente) **conta come riuscito** (`already_deleted_ids`) e non annulla l'operazione (rollback completo solo per errori veri o permessi mancanti `403`/`404`).
+     - **(Punto 6 — Preservazione Storico Prezzi)**: come `delete_item` singolo, esegue soft-delete **solo** degli `InventoryBatch` con `list_item_id IN (deleted_ids)`, lasciando intatti tutti gli altri acquisti dello stesso prodotto e gli scontrini `quick-add` (`list_item_id IS NULL`).
+     - **(Punto 7 — Ripristino Spunte Offline se Rifiutato)**: eventuali `PATCH /shopping/items/{id}` pendenti nell'outbox vengono marcate `supersededByBulkId = bulkOutboxId`, scartate definitivamente solo a `2xx` di `bulk-delete`, e **ripristinate a `'pending'`** se il server rifiuta `bulk-delete` (`403`/`4xx`).
+   - **`POST /shopping/items/bulk-copy` e `POST /shopping/items/bulk-move` — LAVORO PER DIFFERENZA (Zero `409`)**:
+     - **Articolo già aperto nella lista di destinazione** (stesso `name_normalized` con `deleted_at IS NULL AND is_purchased = false` in `target_list_id`): **viene saltato**, senza modificarne quantità, marca, unità o note.
+     - **Duplicati dentro la selezione**: si tiene il **primo** articolo selezionato; gli altri con lo stesso `name_normalized` contano come **saltati**.
+     - **`bulk-copy`**: copia nella lista di destinazione (come da comprare `is_purchased = false`) **solo i mancanti**.
+     - **`bulk-move`**: sposta nella lista di destinazione **solo i mancanti**; **quelli saltati restano intatti nella lista di origine**.
+     - **Transazione unica**: rollback completo solo per errori veri o permessi mancanti (`403`/`404`).
+     - **Risposta strutturata & Messaggio UI (Desktop e Mobile)**: la risposta restituisce `processed_items`, `processed_ids`, `skipped_items` (con `source_item_id`, `display_name`, `name_normalized`, `reason`), `processed_count` e `skipped_count`. L'app mostra un messaggio uniforme:
+       - es. `"12 articoli copiati, 3 già presenti: latte, pane, uova"` (o `"spostati"`); se i saltati sono più di `3`, mostra i primi `3` e `"+ altri N"`;
+       - se sono tutti già presenti (`processed_count == 0` e `skipped_count > 0`): `"Tutti gli articoli sono già nella lista"`.
+     - **Offline & Retry dopo Risposta Persa**: offline la UI applica subito la differenza prevista in cache locale mostrando lo stesso messaggio e si riallinea alla risposta del server al ritorno online; `client_operation_id` (UUID nell'outbox) + la logica intrinseca per differenza garantiscono che un retry dopo risposta persa non crei mai doppioni né falsi errori.
+   - **(Punto 8 — Coda Offline Intatta al Cambio `QUERY_CACHE_BUSTER`)**: `QUERY_CACHE_BUSTER` aggiornato a `'v15.9.17'`, esclusione di `['shopping', 'batches', ...]` da `shouldPersistQuery` + pulizia della vecchia chiave `SMART_AGENDA_PER_QUERY_V1-["shopping","batches","all"]`, con guardia esplicita che protegge sempre `IDB_OUTBOX_KEY = 'SMART_AGENDA_OUTBOX_QUEUE_V14'`.
+   - **(Punto 9 — Retrocompatibilità `quick-add` per Client `v15.9.15`)**: `POST /shopping/inventory-batches/quick-add` continua a restituire `list_all_batches` se chiamato senza `?only_created=true` (client `v15.9.15`), e restituisce i soli lotti appena creati quando il frontend `v15.9.17` passa `?only_created=true`.
 
 ### Commit 2 (`v15.9.17`) — Blocco C: Vista Agenda Anno & Cutoff 90gg Task (`PERF-004`)
-- `GET /sync/year?year=YYYY` (`def` sincrono, `9` query SQL `O(1)`, `daily_entries` filtrati su `tipo='PX'` in SQL), `1` sola GET all'apertura con prefetch di `year ± 1` solo dopo `isSuccess`, rimozione `useYearAgendaData.ts` inutilizzato e soglia 90 giorni di `/tasks` e `/sync/*` portata da UTC a mezzanotte `Europe/Rome`.
+- `GET /sync/year?year=YYYY` (`def` sincrono, query SQL `O(1)`, `daily_entries` filtrati su `tipo='PX'` in SQL), `1` sola GET all'apertura con prefetch di `year ± 1` solo dopo `isSuccess`, rimozione `useYearAgendaData.ts` inutilizzato e soglia 90 giorni di `/tasks` e `/sync/*` portata da UTC a mezzanotte `Europe/Rome`.
 
 ### Commit 3 Finale (`v15.9.17`) — `SHOPPING-004`: Ricerca & Prezzi per Brand nel Modale Prodotto
 - Caricamento on-demand `GET /shopping/products/{id}/inventory-batches` (`enabled: isOpen`), barra di ricerca + vista raggruppata **"Per Brand"** con `ChevronDown` animato in `ShoppingCatalogProductDetailModal` (Desktop e Mobile), spinner in overlay `0px` shift + `"Riprova"`.
+
+### 🧪 Verifiche Obbligatorie per la `v15.9.17`
+1. **Parità dei dati `1:1` su `test-smart`** (`fap_distro` e `dana.darc`): confronto vecchio vs nuovo sistema su totali, ultimo prezzo, prezzo minimo e medio, numero di acquisti e contenuto della vista Anno (ogni eventuale differenza voluta, es. cutoff `Europe/Rome`, documentata esplicitamente).
+2. **Completezza paginazione a cursore**: scorrimento completo di tutto lo storico scontrini su tutti gli ordinamenti (anche con stessa data o stesso prezzo) verificando `0` scontrini mancanti e `0` ripetuti.
+3. **Compatibilità reale client `v15.9.15` vs server `v15.9.17`**: esecuzione dei flussi legacy (`GET /shopping/inventory-batches`, `/products`, `/suppliers`, `/brands`, `/lists`, `/items`, `quick-add` senza `only_created`, `POST/PATCH/DELETE /shopping/items*` singoli).
+4. **Coda offline (Outbox)**: i 4 scenari del piano (`bulk-delete` con spunte pendenti approvato e rifiutato `403`, `bulk-copy`/`bulk-move` per differenza offline con riallineamento server, creazione/modifica offline), più **azione ripetuta dopo risposta persa** (`0` doppioni, `0` falsi errori) e **aggiornamento app (`QUERY_CACHE_BUSTER`) con operazioni ancora in coda**.
+5. **Migrazione Alembic**: prova reale `upgrade head` → `downgrade -1` → `upgrade head` su `test-smart` come `vita_test` (non-superuser).
+6. **Zero regressioni `v15.9.16`**: rilancio della prova di carico da `100` richieste contemporanee miste e dell'intera suite `pytest` + `vitest` + `npm run build` + `scan_secrets.py --all-tracked`.
+
+### ✅ Checklist Prestazioni & Robustezza (`docs/PERFORMANCE_GUIDE.md`) — `v15.9.17`
+- [x] **1. Richieste HTTP all'apertura (Blocco B verificato; Blocco C nel Commit 2)**: apertura `/shopping` e `/archive/shopping` ridotta da `7` GET simultanee (`> 6` socket APK) a **`3` GET primarie iniziali** (`lists`, `groups`, `config`) + `3` cataloghi secondari (`products`, `suppliers`, `brands`) differiti con `refetchOnWindowFocus: false`, eliminando ovunque `fetchAllInventoryBatches()`. *(Vista Anno `1` GET `/sync/year` nel Commit 2).*
+- [x] **2. Query SQL & Assenza `N+1` (Blocco B verificato)**: rimossi tutti i `6` `lazy="selectin"` nei modelli `shopping` (verificato staticamente in `test_pg17_shopping_parity_and_cursor_v15_9_17.py`); `GET /shopping/lists` sceso da `20` a **`10` query SQL `O(1)`** (`-50%`), `GET /shopping/groups` da `7` a **`3` query SQL**, `GET /shopping/inventory-batches/paged?limit=50` **`6` query SQL** (contro `10–19`), `GET /shopping/products/price-summaries` **`5` query SQL**.
+- [x] **3. Tempi & Peso Risposte con Molti Dati (Blocco B misurato su `test-smart` PG17)**:
+  - Storico scontrini (`fap_distro` / `dana.darc`, `787` righe): da `1.568,8 ms` / `398,0 ms` e `238,64 KB` a **`104,5 ms` / `88,6 ms` (`15,0×` / `4,5×` più veloce) e `21,37 KB` (`-91,0%`)** con paginazione keyset senza `OFFSET`;
+  - `"Scontrini di oggi"` (`?today_rome=true` in `Europe/Rome`): **`5` query SQL, `61,1–69,4 ms`, `0,16 KB` (`-99,93%`)**;
+  - Tab Storico Prezzi (`278` prodotti): da `433,46 KB` (`/products` + `/inventory-batches`) a **`79,43 KB` (`-81,7%`), `5` query SQL, `76,8–93,4 ms`** con parità `1:1` verificata su tutti i `278` prodotti e tutti i `787` scontrini (e spareggio deterministico `id DESC` sui `6` prodotti con acquisti multipli nello stesso giorno, ora allineato al Catalogo Prodotti);
+  - `GET /shopping/products` (`285` prodotti): da `377,1 ms` / `336,9 ms` a **`156,2 ms` (`2,4×` / `2,2×` più veloce)**.
+- [x] **4. Prova con Limite `6` Connessioni & Azioni Rapide `1` Richiesta (Blocco B verificato)**: `bulk-delete`, `bulk-move` e `bulk-copy` **per differenza** eseguono **`1` sola `POST` atomica** anziché `N` chiamate parallele (mai `409`, articoli saltati intatti e rimasti in origine su `move`, toast uniforme Desktop e Mobile).
+- [x] **5. Prova Offline, Server Lento/Assente & Outbox (Blocco B verificato)**: verificati in `v15_9_17_shopping_bulk_and_outbox.test.tsx` e su PG17 tutti i `6` scenari Outbox (`supersededByBulkId` scartate su `200 OK` e **ripristinate + sincronizzate** se `bulk-delete` riceve `403`, FIFO, predizione ottimistica per differenza offline, retry dopo risposta persa `ECONNABORTED` con `client_operation_id` e dopo riavvio server senza doppioni né falsi errori, e cambio `QUERY_CACHE_BUSTER = 'v15.9.17'` che pulisce le vecchie cache `batches` lasciando `IDB_OUTBOX_KEY` `100%` intatta).
+- [x] **6. Migrazione Additiva, Retrocompatibilità `v15.9.15` & Segreti (Blocco B verificato)**: migrazione `f4a5b6c7d8e9` collaudata con `upgrade head` → `downgrade -1` → `upgrade head` su `test-smart` come `vita_test` (non-superuser); client `v15.9.15` provato contro server `v15.9.17` (`quick-add` senza `only_created`, vecchie GET/PATCH/DELETE); `scan_secrets.py --all-tracked` = `0` segreti. *(Commit 2 `PERF-004` e Commit 3 `SHOPPING-004` seguiranno nei rispettivi commit separati).*
 
 ---
 

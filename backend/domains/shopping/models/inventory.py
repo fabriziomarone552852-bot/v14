@@ -133,7 +133,6 @@ class InventoryBatch(Base):
     brand: Mapped[Optional["ShoppingSupplier"]] = relationship(
         "ShoppingSupplier",
         foreign_keys=[brand_id],
-        lazy="selectin",
     )
 
     purchased_by_user: Mapped[Optional["User"]] = relationship(

@@ -95,6 +95,9 @@ export interface ShoppingSupplierOption {
   statusId?: number | null;
   statusCodeName?: string | null;
   isActive?: boolean;
+  purchaseCount?: number;
+  lastPurchaseDate?: string | null;
+  globalBatchCount?: number;
 }
 
 
@@ -129,7 +132,15 @@ export interface ShoppingProductOption {
   lastSupplierId?: number | null;
   lastSupplierName?: string | null;
   lastPurchaseDate?: string | null;
+  userPurchaseCount?: number;
+  userLastUnitPrice?: number | null;
+  userLastSupplierName?: string | null;
+  userLastPurchaseDate?: string | null;
+  userLastUnitName?: string | null;
+  globalBatchCount?: number;
 }
+
+export * from './shoppingPagedAndBulk';
 
 
 /* =========================
@@ -526,6 +537,23 @@ export interface UseShoppingMutationsResult {
   ) => Promise<ShoppingListItem>;
 
   deleteItem: (args: DeleteShoppingListItemArgs) => Promise<void>;
+
+  bulkDeleteItems: (args: {
+    listId: number;
+    itemIds: number[];
+  }) => Promise<import('./shoppingPagedAndBulk').ShoppingItemsBulkDeleteResult>;
+
+  bulkMoveItems: (args: {
+    sourceListId: number;
+    targetListId: number;
+    itemIds: number[];
+  }) => Promise<import('./shoppingPagedAndBulk').ShoppingItemsBulkMoveOrCopyResult>;
+
+  bulkCopyItems: (args: {
+    sourceListId: number;
+    targetListId: number;
+    itemIds: number[];
+  }) => Promise<import('./shoppingPagedAndBulk').ShoppingItemsBulkMoveOrCopyResult>;
 
   togglePurchased: (
     args: ToggleShoppingListItemPurchasedArgs
