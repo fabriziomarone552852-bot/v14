@@ -5,20 +5,12 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 from typing import List
 
-from backend.core.database import SessionLocal
-from backend.core.deps import get_current_user
+from backend.core.deps import get_current_user, get_db
 from backend.domains.users.models import User
 from backend.domains.social import service
 from backend.domains.social.schemas import FriendshipResponse, FriendStatusResponse
 
 router = APIRouter(prefix="/social", tags=["Social"])
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 
 @router.post("/friends/request/{addressee_id}", response_model=FriendshipResponse, status_code=status.HTTP_201_CREATED)

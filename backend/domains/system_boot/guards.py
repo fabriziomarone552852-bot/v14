@@ -6,7 +6,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from backend.core.database import SessionLocal
+from backend.core.concurrency import KeyedAsyncLocks, run_with_db_in_thread
 from backend.core.deps import get_db
 from .checks import SystemBootChecks
 from .repository import SystemBootRepository
@@ -52,6 +52,7 @@ def _compute_boot_status(db: Session) -> BootStatus:
 
 
 _cached_ready = False
+_boot_guard_locks: KeyedAsyncLocks[str] = KeyedAsyncLocks()
 
 
 def reset_boot_status_cache() -> None:
@@ -79,11 +80,12 @@ async def system_boot_guard(request: Request, call_next):
     if _cached_ready:
         return await call_next(request)
 
-    db = SessionLocal()
-    try:
-        current_state = _compute_boot_status(db)
-    finally:
-        db.close()
+    async with _boot_guard_locks.acquire("boot_check"):
+        if _cached_ready:
+            return await call_next(request)
+        current_state = await run_with_db_in_thread(_compute_boot_status)
+        if current_state == "READY":
+            _cached_ready = True
 
     if current_state != "READY":
         return JSONResponse(
@@ -94,7 +96,6 @@ async def system_boot_guard(request: Request, call_next):
             },
         )
 
-    _cached_ready = True
     return await call_next(request)
 
 

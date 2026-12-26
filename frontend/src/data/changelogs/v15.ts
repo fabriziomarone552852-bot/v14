@@ -3,11 +3,31 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.16',
+    version: '15.9.16',
+    date: 'Dicembre 2026',
+    title: 'Reattività Server Non-Bloccante, Protezione Pool Database & Anti-Doppio Tocco',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Eliminati i blocchi del server durante le chiamate esterne lente (TMDB, cataloghi Libri, Cinema ed elaborazione immagini) isolando le operazioni database e CPU fuori dall\'event loop principale.',
+      'Blindato il pool di connessioni PostgreSQL 17 con semafori dedicati, autenticazione effimera, contesto TLS condiviso e protezioni transazionali contro i doppi tocchi ravvicinati.',
+    ],
+    features: [],
+    improvements: [
+      'Server & Pool Connessioni (`TECH-011`): rimosse le sessioni DB trattenute durante le attese HTTP esterne su Film, Libri, Cinema, Letterboxd e Media, introdotta autenticazione con rilascio immediato della connessione (`0` sessioni occupate dopo la verifica utente), semafori dedicati per `get_db` e `/health`, e riuso thread-safe del contesto TLS `httpx` senza rilettura ripetuta dei certificati da disco.',
+      'Protezioni Concorrenza & Anti-Doppio Tocco: aggiunti lock per chiave con reference counting sicuro (`KeyedThreadLocks` rientranti e `KeyedAsyncLocks`, mai rimossi mentre in uso) e `SAVEPOINT` atomici su aggiunta Film, aggiunta Libri, cache statica TMDB, sincronizzazioni catalogo e creazione concorrente di prodotti, marche e articoli Spesa.',
+    ],
+    fixes: [
+      'Risolto l\'esaurimento del pool connessioni (`QueuePool limit`) e il rallentamento di `/health` (ora su pool dedicato pre-riscaldato) in presenza di raffiche di richieste contemporanee miste con API esterne lente, unificata la gestione sessioni DB del modulo Social e corretta la deduplicazione delle categorie predefinite durante la registrazione utente su PostgreSQL.',
+    ],
+  },
+  {
     id: 'v15.9.15',
     version: '15.9.15',
     date: 'Dicembre 2026',
     title: 'Rifinitura UI Serie TV & Film, Scrollbar Mobile a Scomparsa & App Android Release',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Diario Serie TV su smartphone con caricamento automatico a scorrimento verso l\'alto senza salti, calendari statistiche con caricamento in sovraimpressione e selettore mese/anno, e ricerca persone desktop con etichette integrate nel campo.',

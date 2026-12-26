@@ -102,19 +102,20 @@ def _is_cache_valid(book: BookCatalog, has_big_book_key: bool) -> bool:
     return age < CACHE_TTL_FALLBACK
 
 
-async def get_book_recommendations(
+from backend.core.concurrency import KeyedAsyncLocks, run_with_db_in_thread
+
+_book_recs_locks: KeyedAsyncLocks[int] = KeyedAsyncLocks()
+
+
+def _load_book_or_cached_recs_sync(
     db: Session,
     book_id: int,
-    *,
-    force_refresh: bool = False,
-) -> BookRecommendationsResponse:
+    has_big_book_key: bool,
+    force_refresh: bool,
+) -> tuple[BookCatalog, Optional[BookRecommendationsResponse]]:
     book = repo.get_book_catalog(db, book_id)
     if not book:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Libro non trovato.")
-
-    settings = get_settings()
-    api_key = settings.big_book_api_key.get_secret_value().strip() if settings.big_book_api_key else ""
-    has_big_book_key = bool(api_key)
 
     if not force_refresh and _is_cache_valid(book, has_big_book_key):
         cached_items = [
@@ -123,65 +124,117 @@ async def get_book_recommendations(
             if isinstance(raw, dict)
         ]
         _attach_existing_book_ids(db, cached_items)
-        return BookRecommendationsResponse(
+        return book, BookRecommendationsResponse(
             book_id=book.id,
             provider=book.recommendations_provider or "none",
             recommendations=cached_items,
             cached=True,
         )
 
-    items: List[BookRecommendationItem] = []
-    provider = "none"
-    quota_hit = False
+    if book in db:
+        db.expunge(book)
+    return book, None
 
-    if has_big_book_key:
-        try:
-            resolved_bb_id, bb_items = await recs_client.fetch_big_book_recommendations(
-                api_key, book, limit=12
-            )
-            if resolved_bb_id and not book.big_book_id:
-                book.big_book_id = resolved_bb_id
-            if bb_items:
-                items = bb_items
-                provider = "big_book_api"
-        except recs_client.BigBookQuotaError:
-            quota_hit = True
-            logger.warning("[BookRecs] Big Book API quota exhausted (HTTP 402), using fallback.")
-        except Exception as exc:
-            logger.warning("[BookRecs] Big Book API failed for book %s (%s), using fallback.", book.id, exc)
 
-    if not items:
-        fallback_items = await recs_client.fetch_genre_fallback_recommendations(book, limit=12)
-        if fallback_items:
-            items = fallback_items
-            if not has_big_book_key:
-                provider = "genre_cascade_no_key"
-            elif quota_hit:
-                provider = "genre_cascade_quota_fallback"
-            else:
-                provider = "genre_cascade_fallback"
-
-    if items:
-        book.cached_recommendations = [i.model_dump(exclude={"existing_book_id"}) for i in items]
-        book.recommendations_provider = provider
-        book.recommendations_updated_at = datetime.now(timezone.utc)
-        db.add(book)
-        db.commit()
-    elif book.big_book_id:
-        db.add(book)
-        db.commit()
-
+def _persist_book_recs_and_attach_ids_sync(
+    db: Session,
+    book_id: int,
+    resolved_bb_id: Optional[int],
+    items: List[BookRecommendationItem],
+    provider: str,
+) -> None:
+    book = repo.get_book_catalog(db, book_id)
+    if book is not None:
+        dirty = False
+        if resolved_bb_id and not book.big_book_id:
+            book.big_book_id = resolved_bb_id
+            dirty = True
+        if items:
+            book.cached_recommendations = [i.model_dump(exclude={"existing_book_id"}) for i in items]
+            book.recommendations_provider = provider
+            book.recommendations_updated_at = datetime.now(timezone.utc)
+            dirty = True
+        if dirty:
+            db.add(book)
+            db.commit()
     _attach_existing_book_ids(db, items)
-    return BookRecommendationsResponse(
-        book_id=book.id,
-        provider=provider,
-        recommendations=items,
-        cached=False,
-    )
+
+
+async def get_book_recommendations(
+    db: Optional[Session],
+    book_id: int,
+    *,
+    force_refresh: bool = False,
+) -> BookRecommendationsResponse:
+    settings = get_settings()
+    api_key = settings.big_book_api_key.get_secret_value().strip() if settings.big_book_api_key else ""
+    has_big_book_key = bool(api_key)
+
+    async with _book_recs_locks.acquire(book_id):
+        detached_book, cached_resp = await run_with_db_in_thread(
+            _load_book_or_cached_recs_sync,
+            book_id,
+            has_big_book_key,
+            force_refresh,
+            db=db,
+        )
+        if cached_resp is not None:
+            return cached_resp
+
+        items: List[BookRecommendationItem] = []
+        provider = "none"
+        quota_hit = False
+        resolved_bb_id: Optional[int] = None
+
+        if has_big_book_key:
+            try:
+                resolved_bb_id, bb_items = await recs_client.fetch_big_book_recommendations(
+                    api_key, detached_book, limit=12
+                )
+                if bb_items:
+                    items = bb_items
+                    provider = "big_book_api"
+            except recs_client.BigBookQuotaError:
+                quota_hit = True
+                logger.warning("[BookRecs] Big Book API quota exhausted (HTTP 402), using fallback.")
+            except Exception as exc:
+                logger.warning(
+                    "[BookRecs] Big Book API failed for book %s (%s), using fallback.",
+                    detached_book.id,
+                    exc,
+                )
+
+        if not items:
+            fallback_items = await recs_client.fetch_genre_fallback_recommendations(
+                detached_book, limit=12
+            )
+            if fallback_items:
+                items = fallback_items
+                if not has_big_book_key:
+                    provider = "genre_cascade_no_key"
+                elif quota_hit:
+                    provider = "genre_cascade_quota_fallback"
+                else:
+                    provider = "genre_cascade_fallback"
+
+        await run_with_db_in_thread(
+            _persist_book_recs_and_attach_ids_sync,
+            book_id,
+            resolved_bb_id,
+            items,
+            provider,
+            db=db,
+        )
+        return BookRecommendationsResponse(
+            book_id=detached_book.id,
+            provider=provider,
+            recommendations=items,
+            cached=False,
+        )
 
 
 async def get_preview_book_recommendations(
-    db: Session,
+    db: Optional[Session],
     *,
     title: str,
     genres: Optional[str] = None,
@@ -202,7 +255,7 @@ async def get_preview_book_recommendations(
         isbn_13=isbn_13,
         limit=12,
     )
-    _attach_existing_book_ids(db, items)
+    await run_with_db_in_thread(_attach_existing_book_ids, items, db=db)
     return BookRecommendationsResponse(
         book_id=0,
         provider="genre_cascade_preview",
@@ -273,13 +326,11 @@ async def _apply_preview_enrichment(cand: BookSearchResult) -> BookSearchResult:
     return cand
 
 
-async def resolve_book_preview(
+def _lookup_local_preview_book_sync(
     db: Session,
-    *,
     title: str,
-    author: Optional[str] = None,
-    isbn_13: Optional[str] = None,
-    google_books_id: Optional[str] = None,
+    isbn_13: Optional[str],
+    google_books_id: Optional[str],
 ) -> Optional[BookSearchResult]:
     existing = repo.find_existing_catalog_book(
         db,
@@ -290,31 +341,62 @@ async def resolve_book_preview(
         existing = db.execute(
             select(BookCatalog).where(func.lower(BookCatalog.title) == title.strip().lower())
         ).scalars().first()
+    if not existing:
+        return None
+    authors_list = [str(a) for a in (existing.authors or []) if str(a).strip()]
+    return BookSearchResult(
+        external_id=existing.google_books_id or existing.open_library_key or str(existing.id),
+        google_books_id=existing.google_books_id,
+        open_library_key=existing.open_library_key,
+        isbn_10=existing.isbn_10,
+        isbn_13=existing.isbn_13,
+        source=existing.source,
+        title=existing.title,
+        subtitle=existing.subtitle,
+        authors=authors_list,
+        overview=existing.overview,
+        publisher=existing.publisher,
+        published_date=existing.published_date,
+        italy_release_date=existing.italy_release_date,
+        published_year=existing.published_year,
+        page_count=existing.page_count,
+        language=existing.language,
+        genres=existing.genres,
+        cover_url=existing.cover_url,
+        average_rating=existing.average_rating,
+        existing_book_id=existing.id,
+    )
 
-    if existing:
-        authors_list = [str(a) for a in (existing.authors or []) if str(a).strip()]
-        return BookSearchResult(
-            external_id=existing.google_books_id or existing.open_library_key or str(existing.id),
-            google_books_id=existing.google_books_id,
-            open_library_key=existing.open_library_key,
-            isbn_10=existing.isbn_10,
-            isbn_13=existing.isbn_13,
-            source=existing.source,
-            title=existing.title,
-            subtitle=existing.subtitle,
-            authors=authors_list,
-            overview=existing.overview,
-            publisher=existing.publisher,
-            published_date=existing.published_date,
-            italy_release_date=existing.italy_release_date,
-            published_year=existing.published_year,
-            page_count=existing.page_count,
-            language=existing.language,
-            genres=existing.genres,
-            cover_url=existing.cover_url,
-            average_rating=existing.average_rating,
-            existing_book_id=existing.id,
-        )
+
+def _attach_single_preview_existing_id_sync(db: Session, best: BookSearchResult) -> None:
+    gb_map, isbn_map = repo.find_catalog_ids_for_external_keys(
+        db,
+        [best.google_books_id] if best.google_books_id else [],
+        [best.isbn_13] if best.isbn_13 else [],
+    )
+    if best.google_books_id and best.google_books_id in gb_map:
+        best.existing_book_id = gb_map[best.google_books_id]
+    elif best.isbn_13 and best.isbn_13 in isbn_map:
+        best.existing_book_id = isbn_map[best.isbn_13]
+
+
+async def resolve_book_preview(
+    db: Optional[Session],
+    *,
+    title: str,
+    author: Optional[str] = None,
+    isbn_13: Optional[str] = None,
+    google_books_id: Optional[str] = None,
+) -> Optional[BookSearchResult]:
+    local_hit = await run_with_db_in_thread(
+        _lookup_local_preview_book_sync,
+        title,
+        isbn_13,
+        google_books_id,
+        db=db,
+    )
+    if local_hit is not None:
+        return local_hit
 
     if google_books_id:
         try:
@@ -359,15 +441,5 @@ async def resolve_book_preview(
             best = cand
 
     best = await _apply_preview_enrichment(best)
-
-    gb_map, isbn_map = repo.find_catalog_ids_for_external_keys(
-        db,
-        [best.google_books_id] if best.google_books_id else [],
-        [best.isbn_13] if best.isbn_13 else [],
-    )
-    if best.google_books_id and best.google_books_id in gb_map:
-        best.existing_book_id = gb_map[best.google_books_id]
-    elif best.isbn_13 and best.isbn_13 in isbn_map:
-        best.existing_book_id = isbn_map[best.isbn_13]
-
+    await run_with_db_in_thread(_attach_single_preview_existing_id_sync, best, db=db)
     return best

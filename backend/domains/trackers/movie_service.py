@@ -377,8 +377,15 @@ def _extract_italy_watch_providers_from_it_dict(it_data: Optional[dict]) -> List
     return extracted
 
 
-async def fetch_tmdb_movie_providers(tmdb_id: int, db: Optional[Session] = None) -> dict:
+async def fetch_tmdb_movie_providers(
+    tmdb_id: int,
+    db: Optional[Session] = None,
+    *,
+    persist_to_catalog: bool = False,
+) -> dict:
     import logging
+    from backend.core.concurrency import run_with_db_in_thread
+    from backend.domains.trackers.movie_async_db_helpers import save_single_movie_providers_sync
 
     url = f"{TMDB_BASE_URL}/movie/{tmdb_id}/watch/providers"
     try:
@@ -399,12 +406,14 @@ async def fetch_tmdb_movie_providers(tmdb_id: int, db: Optional[Session] = None)
     results = data.get("results", {})
     it_data = results.get("IT", {})
 
-    if db is not None:
-        movie = repo.get_tmdb_movie(db, tmdb_id)
-        if movie is not None:
-            movie.watch_providers = _extract_italy_watch_providers_from_it_dict(it_data)
-            movie.providers_synced_at = datetime.now(timezone.utc)
-            repo.save_tmdb_movie(db, movie)
+    if db is not None or persist_to_catalog:
+        extracted = _extract_italy_watch_providers_from_it_dict(it_data)
+        await run_with_db_in_thread(
+            save_single_movie_providers_sync,
+            tmdb_id,
+            extracted,
+            db=db,
+        )
 
     return it_data
 
@@ -532,107 +541,103 @@ def populate_tmdb_movie_from_raw(movie: TMDBMovie, raw: dict) -> TMDBMovie:
     return movie
 
 
-async def sync_tmdb_movie_metadata(db: Session, tmdb_id: int) -> TMDBMovie:
+async def sync_tmdb_movie_metadata(db: Optional[Session], tmdb_id: int) -> TMDBMovie:
     """
     Scarica da TMDB e memorizza o aggiorna le informazioni del film nella tabella globale tmdb_movies.
     """
-    raw = await fetch_tmdb_movie_detail_raw(tmdb_id)
+    from backend.core.concurrency import run_with_db_in_thread
+    from backend.domains.trackers.movie_async_db_helpers import (
+        movie_catalog_locks,
+        upsert_tmdb_movie_from_raw_safe_sync,
+    )
 
-    movie = repo.get_tmdb_movie(db, tmdb_id)
-    if not movie:
-        movie = TMDBMovie(tmdb_id=tmdb_id, title=raw.get("title") or "Senza Titolo")
+    async with movie_catalog_locks.acquire(tmdb_id):
+        raw = await fetch_tmdb_movie_detail_raw(tmdb_id)
+        return await run_with_db_in_thread(
+            upsert_tmdb_movie_from_raw_safe_sync,
+            tmdb_id,
+            raw,
+            db=db,
+        )
 
-    populate_tmdb_movie_from_raw(movie, raw)
-    return repo.save_tmdb_movie(db, movie)
 
-
-async def sync_missing_user_movie_providers(db: Session, current_user: User) -> Dict[str, int]:
+async def sync_missing_user_movie_providers(
+    db: Optional[Session],
+    current_user: User,
+) -> Dict[str, Any]:
     """
     Sincronizza in blocco i watch_providers IT per i film del catalogo utente
     che non sono mai stati sincronizzati o il cui sync è più vecchio di 14 giorni.
     """
-    trackings = repo.list_user_movie_trackings(db, current_user.id)
-    now = datetime.now(timezone.utc)
-    stale_cutoff = now - timedelta(days=14)
-
-    # Priorità ai film ancora da guardare ('to_watch')
-    sorted_trackings = sorted(
-        trackings,
-        key=lambda t: 0 if t.status == "to_watch" else 1,
+    from backend.core.concurrency import run_with_db_in_thread
+    from backend.domains.trackers.movie_async_db_helpers import (
+        apply_synced_movie_providers_sync,
+        in_progress_movie_provider_sync,
+        select_movie_ids_needing_provider_sync_sync,
     )
 
-    to_sync_movies: List[TMDBMovie] = []
-    seen_movie_ids: set[int] = set()
+    if not in_progress_movie_provider_sync.try_claim(current_user.id):
+        return {
+            "synced_count": 0,
+            "remaining_count": 0,
+            "updated_items": {},
+            "already_running": True,
+        }
 
-    for t in sorted_trackings:
-        m = t.tmdb_movie
-        if not m or m.tmdb_id in seen_movie_ids:
-            continue
-        seen_movie_ids.add(m.tmdb_id)
+    try:
+        now = datetime.now(timezone.utc)
+        batch_ids, remaining = await run_with_db_in_thread(
+            select_movie_ids_needing_provider_sync_sync,
+            current_user.id,
+            now,
+            db=db,
+        )
+        if not batch_ids:
+            return {"synced_count": 0, "remaining_count": 0}
 
-        synced_at = m.providers_synced_at
-        if synced_at is not None and synced_at.tzinfo is None:
-            synced_at = synced_at.replace(tzinfo=timezone.utc)
+        headers = get_tmdb_headers()
+        sem = asyncio.Semaphore(8)
 
-        if m.watch_providers is None or synced_at is None or synced_at < stale_cutoff:
-            to_sync_movies.append(m)
+        async def _fetch_one(
+            client: httpx.AsyncClient, tmdb_id: int
+        ) -> Tuple[int, Optional[List[dict]]]:
+            async with sem:
+                try:
+                    resp = await client.get(
+                        f"{TMDB_BASE_URL}/movie/{tmdb_id}/watch/providers",
+                        headers=headers,
+                    )
+                    if resp.status_code == 200:
+                        it_dict = resp.json().get("results", {}).get("IT", {})
+                        return tmdb_id, _extract_italy_watch_providers_from_it_dict(it_dict)
+                    if resp.status_code == 404:
+                        return tmdb_id, []
+                except Exception as exc:
+                    import logging
 
-    if not to_sync_movies:
-        return {"synced_count": 0, "remaining_count": 0}
+                    logging.debug(
+                        "Sync provider film %s fallito: %s",
+                        tmdb_id,
+                        format_tmdb_error(exc),
+                    )
+                return tmdb_id, None
 
-    batch = to_sync_movies[:50]
-    remaining = max(0, len(to_sync_movies) - len(batch))
-    headers = get_tmdb_headers()
-    sem = asyncio.Semaphore(8)
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            results = await asyncio.gather(*[_fetch_one(client, tid) for tid in batch_ids])
 
-    async def _fetch_one(client: httpx.AsyncClient, tmdb_id: int) -> Tuple[int, Optional[List[dict]]]:
-        async with sem:
-            try:
-                resp = await client.get(
-                    f"{TMDB_BASE_URL}/movie/{tmdb_id}/watch/providers",
-                    headers=headers,
-                )
-                if resp.status_code == 200:
-                    it_dict = resp.json().get("results", {}).get("IT", {})
-                    return tmdb_id, _extract_italy_watch_providers_from_it_dict(it_dict)
-                if resp.status_code == 404:
-                    return tmdb_id, []
-            except Exception as exc:
-                import logging
-
-                logging.debug(
-                    "Sync provider film %s fallito: %s",
-                    tmdb_id,
-                    format_tmdb_error(exc),
-                )
-            return tmdb_id, None
-
-    async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
-        results = await asyncio.gather(*[_fetch_one(client, m.tmdb_id) for m in batch])
-
-    movie_map = {m.tmdb_id: m for m in batch}
-    synced_count = 0
-    updated_items: Dict[str, dict] = {}
-    now_iso = now.isoformat()
-    for tmdb_id, providers_list in results:
-        if providers_list is not None and tmdb_id in movie_map:
-            target = movie_map[tmdb_id]
-            target.watch_providers = providers_list
-            target.providers_synced_at = now
-            synced_count += 1
-            updated_items[str(tmdb_id)] = {
-                "watch_providers": providers_list,
-                "providers_synced_at": now_iso,
-            }
-
-    if synced_count > 0:
-        db.commit()
-
-    return {
-        "synced_count": synced_count,
-        "remaining_count": remaining,
-        "updated_items": updated_items,
-    }
+        synced_count, updated_items = await run_with_db_in_thread(
+            apply_synced_movie_providers_sync,
+            results,
+            now,
+            db=db,
+        )
+        return {
+            "synced_count": synced_count,
+            "remaining_count": remaining,
+            "updated_items": updated_items,
+        }
+    finally:
+        in_progress_movie_provider_sync.release(current_user.id)
 
 
 # ==========================================
@@ -640,8 +645,13 @@ async def sync_missing_user_movie_providers(db: Session, current_user: User) -> 
 # ==========================================
 
 async def get_tmdb_movie_extras(
-    db: Session, current_user_id: int, tmdb_id: int
+    db: Optional[Session], current_user_id: int, tmdb_id: int
 ) -> MovieExtrasResponse:
+    from backend.core.concurrency import run_with_db_in_thread
+    from backend.domains.trackers.movie_async_db_helpers import (
+        backfill_extras_credits_and_load_collection_state_sync,
+    )
+
     raw = await fetch_tmdb_movie_detail_raw(tmdb_id)
 
     # 1. Cast
@@ -664,11 +674,7 @@ async def get_tmdb_movie_extras(
 
     directors = extract_movie_directors(raw)
     director = ", ".join(d.name for d in directors) if directors else None
-
-    existing_movie = repo.get_tmdb_movie(db, tmdb_id)
-    if existing_movie is not None and existing_movie.credits_summary is None:
-        existing_movie.credits_summary = extract_movie_credits_summary(raw)
-        repo.save_tmdb_movie(db, existing_movie)
+    extracted_credits = extract_movie_credits_summary(raw)
 
     # 3. Raccomandazioni
     recs_data = raw.get("recommendations", {}).get("results", [])
@@ -687,6 +693,8 @@ async def get_tmdb_movie_extras(
     # 4. Collezione / Saga TMDB (se presente)
     collection_detail: Optional[MovieCollectionDetail] = None
     collection_meta = raw.get("belongs_to_collection")
+    c_data: Optional[dict] = None
+    part_ids: List[int] = []
     if collection_meta and collection_meta.get("id"):
         coll_id = collection_meta["id"]
         url = f"{TMDB_BASE_URL}/collection/{coll_id}"
@@ -708,69 +716,56 @@ async def get_tmdb_movie_extras(
 
         if c_resp is not None and c_resp.status_code == 200:
             c_data = c_resp.json()
-            parts_raw = c_data.get("parts", [])
+            part_ids = [p["id"] for p in c_data.get("parts", []) if "id" in p]
 
-            # Recupera tracking e voti dell'utente SOLO per i film della saga (O(1), senza caricare tutto il catalogo)
-            part_ids = [p["id"] for p in parts_raw if "id" in p]
-            user_trackings: Dict[int, str] = {}
-            user_ratings_map: Dict[int, List[float]] = {}
-            if part_ids:
-                for mid_row, st_row in db.execute(
-                    select(UserMovieTracking.movie_tmdb_id, UserMovieTracking.status).where(
-                        UserMovieTracking.user_id == current_user_id,
-                        UserMovieTracking.movie_tmdb_id.in_(part_ids),
-                    )
-                ).all():
-                    user_trackings[int(mid_row)] = str(st_row)
-                for mid_row, r_row in db.execute(
-                    select(UserMovieLog.movie_tmdb_id, UserMovieLog.rating)
-                    .where(
-                        UserMovieLog.user_id == current_user_id,
-                        UserMovieLog.movie_tmdb_id.in_(part_ids),
-                        UserMovieLog.rating.is_not(None),
-                    )
-                    .order_by(UserMovieLog.watched_at.desc().nulls_last(), UserMovieLog.id.desc())
-                ).all():
-                    if r_row is not None and float(r_row) > 0:
-                        user_ratings_map.setdefault(int(mid_row), []).append(float(r_row))
+    user_trackings, user_ratings_map = await run_with_db_in_thread(
+        backfill_extras_credits_and_load_collection_state_sync,
+        current_user_id,
+        tmdb_id,
+        extracted_credits,
+        part_ids,
+        db=db,
+    )
 
-            from backend.domains.trackers.movie_summary_loader import compute_movie_average_rating
+    if c_data is not None and collection_meta and collection_meta.get("id"):
+        coll_id = collection_meta["id"]
+        parts_raw = c_data.get("parts", [])
+        from backend.domains.trackers.movie_summary_loader import compute_movie_average_rating
 
-            collection_parts: List[MovieCollectionPart] = []
-            for p in parts_raw:
-                p_id = p["id"]
-                p_status = user_trackings.get(p_id)
-                is_watched = p_status == "watched"
-                in_watchlist = p_status == "to_watch"
-                my_rating = compute_movie_average_rating(user_ratings_map.get(p_id, ()))
+        collection_parts: List[MovieCollectionPart] = []
+        for p in parts_raw:
+            p_id = p["id"]
+            p_status = user_trackings.get(p_id)
+            is_watched = p_status == "watched"
+            in_watchlist = p_status == "to_watch"
+            my_rating = compute_movie_average_rating(user_ratings_map.get(p_id, ()))
 
-                collection_parts.append(
-                    MovieCollectionPart(
-                        id=p_id,
-                        title=p.get("title") or p.get("original_title") or "Senza Titolo",
-                        overview=p.get("overview"),
-                        poster_path=p.get("poster_path"),
-                        backdrop_path=p.get("backdrop_path"),
-                        release_date=p.get("release_date"),
-                        vote_average=p.get("vote_average"),
-                        status=p_status,
-                        in_watchlist=in_watchlist,
-                        is_watched=is_watched,
-                        my_rating=my_rating,
-                    )
+            collection_parts.append(
+                MovieCollectionPart(
+                    id=p_id,
+                    title=p.get("title") or p.get("original_title") or "Senza Titolo",
+                    overview=p.get("overview"),
+                    poster_path=p.get("poster_path"),
+                    backdrop_path=p.get("backdrop_path"),
+                    release_date=p.get("release_date"),
+                    vote_average=p.get("vote_average"),
+                    status=p_status,
+                    in_watchlist=in_watchlist,
+                    is_watched=is_watched,
+                    my_rating=my_rating,
                 )
-
-            # Ordina le parti della saga in ordine cronologico di uscita
-            collection_parts.sort(key=lambda x: x.release_date or "9999-99-99")
-
-            collection_detail = MovieCollectionDetail(
-                id=coll_id,
-                name=c_data.get("name") or collection_meta.get("name") or "Collezione",
-                overview=c_data.get("overview"),
-                poster_path=c_data.get("poster_path"),
-                backdrop_path=c_data.get("backdrop_path"),
-                parts=collection_parts,
             )
+
+        collection_parts.sort(key=lambda x: x.release_date or "9999-99-99")
+
+        collection_detail = MovieCollectionDetail(
+            id=coll_id,
+            name=c_data.get("name") or collection_meta.get("name") or "Collezione",
+            overview=c_data.get("overview"),
+            poster_path=c_data.get("poster_path"),
+            backdrop_path=c_data.get("backdrop_path"),
+            parts=collection_parts,
+        )
 
     return MovieExtrasResponse(
         cast=cast,
@@ -957,67 +952,78 @@ def list_user_movies(db: Session, current_user: User) -> List[MovieResponse]:
 
 
 async def get_movie_detail(
-    db: Session, current_user: User, tmdb_id: int
+    db: Optional[Session], current_user: User, tmdb_id: int
 ) -> MovieResponse:
-    movie = repo.get_tmdb_movie(db, tmdb_id)
-    if not movie:
-        movie = await sync_tmdb_movie_metadata(db, tmdb_id)
+    from backend.core.concurrency import run_with_db_in_thread
+    from backend.domains.trackers.movie_async_db_helpers import (
+        movie_catalog_locks,
+        try_get_movie_detail_if_present_sync,
+        upsert_movie_and_build_detail_sync,
+    )
 
-    tracking = repo.get_user_movie_tracking(db, current_user.id, tmdb_id)
-    logs = repo.get_user_movie_logs(db, current_user.id, tmdb_id)
-    quotes = repo.get_movie_quotes(db, current_user.id, tmdb_id)
-    return _build_movie_response_with_extras(db, tracking, movie, logs, quotes)
+    existing = await run_with_db_in_thread(
+        try_get_movie_detail_if_present_sync,
+        current_user,
+        tmdb_id,
+        db=db,
+    )
+    if existing is not None:
+        return existing
+
+    async with movie_catalog_locks.acquire(tmdb_id):
+        existing = await run_with_db_in_thread(
+            try_get_movie_detail_if_present_sync,
+            current_user,
+            tmdb_id,
+            db=db,
+        )
+        if existing is not None:
+            return existing
+        raw = await fetch_tmdb_movie_detail_raw(tmdb_id)
+        return await run_with_db_in_thread(
+            upsert_movie_and_build_detail_sync,
+            current_user,
+            tmdb_id,
+            raw,
+            db=db,
+        )
 
 
 async def add_movie(
-    db: Session, current_user: User, payload: MovieCreate
+    db: Optional[Session], current_user: User, payload: MovieCreate
 ) -> MovieResponse:
-    tracking = repo.get_user_movie_tracking(db, current_user.id, payload.tmdb_id)
-    if tracking:
-        # Se già presente, aggiorna lo stato se diverso
-        if tracking.status != payload.status:
-            tracking.status = payload.status
-        if "obtained_at" in payload.model_fields_set:
-            tracking.obtained_at = payload.obtained_at
-        elif payload.is_obtained is not None:
-            tracking.obtained_at = datetime.now(timezone.utc) if payload.is_obtained else None
-        repo.save_user_movie_tracking(db, tracking)
-    else:
-        # Assicurati che il catalogo TMDB globale sia sincronizzato
-        movie = repo.get_tmdb_movie(db, payload.tmdb_id)
-        if not movie:
-            movie = await sync_tmdb_movie_metadata(db, payload.tmdb_id)
+    from backend.core.concurrency import run_with_db_in_thread
+    from backend.domains.trackers.movie_async_db_helpers import (
+        movie_catalog_locks,
+        movie_exists_in_catalog_sync,
+        movie_user_locks,
+        persist_add_movie_sync,
+    )
 
-        obtained_val: Optional[datetime] = None
-        if "obtained_at" in payload.model_fields_set:
-            obtained_val = payload.obtained_at
-        elif payload.is_obtained is not None:
-            obtained_val = datetime.now(timezone.utc) if payload.is_obtained else None
-
-        tracking = UserMovieTracking(
-            user_id=current_user.id,
-            movie_tmdb_id=payload.tmdb_id,
-            status=payload.status,
-            obtained_at=obtained_val,
-            added_at=datetime.now(timezone.utc),
+    async with movie_user_locks.acquire((current_user.id, payload.tmdb_id)):
+        exists = await run_with_db_in_thread(
+            movie_exists_in_catalog_sync,
+            payload.tmdb_id,
+            db=db,
         )
-        repo.save_user_movie_tracking(db, tracking)
+        raw_if_fetched: Optional[dict] = None
+        if not exists:
+            async with movie_catalog_locks.acquire(payload.tmdb_id):
+                exists = await run_with_db_in_thread(
+                    movie_exists_in_catalog_sync,
+                    payload.tmdb_id,
+                    db=db,
+                )
+                if not exists:
+                    raw_if_fetched = await fetch_tmdb_movie_detail_raw(payload.tmdb_id)
 
-    # Se aggiunto come già 'watched', registra una sessione di log se non esiste
-    logs = repo.get_user_movie_logs(db, current_user.id, payload.tmdb_id)
-    if payload.status == "watched" and not logs:
-        initial_log = UserMovieLog(
-            user_id=current_user.id,
-            movie_tmdb_id=payload.tmdb_id,
-            review_visibility=payload.review_visibility,
-            watched_at=datetime.now(timezone.utc),
+        return await run_with_db_in_thread(
+            persist_add_movie_sync,
+            current_user,
+            payload,
+            raw_if_fetched,
+            db=db,
         )
-        repo.save_movie_log(db, initial_log)
-        logs = [initial_log]
-
-    movie = repo.get_tmdb_movie(db, payload.tmdb_id)
-    quotes = repo.get_movie_quotes(db, current_user.id, payload.tmdb_id)
-    return _build_movie_response_with_extras(db, tracking, movie, logs, quotes)
 
 
 def update_movie(

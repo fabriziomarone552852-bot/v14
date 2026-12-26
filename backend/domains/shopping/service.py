@@ -762,6 +762,8 @@ def _resolve_brand_id(
     brand_name: Optional[str] = None,
     brand_id: Optional[int] = None,
 ) -> Optional[int]:
+    from backend.domains.shopping.concurrency_guards import supplier_name_locks
+
     if brand_id is not None and brand_id > 0:
         brand = repo.get_supplier(db, brand_id)
         if brand:
@@ -770,29 +772,31 @@ def _resolve_brand_id(
         clean_name = brand_name.strip()
         if not clean_name:
             return None
-        existing = repo.find_supplier_by_name(db, clean_name)
-        if existing:
-            if existing.type_code == 1:
-                existing.type_code = 3
-                existing.updated_at = _now()
-                existing.updated_by_user_id = current_user.id
-                repo.commit(db)
-            return existing.id
+        norm_key = _normalize_name(clean_name)
+        with supplier_name_locks.acquire(norm_key):
+            existing = repo.find_supplier_by_name(db, clean_name)
+            if existing:
+                if existing.type_code == 1:
+                    existing.type_code = 3
+                    existing.updated_at = _now()
+                    existing.updated_by_user_id = current_user.id
+                    repo.commit(db)
+                return existing.id
 
-        default_status_id = repo.active_supplier_status_id(db) or 1
-        new_brand = ShoppingSupplier(
-            name_normalized=_normalize_name(clean_name),
-            type_code=2,  # Brand
-            status_id=default_status_id,
-            created_by_user_id=current_user.id,
-            updated_by_user_id=current_user.id,
-            created_at=_now(),
-            updated_at=_now(),
-        )
-        repo.add(db, new_brand)
-        repo.commit(db)
-        repo.refresh(db, new_brand)
-        return new_brand.id
+            default_status_id = repo.active_supplier_status_id(db) or 1
+            new_brand = ShoppingSupplier(
+                name_normalized=norm_key,
+                type_code=2,  # Brand
+                status_id=default_status_id,
+                created_by_user_id=current_user.id,
+                updated_by_user_id=current_user.id,
+                created_at=_now(),
+                updated_at=_now(),
+            )
+            repo.add(db, new_brand)
+            repo.commit(db)
+            repo.refresh(db, new_brand)
+            return new_brand.id
     return None
 
 
@@ -835,42 +839,57 @@ def create_item(
     brand_suffix = f" ({db_brand.name_normalized})" if db_brand else ""
     list_item_normalized_name = f"{normalized_name}{brand_suffix}"
 
-    existing_open = repo.get_open_item_by_list_and_name(db, db_list.id, list_item_normalized_name)
-    if existing_open:
-        raise HTTPException(
-            status_code=409,
-            detail="Esiste già un articolo aperto con questo prodotto nella lista.",
-        )
-
-    db_product = repo.get_or_create_product_by_name(
-        db,
-        normalized_name,
-        current_user.id,
-        brand_id=resolved_brand_id,
+    from sqlalchemy.exc import IntegrityError
+    from backend.domains.shopping.concurrency_guards import (
+        open_list_item_locks,
+        product_name_locks,
     )
-    if resolved_brand_id and item_in.brand_notes is not None:
-        link = repo.get_or_create_product_brand_link(db, db_product.id, resolved_brand_id)
-        link.notes = item_in.brand_notes.strip() if item_in.brand_notes.strip() else None
-        link.updated_at = _now()
-    now = _now()
 
-    db_item = ShoppingListItem(
-        shopping_list_id=db_list.id,
-        product_id=db_product.id,
-        name_normalized=list_item_normalized_name,
-        quantity=item_in.quantity,
-        unit_id=item_in.unit_id,
-        notes=item_in.notes,
-        is_purchased=False,
-        created_at=now,
-        updated_at=now,
-        created_by_user_id=current_user.id,
-        updated_by_user_id=current_user.id,
-    )
-    repo.add(db, db_item)
-    repo.commit(db)
-    repo.refresh(db, db_item)
-    return db_item
+    with open_list_item_locks.acquire((db_list.id, list_item_normalized_name)):
+        existing_open = repo.get_open_item_by_list_and_name(db, db_list.id, list_item_normalized_name)
+        if existing_open:
+            raise HTTPException(
+                status_code=409,
+                detail="Esiste già un articolo aperto con questo prodotto nella lista.",
+            )
+
+        with product_name_locks.acquire(normalized_name):
+            db_product = repo.get_or_create_product_by_name(
+                db,
+                normalized_name,
+                current_user.id,
+                brand_id=resolved_brand_id,
+            )
+            if resolved_brand_id and item_in.brand_notes is not None:
+                link = repo.get_or_create_product_brand_link(db, db_product.id, resolved_brand_id)
+                link.notes = item_in.brand_notes.strip() if item_in.brand_notes.strip() else None
+                link.updated_at = _now()
+            now = _now()
+
+            db_item = ShoppingListItem(
+                shopping_list_id=db_list.id,
+                product_id=db_product.id,
+                name_normalized=list_item_normalized_name,
+                quantity=item_in.quantity,
+                unit_id=item_in.unit_id,
+                notes=item_in.notes,
+                is_purchased=False,
+                created_at=now,
+                updated_at=now,
+                created_by_user_id=current_user.id,
+                updated_by_user_id=current_user.id,
+            )
+            try:
+                repo.add(db, db_item)
+                repo.commit(db)
+            except IntegrityError:
+                db.rollback()
+                raise HTTPException(
+                    status_code=409,
+                    detail="Esiste già un articolo aperto con questo prodotto nella lista.",
+                )
+            repo.refresh(db, db_item)
+            return db_item
 
 
 def update_item(
@@ -1102,45 +1121,49 @@ def create_supplier(
     current_user: User,
     supplier_in: ShoppingSupplierCreate,
 ) -> ShoppingSupplier:
-    existing = repo.find_supplier_by_name(db, supplier_in.name)
-    if existing:
-        target_type = supplier_in.type_code
-        # Se esiste già ma con tipo diverso -> promuovi a 3 (Entrambi)
-        if (existing.type_code == 1 and target_type == 2) or (existing.type_code == 2 and target_type == 1):
-            existing.type_code = 3
-            existing.updated_at = _now()
-            existing.updated_by_user_id = current_user.id
-            repo.commit(db)
-            repo.refresh(db, existing)
-            return existing
-        elif target_type == 3 and existing.type_code != 3:
-            existing.type_code = 3
-            existing.updated_at = _now()
-            existing.updated_by_user_id = current_user.id
-            repo.commit(db)
-            repo.refresh(db, existing)
-            return existing
-        else:
-            raise HTTPException(status_code=400, detail="Esiste già un fornitore o brand con questo nome.")
+    from backend.domains.shopping.concurrency_guards import supplier_name_locks
 
-    default_status_id = repo.active_supplier_status_id(db)
-    if default_status_id is None:
-        raise HTTPException(status_code=500, detail="ConfigCode supplier_status.active mancante")
+    norm_key = _normalize_name(supplier_in.name)
+    with supplier_name_locks.acquire(norm_key):
+        existing = repo.find_supplier_by_name(db, supplier_in.name)
+        if existing:
+            target_type = supplier_in.type_code
+            # Se esiste già ma con tipo diverso -> promuovi a 3 (Entrambi)
+            if (existing.type_code == 1 and target_type == 2) or (existing.type_code == 2 and target_type == 1):
+                existing.type_code = 3
+                existing.updated_at = _now()
+                existing.updated_by_user_id = current_user.id
+                repo.commit(db)
+                repo.refresh(db, existing)
+                return existing
+            elif target_type == 3 and existing.type_code != 3:
+                existing.type_code = 3
+                existing.updated_at = _now()
+                existing.updated_by_user_id = current_user.id
+                repo.commit(db)
+                repo.refresh(db, existing)
+                return existing
+            else:
+                raise HTTPException(status_code=400, detail="Esiste già un fornitore o brand con questo nome.")
 
-    now = _now()
-    db_supplier = ShoppingSupplier(
-        name_normalized=_normalize_name(supplier_in.name),
-        type_code=supplier_in.type_code,
-        status_id=supplier_in.status_id or default_status_id,
-        created_by_user_id=current_user.id,
-        updated_by_user_id=current_user.id,
-        created_at=now,
-        updated_at=now,
-    )
-    repo.add(db, db_supplier)
-    repo.commit(db)
-    repo.refresh(db, db_supplier)
-    return db_supplier
+        default_status_id = repo.active_supplier_status_id(db)
+        if default_status_id is None:
+            raise HTTPException(status_code=500, detail="ConfigCode supplier_status.active mancante")
+
+        now = _now()
+        db_supplier = ShoppingSupplier(
+            name_normalized=norm_key,
+            type_code=supplier_in.type_code,
+            status_id=supplier_in.status_id or default_status_id,
+            created_by_user_id=current_user.id,
+            updated_by_user_id=current_user.id,
+            created_at=now,
+            updated_at=now,
+        )
+        repo.add(db, db_supplier)
+        repo.commit(db)
+        repo.refresh(db, db_supplier)
+        return db_supplier
 
 
 def update_supplier(
@@ -1929,23 +1952,31 @@ def create_product(
     current_user: User,
     product_in: ShoppingProductCreate,
 ) -> ShoppingProduct:
-    normalized_name = _normalize_name(product_in.name)
-    existing = repo.get_product_by_name_normalized(db, normalized_name)
-    if existing:
-        raise HTTPException(status_code=400, detail="Esiste già un prodotto con questo nome nel catalogo.")
+    from sqlalchemy.exc import IntegrityError
+    from backend.domains.shopping.concurrency_guards import product_name_locks
 
-    now = _now()
-    db_product = ShoppingProduct(
-        name_normalized=normalized_name,
-        created_by_user_id=current_user.id,
-        updated_by_user_id=current_user.id,
-        created_at=now,
-        updated_at=now,
-    )
-    repo.add(db, db_product)
-    repo.commit(db)
-    repo.refresh(db, db_product)
-    return db_product
+    normalized_name = _normalize_name(product_in.name)
+    with product_name_locks.acquire(normalized_name):
+        existing = repo.get_product_by_name_normalized(db, normalized_name)
+        if existing:
+            raise HTTPException(status_code=400, detail="Esiste già un prodotto con questo nome nel catalogo.")
+
+        now = _now()
+        db_product = ShoppingProduct(
+            name_normalized=normalized_name,
+            created_by_user_id=current_user.id,
+            updated_by_user_id=current_user.id,
+            created_at=now,
+            updated_at=now,
+        )
+        try:
+            repo.add(db, db_product)
+            repo.commit(db)
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(status_code=400, detail="Esiste già un prodotto con questo nome nel catalogo.")
+        repo.refresh(db, db_product)
+        return db_product
 
 
 def update_product(

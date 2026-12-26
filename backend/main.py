@@ -5,6 +5,10 @@ from backend.core.models import import_all_models
 
 import_all_models()
 
+from backend.core.http_client import install_shared_httpx_ssl_context
+
+install_shared_httpx_ssl_context()
+
 import asyncio
 import os
 from contextlib import asynccontextmanager
@@ -88,9 +92,14 @@ def ensure_shopping_seed_data() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    import anyio.to_thread
     from backend.domains.notifications.reminder_scheduler import reminder_scheduler_loop
 
-    os.makedirs(get_settings().upload_dir, exist_ok=True)
+    settings_obj = get_settings()
+    anyio.to_thread.current_default_thread_limiter().total_tokens = (
+        settings_obj.threadpool_max_tokens
+    )
+    os.makedirs(settings_obj.upload_dir, exist_ok=True)
     ensure_database_schema_compat()
     ensure_shopping_seed_data()
     scheduler_task = asyncio.create_task(reminder_scheduler_loop())
@@ -168,21 +177,25 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import ResponseValidationError
 import traceback
+from backend.core.concurrency import run_cpu_in_thread, run_health_in_thread
+
+
+def _append_error_500_log(entry: str) -> None:
+    with open("error_500.log", "a", encoding="utf-8") as f:
+        f.write(entry)
+
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    with open("error_500.log", "a") as f:
-        f.write(f"500 ERROR at {request.url}\n")
-        f.write(traceback.format_exc())
-        f.write("\n\n")
+    entry = f"500 ERROR at {request.url}\n{traceback.format_exc()}\n\n"
+    await run_cpu_in_thread(_append_error_500_log, entry)
     return JSONResponse(status_code=500, content={"detail": "Internal Server Error from handler"})
+
 
 @app.exception_handler(ResponseValidationError)
 async def validation_exception_handler(request: Request, exc: ResponseValidationError):
-    with open("error_500.log", "a") as f:
-        f.write(f"VALIDATION ERROR at {request.url}\n")
-        f.write(str(exc.errors()))
-        f.write("\n\n")
+    entry = f"VALIDATION ERROR at {request.url}\n{exc.errors()}\n\n"
+    await run_cpu_in_thread(_append_error_500_log, entry)
     return JSONResponse(status_code=500, content={"detail": "Response Validation Error"})
 
 class ImmutableUploadsStaticFiles(StaticFiles):
@@ -209,21 +222,94 @@ def favicon():
     return Response(status_code=204)
 
 
-@app.get("/health", tags=["system"], include_in_schema=False)
-def get_health_status():
-    """Controllo di salute pubblico leggero per deploy/rollback Docker (nessun dettaglio interno esposto)."""
-    from sqlalchemy import text as sa_text
-    from backend.core.database import SessionLocal
+import threading
+import backend.core.database as _init_db_mod
 
+_ORIG_SESSION_LOCAL = _init_db_mod.SessionLocal
+_HEALTH_ENGINE = None
+_HEALTH_INIT_LOCK = threading.Lock()
+
+
+def _get_health_engine():
+    global _HEALTH_ENGINE
+    import backend.core.database as db_mod
+
+    # Rispetta eventuali monkeypatch nei test (es. test_security_v15_9_14) o SQLite
+    if db_mod.SessionLocal is not _ORIG_SESSION_LOCAL or db_mod.database_url.startswith("sqlite"):
+        return None
+    if _HEALTH_ENGINE is None:
+        with _HEALTH_INIT_LOCK:
+            if _HEALTH_ENGINE is None:
+                from sqlalchemy import create_engine, text as sa_text
+
+                h_engine = create_engine(
+                    db_mod.database_url,
+                    isolation_level="AUTOCOMMIT",
+                    pool_pre_ping=False,
+                    pool_size=4,
+                    max_overflow=0,
+                    pool_recycle=db_mod.settings.db_pool_recycle,
+                    pool_timeout=5,
+                    connect_args={"connect_timeout": 5},
+                )
+                conns = []
+                try:
+                    for _ in range(4):
+                        c = h_engine.connect()
+                        c.execute(sa_text("SELECT 1"))
+                        conns.append(c)
+                except Exception:
+                    pass
+                finally:
+                    for c in conns:
+                        c.close()
+                _HEALTH_ENGINE = h_engine
+    return _HEALTH_ENGINE
+
+
+def _probe_health_db_sync() -> bool:
+    import backend.core.database as db_mod
+    from sqlalchemy import text as sa_text
+
+    eng = _get_health_engine()
+    if eng is None:
+        db = db_mod.SessionLocal()
+        try:
+            db.execute(sa_text("SELECT 1"))
+            return True
+        except Exception:
+            return False
+        finally:
+            db.close()
+
+    for attempt in range(2):
+        conn = None
+        try:
+            conn = eng.connect()
+            conn.execute(sa_text("SELECT 1"))
+            return True
+        except Exception:
+            if conn is not None:
+                try:
+                    conn.invalidate()
+                except Exception:
+                    pass
+            if attempt == 1:
+                return False
+        finally:
+            if conn is not None:
+                conn.close()
+    return False
+
+
+@app.get("/health", tags=["system"], include_in_schema=False)
+async def get_health_status():
+    """Controllo di salute pubblico leggero su executor dedicato per non restare mai bloccato sotto carico."""
     headers = {"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"}
-    db = SessionLocal()
-    try:
-        db.execute(sa_text("SELECT 1"))
+    ok = await run_health_in_thread(_probe_health_db_sync)
+    if ok:
         return JSONResponse(status_code=200, content={"status": "ok"}, headers=headers)
-    except Exception:
-        return JSONResponse(status_code=503, content={"status": "degraded"}, headers=headers)
-    finally:
-        db.close()
+    return JSONResponse(status_code=503, content={"status": "degraded"}, headers=headers)
 
 
 @app.get("/system/version", tags=["system"])

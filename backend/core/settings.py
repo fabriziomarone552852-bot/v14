@@ -36,10 +36,18 @@ class Settings(BaseSettings):
         return value
 
     database_url: str = Field(..., min_length=1)
-    db_pool_size: int = Field(10, ge=1)
-    db_max_overflow: int = Field(20, ge=0)
+    db_pool_size: int = Field(16, ge=1)
+    db_max_overflow: int = Field(28, ge=0)
     db_pool_recycle: int = Field(1800, ge=0)
     db_pool_timeout: int = Field(30, ge=1)
+
+    # Limiti threadpool e sessioni DB concorrenti su singolo worker Uvicorn (TECH-011, tarati su prova 100 req PG17):
+    # max sessioni controllate = 20 (get_db, di cui max 10 async legacy) + 8 (async->thread) + 6 (auth) + 2 (health) + 2 (scheduler) = 38 < 44 (pool_size + max_overflow) << 100 (PG17 max_connections)
+    threadpool_max_tokens: int = Field(24, ge=4)
+    max_request_db_sessions: int = Field(20, ge=4)
+    max_legacy_async_db_sessions: int = Field(10, ge=1)
+    max_concurrent_async_db_ops: int = Field(8, ge=2)
+    max_concurrent_auth_db_lookups: int = Field(6, ge=1)
 
     secret_key: SecretStr = Field(
         default=SecretStr(DEV_FALLBACK_SECRET),

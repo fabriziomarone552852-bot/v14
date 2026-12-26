@@ -53,11 +53,10 @@ def get_my_books(
 @router.post("", response_model=BookResponse, status_code=status.HTTP_201_CREATED)
 async def add_book(
     payload: BookCreate,
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Aggiunge un libro da ricerca esterna (con arricchimento singolo HD/IT al salvataggio) o già in catalogo."""
-    return await service.add_book(db, current_user, payload)
+    return await service.add_book(None, current_user, payload)
 
 
 @router.post("/manual", response_model=BookResponse, status_code=status.HTTP_201_CREATED)
@@ -77,11 +76,10 @@ async def search_books(
     query: str = Query(..., min_length=1, description="Titolo, autore o ISBN-10/13"),
     page: int = Query(1, ge=1),
     lang: Optional[str] = Query("it"),
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Ricerca ibrida: Apple Books IT primario (copertine HD IT) con supporto Google Books e Open Library (ISBN prima Google)."""
-    return await service.search_books(db, query=query, page=page, lang=lang)
+    return await service.search_books(None, query=query, page=page, lang=lang)
 
 
 @router.get("/recommendations/preview", response_model=BookRecommendationsResponse)
@@ -91,12 +89,11 @@ async def get_preview_book_recommendations(
     author: Optional[str] = Query(None),
     google_books_id: Optional[str] = Query(None),
     isbn_13: Optional[str] = Query(None),
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Consigliati pre-aggiunta ordinati a cascata per combinazioni di generi (zero chiamate Big Book API)."""
     return await recs_service.get_preview_book_recommendations(
-        db,
+        None,
         title=title,
         genres=genres,
         author=author,
@@ -138,12 +135,11 @@ async def resolve_book_preview(
     author: Optional[str] = Query(None),
     isbn_13: Optional[str] = Query(None),
     google_books_id: Optional[str] = Query(None),
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Arricchisce un libro consigliato con trama, autori, pagine, editore e copertina HD prima dell'aggiunta."""
     return await recs_service.resolve_book_preview(
-        db,
+        None,
         title=title,
         author=author,
         isbn_13=isbn_13,
@@ -290,11 +286,10 @@ def mark_book_read(
 async def get_book_recommendations(
     book_id: int,
     refresh: bool = Query(False, description="Forza il ricalcolo ignorando la cache DB"),
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Restituisce i libri consigliati (Big Book API con cache DB + fallback automatico Google Books)."""
-    return await recs_service.get_book_recommendations(db, book_id, force_refresh=refresh)
+    return await recs_service.get_book_recommendations(None, book_id, force_refresh=refresh)
 
 
 @router.get("/{book_id}/friends-reviews", response_model=List[FriendBookLogResponse])

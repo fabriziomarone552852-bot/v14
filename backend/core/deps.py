@@ -1,17 +1,24 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any, Generator
+import inspect
+from typing import Any, AsyncGenerator
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.core.database import SessionLocal
+from backend.core.concurrency import (
+    close_db_session_async,
+    get_legacy_async_db_semaphore,
+    get_request_db_semaphore,
+    run_auth_db_in_thread,
+)
+import backend.core.database as core_db
 from backend.core.settings import get_settings
 from backend.domains.users.models import User
 
@@ -20,12 +27,37 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 password_hasher = PasswordHasher()
 
 
-def get_db() -> Generator[Session, None, None]:
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+async def get_db(request: Request) -> AsyncGenerator[Session, None]:
+    """
+    Fornisce una Session SQLAlchemy per richiesta con due garanzie anti-saturazione (`TECH-011`):
+    1. Le route `async def` legacy che mantengono `Depends(get_db)` durante chiamate HTTP esterne
+       sono limitate da `get_legacy_async_db_semaphore()` (max 8) in `await` non-bloccante,
+       lasciando sempre slot liberi per le route `def` veloci e impedendo attese su `QueuePool`
+       sull'event loop.
+    2. `db.close()` viene eseguito su `_db_cleanup_executor` dedicato prima di rilasciare il
+       semaforo `get_request_db_semaphore()` (max 20), così le connessioni non restano mai
+       intrappolate in fondo alla coda FIFO del threadpool AnyIO.
+    """
+    endpoint = request.scope.get("endpoint") if request is not None else None
+    is_async_endpoint = endpoint is not None and inspect.iscoroutinefunction(endpoint)
+    req_sem = get_request_db_semaphore()
+
+    if is_async_endpoint:
+        legacy_sem = get_legacy_async_db_semaphore()
+        async with legacy_sem:
+            async with req_sem:
+                db = core_db.SessionLocal()
+                try:
+                    yield db
+                finally:
+                    await close_db_session_async(db)
+    else:
+        async with req_sem:
+            db = core_db.SessionLocal()
+            try:
+                yield db
+            finally:
+                await close_db_session_async(db)
 
 
 def get_password_hash(password: str) -> str:
@@ -129,11 +161,25 @@ def _get_user_from_payload(payload: dict[str, Any], db: Session) -> User:
     return user
 
 
-def get_current_user(
+def _load_detached_user_from_payload(payload: dict[str, Any]) -> User:
+    """
+    Carica l'utente autenticato con una sessione effimera (~1-2 ms), espellendo
+    l'istanza `User` e chiudendo immediatamente la sessione così da trattenere
+    ZERO connessioni DB durante l'attesa di thread o chiamate HTTP esterne.
+    """
+    db = core_db.SessionLocal()
+    try:
+        user = _get_user_from_payload(payload, db)
+        db.expunge(user)
+        return user
+    finally:
+        db.close()
+
+
+async def get_current_user(
     payload: dict[str, Any] = Depends(get_token_payload),
-    db: Session = Depends(get_db),
 ) -> User:
-    return _get_user_from_payload(payload, db)
+    return await run_auth_db_in_thread(_load_detached_user_from_payload, payload)
 
 
 
@@ -157,18 +203,16 @@ def require_password_change_scope(
     return payload
 
 
-def get_current_app_user(
+async def get_current_app_user(
     payload: dict[str, Any] = Depends(require_app_scope),
-    db: Session = Depends(get_db),
 ) -> User:
-    return _get_user_from_payload(payload, db)
+    return await run_auth_db_in_thread(_load_detached_user_from_payload, payload)
 
 
-def get_current_password_change_user(
+async def get_current_password_change_user(
     payload: dict[str, Any] = Depends(require_password_change_scope),
-    db: Session = Depends(get_db),
 ) -> User:
-    return _get_user_from_payload(payload, db)
+    return await run_auth_db_in_thread(_load_detached_user_from_payload, payload)
 
 
 def require_superuser(current_user: User = Depends(get_current_app_user)) -> User:

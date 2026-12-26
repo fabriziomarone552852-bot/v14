@@ -103,20 +103,31 @@ def delete_user_category(db: Session, user_category: UserCategory) -> None:
 
 
 def bulk_create_user_categories_if_missing(db: Session, user_id: int, templates: List[dict]) -> None:
-    """Inserisce le categorie di default per l'utente in modo idempotente."""
+    """Inserisce le categorie di default per l'utente in modo idempotente (anche con autoflush=False)."""
+    existing_rows = db.query(UserCategory).filter(UserCategory.user_id == user_id).all()
+    known_by_key: dict[tuple[str, int], UserCategory] = {
+        (row.category_name, int(row.genre)): row for row in existing_rows
+    }
+
     for template in templates:
-        existing = get_user_category_by_name(db, template["category_name"], user_id)
-        if existing:
+        raw_name = str(template.get("category_name", "")).strip()
+        norm_name = " ".join(raw_name.lower().split())
+        if not norm_name:
+            continue
+        genre_val = int(template.get("genre") or CategoryGenre.COMMON)
+        key = (norm_name, genre_val)
+        existing = known_by_key.get(key)
+        if existing is not None:
             existing.colore = template["colore"]
-            existing.genre = template["genre"]
             continue
 
         obj = UserCategory(
             user_id=user_id,
-            category_name=template["category_name"],
+            category_name=norm_name,
             colore=template["colore"],
-            genre=template["genre"],
+            genre=genre_val,
         )
         db.add(obj)
+        known_by_key[key] = obj
 
     db.commit()

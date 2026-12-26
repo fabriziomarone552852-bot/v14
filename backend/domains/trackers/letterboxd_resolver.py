@@ -239,22 +239,9 @@ def _pick_best_candidate(
     return best_id
 
 
-async def resolve_and_sync_letterboxd_movies(
+def _load_local_movie_index_sync(
     db: Session,
-    unique_films: Dict[FilmLookupKey, Tuple[str, str]],
-) -> Tuple[Dict[FilmLookupKey, int], List[str]]:
-    """
-    Resolve all unique (Name, Year) tuples from Letterboxd to TMDB IDs and
-    ensure each matched movie is stored in tmdb_movies (localized in it-IT).
-    Returns (resolved_key_to_tmdb_id, unmatched_labels).
-    """
-    resolved: Dict[FilmLookupKey, int] = {}
-    unmatched: List[str] = []
-
-    if not unique_films:
-        return resolved, unmatched
-
-    # 1. Pre-match against already cached local tmdb_movies (scalar O(1) projection, zero full ORM blobs)
+) -> Tuple[Dict[FilmLookupKey, int], Set[int]]:
     local_rows = db.execute(
         select(
             TMDBMovie.tmdb_id,
@@ -272,6 +259,69 @@ async def resolve_and_sync_letterboxd_movies(
             local_index[(normalize_title(m_title), yr)] = int(mid)
         if m_orig:
             local_index[(normalize_title(m_orig), yr)] = int(mid)
+    return local_index, existing_tmdb_ids
+
+
+def _persist_fetched_letterboxd_movies_sync(
+    db: Session,
+    detail_results: List[Tuple[int, Optional[dict]]],
+) -> Set[int]:
+    from sqlalchemy.exc import IntegrityError
+
+    persisted_ids: Set[int] = set()
+    for tid, raw_data in detail_results:
+        if raw_data is None:
+            continue
+        existing = db.execute(
+            select(TMDBMovie).where(TMDBMovie.tmdb_id == tid)
+        ).scalar_one_or_none()
+        if not existing:
+            candidate = TMDBMovie(
+                tmdb_id=tid,
+                title=raw_data.get("title") or raw_data.get("original_title") or f"Film {tid}",
+            )
+            movie_service.populate_tmdb_movie_from_raw(candidate, raw_data)
+            try:
+                with db.begin_nested():
+                    db.add(candidate)
+                    db.flush()
+                persisted_ids.add(tid)
+                continue
+            except IntegrityError:
+                existing = db.execute(
+                    select(TMDBMovie).where(TMDBMovie.tmdb_id == tid)
+                ).scalar_one_or_none()
+        if existing is not None:
+            movie_service.populate_tmdb_movie_from_raw(existing, raw_data)
+            db.flush()
+            persisted_ids.add(tid)
+    if persisted_ids:
+        db.commit()
+    return persisted_ids
+
+
+async def resolve_and_sync_letterboxd_movies(
+    db: Optional[Session],
+    unique_films: Dict[FilmLookupKey, Tuple[str, str]],
+) -> Tuple[Dict[FilmLookupKey, int], List[str]]:
+    """
+    Resolve all unique (Name, Year) tuples from Letterboxd to TMDB IDs and
+    ensure each matched movie is stored in tmdb_movies (localized in it-IT).
+    Returns (resolved_key_to_tmdb_id, unmatched_labels).
+    """
+    from backend.core.concurrency import run_with_db_in_thread
+
+    resolved: Dict[FilmLookupKey, int] = {}
+    unmatched: List[str] = []
+
+    if not unique_films:
+        return resolved, unmatched
+
+    # 1. Pre-match against already cached local tmdb_movies in worker thread
+    local_index, existing_tmdb_ids = await run_with_db_in_thread(
+        _load_local_movie_index_sync,
+        db=db,
+    )
 
     to_search: List[Tuple[FilmLookupKey, str, str]] = []
     for key, (raw_name, raw_year) in unique_films.items():
@@ -369,21 +419,11 @@ async def resolve_and_sync_letterboxd_movies(
             detail_results = await asyncio.gather(
                 *[_fetch_detail(tid) for tid in ids_to_fetch]
             )
-            for tid, raw_data in detail_results:
-                if raw_data is None:
-                    continue
-                existing = db.execute(
-                    select(TMDBMovie).where(TMDBMovie.tmdb_id == tid)
-                ).scalar_one_or_none()
-                if not existing:
-                    existing = TMDBMovie(
-                        tmdb_id=tid,
-                        title=raw_data.get("title") or raw_data.get("original_title") or f"Film {tid}",
-                    )
-                    db.add(existing)
-                movie_service.populate_tmdb_movie_from_raw(existing, raw_data)
-                persisted_ids.add(tid)
-            db.flush()
+            persisted_ids = await run_with_db_in_thread(
+                _persist_fetched_letterboxd_movies_sync,
+                list(detail_results),
+                db=db,
+            )
 
         # Record in `resolved` ONLY movies confirmed present in `tmdb_movies` (prevents FK IntegrityError!)
         for key, name, yr, matched_id in pending_matches:

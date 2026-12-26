@@ -78,11 +78,10 @@ def get_my_movies(
 @router.post("", response_model=MovieResponse, status_code=status.HTTP_201_CREATED)
 async def add_movie(
     payload: MovieCreate,
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Aggiunge un film alla libreria dell'utente (in lista o visto)."""
-    return await service.add_movie(db, current_user, payload)
+    return await service.add_movie(None, current_user, payload)
 
 
 # --- Ricerca TMDB, Discover & Cataloghi ---
@@ -100,7 +99,6 @@ async def search_movies(
     sort_by: Optional[str] = None,
     with_people: Optional[str] = None,
     people_mode: str = Query("AND", description="Modalita filtro persone: AND o OR"),
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Cerca film su TMDB in italiano con supporto per filtri incrociati e attori/registi."""
@@ -116,7 +114,7 @@ async def search_movies(
         sort_by=sort_by,
         with_people=with_people,
         people_mode=people_mode,
-        db=db,
+        db=None,
     )
 
 
@@ -151,38 +149,34 @@ async def discover_movies(
 
 @router.get("/genres")
 async def get_movie_genres(
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Restituisce la lista ufficiale dei generi film TMDB (con cache 24h e fallback anti-500)."""
-    return await service.get_tmdb_movie_genres(db=db)
+    return await service.get_tmdb_movie_genres(db=None)
 
 
 @router.get("/providers")
 async def get_movie_providers(
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Restituisce i provider streaming attivi in Italia per i film (con cache 24h e fallback anti-500)."""
-    return await service.get_tmdb_movie_providers(db=db)
+    return await service.get_tmdb_movie_providers(db=None)
 
 
 @router.post("/sync-providers")
 async def sync_my_movie_providers(
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Sincronizza in blocco i provider streaming IT mancanti o scaduti per il catalogo utente."""
-    return await service.sync_missing_user_movie_providers(db, current_user)
+    return await service.sync_missing_user_movie_providers(None, current_user)
 
 
 @router.post("/sync-credits")
 async def sync_my_movie_credits(
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Sincronizza in blocco cast e registi (credits_summary) mancanti per il catalogo film utente."""
-    return await people_service.sync_missing_user_movie_credits(db, current_user)
+    return await people_service.sync_missing_user_movie_credits(None, current_user)
 
 
 # --- Prossime Uscite & Statistiche ---
@@ -272,11 +266,10 @@ def get_cinema_provinces(
 @router.get("/cinema/province/{province_slug}", response_model=ProvinceCinemaData)
 async def get_province_cinemas(
     province_slug: str,
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Restituisce tutti i cinema e i film attualmente in sala per la provincia indicata."""
-    return await cinema_service.fetch_province_cinemas_and_movies(province_slug=province_slug, db=db)
+    return await cinema_service.fetch_province_cinemas_and_movies(province_slug=province_slug, db=None)
 
 
 @router.get("/cinema/province/{province_slug}/movie/{idf}", response_model=List[MovieCinemaShowtimes])
@@ -294,7 +287,6 @@ async def get_cinema_schedule(
     province_slug: str,
     cinema_slug: str,
     cinema_id: str,
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Restituisce la programmazione odierna, i contatti e le sale di uno specifico cinema."""
@@ -302,7 +294,7 @@ async def get_cinema_schedule(
         province_slug=province_slug,
         cinema_slug=cinema_slug,
         cinema_id=cinema_id,
-        db=db,
+        db=None,
     )
 
 
@@ -355,11 +347,10 @@ def update_quote(
 @router.get("/{tmdb_id}/extras", response_model=MovieExtrasResponse)
 async def get_movie_extras(
     tmdb_id: int,
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Restituisce cast, regista, raccomandazioni e la saga/collezione con tutti i film correlati."""
-    return await service.get_tmdb_movie_extras(db, current_user.id, tmdb_id)
+    return await service.get_tmdb_movie_extras(None, current_user.id, tmdb_id)
 
 
 @router.get("/{tmdb_id}/friends-reviews", response_model=List[FriendMovieLogResponse])
@@ -375,11 +366,10 @@ def get_friends_reviews(
 @router.get("/{tmdb_id}", response_model=MovieResponse)
 async def get_movie_detail(
     tmdb_id: int,
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Restituisce i dettagli e il tracking di un singolo film."""
-    return await service.get_movie_detail(db, current_user, tmdb_id)
+    return await service.get_movie_detail(None, current_user, tmdb_id)
 
 
 @router.patch("/{tmdb_id}", response_model=MovieResponse)
@@ -467,8 +457,7 @@ def unmark_movie_watched(
 @router.get("/{tmdb_id}/providers")
 async def get_movie_single_providers(
     tmdb_id: int,
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     """Restituisce le piattaforme streaming TMDB in Italia per uno specifico film."""
-    return await service.fetch_tmdb_movie_providers(tmdb_id, db=db)
+    return await service.fetch_tmdb_movie_providers(tmdb_id, db=None, persist_to_catalog=True)

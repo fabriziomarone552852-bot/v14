@@ -187,6 +187,29 @@ def _find_tmdb_id_for_title(db: Optional[Session], title: str) -> Optional[int]:
         return None
 
 
+def _resolve_tmdb_ids_for_titles_batch_sync(
+    db: Session,
+    titles: List[str],
+) -> Dict[str, int]:
+    """Risolve in un'unica query SQL O(1) tutti i titoli presenti nel catalogo tmdb_movies."""
+    cleaned = sorted({t.strip().lower() for t in titles if t and t.strip()})
+    if not cleaned:
+        return {}
+    try:
+        rows = db.execute(
+            select(func.lower(TMDBMovie.title), TMDBMovie.tmdb_id).where(
+                func.lower(TMDBMovie.title).in_(cleaned)
+            )
+        ).all()
+        out: Dict[str, int] = {}
+        for norm_title, mid in rows:
+            if norm_title and norm_title not in out:
+                out[str(norm_title)] = int(mid)
+        return out
+    except Exception:
+        return {}
+
+
 # ==========================================
 # 📍 1. CINEMA E FILM PER PROVINCIA
 # ==========================================
@@ -280,7 +303,7 @@ async def fetch_province_cinemas_and_movies(
         if poster_url and poster_url.startswith("//"):
             poster_url = f"https:{poster_url}"
 
-        tmdb_id = _find_tmdb_id_for_title(db, clean_title)
+        tmdb_id = None
 
         movies.append(
             MovieInCinemaSummary(
@@ -296,6 +319,17 @@ async def fetch_province_cinemas_and_movies(
                 tmdb_id=tmdb_id,
             )
         )
+
+    if movies:
+        from backend.core.concurrency import run_with_db_in_thread
+
+        title_map = await run_with_db_in_thread(
+            _resolve_tmdb_ids_for_titles_batch_sync,
+            [m.title for m in movies],
+            db=db,
+        )
+        for m in movies:
+            m.tmdb_id = title_map.get(m.title.strip().lower())
 
     data = ProvinceCinemaData(
         province_name=province_name,
@@ -465,7 +499,7 @@ async def fetch_cinema_schedule(
         if ticket_url and not ticket_url.startswith("http"):
             ticket_url = f"https://www.comingsoon.it{ticket_url}"
 
-        tmdb_id = _find_tmdb_id_for_title(db, clean_title)
+        tmdb_id = None
 
         schedule_movies.append(
             CinemaScheduleMovie(
@@ -481,6 +515,17 @@ async def fetch_cinema_schedule(
                 tmdb_id=tmdb_id,
             )
         )
+
+    if schedule_movies:
+        from backend.core.concurrency import run_with_db_in_thread
+
+        title_map = await run_with_db_in_thread(
+            _resolve_tmdb_ids_for_titles_batch_sync,
+            [m.title for m in schedule_movies],
+            db=db,
+        )
+        for m in schedule_movies:
+            m.tmdb_id = title_map.get(m.title.strip().lower())
 
     data = CinemaSchedule(
         cinema_id=cinema_id,

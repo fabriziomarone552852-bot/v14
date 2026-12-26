@@ -232,8 +232,23 @@ def get_tmdb_headers() -> dict:
 
 
 
-async def get_tmdb_series_extras(tmdb_id: int, db: Optional[Session] = None) -> dict:
+def _backfill_series_extras_credits_sync(db: Session, tmdb_id: int, summary: list) -> None:
+    if not summary:
+        return
+    existing_series = db.query(TMDBSeries).filter(TMDBSeries.tmdb_id == tmdb_id).first()
+    if existing_series is not None and not existing_series.credits_summary:
+        existing_series.credits_summary = summary
+        db.commit()
+
+
+async def get_tmdb_series_extras(
+    tmdb_id: int,
+    db: Optional[Session] = None,
+    *,
+    persist_missing_credits: bool = False,
+) -> dict:
     from backend.domains.trackers import people_service
+    from backend.core.concurrency import run_with_db_in_thread
 
     url = f"{TMDB_BASE_URL}/tv/{tmdb_id}"
     params = {
@@ -253,15 +268,17 @@ async def get_tmdb_series_extras(tmdb_id: int, db: Optional[Session] = None) -> 
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Errore TMDB")
 
     data = response.json()
-    
+
     # Estrai il cast principale (primi 10 attori)
-    if db is not None:
-        existing_series = db.query(TMDBSeries).filter(TMDBSeries.tmdb_id == tmdb_id).first()
-        if existing_series is not None and not existing_series.credits_summary:
-            summary = people_service.extract_series_credits_summary(data)
-            if summary:
-                existing_series.credits_summary = summary
-                db.commit()
+    if db is not None or persist_missing_credits:
+        summary = people_service.extract_series_credits_summary(data)
+        if summary:
+            await run_with_db_in_thread(
+                _backfill_series_extras_credits_sync,
+                tmdb_id,
+                summary,
+                db=db,
+            )
 
     cast_data = data.get("credits", {}).get("cast", [])
     if not cast_data:

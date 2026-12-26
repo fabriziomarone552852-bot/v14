@@ -22,8 +22,10 @@ from typing import Any, Awaitable, Callable, Dict, NoReturn, Optional, Tuple, Ty
 import httpx
 from fastapi import HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from backend.core.concurrency import KeyedAsyncLocks, run_with_db_in_thread
 from backend.domains.config.models import Config
 
 logger = logging.getLogger(__name__)
@@ -36,6 +38,7 @@ TMDB_CACHE_KEY_PREFIX = "tmdb_cache:"
 
 _ram_lock = threading.Lock()
 _ram_static_cache: Dict[str, Tuple[float, Any]] = {}
+_static_catalog_fetch_locks: KeyedAsyncLocks[str] = KeyedAsyncLocks()
 
 
 def clear_tmdb_static_ram_cache() -> None:
@@ -108,7 +111,16 @@ def _write_db_cache_entry(
         desc = f"Cache automatica 24h catalogo statico TMDB ({cfg_key})"
         existing = db.get(Config, cfg_key)
         if existing is None:
-            db.add(Config(key=cfg_key, value=serialized, descrizione=desc))
+            try:
+                with db.begin_nested():
+                    db.add(Config(key=cfg_key, value=serialized, descrizione=desc))
+                    db.flush()
+            except IntegrityError:
+                existing = db.get(Config, cfg_key)
+                if existing is not None:
+                    existing.value = serialized
+                    if not existing.descrizione:
+                        existing.descrizione = desc
         else:
             existing.value = serialized
             if not existing.descrizione:
@@ -129,20 +141,20 @@ async def get_cached_tmdb_static_catalog(
     fetcher: Callable[[], Awaitable[T]],
     empty_fallback: T,
     db: Optional[Session] = None,
+    use_persistent_db: bool = True,
     ttl_seconds: float = TMDB_STATIC_CATALOG_TTL_SECONDS,
     now_epoch: Optional[float] = None,
 ) -> T:
     """
     Return a TMDB static catalog (`genres` / `providers`) using:
       1. Fresh RAM entry (`< ttl_seconds`) -> 0ms, 0 HTTP, 0 SQL.
-      2. Fresh `config` DB entry (`< ttl_seconds`, e.g. after container restart) -> 0 HTTP.
-      3. Live TMDB fetch -> updates RAM + `config` DB.
-      4. On ANY live fetch error / timeout / non-200 -> returns last saved copy from RAM or DB
+      2. Single-flight lock per `cache_name` so concurrent cold calls hit TMDB only once.
+      3. Fresh `config` DB entry (`< ttl_seconds`, read in thread) -> 0 HTTP.
+      4. Live TMDB fetch (0 DB connections held during HTTP) -> updates RAM + `config` DB in thread.
+      5. On ANY live fetch error / timeout / non-200 -> returns last saved copy from RAM or DB
          (stale-on-error), or `empty_fallback` (`200 OK`) on absolute cold first boot.
     """
     eff_now = time.time() if now_epoch is None else float(now_epoch)
-    cfg_key = f"{TMDB_CACHE_KEY_PREFIX}{cache_name}"
-    stale_candidate: Optional[T] = None
 
     with _ram_lock:
         ram_entry = _ram_static_cache.get(cache_name)
@@ -150,41 +162,63 @@ async def get_cached_tmdb_static_catalog(
         ram_ts, ram_val = ram_entry
         if (eff_now - ram_ts) < ttl_seconds:
             return copy.deepcopy(ram_val)
-        stale_candidate = ram_val
 
-    db_entry = _read_db_cache_entry(db, cfg_key)
-    if db_entry is not None:
-        db_ts, db_val = db_entry
-        if (eff_now - db_ts) < ttl_seconds:
-            with _ram_lock:
-                _ram_static_cache[cache_name] = (db_ts, copy.deepcopy(db_val))
-            return copy.deepcopy(db_val)
-        if stale_candidate is None:
-            stale_candidate = db_val
+    async with _static_catalog_fetch_locks.acquire(cache_name):
+        eff_now = time.time() if now_epoch is None else float(now_epoch)
+        cfg_key = f"{TMDB_CACHE_KEY_PREFIX}{cache_name}"
+        stale_candidate: Optional[T] = None
 
-    try:
-        fresh_val = await fetcher()
-    except Exception as exc:
-        reason = format_tmdb_error(exc)
-        if stale_candidate is not None:
+        with _ram_lock:
+            ram_entry = _ram_static_cache.get(cache_name)
+        if ram_entry is not None:
+            ram_ts, ram_val = ram_entry
+            if (eff_now - ram_ts) < ttl_seconds:
+                return copy.deepcopy(ram_val)
+            stale_candidate = ram_val
+
+        db_entry: Optional[Tuple[float, Any]] = None
+        if db is not None:
+            db_entry = await run_with_db_in_thread(_read_db_cache_entry, cfg_key, db=db)
+        elif use_persistent_db:
+            db_entry = await run_with_db_in_thread(_read_db_cache_entry, cfg_key)
+
+        if db_entry is not None:
+            db_ts, db_val = db_entry
+            if (eff_now - db_ts) < ttl_seconds:
+                with _ram_lock:
+                    _ram_static_cache[cache_name] = (db_ts, copy.deepcopy(db_val))
+                return copy.deepcopy(db_val)
+            if stale_candidate is None:
+                stale_candidate = db_val
+
+        try:
+            fresh_val = await fetcher()
+        except Exception as exc:
+            reason = format_tmdb_error(exc)
+            if stale_candidate is not None:
+                logger.warning(
+                    "TMDB catalogo '%s' non disponibile (%s): servita ultima copia salvata.",
+                    cache_name,
+                    reason,
+                )
+                with _ram_lock:
+                    if cache_name not in _ram_static_cache:
+                        _ram_static_cache[cache_name] = (0.0, copy.deepcopy(stale_candidate))
+                return copy.deepcopy(stale_candidate)
+
             logger.warning(
-                "TMDB catalogo '%s' non disponibile (%s): servita ultima copia salvata.",
+                "TMDB catalogo '%s' non disponibile al primo avvio (%s): restituito fallback vuoto.",
                 cache_name,
                 reason,
             )
-            with _ram_lock:
-                if cache_name not in _ram_static_cache:
-                    _ram_static_cache[cache_name] = (0.0, copy.deepcopy(stale_candidate))
-            return copy.deepcopy(stale_candidate)
+            return copy.deepcopy(empty_fallback)
 
-        logger.warning(
-            "TMDB catalogo '%s' non disponibile al primo avvio (%s): restituito fallback vuoto.",
-            cache_name,
-            reason,
-        )
-        return copy.deepcopy(empty_fallback)
+        with _ram_lock:
+            _ram_static_cache[cache_name] = (eff_now, copy.deepcopy(fresh_val))
 
-    with _ram_lock:
-        _ram_static_cache[cache_name] = (eff_now, copy.deepcopy(fresh_val))
-    _write_db_cache_entry(db, cfg_key, eff_now, fresh_val)
-    return copy.deepcopy(fresh_val)
+        if db is not None:
+            await run_with_db_in_thread(_write_db_cache_entry, cfg_key, eff_now, fresh_val, db=db)
+        elif use_persistent_db:
+            await run_with_db_in_thread(_write_db_cache_entry, cfg_key, eff_now, fresh_val)
+
+        return copy.deepcopy(fresh_val)

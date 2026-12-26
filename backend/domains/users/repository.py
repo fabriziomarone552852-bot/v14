@@ -19,10 +19,10 @@ def email_in_use(db: Session, email: str) -> bool:
 
 
 def save(db: Session, user: User) -> User:
-    db.add(user)
+    managed = user if user in db else db.merge(user)
     db.commit()
-    db.refresh(user)
-    return user
+    db.refresh(managed)
+    return managed
 
 
 def get_by_username(db: Session, username: str) -> User | None:
@@ -103,12 +103,13 @@ def soft_delete_user(
     user: User,
     deleted_by_user_id: int | None = None,
 ) -> User:
-    user.deleted_at = datetime.now(timezone.utc)
-    user.deleted_by_user_id = deleted_by_user_id
-    db.add(user)
+    managed = user if user in db else db.merge(user)
+    managed.deleted_at = datetime.now(timezone.utc)
+    managed.deleted_by_user_id = deleted_by_user_id
+    db.add(managed)
     db.commit()
-    db.refresh(user)
-    return user
+    db.refresh(managed)
+    return managed
 
 
 def restore_user(db: Session, user: User) -> User:

@@ -563,18 +563,29 @@ def get_or_create_product_brand_link(
     product_id: int,
     brand_id: int,
 ) -> ShoppingProductBrand:
-    """Crea il legame prodotto-brand nella tabella ponte se non esiste già."""
-    link = get_product_brand_link(db, product_id, brand_id)
-    if link:
-        return link
-    link = ShoppingProductBrand(
-        product_id=product_id,
-        brand_id=brand_id,
-        created_at=_now(),
-    )
-    db.add(link)
-    db.flush()
-    return link
+    """Crea il legame prodotto-brand nella tabella ponte se non esiste già (protetto da SAVEPOINT)."""
+    from sqlalchemy.exc import IntegrityError
+    from backend.domains.shopping.concurrency_guards import product_brand_locks
+
+    with product_brand_locks.acquire((product_id, brand_id)):
+        link = get_product_brand_link(db, product_id, brand_id)
+        if link:
+            return link
+        candidate = ShoppingProductBrand(
+            product_id=product_id,
+            brand_id=brand_id,
+            created_at=_now(),
+        )
+        try:
+            with db.begin_nested():
+                db.add(candidate)
+                db.flush()
+            return candidate
+        except IntegrityError:
+            existing = get_product_brand_link(db, product_id, brand_id)
+            if existing is not None:
+                return existing
+            raise
 
 
 def get_or_create_product_by_name(
@@ -583,20 +594,29 @@ def get_or_create_product_by_name(
     user_id: int,
     brand_id: Optional[int] = None,
 ) -> ShoppingProduct:
-    """Cerca o crea un prodotto canonico per nome.
-    Se viene passato brand_id, crea anche il legame nella tabella ponte.
-    """
-    product = get_product_by_name_normalized(db, normalized_name)
-    if not product:
-        product = ShoppingProduct(
-            name_normalized=normalized_name,
-            created_by_user_id=user_id,
-            updated_by_user_id=user_id,
-            created_at=_now(),
-            updated_at=_now(),
-        )
-        db.add(product)
-        db.flush()
+    """Cerca o crea un prodotto canonico per nome (protetto da lock + SAVEPOINT)."""
+    from sqlalchemy.exc import IntegrityError
+    from backend.domains.shopping.concurrency_guards import product_name_locks
+
+    with product_name_locks.acquire(normalized_name):
+        product = get_product_by_name_normalized(db, normalized_name)
+        if not product:
+            candidate = ShoppingProduct(
+                name_normalized=normalized_name,
+                created_by_user_id=user_id,
+                updated_by_user_id=user_id,
+                created_at=_now(),
+                updated_at=_now(),
+            )
+            try:
+                with db.begin_nested():
+                    db.add(candidate)
+                    db.flush()
+                product = candidate
+            except IntegrityError:
+                product = get_product_by_name_normalized(db, normalized_name)
+                if product is None:
+                    raise
 
     # Se viene indicato un brand, assicura che il legame esista nella tabella ponte
     if brand_id is not None:

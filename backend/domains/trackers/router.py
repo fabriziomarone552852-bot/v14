@@ -76,10 +76,9 @@ def get_tag_grouped_reviews(
 @router.get("/series/{tmdb_id}/extras")
 async def get_series_extras(
     tmdb_id: int,
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    return await service.get_tmdb_series_extras(tmdb_id, db=db)
+    return await service.get_tmdb_series_extras(tmdb_id, db=None, persist_missing_credits=True)
 
 @router.get("/series/search", response_model=TMDBPaginatedSearch)
 async def search_series(
@@ -94,7 +93,6 @@ async def search_series(
     sort_by: Optional[str] = None,
     with_people: Optional[str] = None,
     people_mode: str = Query("AND", description="Modalita filtro persone: AND o OR"),
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     providers = with_watch_providers or with_networks
@@ -109,7 +107,7 @@ async def search_series(
         sort_by=sort_by,
         with_people=with_people,
         people_mode=people_mode,
-        db=db,
+        db=None,
     )
 
 
@@ -648,17 +646,15 @@ def mark_all_episodes_watched_endpoint(
 
 @router.get("/tmdb/genres")
 async def get_tmdb_genres(
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    return await service.get_tmdb_genres(db=db)
+    return await service.get_tmdb_genres(db=None)
 
 @router.get("/tmdb/providers")
 async def get_tmdb_providers(
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    return await service.get_tmdb_providers(db=db)
+    return await service.get_tmdb_providers(db=None)
 
 @router.get("/tmdb/discover", response_model=TMDBPaginatedSearch)
 async def discover_tmdb_series(
@@ -672,7 +668,6 @@ async def discover_tmdb_series(
     with_people: Optional[str] = None,
     people_mode: str = Query("AND", description="Modalita filtro persone: AND o OR"),
     page: int = Query(1, ge=1),
-    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
     providers = with_watch_providers or with_networks
@@ -686,7 +681,7 @@ async def discover_tmdb_series(
         page=page,
         with_people=with_people,
         people_mode=people_mode,
-        db=db,
+        db=None,
     )
 
 
@@ -895,10 +890,9 @@ def export_bingers_data(
 async def import_letterboxd_data(
     files: List[UploadFile] = File(...),
     current_user: User = Depends(get_current_app_user),
-    db: Session = Depends(get_db),
 ):
     """Importa archivio ZIP o file CSV esportati da Letterboxd (watched, watchlist, diary, ratings, reviews, likes, lists)."""
-    return await letterboxd_sync.process_letterboxd_import(db, current_user, files)
+    return await letterboxd_sync.process_letterboxd_import(None, current_user, files)
 
 
 @router.get("/sync/letterboxd/export")

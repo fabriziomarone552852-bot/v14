@@ -264,6 +264,47 @@ def sort_raw_tmdb_items(
     return items
 
 
+def _load_cached_candidates_meta_sync(
+    db: Session,
+    media_type: str,
+    candidate_ids: List[int],
+) -> tuple[Dict[int, Set[int]], Dict[int, str]]:
+    cached_providers: Dict[int, Set[int]] = {}
+    cached_statuses: Dict[int, str] = {}
+    if not candidate_ids:
+        return cached_providers, cached_statuses
+
+    if media_type == "tv":
+        rows = db.execute(
+            select(TMDBSeries.tmdb_id, TMDBSeries.watch_providers, TMDBSeries.tmdb_status).where(
+                TMDBSeries.tmdb_id.in_(candidate_ids)
+            )
+        ).all()
+        for tid, wps, t_stat in rows:
+            if wps is not None:
+                cached_providers[int(tid)] = {
+                    int(wp["provider_id"])
+                    for wp in (wps or [])
+                    if isinstance(wp, dict) and isinstance(wp.get("provider_id"), int)
+                }
+            if t_stat:
+                cached_statuses[int(tid)] = str(t_stat)
+    else:
+        rows = db.execute(
+            select(TMDBMovie.tmdb_id, TMDBMovie.watch_providers).where(
+                TMDBMovie.tmdb_id.in_(candidate_ids)
+            )
+        ).all()
+        for tid, wps in rows:
+            if wps is not None:
+                cached_providers[int(tid)] = {
+                    int(wp["provider_id"])
+                    for wp in (wps or [])
+                    if isinstance(wp, dict) and isinstance(wp.get("provider_id"), int)
+                }
+    return cached_providers, cached_statuses
+
+
 async def filter_candidates_by_providers_and_status(
     *,
     client: httpx.AsyncClient,
@@ -279,35 +320,15 @@ async def filter_candidates_by_providers_and_status(
     if not candidates or (not provider_ids and not tv_statuses):
         return candidates
 
-    candidate_ids = [int(c["id"]) for c in candidates]
-    cached_providers: Dict[int, Set[int]] = {}
-    cached_statuses: Dict[int, str] = {}
+    from backend.core.concurrency import run_with_db_in_thread
 
-    if db is not None and candidate_ids:
-        if media_type == "tv":
-            rows = db.execute(
-                select(TMDBSeries).where(TMDBSeries.tmdb_id.in_(candidate_ids))
-            ).scalars().all()
-            for row in rows:
-                if row.watch_providers is not None:
-                    cached_providers[row.tmdb_id] = {
-                        int(wp["provider_id"])
-                        for wp in (row.watch_providers or [])
-                        if isinstance(wp, dict) and isinstance(wp.get("provider_id"), int)
-                    }
-                if row.tmdb_status:
-                    cached_statuses[row.tmdb_id] = row.tmdb_status
-        else:
-            rows = db.execute(
-                select(TMDBMovie).where(TMDBMovie.tmdb_id.in_(candidate_ids))
-            ).scalars().all()
-            for row in rows:
-                if row.watch_providers is not None:
-                    cached_providers[row.tmdb_id] = {
-                        int(wp["provider_id"])
-                        for wp in (row.watch_providers or [])
-                        if isinstance(wp, dict) and isinstance(wp.get("provider_id"), int)
-                    }
+    candidate_ids = [int(c["id"]) for c in candidates]
+    cached_providers, cached_statuses = await run_with_db_in_thread(
+        _load_cached_candidates_meta_sync,
+        media_type,
+        candidate_ids,
+        db=db,
+    )
 
     sem = asyncio.Semaphore(8)
 

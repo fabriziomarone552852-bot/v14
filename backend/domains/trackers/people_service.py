@@ -13,6 +13,7 @@ from typing import Any, Dict, Generic, List, Optional, Set, Tuple, TypeVar
 
 import httpx
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.domains.trackers import movie_repository as movie_repo
@@ -760,15 +761,11 @@ async def search_or_discover_media_by_people(
 # ==========================================
 
 
-async def sync_missing_user_movie_credits(db: Session, current_user: User) -> Dict[str, Any]:
-    """Populates `credits_summary` in batches of 50 for existing user movies."""
-    trackings = movie_repo.list_user_movie_trackings(db, current_user.id)
-    sorted_trackings = sorted(
-        trackings,
-        key=lambda t: 0 if t.status == "to_watch" else 1,
-    )
+def _select_movie_ids_needing_credits_sync(db: Session, user_id: int) -> Tuple[List[int], int]:
+    trackings = movie_repo.list_user_movie_trackings(db, user_id)
+    sorted_trackings = sorted(trackings, key=lambda t: 0 if t.status == "to_watch" else 1)
 
-    to_sync: List[TMDBMovie] = []
+    to_sync_ids: List[int] = []
     seen_ids: Set[int] = set()
     for t in sorted_trackings:
         m = t.tmdb_movie
@@ -776,60 +773,103 @@ async def sync_missing_user_movie_credits(db: Session, current_user: User) -> Di
             continue
         seen_ids.add(m.tmdb_id)
         if m.credits_summary is None:
-            to_sync.append(m)
+            to_sync_ids.append(m.tmdb_id)
 
-    if not to_sync:
-        return {"synced_count": 0, "remaining_count": 0, "updated_items": {}}
+    batch_ids = to_sync_ids[:50]
+    remaining = max(0, len(to_sync_ids) - len(batch_ids))
+    return batch_ids, remaining
 
-    batch = to_sync[:50]
-    remaining = max(0, len(to_sync) - len(batch))
-    headers = get_tmdb_headers()
-    sem = asyncio.Semaphore(8)
 
-    async def _fetch_one(
-        client: httpx.AsyncClient, tmdb_id: int
-    ) -> Tuple[int, Optional[List[Dict[str, Any]]]]:
-        async with sem:
-            try:
-                resp = await client.get(
-                    f"{TMDB_BASE_URL}/movie/{tmdb_id}",
-                    headers=headers,
-                    params={"language": "it-IT", "append_to_response": "credits"},
-                )
-                if resp.status_code == 200:
-                    return tmdb_id, extract_movie_credits_summary(resp.json())
-                if resp.status_code == 404:
-                    return tmdb_id, []
-            except Exception as exc:
-                import logging
-
-                logging.debug(
-                    "Sync credits film %s fallito: %s",
-                    tmdb_id,
-                    format_tmdb_error(exc),
-                )
-            return tmdb_id, None
-
-    async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
-        results = await asyncio.gather(*(_fetch_one(client, m.tmdb_id) for m in batch))
-
-    movie_map = {m.tmdb_id: m for m in batch}
+def _apply_synced_movie_credits_sync(
+    db: Session,
+    results: List[Tuple[int, Optional[List[Dict[str, Any]]]]],
+) -> Tuple[int, Dict[str, Dict[str, Any]]]:
+    valid = [(tid, summary) for tid, summary in results if summary is not None]
+    if not valid:
+        return 0, {}
+    target_ids = [tid for tid, _ in valid]
+    movie_map = {
+        m.tmdb_id: m
+        for m in db.execute(select(TMDBMovie).where(TMDBMovie.tmdb_id.in_(target_ids))).scalars().all()
+    }
     synced_count = 0
     updated_items: Dict[str, Dict[str, Any]] = {}
-    for tmdb_id, summary in results:
+    for tmdb_id, summary in valid:
         if summary is not None and tmdb_id in movie_map:
             movie_map[tmdb_id].credits_summary = summary
             synced_count += 1
             updated_items[str(tmdb_id)] = {"credits_summary": summary}
-
     if synced_count > 0:
         db.commit()
+    return synced_count, updated_items
 
-    return {
-        "synced_count": synced_count,
-        "remaining_count": remaining,
-        "updated_items": updated_items,
-    }
+
+async def sync_missing_user_movie_credits(
+    db: Optional[Session], current_user: User
+) -> Dict[str, Any]:
+    """Populates `credits_summary` in batches of 50 for existing user movies."""
+    from backend.core.concurrency import run_with_db_in_thread
+    from backend.domains.trackers.movie_async_db_helpers import in_progress_movie_credit_sync
+
+    if not in_progress_movie_credit_sync.try_claim(current_user.id):
+        return {
+            "synced_count": 0,
+            "remaining_count": 0,
+            "updated_items": {},
+            "already_running": True,
+        }
+
+    try:
+        batch_ids, remaining = await run_with_db_in_thread(
+            _select_movie_ids_needing_credits_sync,
+            current_user.id,
+            db=db,
+        )
+        if not batch_ids:
+            return {"synced_count": 0, "remaining_count": 0, "updated_items": {}}
+
+        headers = get_tmdb_headers()
+        sem = asyncio.Semaphore(8)
+
+        async def _fetch_one(
+            client: httpx.AsyncClient, tmdb_id: int
+        ) -> Tuple[int, Optional[List[Dict[str, Any]]]]:
+            async with sem:
+                try:
+                    resp = await client.get(
+                        f"{TMDB_BASE_URL}/movie/{tmdb_id}",
+                        headers=headers,
+                        params={"language": "it-IT", "append_to_response": "credits"},
+                    )
+                    if resp.status_code == 200:
+                        return tmdb_id, extract_movie_credits_summary(resp.json())
+                    if resp.status_code == 404:
+                        return tmdb_id, []
+                except Exception as exc:
+                    import logging
+
+                    logging.debug(
+                        "Sync credits film %s fallito: %s",
+                        tmdb_id,
+                        format_tmdb_error(exc),
+                    )
+                return tmdb_id, None
+
+        async with httpx.AsyncClient(timeout=TMDB_TIMEOUT) as client:
+            results = await asyncio.gather(*(_fetch_one(client, tid) for tid in batch_ids))
+
+        synced_count, updated_items = await run_with_db_in_thread(
+            _apply_synced_movie_credits_sync,
+            results,
+            db=db,
+        )
+        return {
+            "synced_count": synced_count,
+            "remaining_count": remaining,
+            "updated_items": updated_items,
+        }
+    finally:
+        in_progress_movie_credit_sync.release(current_user.id)
 
 
 async def sync_missing_user_series_credits(db: Session, current_user: User) -> Dict[str, Any]:

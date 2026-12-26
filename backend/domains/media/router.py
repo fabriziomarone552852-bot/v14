@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 
+from backend.core.concurrency import run_cpu_in_thread
 from backend.core.deps import get_current_app_user
 from backend.domains.media.schemas import MediaFetchUrlRequest, MediaUploadResponse
 from backend.domains.media.service import fetch_and_save_image_from_url, process_and_save_image
@@ -20,7 +21,8 @@ async def upload_image(
     current_user: User = Depends(get_current_app_user),
 ):
     file_bytes = await file.read()
-    return process_and_save_image(
+    return await run_cpu_in_thread(
+        process_and_save_image,
         file_bytes=file_bytes,
         original_filename=file.filename or "",
         folder=folder,

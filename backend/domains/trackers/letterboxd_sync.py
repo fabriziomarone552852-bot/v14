@@ -182,44 +182,14 @@ def _build_diary_and_review_entries(
     return ordered_entries
 
 
-async def process_letterboxd_import(
-    db: Session, user: User, files: List[UploadFile]
+def _persist_letterboxd_user_data_sync(
+    db: Session,
+    user: User,
+    buckets: Dict[str, str],
+    parsed_lists: list,
+    resolved_map: Dict[FilmLookupKey, int],
+    result: Dict[str, Any],
 ) -> Dict[str, Any]:
-    """
-    Main orchestrator for importing a Letterboxd ZIP export or CSV files into Vita Movies.
-    """
-    buckets, lists_map = await extract_letterboxd_contents(files)
-
-    result: Dict[str, Any] = {
-        "success": True,
-        "movies_imported": 0,
-        "watchlist_imported": 0,
-        "watches_logged": 0,
-        "ratings_imported": 0,
-        "reviews_imported": 0,
-        "likes_imported": 0,
-        "lists_created": 0,
-        "unmatched_titles": [],
-        "warnings": [],
-        "errors": [],
-    }
-
-    if not buckets and not lists_map:
-        result["success"] = False
-        result["errors"].append(
-            "Nessun file CSV Letterboxd valido rilevato (attesi watched.csv, watchlist.csv, diary.csv, ratings.csv, reviews.csv o archivio .zip)."
-        )
-        return result
-
-    unique_films, parsed_lists = _collect_unique_films(buckets, lists_map)
-    resolved_map, unmatched = await resolve_and_sync_letterboxd_movies(db, unique_films)
-    result["unmatched_titles"] = unmatched
-
-    if unmatched:
-        result["warnings"].append(
-            f"{len(unmatched)} titoli non sono stati abbinati automaticamente su TMDB."
-        )
-
     existing_trackings: Dict[int, UserMovieTracking] = {
         t.movie_tmdb_id: t
         for t in db.execute(
@@ -323,7 +293,7 @@ async def process_letterboxd_import(
                 movie_logs.append(new_log)
                 result["watches_logged"] += 1
 
-    # 4. Ratings (attach ratings to watched logs without rating, or create log if standalone)
+    # 4. Ratings
     if "ratings" in buckets:
         for row in csv.DictReader(io.StringIO(buckets["ratings"])):
             tmdb_id = resolved_map.get(make_film_key(row.get("Name"), row.get("Year")))
@@ -342,7 +312,6 @@ async def process_letterboxd_import(
             )
             movie_logs = existing_logs_by_movie.setdefault(tmdb_id, [])
 
-            # If any log already has this rating, skip (idempotent)
             if any(l.rating == vita_rating for l in movie_logs):
                 continue
 
@@ -352,7 +321,6 @@ async def process_letterboxd_import(
                 unrated_log.updated_at = datetime.now(timezone.utc)
                 result["ratings_imported"] += 1
             elif movie_logs:
-                # Existing log has a different rating (e.g. updated rating on Letterboxd)
                 movie_logs[0].rating = vita_rating
                 movie_logs[0].updated_at = datetime.now(timezone.utc)
                 result["ratings_imported"] += 1
@@ -455,3 +423,65 @@ async def process_letterboxd_import(
 
     db.commit()
     return result
+
+
+async def process_letterboxd_import(
+    db: Optional[Session], user: User, files: List[UploadFile]
+) -> Dict[str, Any]:
+    """
+    Main orchestrator for importing a Letterboxd ZIP export or CSV files into Vita Movies.
+    """
+    from fastapi import HTTPException
+    from backend.core.concurrency import run_with_db_in_thread
+    from backend.domains.trackers.movie_async_db_helpers import in_progress_letterboxd_import
+
+    if not in_progress_letterboxd_import.try_claim(user.id):
+        raise HTTPException(
+            status_code=409,
+            detail="Importazione Letterboxd già in corso per questo utente.",
+        )
+
+    try:
+        buckets, lists_map = await extract_letterboxd_contents(files)
+
+        result: Dict[str, Any] = {
+            "success": True,
+            "movies_imported": 0,
+            "watchlist_imported": 0,
+            "watches_logged": 0,
+            "ratings_imported": 0,
+            "reviews_imported": 0,
+            "likes_imported": 0,
+            "lists_created": 0,
+            "unmatched_titles": [],
+            "warnings": [],
+            "errors": [],
+        }
+
+        if not buckets and not lists_map:
+            result["success"] = False
+            result["errors"].append(
+                "Nessun file CSV Letterboxd valido rilevato (attesi watched.csv, watchlist.csv, diary.csv, ratings.csv, reviews.csv o archivio .zip)."
+            )
+            return result
+
+        unique_films, parsed_lists = _collect_unique_films(buckets, lists_map)
+        resolved_map, unmatched = await resolve_and_sync_letterboxd_movies(db, unique_films)
+        result["unmatched_titles"] = unmatched
+
+        if unmatched:
+            result["warnings"].append(
+                f"{len(unmatched)} titoli non sono stati abbinati automaticamente su TMDB."
+            )
+
+        return await run_with_db_in_thread(
+            _persist_letterboxd_user_data_sync,
+            user,
+            buckets,
+            parsed_lists,
+            resolved_map,
+            result,
+            db=db,
+        )
+    finally:
+        in_progress_letterboxd_import.release(user.id)

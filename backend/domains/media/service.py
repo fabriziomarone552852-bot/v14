@@ -7,6 +7,7 @@ import httpx
 from PIL import Image, ImageOps
 from fastapi import HTTPException, status
 
+from backend.core.concurrency import run_cpu_in_thread
 from backend.core.settings import get_settings
 from backend.domains.media.schemas import MediaUploadResponse
 
@@ -149,7 +150,8 @@ async def fetch_and_save_image_from_url(
                 )
 
             image_bytes = response.content
-            return process_and_save_image(
+            return await run_cpu_in_thread(
+                process_and_save_image,
                 file_bytes=image_bytes,
                 original_filename=clean_url.split("/")[-1].split("?")[0],
                 folder=folder,

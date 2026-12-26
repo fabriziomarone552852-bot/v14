@@ -117,16 +117,7 @@ def get_book_detail(db: Session, current_user: User, book_id: int) -> BookRespon
     return _build_book_response(book, tracking, logs, sessions, quotes, comments_map, tags_map)
 
 
-async def search_books(
-    db: Session,
-    query: str,
-    page: int = 1,
-    lang: Optional[str] = "it",
-) -> BookPaginatedSearch:
-    result = await ext_client.search_external_books(query=query, page=page, lang=lang)
-    if not result.results:
-        return result
-
+def _attach_search_existing_book_ids_sync(db: Session, result: BookPaginatedSearch) -> None:
     gb_ids = [r.google_books_id for r in result.results if r.google_books_id]
     isbn13s = [r.isbn_13 for r in result.results if r.isbn_13]
     ol_keys = [r.open_library_key for r in result.results if r.open_library_key]
@@ -164,48 +155,109 @@ async def search_books(
             and r.title.strip().lower() in title_map
         ):
             r.existing_book_id = title_map[r.title.strip().lower()]
+
+
+async def search_books(
+    db: Optional[Session],
+    query: str,
+    page: int = 1,
+    lang: Optional[str] = "it",
+) -> BookPaginatedSearch:
+    from backend.core.concurrency import run_with_db_in_thread
+
+    result = await ext_client.search_external_books(query=query, page=page, lang=lang)
+    if not result.results:
+        return result
+
+    await run_with_db_in_thread(_attach_search_existing_book_ids_sync, result, db=db)
     return result
 
 
-async def add_book(db: Session, current_user: User, payload: BookCreate) -> BookResponse:
-    book: Optional[BookCatalog] = None
+from backend.core.concurrency import KeyedAsyncLocks as _KeyedAsyncLocks
+
+_book_catalog_locks: _KeyedAsyncLocks[str] = _KeyedAsyncLocks()
+_book_user_locks: _KeyedAsyncLocks[tuple[int, str]] = _KeyedAsyncLocks()
+
+
+def _compute_book_lock_key(payload: BookCreate) -> str:
     if payload.book_id is not None:
-        book = repo.get_book_catalog(db, payload.book_id)
-        if not book:
+        return f"id:{payload.book_id}"
+    ext = payload.external_data
+    if ext is None:
+        return "invalid"
+    if ext.google_books_id and ext.google_books_id.strip():
+        return f"gb:{ext.google_books_id.strip()}"
+    if ext.isbn_13 and ext.isbn_13.strip():
+        return f"isbn13:{ext.isbn_13.strip()}"
+    if ext.isbn_10 and ext.isbn_10.strip():
+        return f"isbn10:{ext.isbn_10.strip()}"
+    if ext.open_library_key and ext.open_library_key.strip():
+        return f"ol:{ext.open_library_key.strip()}"
+    first_author = ext.authors[0].strip().lower() if ext.authors and ext.authors[0].strip() else ""
+    return f"title:{ext.title.strip().lower()}|{first_author}"
+
+
+def _find_existing_book_id_for_add_sync(db: Session, payload: BookCreate) -> Optional[int]:
+    if payload.book_id is not None:
+        found = repo.get_book_catalog(db, payload.book_id)
+        if not found:
             raise HTTPException(status_code=404, detail="Libro non trovato nel catalogo.")
-    elif payload.external_data is not None:
+        return found.id
+    ext = payload.external_data
+    if ext is None:
+        raise HTTPException(status_code=400, detail="Specificare book_id o external_data.")
+    has_edition_key = bool(
+        ext.google_books_id or ext.open_library_key or ext.isbn_13 or ext.isbn_10 or ext.cover_url
+    )
+    existing = repo.find_existing_catalog_book(
+        db,
+        google_books_id=ext.google_books_id,
+        open_library_key=ext.open_library_key,
+        isbn_13=ext.isbn_13,
+        isbn_10=ext.isbn_10,
+        cover_url=ext.cover_url,
+        title=ext.title if not has_edition_key else None,
+    )
+    return existing.id if existing is not None else None
+
+
+def _persist_book_and_tracking_sync(
+    db: Session,
+    current_user: User,
+    payload: BookCreate,
+    existing_book_id: Optional[int],
+    enriched: Optional[object],
+) -> BookResponse:
+    from sqlalchemy.exc import IntegrityError
+
+    book: Optional[BookCatalog] = None
+    if existing_book_id is not None:
+        book = repo.get_book_catalog(db, existing_book_id)
+
+    if book is None and payload.external_data is not None:
         ext = payload.external_data
+        eff_isbn10 = ext.isbn_10 or getattr(enriched, "isbn_10", None)
+        eff_isbn13 = ext.isbn_13 or getattr(enriched, "isbn_13", None)
+        eff_cover = getattr(enriched, "cover_url", None) or ext.cover_url
         has_edition_key = bool(
-            ext.google_books_id or ext.open_library_key or ext.isbn_13 or ext.isbn_10 or ext.cover_url
+            ext.google_books_id or ext.open_library_key or eff_isbn13 or eff_isbn10 or eff_cover
         )
         book = repo.find_existing_catalog_book(
             db,
             google_books_id=ext.google_books_id,
             open_library_key=ext.open_library_key,
-            isbn_13=ext.isbn_13,
-            isbn_10=ext.isbn_10,
-            cover_url=ext.cover_url,
+            isbn_13=eff_isbn13,
+            isbn_10=eff_isbn10,
+            cover_url=eff_cover,
             title=ext.title if not has_edition_key else None,
         )
-        if not book:
-            enriched = await ext_client.enrich_book_on_save(
-                title=ext.title,
-                authors=ext.authors,
-                isbn_13=ext.isbn_13,
-                isbn_10=ext.isbn_10,
-                google_cover_url=ext.cover_url,
-                published_date=ext.published_date,
-                publisher=ext.publisher,
-                page_count=ext.page_count,
-                italy_release_date=ext.italy_release_date,
-                genres=ext.genres,
-            )
+        if book is None:
             authors_clean = [a.strip() for a in ext.authors if a.strip()]
-            book = BookCatalog(
+            candidate = BookCatalog(
                 google_books_id=ext.google_books_id,
                 open_library_key=ext.open_library_key,
-                isbn_10=ext.isbn_10 or enriched.isbn_10,
-                isbn_13=ext.isbn_13 or enriched.isbn_13,
+                isbn_10=eff_isbn10,
+                isbn_13=eff_isbn13,
                 source=ext.source or "google_books",
                 title=ext.title.strip(),
                 subtitle=ext.subtitle,
@@ -213,28 +265,45 @@ async def add_book(db: Session, current_user: User, payload: BookCreate) -> Book
                 authors=authors_clean,
                 authors_text=", ".join(authors_clean) if authors_clean else None,
                 overview=ext.overview,
-                publisher=ext.publisher or enriched.publisher,
+                publisher=ext.publisher or getattr(enriched, "publisher", None),
                 published_date=ext.published_date,
-                italy_release_date=ext.italy_release_date or enriched.italy_release_date,
+                italy_release_date=ext.italy_release_date or getattr(enriched, "italy_release_date", None),
                 published_year=ext.published_year,
-                page_count=ext.page_count or enriched.page_count,
+                page_count=ext.page_count or getattr(enriched, "page_count", None),
                 language=ext.language,
-                genres=enriched.genres or ext.genres,
-                cover_url=enriched.cover_url,
+                genres=getattr(enriched, "genres", None) or ext.genres,
+                cover_url=eff_cover,
                 average_rating=ext.average_rating,
                 series_name=ext.series_name,
                 series_position=ext.series_position,
             )
-            book = repo.create_book_catalog(db, book)
-    else:
-        raise HTTPException(status_code=400, detail="Specificare book_id o external_data.")
+            try:
+                with db.begin_nested():
+                    db.add(candidate)
+                    db.flush()
+                db.commit()
+                db.refresh(candidate)
+                book = candidate
+            except IntegrityError:
+                book = repo.find_existing_catalog_book(
+                    db,
+                    google_books_id=ext.google_books_id,
+                    open_library_key=ext.open_library_key,
+                    isbn_13=eff_isbn13,
+                    isbn_10=eff_isbn10,
+                    cover_url=eff_cover,
+                    title=ext.title,
+                )
+
+    if book is None:
+        raise HTTPException(status_code=404, detail="Libro non trovato nel catalogo.")
 
     tracking = repo.get_user_book_tracking(db, current_user.id, book.id)
     now_utc = datetime.now(timezone.utc)
     if not tracking:
         eff_pages = payload.total_pages_override or book.page_count
         unit = default_progress_unit(payload.preferred_format, eff_pages)
-        tracking = UserBookTracking(
+        new_tracking = UserBookTracking(
             user_id=current_user.id,
             book_id=book.id,
             status=payload.status,
@@ -246,7 +315,16 @@ async def add_book(db: Session, current_user: User, payload: BookCreate) -> Book
             started_at=now_utc if payload.status == "reading" else None,
             obtained_at=payload.obtained_at or (now_utc if payload.is_obtained else None),
         )
-        repo.save_user_book_tracking(db, tracking)
+        try:
+            with db.begin_nested():
+                db.add(new_tracking)
+                db.flush()
+            db.commit()
+        except IntegrityError:
+            tracking = repo.get_user_book_tracking(db, current_user.id, book.id)
+            if tracking is not None:
+                tracking.status = payload.status
+                repo.save_user_book_tracking(db, tracking)
     else:
         tracking.status = payload.status
         if payload.preferred_format is not None:
@@ -256,6 +334,43 @@ async def add_book(db: Session, current_user: User, payload: BookCreate) -> Book
         repo.save_user_book_tracking(db, tracking)
 
     return get_book_detail(db, current_user, book.id)
+
+
+async def add_book(db: Optional[Session], current_user: User, payload: BookCreate) -> BookResponse:
+    from backend.core.concurrency import run_with_db_in_thread
+
+    if payload.book_id is None and payload.external_data is None:
+        raise HTTPException(status_code=400, detail="Specificare book_id o external_data.")
+
+    lock_key = _compute_book_lock_key(payload)
+    async with _book_catalog_locks.acquire(lock_key):
+        async with _book_user_locks.acquire((current_user.id, lock_key)):
+            existing_id = await run_with_db_in_thread(
+                _find_existing_book_id_for_add_sync, payload, db=db
+            )
+            enriched = None
+            if existing_id is None and payload.external_data is not None:
+                ext = payload.external_data
+                enriched = await ext_client.enrich_book_on_save(
+                    title=ext.title,
+                    authors=ext.authors,
+                    isbn_13=ext.isbn_13,
+                    isbn_10=ext.isbn_10,
+                    google_cover_url=ext.cover_url,
+                    published_date=ext.published_date,
+                    publisher=ext.publisher,
+                    page_count=ext.page_count,
+                    italy_release_date=ext.italy_release_date,
+                    genres=ext.genres,
+                )
+            return await run_with_db_in_thread(
+                _persist_book_and_tracking_sync,
+                current_user,
+                payload,
+                existing_id,
+                enriched,
+                db=db,
+            )
 
 
 def create_manual_book(db: Session, current_user: User, payload: BookManualCreate) -> BookResponse:
