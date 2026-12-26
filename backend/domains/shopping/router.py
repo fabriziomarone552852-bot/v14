@@ -528,7 +528,12 @@ def list_community_prices(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_app_user),
 ):
-    return service.list_community_prices(db, product_id, limit=limit)
+    return service.list_community_prices(
+        db,
+        product_id,
+        limit=limit,
+        current_user=current_user,
+    )
 
 
 @router.post(

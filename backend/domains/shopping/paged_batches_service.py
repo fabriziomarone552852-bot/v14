@@ -1,77 +1,51 @@
 """
-Servizio `O(1)` per storico scontrini paginato a cursore keyset (`v15.9.17`, `PERF-003`).
+Servizio `O(1)` per storico scontrini paginato a cursore keyset cifrato e pool comune anonimo
+(`v15.9.17`, `PERF-003` + `Blocco B2`).
 
 Vincoli rispettati:
-- Zero `OFFSET`: cursore keyset deterministico `(sort_val, purchase_date, id)`.
-- Totali (`summary`) e filtri/ricerca calcolati dal server su tutto lo storico filtrato.
-- `"Scontrini di oggi"` calcolati sul server con `ZoneInfo("Europe/Rome")`.
+- Zero `OFFSET`: cursore keyset deterministico cifrato con Fernet (`batch.id` e date mai esposti).
+- Pool prezzi comune: tutti gli utenti vedono i prezzi di tutti; fuori da `admin_view`, gli acquisti altrui
+  espongono solo prodotto, marca, negozio, prezzo, quantità, unità, offerta, data `YYYY-MM` e ID negativo opaco.
+- Anti-deduzione: ricerca su `notes` e `list_name` attiva solo su acquisti propri/condivisi; filtri `start_date` /
+  `end_date` / `ORDER BY` sugli acquisti altrui lavorano a granularità mensile; `today_rome` fuori da `admin_view`
+  mostra solo acquisti propri/condivisi; `summary.total_amount` fuori da `admin_view` somma solo la spesa personale.
 """
 from __future__ import annotations
 
-import base64
 from datetime import date
 from decimal import Decimal
-import json
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
 from fastapi import HTTPException
 from sqlalchemy import Boolean, Case, Numeric, String, and_, case, cast, func, literal, or_, select
 from sqlalchemy.orm import Session
 
-from backend.domains.config import ConfigCode
 from backend.domains.shopping.batches_query_core import (
     ROME_TZ,
-    build_visible_batches_core,
+    build_pool_batches_core,
     load_product_brand_lookup,
-    resolve_fallback_brand,
+    month_floor_date,
+    month_floor_sql,
     today_in_rome,
 )
 from backend.domains.shopping.models.catalog import ShoppingProduct, ShoppingSupplier
+from backend.domains.shopping.models.groups import ShoppingGroup
 from backend.domains.shopping.models.inventory import InventoryBatch
 from backend.domains.shopping.models.lists import ShoppingList, ShoppingListItem
+from backend.domains.shopping.paged_batches_serializer import (
+    decode_paged_batch_cursor,
+    encode_paged_batch_cursor,
+    serialize_paged_batch_rows,
+)
 from backend.domains.shopping.schemas.bulk_and_paged import (
     BatchSortField,
     InventoryBatchesSummaryResponse,
-    PagedBatchItemResponse,
     PagedInventoryBatchesResponse,
     SortOrder,
 )
 from backend.domains.users.models import User
 
-__all__ = ["ROME_TZ", "today_in_rome", "list_paged_batches"]
-
-
-def _encode_cursor(
-    sort_by: BatchSortField,
-    sort_order: SortOrder,
-    sort_val: object,
-    purchase_date: date,
-    batch_id: int,
-) -> str:
-    payload = {
-        "s": sort_by,
-        "o": sort_order,
-        "v": str(sort_val) if sort_val is not None else "",
-        "d": purchase_date.isoformat(),
-        "i": int(batch_id),
-    }
-    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
-
-
-def _decode_cursor(
-    cursor: str,
-    expected_sort_by: BatchSortField,
-    expected_sort_order: SortOrder,
-) -> Tuple[str, date, int]:
-    try:
-        padded = cursor + "=" * (-len(cursor) % 4)
-        data = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
-        if data.get("s") != expected_sort_by or data.get("o") != expected_sort_order:
-            raise ValueError("Il cursore non corrisponde all'ordinamento richiesto.")
-        return str(data["v"]), date.fromisoformat(str(data["d"])), int(data["i"])
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Cursore non valido: {exc}")
+__all__ = ["ROME_TZ", "today_in_rome", "list_paged_batches", "list_all_batches_anonymized"]
 
 
 def list_paged_batches(
@@ -91,16 +65,34 @@ def list_paged_batches(
     product_id: Optional[int] = None,
     only_offers: bool = False,
     only_anomalies: bool = False,
+    admin_view: bool = False,
 ) -> PagedInventoryBatchesResponse:
-    base_from, vis_cond, sup, br_direct, sole_br = build_visible_batches_core(db, current_user.id)
+    if admin_view and not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Accesso riservato agli amministratori.")
 
-    eff_prod_name = func.coalesce(
-        ShoppingProduct.name_normalized,
-        ShoppingListItem.name_normalized,
-        literal("Prodotto"),
+    core = build_pool_batches_core(db, current_user.id)
+    sup, br_direct, sole_br = core.sup, core.br_direct, core.sole_br
+    is_acc_expr = core.is_accessible_expr
+    is_buyer_expr = core.is_buyer_expr
+
+    eff_prod_name = case(
+        (ShoppingProduct.name_normalized.is_not(None), ShoppingProduct.name_normalized),
+        (and_(is_acc_expr.is_(True), ShoppingListItem.name_normalized.is_not(None)), ShoppingListItem.name_normalized),
+        (and_(literal(admin_view), ShoppingListItem.name_normalized.is_not(None)), ShoppingListItem.name_normalized),
+        else_=literal("Prodotto"),
     )
     eff_brand_id = func.coalesce(InventoryBatch.brand_id, sole_br.id)
     eff_brand_name = func.coalesce(br_direct.name_normalized, sole_br.name_normalized)
+    eff_date_expr = (
+        InventoryBatch.purchase_date
+        if admin_view
+        else case(
+            (is_acc_expr.is_(True), InventoryBatch.purchase_date),
+            else_=month_floor_sql(db, InventoryBatch.purchase_date),
+        )
+    )
+    acc_rank_expr = literal(1) if admin_view else case((is_acc_expr.is_(True), 1), else_=0)
+
     eff_unit_price = case(
         (
             InventoryBatch.quantity_purchased > 0,
@@ -117,10 +109,8 @@ def list_paged_batches(
             or_(
                 InventoryBatch.quantity_purchased <= 0,
                 InventoryBatch.purchase_price <= 0,
-                InventoryBatch.purchase_price
-                > literal(Decimal("45")) * InventoryBatch.quantity_purchased,
-                InventoryBatch.purchase_price
-                < literal(Decimal("0.15")) * InventoryBatch.quantity_purchased,
+                InventoryBatch.purchase_price > literal(Decimal("45")) * InventoryBatch.quantity_purchased,
+                InventoryBatch.purchase_price < literal(Decimal("0.15")) * InventoryBatch.quantity_purchased,
                 and_(InventoryBatch.supplier_id.is_(None), sup.name_normalized.is_(None)),
             ),
             True,
@@ -128,14 +118,35 @@ def list_paged_batches(
         else_=False,
     )
 
-    filters = [vis_cond]
+    filters = [core.pool_cond]
     if today_rome:
-        filters.append(InventoryBatch.purchase_date == today_in_rome())
+        if admin_view:
+            filters.append(InventoryBatch.purchase_date == today_in_rome())
+        else:
+            filters.append(and_(is_acc_expr.is_(True), InventoryBatch.purchase_date == today_in_rome()))
     else:
         if start_date is not None:
-            filters.append(InventoryBatch.purchase_date >= start_date)
+            if admin_view:
+                filters.append(InventoryBatch.purchase_date >= start_date)
+            else:
+                m_start = month_floor_date(start_date)
+                filters.append(
+                    or_(
+                        and_(is_acc_expr.is_(True), InventoryBatch.purchase_date >= start_date),
+                        and_(is_acc_expr.is_(False), month_floor_sql(db, InventoryBatch.purchase_date) >= m_start),
+                    )
+                )
         if end_date is not None:
-            filters.append(InventoryBatch.purchase_date <= end_date)
+            if admin_view:
+                filters.append(InventoryBatch.purchase_date <= end_date)
+            else:
+                m_end = month_floor_date(end_date)
+                filters.append(
+                    or_(
+                        and_(is_acc_expr.is_(True), InventoryBatch.purchase_date <= end_date),
+                        and_(is_acc_expr.is_(False), month_floor_sql(db, InventoryBatch.purchase_date) <= m_end),
+                    )
+                )
 
     if supplier_id is not None:
         filters.append(InventoryBatch.supplier_id == supplier_id)
@@ -167,23 +178,31 @@ def list_paged_batches(
 
     if search and search.strip():
         pattern = f"%{search.strip().lower()}%"
+        private_gate = literal(True) if admin_view else is_acc_expr.is_(True)
         filters.append(
             or_(
                 func.lower(eff_prod_name).like(pattern),
                 func.lower(func.coalesce(eff_brand_name, literal(""))).like(pattern),
                 func.lower(func.coalesce(sup.name_normalized, literal(""))).like(pattern),
-                func.lower(func.coalesce(ShoppingListItem.notes, literal(""))).like(pattern),
+                and_(private_gate, func.lower(func.coalesce(ShoppingListItem.notes, literal(""))).like(pattern)),
+                and_(private_gate, func.lower(func.coalesce(ShoppingList.name, literal(""))).like(pattern)),
             )
         )
 
     unfiltered_total = int(
-        db.scalar(base_from.with_only_columns(func.count(InventoryBatch.id)).where(vis_cond)) or 0
+        db.scalar(core.base_from.with_only_columns(func.count(InventoryBatch.id)).where(core.pool_cond)) or 0
     )
 
+    amount_expr = (
+        InventoryBatch.purchase_price
+        if admin_view
+        else case((is_buyer_expr.is_(True), InventoryBatch.purchase_price), else_=Decimal("0.00"))
+    )
     sum_row = db.execute(
-        base_from.with_only_columns(
+        core.base_from.with_only_columns(
             func.count(InventoryBatch.id),
-            func.coalesce(func.sum(InventoryBatch.purchase_price), Decimal("0.00")),
+            func.coalesce(func.sum(case((is_buyer_expr.is_(True), 1), else_=0)), 0),
+            func.coalesce(func.sum(amount_expr), Decimal("0.00")),
             func.coalesce(func.sum(case((anomaly_cond.is_(True), 1), else_=0)), 0),
             func.coalesce(func.sum(case((InventoryBatch.is_on_sale.is_(True), 1), else_=0)), 0),
         ).where(*filters)
@@ -191,77 +210,65 @@ def list_paged_batches(
 
     summary = InventoryBatchesSummaryResponse(
         total_count=int(sum_row[0] or 0),
+        personal_count=int(sum_row[1] or 0),
         unfiltered_total_count=unfiltered_total,
-        total_amount=Decimal(str(sum_row[1] or 0)).quantize(Decimal("0.01")),
-        anomalies_count=int(sum_row[2] or 0),
-        offers_count=int(sum_row[3] or 0),
+        total_amount=Decimal(str(sum_row[2] or 0)).quantize(Decimal("0.01")),
+        anomalies_count=int(sum_row[3] or 0),
+        offers_count=int(sum_row[4] or 0),
     )
 
-    if sort_by == "productName":
+    effective_sort: BatchSortField = "purchaseDate" if (sort_by == "id" and not admin_view) else sort_by
+    if effective_sort == "productName":
         sort_expr = func.lower(cast(eff_prod_name, String))
-    elif sort_by == "purchasePrice":
+    elif effective_sort == "purchasePrice":
         sort_expr = InventoryBatch.purchase_price
-    elif sort_by == "unitPrice":
+    elif effective_sort == "unitPrice":
         sort_expr = eff_unit_price
-    elif sort_by == "quantityPurchased":
+    elif effective_sort == "quantityPurchased":
         sort_expr = InventoryBatch.quantity_purchased
-    elif sort_by == "id":
+    elif effective_sort == "id":
         sort_expr = InventoryBatch.id
     else:
-        sort_expr = InventoryBatch.purchase_date
+        sort_expr = eff_date_expr
 
     page_filters = list(filters)
     is_desc = sort_order == "desc"
     if cursor:
-        raw_val, c_date, c_id = _decode_cursor(cursor, sort_by, sort_order)
-        if sort_by == "purchaseDate":
-            page_filters.append(
-                or_(
-                    InventoryBatch.purchase_date < c_date
-                    if is_desc
-                    else InventoryBatch.purchase_date > c_date,
-                    and_(
-                        InventoryBatch.purchase_date == c_date,
-                        InventoryBatch.id < c_id if is_desc else InventoryBatch.id > c_id,
-                    ),
-                )
-            )
-        elif sort_by == "id":
+        raw_val, c_date, c_acc, c_id = decode_paged_batch_cursor(
+            current_user.id, admin_view, cursor, sort_by, sort_order
+        )
+        cmp_date = eff_date_expr < c_date if is_desc else eff_date_expr > c_date
+        cmp_acc = acc_rank_expr < c_acc if is_desc else acc_rank_expr > c_acc
+        cmp_id = InventoryBatch.id < c_id if is_desc else InventoryBatch.id > c_id
+        tie_after_date = or_(
+            cmp_date,
+            and_(eff_date_expr == c_date, cmp_acc),
+            and_(eff_date_expr == c_date, acc_rank_expr == c_acc, cmp_id),
+        )
+        if effective_sort == "purchaseDate":
+            page_filters.append(tie_after_date)
+        elif effective_sort == "id":
             c_int = int(raw_val)
             page_filters.append(InventoryBatch.id < c_int if is_desc else InventoryBatch.id > c_int)
         else:
-            parsed_val: object = raw_val if sort_by == "productName" else Decimal(raw_val)
+            parsed_val: object = raw_val if effective_sort == "productName" else Decimal(raw_val)
             cmp_main = sort_expr < parsed_val if is_desc else sort_expr > parsed_val
-            cmp_date = (
-                InventoryBatch.purchase_date < c_date
-                if is_desc
-                else InventoryBatch.purchase_date > c_date
-            )
-            cmp_id = InventoryBatch.id < c_id if is_desc else InventoryBatch.id > c_id
-            page_filters.append(
-                or_(
-                    cmp_main,
-                    and_(sort_expr == parsed_val, cmp_date),
-                    and_(sort_expr == parsed_val, InventoryBatch.purchase_date == c_date, cmp_id),
-                )
-            )
+            page_filters.append(or_(cmp_main, and_(sort_expr == parsed_val, tie_after_date)))
 
-    if sort_by == "purchaseDate":
-        order_clauses = [
-            InventoryBatch.purchase_date.desc() if is_desc else InventoryBatch.purchase_date.asc(),
-            InventoryBatch.id.desc() if is_desc else InventoryBatch.id.asc(),
-        ]
-    elif sort_by == "id":
+    date_tie_order = [
+        eff_date_expr.desc() if is_desc else eff_date_expr.asc(),
+        acc_rank_expr.desc() if is_desc else acc_rank_expr.asc(),
+        InventoryBatch.id.desc() if is_desc else InventoryBatch.id.asc(),
+    ]
+    if effective_sort == "purchaseDate":
+        order_clauses = date_tie_order
+    elif effective_sort == "id":
         order_clauses = [InventoryBatch.id.desc() if is_desc else InventoryBatch.id.asc()]
     else:
-        order_clauses = [
-            sort_expr.desc() if is_desc else sort_expr.asc(),
-            InventoryBatch.purchase_date.desc() if is_desc else InventoryBatch.purchase_date.asc(),
-            InventoryBatch.id.desc() if is_desc else InventoryBatch.id.asc(),
-        ]
+        order_clauses = [sort_expr.desc() if is_desc else sort_expr.asc(), *date_tie_order]
 
     rows = db.execute(
-        base_from.with_only_columns(
+        core.base_from.with_only_columns(
             InventoryBatch.id,
             InventoryBatch.product_id,
             ShoppingProduct.name_normalized,
@@ -269,20 +276,30 @@ def list_paged_batches(
             InventoryBatch.brand_id,
             br_direct.name_normalized,
             InventoryBatch.purchase_date,
+            eff_date_expr.label("eff_date"),
+            acc_rank_expr.label("acc_rank"),
             InventoryBatch.quantity_purchased,
             InventoryBatch.purchase_price,
             InventoryBatch.supplier_id,
             sup.name_normalized,
             ShoppingListItem.unit_id,
-            ConfigCode.code_value,
-            ConfigCode.code_name,
+            core.unit_cfg.code_value,
+            core.unit_cfg.code_name,
             ShoppingListItem.shopping_list_id,
             ShoppingList.name,
+            ShoppingList.deleted_at,
+            ShoppingList.owner_id,
+            ShoppingGroup.id,
+            ShoppingGroup.owner_id,
+            core.role_cfg.code_value,
             InventoryBatch.list_item_id,
+            ShoppingListItem.deleted_at,
             InventoryBatch.created_by_user_id,
             InventoryBatch.purchased_by_user_id,
             ShoppingListItem.notes,
             InventoryBatch.is_on_sale,
+            core.is_own_expr,
+            is_acc_expr,
             sort_expr.label("cursor_sort_val"),
         )
         .where(*page_filters)
@@ -293,48 +310,21 @@ def list_paged_batches(
     has_more = len(rows) > limit
     page_rows = rows[:limit]
     pb_map = load_product_brand_lookup(db) if page_rows else {}
-
-    items: List[PagedBatchItemResponse] = []
-    for r in page_rows:
-        bid_val, pid_val, prod_norm, item_norm = r[0], r[1], r[2], r[3]
-        direct_bid, direct_bname, p_date, qty, p_price = r[4], r[5], r[6], r[7], r[8]
-        u_price = (p_price / qty).quantize(Decimal("0.01")) if qty else None
-        resolved_bid, resolved_bname = (
-            (direct_bid, direct_bname)
-            if direct_bid is not None
-            else resolve_fallback_brand(pb_map, pid_val, item_norm)
-        )
-        unit_name = (r[12] or r[13]) if (r[12] or r[13]) else None
-        items.append(
-            PagedBatchItemResponse(
-                id=bid_val,
-                product_id=pid_val,
-                product_name=prod_norm or item_norm or "Prodotto",
-                brand_id=resolved_bid,
-                brand_name=resolved_bname,
-                purchase_date=p_date,
-                quantity_purchased=qty,
-                purchase_price=p_price,
-                unit_price=u_price,
-                supplier_id=r[9],
-                supplier_name=r[10],
-                unit_id=r[11],
-                unit_name=unit_name,
-                shopping_list_id=r[14],
-                list_name=r[15],
-                list_item_id=r[16],
-                created_by_user_id=r[17],
-                purchased_by_user_id=r[18],
-                is_seed=bool(bid_val <= 41),
-                notes=r[19],
-                is_on_sale=bool(r[20]),
-            )
-        )
+    items = serialize_paged_batch_rows(page_rows, pb_map, current_user, admin_view)
 
     next_cursor: Optional[str] = None
     if has_more and page_rows:
         last_r = page_rows[-1]
-        next_cursor = _encode_cursor(sort_by, sort_order, last_r[21], last_r[6], last_r[0])
+        next_cursor = encode_paged_batch_cursor(
+            current_user.id,
+            admin_view,
+            sort_by,
+            sort_order,
+            last_r[31],
+            last_r[7],
+            int(last_r[8]),
+            int(last_r[0]),
+        )
 
     return PagedInventoryBatchesResponse(
         items=items,
@@ -342,3 +332,9 @@ def list_paged_batches(
         has_more=has_more,
         summary=summary,
     )
+
+
+def list_all_batches_anonymized(db: Session, current_user: User) -> List[dict]:
+    """Compatibilità `GET /shopping/inventory-batches` per APK `v15.9.15` con pool comune anonimizzato."""
+    res = list_paged_batches(db, current_user, limit=10_000, admin_view=False)
+    return [it.model_dump() for it in res.items]

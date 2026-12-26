@@ -77,44 +77,10 @@ export async function deleteInventoryBatch(batchId: number): Promise<void> {
 }
 
 export async function fetchItemBatches(itemId: number): Promise<ItemBatchRecord[]> {
-  const data = await apiRequest<{
-    id: number;
-    product_id?: number | null;
-    product_name?: string | null;
-    brand_id?: number | null;
-    brand_name?: string | null;
-    purchase_date: string;
-    quantity_purchased: number;
-    purchase_price: number;
-    unit_price: number | null;
-    supplier_id: number | null;
-    supplier_name: string | null;
-    unit_id?: number | null;
-    unit_name: string | null;
-    shopping_list_id?: number | null;
-    list_name: string | null;
-    notes?: string | null;
-    is_on_sale: boolean;
-  }[]>(`/items/${itemId}/inventory-batches`, { method: 'GET' });
-  return (Array.isArray(data) ? data : []).map((b) => ({
-    id: b.id,
-    productId: b.product_id ?? null,
-    productName: b.product_name ?? null,
-    brandId: b.brand_id ?? null,
-    brandName: b.brand_name ?? null,
-    purchaseDate: b.purchase_date,
-    quantityPurchased: Number(b.quantity_purchased),
-    purchasePrice: Number(b.purchase_price),
-    unitPrice: b.unit_price != null ? Number(b.unit_price) : null,
-    supplierId: b.supplier_id,
-    supplierName: b.supplier_name,
-    unitId: b.unit_id ?? null,
-    unitName: b.unit_name,
-    shoppingListId: b.shopping_list_id ?? null,
-    listName: b.list_name,
-    notes: b.notes ?? null,
-    isOnSale: b.is_on_sale,
-  }));
+  const data = await apiRequest<RawBatchApiItem[]>(`/items/${itemId}/inventory-batches`, {
+    method: 'GET',
+  });
+  return (Array.isArray(data) ? data : []).map(normalizeBatchRecord);
 }
 
 interface RawBatchApiItem {
@@ -137,11 +103,14 @@ interface RawBatchApiItem {
   created_by_user_id?: number | null;
   purchased_by_user_id?: number | null;
   notes?: string | null;
-  is_seed?: boolean;
+  is_seed?: boolean | null;
+  is_own?: boolean;
+  can_manage?: boolean;
   is_on_sale: boolean;
 }
 
 function normalizeBatchRecord(b: RawBatchApiItem): ItemBatchRecord {
+  const isOwn = b.is_own ?? (b.id > 0);
   return {
     id: b.id,
     productId: b.product_id ?? null,
@@ -162,7 +131,9 @@ function normalizeBatchRecord(b: RawBatchApiItem): ItemBatchRecord {
     createdByUserId: b.created_by_user_id ?? null,
     purchasedByUserId: b.purchased_by_user_id ?? null,
     notes: b.notes ?? null,
-    isSeed: b.is_seed ?? (b.id <= 41),
+    isSeed: b.is_seed ?? (b.id > 0 && b.id <= 41),
+    isOwn,
+    canManage: b.can_manage ?? false,
     isOnSale: b.is_on_sale,
   };
 }
@@ -195,6 +166,7 @@ export async function fetchPagedInventoryBatches(
   if (params.productId != null) queryParams.product_id = params.productId;
   if (params.onlyOffers) queryParams.only_offers = true;
   if (params.onlyAnomalies) queryParams.only_anomalies = true;
+  if (params.adminView) queryParams.admin_view = true;
 
   const data = await apiRequest<{
     items: RawBatchApiItem[];
@@ -202,6 +174,7 @@ export async function fetchPagedInventoryBatches(
     has_more: boolean;
     summary: {
       total_count: number;
+      personal_count?: number;
       unfiltered_total_count: number;
       total_amount: number | string;
       anomalies_count: number;
@@ -215,6 +188,7 @@ export async function fetchPagedInventoryBatches(
     hasMore: Boolean(data?.has_more),
     summary: {
       totalCount: Number(data?.summary?.total_count ?? 0),
+      personalCount: Number(data?.summary?.personal_count ?? 0),
       unfilteredTotalCount: Number(data?.summary?.unfiltered_total_count ?? 0),
       totalAmount: Number(data?.summary?.total_amount ?? 0),
       anomaliesCount: Number(data?.summary?.anomalies_count ?? 0),
@@ -243,6 +217,7 @@ export async function fetchProductPriceSummaries(
       product_id: number;
       product_name: string;
       batch_count: number;
+      personal_batch_count?: number;
       lowest_price: number | string | null;
       lowest_supplier: string | null;
       lowest_date: string | null;
@@ -262,6 +237,7 @@ export async function fetchProductPriceSummaries(
     productId: Number(row.product_id),
     productName: row.product_name,
     batchCount: Number(row.batch_count ?? 0),
+    personalBatchCount: Number(row.personal_batch_count ?? 0),
     lowestPrice: row.lowest_price != null ? Number(row.lowest_price) : null,
     lowestSupplier: row.lowest_supplier ?? null,
     lowestDate: row.lowest_date ?? null,
@@ -301,22 +277,7 @@ export async function fetchCommunityPrices(productId: number): Promise<Community
 export async function createQuickPriceBatch(
   payload: import('@/types/shopping').QuickPriceBatchCreatePayload
 ): Promise<ItemBatchRecord[]> {
-  const data = await apiRequest<{
-    id: number;
-    product_id?: number | null;
-    product_name?: string | null;
-    brand_id?: number | null;
-    brand_name?: string | null;
-    purchase_date: string;
-    quantity_purchased: number;
-    purchase_price: number;
-    unit_price: number | null;
-    supplier_id: number | null;
-    supplier_name: string | null;
-    unit_name: string | null;
-    list_name: string | null;
-    is_on_sale: boolean;
-  }[]>('/inventory-batches/quick-add', {
+  const data = await apiRequest<RawBatchApiItem[]>('/inventory-batches/quick-add', {
     method: 'POST',
     params: { only_created: true },
     body: {
@@ -336,21 +297,6 @@ export async function createQuickPriceBatch(
     },
   });
 
-  return (Array.isArray(data) ? data : []).map((b) => ({
-    id: b.id,
-    productId: b.product_id ?? null,
-    productName: b.product_name ?? null,
-    brandId: b.brand_id ?? null,
-    brandName: b.brand_name ?? null,
-    purchaseDate: b.purchase_date,
-    quantityPurchased: Number(b.quantity_purchased),
-    purchasePrice: Number(b.purchase_price),
-    unitPrice: b.unit_price != null ? Number(b.unit_price) : null,
-    supplierId: b.supplier_id,
-    supplierName: b.supplier_name,
-    unitName: b.unit_name,
-    listName: b.list_name,
-    isOnSale: b.is_on_sale,
-  }));
+  return (Array.isArray(data) ? data : []).map(normalizeBatchRecord);
 }
 

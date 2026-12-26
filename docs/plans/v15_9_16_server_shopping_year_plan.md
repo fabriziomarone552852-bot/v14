@@ -2,7 +2,7 @@
 
 - **Suddivisione Versioni Approvata**:
   - **`v15.9.16` (QUESTA VERSIONE — SOLO BLOCCO A)**: **`TECH-011`** — build **solo server** (`deploy_build_pc.ps1`), **`apkVersion` e `apkVersionCode` invariati** (`15.9.15` / `16`), nessuna migrazione DB, `1` singolo commit.
-  - **`v15.9.17` (PROSSIMA VERSIONE — BLOCCHI B e C, CON APK)**: **`PERF-003`**, **`PERF-004`**, **`SHOPPING-004`** — consegnata in **3 commit separati** (*Commit 1*: Blocco B `PERF-003`; *Commit 2*: Blocco C `PERF-004`; *Commit 3 finale*: `SHOPPING-004`).
+  - **`v15.9.17` (PROSSIMA VERSIONE — BLOCCHI B, B2 e C + `SHOPPING-004`, CON APK)**: **`PERF-003`**, **`Blocco B2`**, **`PERF-004`**, **`SHOPPING-004`** — consegnata in **4 commit separati** (*Commit 1*: Blocco B `PERF-003`; *Commit 2*: Blocco B2 Privacy & Storico Prezzi; *Commit 3*: Blocco C `PERF-004`; *Commit 4 finale*: `SHOPPING-004`).
   - **`v15.9.18`**: **`PERF-005`**, **`PERF-006`**, **`PERF-007`**.
   - **`v15.10.0`**: Modulo **Libri** (`FEAT-004B / LIBRI-PERF`).
   - **`v15.10.x`**: Pulizia Serie TV (`TRACKERS-065`) dopo il passaggio da `shadow` a `table` (+ `TRACKERS-071`).
@@ -144,11 +144,15 @@ Consegna in **3 commit separati** nella `v15.9.17`, con stop dopo ciascun blocco
    - **(Punto 8 — Coda Offline Intatta al Cambio `QUERY_CACHE_BUSTER`)**: `QUERY_CACHE_BUSTER` aggiornato a `'v15.9.17'`, esclusione di `['shopping', 'batches', ...]` da `shouldPersistQuery` + pulizia della vecchia chiave `SMART_AGENDA_PER_QUERY_V1-["shopping","batches","all"]`, con guardia esplicita che protegge sempre `IDB_OUTBOX_KEY = 'SMART_AGENDA_OUTBOX_QUEUE_V14'`.
    - **(Punto 9 — Retrocompatibilità `quick-add` per Client `v15.9.15`)**: `POST /shopping/inventory-batches/quick-add` continua a restituire `list_all_batches` se chiamato senza `?only_created=true` (client `v15.9.15`), e restituisce i soli lotti appena creati quando il frontend `v15.9.17` passa `?only_created=true`.
 
-### Commit 2 (`v15.9.17`) — Blocco C: Vista Agenda Anno & Cutoff 90gg Task (`PERF-004`)
+### Commit 2 (`v15.9.17`) — Blocco B2: Pool Prezzi Comune Anonimo & Prezzo Separato dall'Articolo in Lista
+- Pool prezzi comune su tutti gli endpoint Spesa e Analytics (inclusi i legacy `v15.9.15`) con anonimizzazione server-side degli acquisti altrui (`YYYY-MM`, ID negativo opaco HMAC, cursori Fernet, `notes`/`list_name`/`shopping_list_id`/`list_item_id`/user IDs azzerati, ricerca `notes`/`list_name` solo sui propri/condivisi, filtri data a granularità mensile sugli altrui, `summary.total_amount` solo personale fuori da `admin_view=true`, `403` su `PATCH`/`DELETE` di acquisti altrui).
+- Prezzo separato dall'articolo in lista: `DELETE /shopping/items/{id}`, `POST /shopping/items/bulk-delete`, `DELETE /shopping/lists/{id}` e `DELETE /shopping/groups/{id}` conservano gli `InventoryBatch` nello storico prezzi (`0` sparizioni, `0` doppi conteggi); togliere la spunta `is_purchased: false` e `DELETE /shopping/inventory-batches/{id}` continuano a rimuovere i prezzi errati.
+
+### Commit 3 (`v15.9.17`) — Blocco C: Vista Agenda Anno & Cutoff 90gg Task (`PERF-004`)
 - `GET /sync/year?year=YYYY` (`def` sincrono, query SQL `O(1)`, `daily_entries` filtrati su `tipo='PX'` in SQL), `1` sola GET all'apertura con prefetch di `year ± 1` solo dopo `isSuccess`, rimozione `useYearAgendaData.ts` inutilizzato e soglia 90 giorni di `/tasks` e `/sync/*` portata da UTC a mezzanotte `Europe/Rome`.
 
-### Commit 3 Finale (`v15.9.17`) — `SHOPPING-004`: Ricerca & Prezzi per Brand nel Modale Prodotto
-- Caricamento on-demand `GET /shopping/products/{id}/inventory-batches` (`enabled: isOpen`), barra di ricerca + vista raggruppata **"Per Brand"** con `ChevronDown` animato in `ShoppingCatalogProductDetailModal` (Desktop e Mobile), spinner in overlay `0px` shift + `"Riprova"`.
+### Commit 4 Finale (`v15.9.17`) — `SHOPPING-004`: Ricerca & Prezzi per Brand nel Modale Prodotto
+- Caricamento on-demand `GET /shopping/products/{id}/inventory-batches` (`enabled: isOpen`), barra di ricerca (per lista e note **solo** sui propri acquisti; quelli altrui mostrano mese e anno `MM/AAAA`) + vista raggruppata **"Per Brand"** con `ChevronDown` animato in `ShoppingCatalogProductDetailModal` (Desktop e Mobile), spinner in overlay `0px` shift + `"Riprova"`.
 
 ### 🧪 Verifiche Obbligatorie per la `v15.9.17`
 1. **Parità dei dati `1:1` su `test-smart`** (`fap_distro` e `dana.darc`): confronto vecchio vs nuovo sistema su totali, ultimo prezzo, prezzo minimo e medio, numero di acquisti e contenuto della vista Anno (ogni eventuale differenza voluta, es. cutoff `Europe/Rome`, documentata esplicitamente).

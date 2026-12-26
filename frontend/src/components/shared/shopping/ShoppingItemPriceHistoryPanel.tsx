@@ -102,7 +102,13 @@ export const ShoppingItemPriceHistoryPanel: React.FC<ShoppingItemPriceHistoryPan
 
                   <div className="flex items-center justify-between gap-2 text-[11px] text-gray-500 pt-1 border-t border-gray-200/60">
                     <span className="truncate">
-                      Lista: <strong className="font-semibold text-gray-600">{b.listName || 'Senza Lista'}</strong>
+                      {b.isOwn === false || b.id <= 0 ? (
+                        <span className="text-gray-400">Prezzo condiviso</span>
+                      ) : (
+                        <>
+                          Lista: <strong className="font-semibold text-gray-600">{b.listName || 'Senza Lista'}</strong>
+                        </>
+                      )}
                     </span>
                     <span className="shrink-0">{formatToItalianShortDate(b.purchaseDate)}</span>
                   </div>

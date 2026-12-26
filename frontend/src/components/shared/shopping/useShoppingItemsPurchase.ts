@@ -1,7 +1,7 @@
 // src/components/shared/shopping/useShoppingItemsPurchase.ts
 import { useState } from 'react';
 import { useModal } from '@/hooks/useModals';
-import { getLocalTodayStr } from '@/utils/dateUtils';
+import { getLocalTodayStr, resolveEditablePurchaseDate } from '@/utils/dateUtils';
 import { fetchItemBatches } from '@/api/shoppingApi';
 import type { PurchasedItemEditFormData } from '@/mobile/components/modals/shopping/MobilePurchasedItemEditModal';
 import type { ShoppingListItem } from '@/types/shopping';
@@ -41,7 +41,11 @@ export function useShoppingItemsPurchase({
       ),
       price: item.lastPrice != null && item.lastPrice > 0 ? String(item.lastPrice) : '',
       supplierId: item.lastSupplierId != null ? String(item.lastSupplierId) : '',
-      purchaseDate: item.lastPurchaseDate || firstBatch?.purchase_date || getLocalTodayStr(),
+      purchaseDate: resolveEditablePurchaseDate(
+        item.lastPurchaseDate,
+        firstBatch?.purchase_date,
+        firstBatch?.purchaseDate
+      ),
       isOnSale: Boolean(firstBatch?.is_on_sale),
     });
     purchaseModal.open(item);
@@ -129,12 +133,15 @@ export function useShoppingItemsPurchase({
     } else {
       let existingBatchId: number | null = null;
       if (targetItem.inventoryBatches && targetItem.inventoryBatches.length > 0) {
-        existingBatchId = targetItem.inventoryBatches[0].id;
+        existingBatchId = targetItem.inventoryBatches[0].id > 0 ? targetItem.inventoryBatches[0].id : null;
       } else {
         try {
           const batches = await fetchItemBatches(targetItem.id);
-          if (batches && batches.length > 0) {
-            existingBatchId = batches[0].id;
+          const ownMatch = batches.find(
+            (b) => b.id > 0 && b.listItemId === targetItem.id && b.canManage !== false
+          );
+          if (ownMatch) {
+            existingBatchId = ownMatch.id;
           }
         } catch {
           // ignore
@@ -210,12 +217,15 @@ export function useShoppingItemsPurchase({
 
     let existingBatchId: number | null = null;
     if (targetItem.inventoryBatches && targetItem.inventoryBatches.length > 0) {
-      existingBatchId = targetItem.inventoryBatches[0].id;
+      existingBatchId = targetItem.inventoryBatches[0].id > 0 ? targetItem.inventoryBatches[0].id : null;
     } else {
       try {
         const batches = await fetchItemBatches(targetItem.id);
-        if (batches && batches.length > 0) {
-          existingBatchId = batches[0].id;
+        const ownMatch = batches.find(
+          (b) => b.id > 0 && b.listItemId === targetItem.id && b.canManage !== false
+        );
+        if (ownMatch) {
+          existingBatchId = ownMatch.id;
         }
       } catch {
         // ignore

@@ -200,44 +200,73 @@ class SupplierPriceSummary(ORMBaseModel):
     max_price: Optional[Decimal] = None
     avg_price: Optional[Decimal] = None
     latest_price: Optional[Decimal] = None
-    latest_purchase_date: Optional[date] = None
+    latest_purchase_date: Optional[str] = None
+
+    @field_validator("latest_purchase_date", mode="before")
+    @classmethod
+    def _coerce_latest_date(cls, value: object) -> Optional[str]:
+        if value is None:
+            return None
+        return value.isoformat() if isinstance(value, date) else str(value)
 
 
 class PriceHistoryPoint(ORMBaseModel):
-    purchase_date: date
+    purchase_date: str
     purchase_price: Decimal
     supplier_id: Optional[int] = None
     supplier_name: Optional[str] = None
     is_on_sale: bool = False
 
+    @field_validator("purchase_date", mode="before")
+    @classmethod
+    def _coerce_hist_date(cls, value: object) -> str:
+        return value.isoformat() if isinstance(value, date) else str(value)
+
 
 class ItemBatchResponse(ORMBaseModel):
-    """Lotto acquisto per un singolo list_item — usato nel pannello storico acquisti."""
+    """Lotto acquisto per pannello storico acquisti e compatibilità client `v15.9.15` (pool comune anonimo)."""
     id: int
     product_id: Optional[int] = None
     product_name: Optional[str] = None
     brand_id: Optional[int] = None
     brand_name: Optional[str] = None
-    purchase_date: date
+    purchase_date: str
     quantity_purchased: Decimal
     purchase_price: Decimal
-    unit_price: Optional[Decimal] = None          # purchase_price / quantity_purchased
+    unit_price: Optional[Decimal] = None
     supplier_id: Optional[int] = None
     supplier_name: Optional[str] = None
-    unit_name: Optional[str] = None               # unità di misura associata all'acquisto
-    list_name: Optional[str] = None               # nome della lista da cui proviene
-    notes: Optional[str] = None                   # note associate all'item della lista
+    unit_id: Optional[int] = None
+    unit_name: Optional[str] = None
+    shopping_list_id: Optional[int] = None
+    list_name: Optional[str] = None
+    list_item_id: Optional[int] = None
+    created_by_user_id: Optional[int] = None
+    purchased_by_user_id: Optional[int] = None
+    is_seed: Optional[bool] = None
+    is_own: bool = False
+    can_manage: bool = False
+    notes: Optional[str] = None
     is_on_sale: bool = False
 
+    @field_validator("purchase_date", mode="before")
+    @classmethod
+    def _coerce_batch_date(cls, value: object) -> str:
+        return value.isoformat() if isinstance(value, date) else str(value)
 
 
 class CommunityPricePoint(ORMBaseModel):
     """Prezzo anonimo registrato dalla community per un prodotto."""
-    purchase_date: date
-    unit_price: Decimal                           # prezzo totale / quantità
+    purchase_date: str
+    unit_price: Decimal
     supplier_id: Optional[int] = None
     supplier_name: Optional[str] = None
     brand_id: Optional[int] = None
     brand_name: Optional[str] = None
-    unit_name: Optional[str] = None               # unità di misura associata all'acquisto
+    unit_name: Optional[str] = None
     is_on_sale: bool = False
+
+    @field_validator("purchase_date", mode="before")
+    @classmethod
+    def _coerce_comm_date(cls, value: object) -> str:
+        return value.isoformat() if isinstance(value, date) else str(value)

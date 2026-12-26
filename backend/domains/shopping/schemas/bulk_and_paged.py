@@ -25,6 +25,14 @@ SortOrder = Literal["asc", "desc"]
 BulkSkipReason = Literal["already_open_in_target", "duplicate_in_selection"]
 
 
+def _coerce_date_str(value: object) -> Optional[str]:
+    if value is None:
+        return None
+    if isinstance(value, date):
+        return value.isoformat()
+    return str(value)
+
+
 class PagedBatchItemResponse(ORMBaseModel):
     """Singolo scontrino/lotto restituito da `/shopping/inventory-batches/paged`."""
 
@@ -33,7 +41,7 @@ class PagedBatchItemResponse(ORMBaseModel):
     product_name: Optional[str] = None
     brand_id: Optional[int] = None
     brand_name: Optional[str] = None
-    purchase_date: date
+    purchase_date: str
     quantity_purchased: Decimal
     purchase_price: Decimal
     unit_price: Optional[Decimal] = None
@@ -46,15 +54,18 @@ class PagedBatchItemResponse(ORMBaseModel):
     list_item_id: Optional[int] = None
     created_by_user_id: Optional[int] = None
     purchased_by_user_id: Optional[int] = None
-    is_seed: bool = False
+    is_seed: Optional[bool] = False
+    is_own: bool = False
+    can_manage: bool = False
     notes: Optional[str] = None
     is_on_sale: bool = False
 
 
 class InventoryBatchesSummaryResponse(ORMBaseModel):
-    """Totali calcolati dal server su tutto lo storico filtrato."""
+    """Totali calcolati dal server su tutto lo storico filtrato (`total_amount` solo personale fuori da `admin_view`)."""
 
     total_count: int
+    personal_count: int = 0
     unfiltered_total_count: int
     total_amount: Decimal
     anomalies_count: int
@@ -76,13 +87,14 @@ class ProductPriceSummaryItemResponse(ORMBaseModel):
     product_id: int
     product_name: str
     batch_count: int
+    personal_batch_count: int = 0
     lowest_price: Optional[Decimal] = None
     lowest_supplier: Optional[str] = None
-    lowest_date: Optional[date] = None
+    lowest_date: Optional[str] = None
     avg_price: Optional[Decimal] = None
     latest_price: Optional[Decimal] = None
     latest_supplier: Optional[str] = None
-    latest_date: Optional[date] = None
+    latest_date: Optional[str] = None
     latest_brand_name: Optional[str] = None
     unit_name: Optional[str] = None
 

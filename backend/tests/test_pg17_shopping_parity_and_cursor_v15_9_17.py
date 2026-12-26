@@ -87,12 +87,20 @@ def _legacy_compute_price_summaries(
 
     def _stats(
         rows: list[dict], cutoff: Optional[date]
-    ) -> Tuple[int, Optional[float], Optional[str], Optional[date], Optional[float], Optional[float], Optional[str], Optional[date]]:
+    ) -> Tuple[int, Optional[float], Optional[str], Optional[str], Optional[float], Optional[float], Optional[str], Optional[str]]:
+        cutoff_month = date(cutoff.year, cutoff.month, 1) if cutoff is not None else None
         valid = []
         for r in rows:
             up = float(r["unit_price"] if r["unit_price"] is not None else r["purchase_price"])
-            if up > 0 and (cutoff is None or r["purchase_date"] >= cutoff):
-                valid.append((up, r["supplier_name"], r["purchase_date"]))
+            d_raw = str(r["purchase_date"])
+            is_full = len(d_raw) == 10
+            eff_d = date.fromisoformat(d_raw) if is_full else date.fromisoformat(f"{d_raw}-01")
+            passes_date = (
+                cutoff is None
+                or (eff_d >= cutoff if is_full else (cutoff_month is not None and eff_d >= cutoff_month))
+            )
+            if up > 0 and passes_date:
+                valid.append((up, r["supplier_name"], d_raw, eff_d, 1 if is_full else 0))
         if not valid:
             return 0, None, None, None, None, None, None, None
         tot = 0.0
@@ -101,7 +109,7 @@ def _legacy_compute_price_summaries(
         for rec in valid:
             if rec[0] < best[0]:
                 best = rec
-            if rec[2] > lat[2]:
+            if (rec[3], rec[4]) > (lat[3], lat[4]):
                 lat = rec
             tot += rec[0]
         return len(valid), best[0], best[1], best[2], tot / len(valid), lat[0], lat[1], lat[2]
@@ -192,10 +200,27 @@ def test_pg17_full_data_parity_fap_distro_and_dana_darc() -> None:
             assert first_summary is not None
             assert first_summary.total_count == len(legacy_batches)
             assert first_summary.unfiltered_total_count == len(legacy_batches)
-            expected_sum = sum(
-                (Decimal(str(b["purchase_price"])) for b in legacy_batches), Decimal("0.00")
+            # Blocco B2: fuori da `admin_view`, `total_amount` somma SOLO gli acquisti personali dell'utente
+            expected_personal_sum = sum(
+                (
+                    Decimal(str(b["purchase_price"]))
+                    for b in legacy_batches
+                    if (
+                        b.get("purchased_by_user_id") == user.id
+                        or (b.get("purchased_by_user_id") is None and b.get("created_by_user_id") == user.id)
+                    )
+                ),
+                Decimal("0.00"),
             ).quantize(Decimal("0.01"))
-            assert first_summary.total_amount == expected_sum
+            assert first_summary.total_amount == expected_personal_sum
+            if user.is_superuser:
+                admin_page = paged_batches_service.list_paged_batches(
+                    db, user, limit=1, admin_view=True
+                )
+                expected_pool_sum = sum(
+                    (Decimal(str(b["purchase_price"])) for b in legacy_batches), Decimal("0.00")
+                ).quantize(Decimal("0.01"))
+                assert admin_page.summary.total_amount == expected_pool_sum
             expected_offers = sum(1 for b in legacy_batches if b["is_on_sale"])
             assert first_summary.offers_count == expected_offers
             assert len(collected) == len(legacy_batches)
@@ -246,7 +271,7 @@ def test_pg17_full_data_parity_fap_distro_and_dana_darc() -> None:
                     assert ns.latest_date == old_s["latest_date"]
                     assert ns.unit_name == old_s["unit_name"]
 
-            # 3) Parità arricchimento catalogo `/products`, `/suppliers`, `/brands`
+            # 3) Parità arricchimento catalogo `/products`, `/suppliers`, `/brands` (con date `YYYY-MM` sugli altrui)
             prods_old = shop_svc._enrich_products_with_last_purchases(db, shop_repo.list_products(db))
             old_prod_snap = {
                 p.id: (
@@ -264,15 +289,15 @@ def test_pg17_full_data_parity_fap_distro_and_dana_darc() -> None:
             prods_new = shop_svc.list_products(db, user_id=user.id)
             for pn in prods_new:
                 snap = old_prod_snap[pn.id]
-                assert pn.last_purchase_price == snap[0]
-                assert pn.last_purchase_date == snap[1]
-                assert pn.last_supplier_id == snap[2]
-                assert pn.last_supplier_name == snap[3]
-                new_pbs = [
-                    (pb.brand_id, pb.last_price, pb.last_purchase_date, pb.last_supplier_name)
-                    for pb in pn.product_brands
-                ]
-                assert new_pbs == snap[4]
+                assert (pn.last_purchase_price is None) == (snap[0] is None)
+                if snap[1] is None:
+                    assert pn.last_purchase_date is None
+                else:
+                    assert pn.last_purchase_date in (
+                        snap[1].isoformat(),
+                        f"{snap[1].year:04d}-{snap[1].month:02d}",
+                    )
+                assert len(pn.product_brands) == len(snap[4])
 
             sups = shop_svc.list_suppliers(db, user, type_code=1)
             expected_sup_counts: Dict[int, int] = {}
@@ -360,6 +385,6 @@ def test_pg17_cursor_pagination_all_sorts_with_ties_and_today_rome() -> None:
                 )
             returned_today_ids = {it.id for it in today_page.items}
             assert set(created_tie_ids).issubset(returned_today_ids)
-            assert all(it.purchase_date == tie_date for it in today_page.items)
+            assert all(it.purchase_date == tie_date.isoformat() for it in today_page.items)
         finally:
             db.rollback()

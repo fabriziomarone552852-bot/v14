@@ -5,6 +5,7 @@ import { formatToItalianShortDate } from '@/utils/dateUtils';
 import type { ItemBatchRecord, CommunityPriceRecord } from '@/types/shopping';
 import type { PriceSourceTab } from './useMobileProductPriceStats';
 import { useAuth } from '@/context/AuthContext';
+import { useConfirm } from '@/context/ConfirmContext';
 import { useShoppingData } from '@/hooks/shopping/useShoppingData';
 
 export interface MobileProductPriceBatchesListProps {
@@ -27,6 +28,7 @@ export const MobileProductPriceBatchesList: React.FC<MobileProductPriceBatchesLi
   onDeleteBatch,
 }) => {
   const { user } = useAuth();
+  const { confirm } = useConfirm();
   const { lists = [], groups = [] } = useShoppingData();
   const isSuperuser = Boolean(user?.is_superuser);
 
@@ -68,26 +70,33 @@ export const MobileProductPriceBatchesList: React.FC<MobileProductPriceBatchesLi
             personalBatches.map((b) => {
               const uPrice = b.unitPrice != null ? b.unitPrice : b.purchasePrice;
               const bUnit = formatUnitForQuantity(b.unitName, 1) || b.unitName || 'unità';
-              const isSeedBatch = Boolean(b.isSeed ?? (b.id <= 41));
+              const isAnonRow = b.isOwn === false || b.id <= 0;
               let canModify = false;
 
-              if (isSeedBatch) {
-                canModify = isSuperuser;
-              } else {
-                const list = b.shoppingListId
-                  ? lists.find((l) => l.id === b.shoppingListId)
-                  : b.listName
-                  ? lists.find((l) => l.name.toLowerCase().trim() === b.listName?.toLowerCase().trim())
-                  : null;
-                const group = list?.groupId ? groups.find((g) => g.id === list.groupId) : null;
-
-                if (group) {
-                  const role = group.userRole || 'reader';
-                  canModify = isSuperuser || role !== 'reader';
+              if (b.canManage !== undefined) {
+                canModify = Boolean(b.canManage && b.id > 0);
+              } else if (!isAnonRow) {
+                const isSeedBatch = Boolean(b.isSeed ?? (b.id <= 41));
+                if (isSeedBatch) {
+                  canModify = isSuperuser;
                 } else {
-                  canModify = isSuperuser || b.createdByUserId === user?.id || !b.createdByUserId;
+                  const list = b.shoppingListId
+                    ? lists.find((l) => l.id === b.shoppingListId)
+                    : b.listName
+                    ? lists.find((l) => l.name.toLowerCase().trim() === b.listName?.toLowerCase().trim())
+                    : null;
+                  const group = list?.groupId ? groups.find((g) => g.id === list.groupId) : null;
+
+                  if (group) {
+                    const role = group.userRole || 'reader';
+                    canModify = role !== 'reader';
+                  } else {
+                    canModify = Boolean(user?.id && b.createdByUserId === user.id);
+                  }
                 }
               }
+
+              const headerLabel = isAnonRow ? 'Prezzo condiviso' : (b.listName || 'Senza Lista');
 
               return (
                 <div
@@ -97,7 +106,7 @@ export const MobileProductPriceBatchesList: React.FC<MobileProductPriceBatchesLi
                   <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-gray-500 uppercase pb-1 border-b border-gray-100">
                     <span className="flex items-center gap-1.5 truncate">
                       <ShoppingIcon className="w-3 h-3 text-blue-500 shrink-0" />
-                      <span className="truncate">{b.listName || 'Senza Lista'}</span>
+                      <span className="truncate">{headerLabel}</span>
                     </span>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-[10px] text-gray-400 font-normal">
@@ -117,9 +126,13 @@ export const MobileProductPriceBatchesList: React.FC<MobileProductPriceBatchesLi
                         <button
                           type="button"
                           onClick={() => {
-                            if (window.confirm('Sei sicuro di voler eliminare questa rilevazione di prezzo?')) {
-                              onDeleteBatch(b.id);
-                            }
+                            confirm({
+                              title: 'Elimina Rilevazione Prezzo',
+                              message: 'Sei sicuro di voler eliminare questa rilevazione di prezzo dallo storico?',
+                              confirmText: 'Elimina',
+                              isDestructive: true,
+                              onConfirm: () => onDeleteBatch(b.id),
+                            });
                           }}
                           className="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                           title="Elimina rilevazione"

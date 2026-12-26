@@ -116,6 +116,23 @@ export const combineDateAndTime = (dateStr: string, timeStr?: string): string =>
   }
 };
 
+export const isFullIsoDate = (isoString?: string | null): boolean => {
+  if (!isoString) return false;
+  const datePart = isoString.split('T')[0];
+  return /^\d{4}-\d{2}-\d{2}$/.test(datePart);
+};
+
+export const resolveEditablePurchaseDate = (
+  ...candidates: Array<string | null | undefined>
+): string => {
+  for (const cand of candidates) {
+    if (cand && isFullIsoDate(cand)) {
+      return cand.split('T')[0];
+    }
+  }
+  return getLocalTodayStr();
+};
+
 export const formatToItalianShortDate = (isoString?: string | null): string => {
   if (!isoString) return '';
   try {
@@ -124,6 +141,22 @@ export const formatToItalianShortDate = (isoString?: string | null): string => {
   } catch {
     return isoString;
   }
+};
+
+export const formatCatalogShortDate = (isoString?: string | null): string => {
+  if (!isoString) return '';
+  const datePart = isoString.split('T')[0];
+  if (/^\d{4}-\d{2}$/.test(datePart)) {
+    return formatToItalianShortDate(datePart);
+  }
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) {
+    return formatToItalianShortDate(datePart);
+  }
+  return parsed.toLocaleDateString('it-IT', {
+    day: '2-digit',
+    month: 'short',
+  });
 };
 
 export const formatTimeToServer = (oraStr?: string | null): string | null => {

@@ -86,7 +86,8 @@ export const usePurchasedItemDetailLogic = ({
   }, [view, personalBatches, communityPrices, item]);
 
   const latestBatch = useMemo<ItemBatchRecord | null>(() => {
-    if (personalBatches.length > 0) return personalBatches[0];
+    const linked = item ? personalBatches.find((b) => b.listItemId === item.id) : undefined;
+    if (linked) return linked;
     const rawBatches = item?.inventoryBatches || [];
     if (rawBatches.length > 0) {
       const b = rawBatches[0];
@@ -116,7 +117,8 @@ export const usePurchasedItemDetailLogic = ({
         isOnSale: Boolean(b.is_on_sale ?? b.isOnSale),
       };
     }
-    return null;
+    const ownBatch = personalBatches.find((b) => b.isOwn !== false && b.id > 0);
+    return ownBatch ?? personalBatches[0] ?? null;
   }, [personalBatches, item]);
 
   const handleDeleteConfirm = () => {

@@ -44,20 +44,41 @@ export function computeCutoffDate(
   return d;
 }
 
+function parsePriceRecordTimestamp(raw?: string | null): { ts: number; monthOnly: boolean } {
+  if (!raw) return { ts: 0, monthOnly: false };
+  const datePart = raw.split('T')[0];
+  if (/^\d{4}-\d{2}$/.test(datePart)) {
+    const [y, m] = datePart.split('-').map(Number);
+    return { ts: Date.UTC(y, m - 1, 1), monthOnly: true };
+  }
+  const d = new Date(raw);
+  return { ts: Number.isNaN(d.getTime()) ? 0 : d.getTime(), monthOnly: false };
+}
+
 /**
  * Calcola statistiche di prezzo (minimo, medio, più recente) su un insieme di rilevazioni,
- * filtrando opzionalmente per data limite (cutoffDate).
+ * filtrando opzionalmente per data limite (cutoffDate) e gestendo a livello mensile le date anonime `YYYY-MM`.
  */
 export function computePriceStatistics(
   records: (ItemBatchRecord | CommunityPriceRecord | GenericPriceRecord)[],
   cutoffDate?: Date | null
 ): ComputedPriceStats {
+  const cutoffMonthTs = cutoffDate
+    ? Date.UTC(cutoffDate.getFullYear(), cutoffDate.getMonth(), 1)
+    : null;
+
   const valid = records.filter((r) => {
     const p = r.unitPrice != null ? r.unitPrice : ('purchasePrice' in r ? r.purchasePrice : null);
     if (p == null || p <= 0) return false;
     if (cutoffDate && r.purchaseDate) {
-      const pDate = new Date(r.purchaseDate);
-      if (!isNaN(pDate.getTime()) && pDate < cutoffDate) return false;
+      const { ts, monthOnly } = parsePriceRecordTimestamp(r.purchaseDate);
+      if (ts > 0) {
+        if (monthOnly && cutoffMonthTs != null) {
+          if (ts < cutoffMonthTs) return false;
+        } else if (ts < cutoffDate.getTime()) {
+          return false;
+        }
+      }
     }
     return true;
   });
@@ -83,8 +104,8 @@ export function computePriceStatistics(
       best = r;
     }
 
-    const curT = r.purchaseDate ? new Date(r.purchaseDate).getTime() : 0;
-    const latT = latest.purchaseDate ? new Date(latest.purchaseDate).getTime() : 0;
+    const curT = parsePriceRecordTimestamp(r.purchaseDate).ts;
+    const latT = parsePriceRecordTimestamp(latest.purchaseDate).ts;
     if (curT > latT) {
       latest = r;
     }

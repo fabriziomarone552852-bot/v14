@@ -4,6 +4,7 @@ import { formatToItalianShortDate } from '@/utils/dateUtils';
 import type { CommunityPriceRecord, ItemBatchRecord } from '@/types/shopping';
 import type { PriceSourceTab } from './useProductPriceModalStats';
 import { useAuth } from '@/context/AuthContext';
+import { useConfirm } from '@/context/ConfirmContext';
 import { useShoppingData } from '@/hooks/shopping/useShoppingData';
 
 export interface ProductPriceSidePanelProps {
@@ -26,6 +27,7 @@ export const ProductPriceSidePanel: React.FC<ProductPriceSidePanelProps> = ({
   onDeleteBatch,
 }) => {
   const { user } = useAuth();
+  const { confirm } = useConfirm();
   const { lists = [], groups = [] } = useShoppingData();
   const isSuperuser = Boolean(user?.is_superuser);
 
@@ -75,24 +77,29 @@ export const ProductPriceSidePanel: React.FC<ProductPriceSidePanelProps> = ({
             </p>
           ) : (
             personalBatches.map((b) => {
-              const isSeedBatch = Boolean(b.isSeed ?? (b.id <= 41));
+              const isAnonRow = b.isOwn === false || b.id <= 0;
               let canModify = false;
 
-              if (isSeedBatch) {
-                canModify = isSuperuser;
-              } else {
-                const list = b.shoppingListId
-                  ? lists.find((l) => l.id === b.shoppingListId)
-                  : b.listName
-                  ? lists.find((l) => l.name.toLowerCase().trim() === b.listName?.toLowerCase().trim())
-                  : null;
-                const group = list?.groupId ? groups.find((g) => g.id === list.groupId) : null;
-
-                if (group) {
-                  const role = group.userRole || 'reader';
-                  canModify = isSuperuser || role !== 'reader';
+              if (b.canManage !== undefined) {
+                canModify = Boolean(b.canManage && b.id > 0);
+              } else if (!isAnonRow) {
+                const isSeedBatch = Boolean(b.isSeed ?? (b.id <= 41));
+                if (isSeedBatch) {
+                  canModify = isSuperuser;
                 } else {
-                  canModify = isSuperuser || b.createdByUserId === user?.id || !b.createdByUserId;
+                  const list = b.shoppingListId
+                    ? lists.find((l) => l.id === b.shoppingListId)
+                    : b.listName
+                    ? lists.find((l) => l.name.toLowerCase().trim() === b.listName?.toLowerCase().trim())
+                    : null;
+                  const group = list?.groupId ? groups.find((g) => g.id === list.groupId) : null;
+
+                  if (group) {
+                    const role = group.userRole || 'reader';
+                    canModify = role !== 'reader';
+                  } else {
+                    canModify = Boolean(user?.id && b.createdByUserId === user.id);
+                  }
                 }
               }
 
@@ -126,9 +133,13 @@ export const ProductPriceSidePanel: React.FC<ProductPriceSidePanelProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            if (window.confirm('Sei sicuro di voler eliminare questa rilevazione di prezzo?')) {
-                              onDeleteBatch(b.id);
-                            }
+                            confirm({
+                              title: 'Elimina Rilevazione Prezzo',
+                              message: 'Sei sicuro di voler eliminare questa rilevazione di prezzo dallo storico?',
+                              confirmText: 'Elimina',
+                              isDestructive: true,
+                              onConfirm: () => onDeleteBatch(b.id),
+                            });
                           }}
                           className="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                           title="Elimina rilevazione"

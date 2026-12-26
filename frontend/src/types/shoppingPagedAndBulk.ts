@@ -27,10 +27,12 @@ export interface FetchPagedInventoryBatchesParams {
   productId?: number | null;
   onlyOffers?: boolean;
   onlyAnomalies?: boolean;
+  adminView?: boolean;
 }
 
 export interface InventoryBatchesSummary {
   totalCount: number;
+  personalCount?: number;
   unfilteredTotalCount: number;
   totalAmount: number;
   anomaliesCount: number;
@@ -48,6 +50,7 @@ export interface ProductPriceSummaryRecord {
   productId: number;
   productName: string;
   batchCount: number;
+  personalBatchCount?: number;
   lowestPrice: number | null;
   lowestSupplier: string | null;
   lowestDate: string | null;

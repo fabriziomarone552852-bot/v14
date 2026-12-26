@@ -7,6 +7,7 @@ import {
   deleteInventoryBatch,
 } from '@/api/shopping/shoppingInventoryApi';
 import { extractErrorMessage } from '@/utils/errorUtils';
+import { useConfirm } from '@/context/ConfirmContext';
 
 export interface UseAdminReceiptSessionBatchesProps {
   suppliers: ShoppingSupplierOption[];
@@ -17,6 +18,7 @@ export const useAdminReceiptSessionBatches = ({
   suppliers,
   onCatalogReloadRequested,
 }: UseAdminReceiptSessionBatchesProps) => {
+  const { confirm } = useConfirm();
   const [sessionBatches, setSessionBatches] = useState<ItemBatchRecord[]>([]);
   const [loadingSessionBatches, setLoadingSessionBatches] = useState<boolean>(false);
   const [editingBatch, setEditingBatch] = useState<ItemBatchRecord | null>(null);
@@ -34,6 +36,7 @@ export const useAdminReceiptSessionBatches = ({
         sortBy: 'id',
         sortOrder: 'desc',
         limit: 200,
+        adminView: true,
       });
       setSessionBatches(page.items);
     } catch {
@@ -153,32 +156,36 @@ export const useAdminReceiptSessionBatches = ({
 
   // Eliminazione di un lotto della sessione
   const handleDeleteSessionBatch = useCallback(
-    async (batchId: number, productName?: string | null) => {
-      const confirmMsg = productName
-        ? `Sei sicuro di voler eliminare la registrazione per "${productName}"?`
-        : 'Sei sicuro di voler eliminare questa registrazione?';
-
-      if (!window.confirm(confirmMsg)) return;
-
-      try {
-        await deleteInventoryBatch(batchId);
-        setSessionBatches((prev) => prev.filter((b) => b.id !== batchId));
-        setFeedbackMessage({
-          type: 'success',
-          text: `Registrazione per "${productName || 'articolo'}" rimossa con successo.`,
-        });
-        if (editingBatch?.id === batchId) {
-          setEditingBatch(null);
-        }
-        onCatalogReloadRequested?.();
-      } catch (err: unknown) {
-        setFeedbackMessage({
-          type: 'error',
-          text: extractErrorMessage(err, 'Errore durante l\'eliminazione della registrazione.'),
-        });
-      }
+    (batchId: number, productName?: string | null) => {
+      confirm({
+        title: 'Elimina Registrazione',
+        message: productName
+          ? `Sei sicuro di voler eliminare la registrazione per "${productName}"?`
+          : 'Sei sicuro di voler eliminare questa registrazione?',
+        confirmText: 'Elimina',
+        isDestructive: true,
+        onConfirm: async () => {
+          try {
+            await deleteInventoryBatch(batchId);
+            setSessionBatches((prev) => prev.filter((b) => b.id !== batchId));
+            setFeedbackMessage({
+              type: 'success',
+              text: `Registrazione per "${productName || 'articolo'}" rimossa con successo.`,
+            });
+            if (editingBatch?.id === batchId) {
+              setEditingBatch(null);
+            }
+            onCatalogReloadRequested?.();
+          } catch (err: unknown) {
+            setFeedbackMessage({
+              type: 'error',
+              text: extractErrorMessage(err, 'Errore durante l\'eliminazione della registrazione.'),
+            });
+          }
+        },
+      });
     },
-    [editingBatch, onCatalogReloadRequested]
+    [confirm, editingBatch, onCatalogReloadRequested]
   );
 
   // Totali cumulativi della sessione

@@ -1,7 +1,7 @@
 """
-Servizio per azioni multiple atomiche su articoli spesa (`v15.9.17`, `PERF-003`):
+Servizio per azioni multiple atomiche su articoli spesa (`v15.9.17`, `PERF-003` + `Blocco B2`):
 - `bulk_delete_items`: eliminazione atomica e idempotente (gli articoli già eliminati contano come riusciti;
-  soft-delete dei soli `InventoryBatch` collegati a `list_item_id`, identico a `delete_item` singolo).
+  gli acquisti già registrati in `InventoryBatch` restano **intatti** nello storico prezzi).
 - `bulk_copy_items` / `bulk_move_items`: lavorano **per differenza** (mai `409` sui prodotti già aperti
   nella destinazione; i duplicati nella selezione tengono il primo; in `bulk-move` i saltati restano
   nella lista di origine; retry dopo risposta persa 100% idempotente).
@@ -9,7 +9,7 @@ Servizio per azioni multiple atomiche su articoli spesa (`v15.9.17`, `PERF-003`)
 from __future__ import annotations
 
 from collections import OrderedDict
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 import threading
 from typing import List, Literal
 
@@ -17,7 +17,6 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from backend.domains.shopping import repository as repo
-from backend.domains.shopping.models.inventory import InventoryBatch
 from backend.domains.shopping.models.lists import ShoppingList, ShoppingListItem
 from backend.domains.shopping.schemas.bulk_and_paged import (
     BulkSkippedItemResponse,
@@ -124,21 +123,6 @@ def bulk_delete_items(
     deleted_ids = [r.id for r in to_delete]
     if deleted_ids:
         now_dt = datetime.now(timezone.utc)
-        today_dt = date.today()
-        active_batches = (
-            db.query(InventoryBatch)
-            .filter(
-                InventoryBatch.list_item_id.in_(deleted_ids),
-                InventoryBatch.deleted_at.is_(None),
-            )
-            .all()
-        )
-        for batch in active_batches:
-            batch.deleted_at = today_dt
-            batch.deleted_by_user_id = current_user.id
-            batch.updated_at = today_dt
-            batch.updated_by_user_id = current_user.id
-
         for item in to_delete:
             item.deleted_at = now_dt
             item.updated_at = now_dt

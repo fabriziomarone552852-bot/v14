@@ -51,6 +51,7 @@ def get_paged_inventory_batches(
     product_id: Optional[int] = Query(None),
     only_offers: bool = Query(False),
     only_anomalies: bool = Query(False),
+    admin_view: bool = Query(False),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.get_current_app_user),
 ) -> PagedInventoryBatchesResponse:
@@ -70,6 +71,7 @@ def get_paged_inventory_batches(
         product_id=product_id,
         only_offers=only_offers,
         only_anomalies=only_anomalies,
+        admin_view=admin_view,
     )
 
 

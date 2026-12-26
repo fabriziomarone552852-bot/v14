@@ -290,6 +290,8 @@ export interface ItemBatchRecord {
   createdByUserId?: number | null;
   purchasedByUserId?: number | null;
   isSeed?: boolean;
+  isOwn?: boolean;
+  canManage?: boolean;
   notes?: string | null;
   isOnSale: boolean;
 }

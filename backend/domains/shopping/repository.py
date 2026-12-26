@@ -1054,48 +1054,31 @@ def list_community_prices_for_product(
     )
 
 
-def get_batch(db: Session, batch_id: int, user_id: int) -> Optional[InventoryBatch]:
-    admin_ids = [
-        u_id for (u_id,) in db.query(User.id).filter(User.is_superuser == True, User.deleted_at.is_(None)).all()
-    ]
-    if 1 not in admin_ids:
-        admin_ids.append(1)
-
+def get_batch_active(db: Session, batch_id: int) -> Optional[InventoryBatch]:
+    """
+    Recupera un `InventoryBatch` attivo (`deleted_at IS NULL`) per operazioni di modifica/eliminazione,
+    anche se l'eventuale `ShoppingListItem` o `ShoppingList` collegato è stato eliminato in seguito.
+    L'autorizzazione puntuale (`owner` / lista condivisa / `SuperUser`) è verificata dal servizio.
+    """
+    if batch_id <= 0:
+        return None
     return (
         db.query(InventoryBatch)
-        .outerjoin(ShoppingListItem, ShoppingListItem.id == InventoryBatch.list_item_id)
-        .outerjoin(ShoppingList, ShoppingList.id == ShoppingListItem.shopping_list_id)
-        .outerjoin(ShoppingGroup, ShoppingList.group_id == ShoppingGroup.id)
-        .outerjoin(
-            ShoppingGroupMember,
-            (ShoppingGroup.id == ShoppingGroupMember.group_id)
-            & (ShoppingGroupMember.user_id == user_id)
-            & (ShoppingGroupMember.removed_at.is_(None)),
+        .options(
+            *_batch_loaders(),
+            with_loader_criteria(ShoppingProduct, ShoppingProduct.deleted_at.is_(None), include_aliases=True),
+            with_loader_criteria(ShoppingSupplier, ShoppingSupplier.deleted_at.is_(None), include_aliases=True),
         )
-        .options(*_batch_loaders(), *_soft_delete_criteria())
         .filter(
             InventoryBatch.id == batch_id,
             InventoryBatch.deleted_at.is_(None),
-            or_(
-                InventoryBatch.list_item_id.is_(None),
-                InventoryBatch.list_item_id == 0,
-                ShoppingListItem.id.is_(None),
-                (ShoppingListItem.deleted_at.is_(None) & ShoppingList.deleted_at.is_(None)),
-            ),
-            or_(
-                InventoryBatch.list_item_id.is_(None),
-                InventoryBatch.list_item_id == 0,
-                InventoryBatch.created_by_user_id == user_id,
-                InventoryBatch.purchased_by_user_id == user_id,
-                InventoryBatch.created_by_user_id.in_(admin_ids),
-                InventoryBatch.purchased_by_user_id.in_(admin_ids),
-                ShoppingList.owner_id == user_id,
-                ShoppingGroup.owner_id == user_id,
-                ShoppingGroupMember.user_id == user_id,
-            ),
         )
         .first()
     )
+
+
+def get_batch(db: Session, batch_id: int, user_id: int) -> Optional[InventoryBatch]:
+    return get_batch_active(db, batch_id)
 
 
 # ------------------------------------------------------------------ Generic helpers
@@ -1152,7 +1135,6 @@ def delete(db: Session, obj) -> None:
 
         elif isinstance(obj, ShoppingList):
             now = _now()
-            today = _today()
             obj.deleted_at = now
             if hasattr(obj, "updated_at"):
                 obj.updated_at = now
@@ -1163,22 +1145,11 @@ def delete(db: Session, obj) -> None:
                     if hasattr(item, "updated_at"):
                         item.updated_at = now
 
-                for batch in item.inventory_batches:
-                    if batch.deleted_at is None:
-                        batch.deleted_at = today
-                        batch.updated_at = today
-
         elif isinstance(obj, ShoppingListItem):
             now = _now()
-            today = _today()
             obj.deleted_at = now
             if hasattr(obj, "updated_at"):
                 obj.updated_at = now
-
-            for batch in obj.inventory_batches:
-                if batch.deleted_at is None:
-                    batch.deleted_at = today
-                    batch.updated_at = today
 
         else:
             obj.deleted_at = _now()

@@ -34,9 +34,16 @@ class ShoppingProductBrandResponse(ORMBaseModel):
     brand: Optional[ShoppingSupplierSummary] = None
     last_price: Optional[Decimal] = None
     last_supplier_name: Optional[str] = None
-    last_purchase_date: Optional[date] = None
+    last_purchase_date: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
+
+    @field_validator("last_purchase_date", mode="before")
+    @classmethod
+    def _coerce_pb_date(cls, value: object) -> Optional[str]:
+        if value is None:
+            return None
+        return value.isoformat() if isinstance(value, date) else str(value)
 
 
 # ------------------------------------------------------------------ Product
@@ -75,13 +82,20 @@ class ShoppingProductResponse(ORMBaseModel):
     last_purchase_price: Optional[Decimal] = None
     last_supplier_id: Optional[int] = None
     last_supplier_name: Optional[str] = None
-    last_purchase_date: Optional[date] = None
+    last_purchase_date: Optional[str] = None
     user_purchase_count: int = 0
     user_last_unit_price: Optional[Decimal] = None
     user_last_supplier_name: Optional[str] = None
-    user_last_purchase_date: Optional[date] = None
+    user_last_purchase_date: Optional[str] = None
     user_last_unit_name: Optional[str] = None
     global_batch_count: int = 0
+
+    @field_validator("last_purchase_date", "user_last_purchase_date", mode="before")
+    @classmethod
+    def _coerce_prod_dates(cls, value: object) -> Optional[str]:
+        if value is None:
+            return None
+        return value.isoformat() if isinstance(value, date) else str(value)
     created_by_user_id: int
     updated_by_user_id: Optional[int] = None
     created_at: datetime
@@ -127,8 +141,15 @@ class ShoppingSupplierResponse(ORMBaseModel):
     type_code: int = 1
     status_id: int
     purchase_count: int = 0
-    last_purchase_date: Optional[date] = None
+    last_purchase_date: Optional[str] = None
     global_batch_count: int = 0
+
+    @field_validator("last_purchase_date", mode="before")
+    @classmethod
+    def _coerce_sup_date(cls, value: object) -> Optional[str]:
+        if value is None:
+            return None
+        return value.isoformat() if isinstance(value, date) else str(value)
     created_by_user_id: int
     updated_by_user_id: Optional[int] = None
     created_at: datetime

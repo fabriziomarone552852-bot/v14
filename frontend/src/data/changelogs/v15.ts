@@ -6,22 +6,24 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     id: 'v15.9.17',
     version: '15.9.17',
     date: 'Dicembre 2026',
-    title: 'Spesa Scalabile a Cursore, Azioni Multiple per Differenza & Ottimizzazioni Archivio',
+    title: 'Spesa Scalabile, Pool Prezzi Comune Anonimo & Storico Prezzi Indipendente dalle Liste',
     isLatest: true,
     published: false,
     highlights: [
-      'Storico scontrini paginato a cursore con ricerca, filtri e totali calcolati sul server su tutto lo storico e sessione giornaliera in ora italiana.',
-      'Elimina, sposta e copia di più articoli della lista spesa in un\'unica richiesta atomica, con spostamento e copia intelligenti per differenza senza errori sui prodotti già presenti.',
+      'Storico scontrini paginato a cursore con pool comune dei prezzi anonimizzato sul server (mese/anno e zero dati privati sugli acquisti altrui, totali di spesa solo personali e vista completa riservata agli Admin).',
+      'Prezzi conservati nello storico anche quando si eliminano articoli, liste o gruppi, e azioni multiple (elimina, sposta e copia per differenza) in un\'unica richiesta atomica.',
     ],
     features: [
+      'Pool Prezzi Comune & Privacy Server-Side: tutti gli utenti consultano i prezzi rilevati sull\'app, ma per gli acquisti altrui il server espone solo prodotto, marca, negozio, prezzo, quantità, unità, offerta e mese/anno (`MM/AAAA`), proteggendo acquirente, giorno esatto, note e nomi liste (mentre gli acquisti propri e delle liste condivise restano completi).',
+      'Storico Prezzi Separato dalla Lista Spesa: eliminare un articolo già acquistato (singolo o multiplo), una lista o un gruppo non cancella più il prezzo registrato dallo storico (mentre togliere la spunta "acquistato" o eliminare una rilevazione errata dallo storico prezzi continua a rimuoverlo).',
       'Sposta e Copia Multipli per Differenza (Desktop e Mobile): selezionando più articoli da spostare o copiare in un\'altra lista, gli articoli già aperti a destinazione vengono saltati automaticamente (restando nella lista di origine in caso di spostamento) con riepilogo chiaro degli articoli elaborati e di quelli già presenti.',
     ],
     improvements: [
-      'Storico Scontrini & Prezzi Scalabili (`PERF-003`): nuovo endpoint paginato a cursore `GET /shopping/inventory-batches/paged` con filtri, ordinamenti e totali SQL lato server, riepiloghi prezzi `1:1` per prodotto, conteggi acquisti pre-aggregati su prodotti/negozi/marche, rimozione dei caricamenti `lazy="selectin"` a cascata ed esclusione dello storico scontrini da IndexedDB preservando intatta la coda offline.',
-      'Eliminazione Multipla & Outbox Offline: eliminazione di più articoli in una sola richiesta atomica e idempotente (preservando lo storico prezzi come l\'eliminazione singola e ripristinando eventuali spunte offline pendenti se il server rifiuta l\'operazione).',
+      'Storico Scontrini & Prezzi Scalabili (`PERF-003`): nuovo endpoint paginato a cursore cifrato `GET /shopping/inventory-batches/paged` con filtri anti-deduzione, ordinamenti e totali personali SQL lato server, riepiloghi prezzi `1:1` per prodotto, conteggi acquisti pre-aggregati su prodotti/negozi/marche, rimozione dei caricamenti `lazy="selectin"` a cascata ed esclusione dello storico scontrini da IndexedDB preservando intatta la coda offline.',
+      'Eliminazione Multipla & Outbox Offline: eliminazione di più articoli in una sola richiesta atomica e idempotente (conservando i prezzi già registrati nello storico e ripristinando eventuali spunte offline pendenti se il server rifiuta l\'operazione).',
     ],
     fixes: [
-      'Corretto il calcolo degli "Scontrini di oggi" nell\'inserimento rapido prezzi utilizzando la data italiana `Europe/Rome` lato server anziché UTC nel browser.',
+      'Impedita qualsiasi modifica o eliminazione di rilevazioni di prezzo appartenenti ad altri utenti non condivisi, separati i totali di spesa personali dal pool prezzi comune e corretto il calcolo degli "Scontrini di oggi" con la data italiana `Europe/Rome` lato server.',
     ],
   },
   {

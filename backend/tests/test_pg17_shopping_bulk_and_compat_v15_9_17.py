@@ -426,7 +426,8 @@ def test_pg17_bulk_delete_price_history_rollback_and_v15_9_15_compat() -> None:
         with core_db.SessionLocal() as db:
             b_linked = db.get(InventoryBatch, linked_batch_id)
             b_standalone = db.get(InventoryBatch, standalone_batch_id)
-            assert b_linked is not None and b_linked.deleted_at is not None
+            # Blocco B2: eliminare un articolo (singolo o bulk-delete) NON elimina più il prezzo dallo storico!
+            assert b_linked is not None and b_linked.deleted_at is None
             assert b_standalone is not None and b_standalone.deleted_at is None
 
         # Vecchia `GET /shopping/inventory-batches` (`v15.9.15`) continua a funzionare

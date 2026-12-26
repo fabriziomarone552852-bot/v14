@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import type { ShoppingListItem } from '@/types/shopping';
 import type { PurchasedItemEditFormData } from '@/mobile/components/modals/shopping/MobilePurchasedItemEditModal';
-import { getLocalTodayStr } from '@/utils/dateUtils';
+import { getLocalTodayStr, resolveEditablePurchaseDate } from '@/utils/dateUtils';
 
 export interface UsePurchasedItemEditFormProps {
   open: boolean;
@@ -54,12 +54,11 @@ export const usePurchasedItemEditForm = ({
           ? String(latestBatch.supplier_id ?? latestBatch.supplierId)
           : '';
 
-      const dateVal =
-        item.lastPurchaseDate
-          ? item.lastPurchaseDate.split('T')[0]
-          : latestBatch?.purchase_date || latestBatch?.purchaseDate
-          ? String(latestBatch.purchase_date || latestBatch.purchaseDate).split('T')[0]
-          : getLocalTodayStr();
+      const dateVal = resolveEditablePurchaseDate(
+        item.lastPurchaseDate,
+        latestBatch?.purchase_date,
+        latestBatch?.purchaseDate
+      );
 
       const onSaleVal = Boolean(
         latestBatch?.is_on_sale ?? latestBatch?.isOnSale ?? false

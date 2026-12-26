@@ -1069,21 +1069,7 @@ def delete_item(db: Session, current_user: User, item_id: int) -> None:
                 detail="Solo il proprietario (owner) del gruppo spesa può eliminare gli articoli.",
             )
 
-    active_batches = (
-        db.query(InventoryBatch)
-        .filter(
-            InventoryBatch.list_item_id == db_item.id,
-            InventoryBatch.deleted_at.is_(None),
-        )
-        .all()
-    )
-    now_ts = _today()
-    for batch in active_batches:
-        batch.deleted_at = now_ts
-        batch.deleted_by_user_id = current_user.id
-        batch.updated_at = now_ts
-        batch.updated_by_user_id = current_user.id
-
+    # Blocco B2: eliminare un articolo acquistato NON elimina più l'acquisto dallo storico prezzi.
     repo.delete(db, db_item)
 
 
@@ -1443,19 +1429,12 @@ def create_quick_price_batch(
     db.commit()
 
     if only_created:
-        created_ids = [b.id for b in created_batches]
-        if not created_ids:
-            return []
-        fresh = (
-            db.query(InventoryBatch)
-            .options(*repo._batch_loaders(), *repo._soft_delete_criteria())
-            .filter(InventoryBatch.id.in_(created_ids))
-            .order_by(InventoryBatch.id.desc())
-            .all()
-        )
-        return _serialize_batch_orm_list(fresh)
+        from backend.domains.shopping.batch_privacy_service import serialize_created_own_batches
 
-    # Ritorna serializzato coerente con list_all_batches (retrocompatibile v15.9.15)
+        created_ids = [b.id for b in created_batches]
+        return serialize_created_own_batches(db, current_user, created_ids)
+
+    # Ritorna il pool comune anonimizzato coerente con list_all_batches (retrocompatibile v15.9.15)
     return list_all_batches(db, current_user)
 
 
@@ -1465,45 +1444,13 @@ def update_inventory_batch(
     batch_id: int,
     batch_in: InventoryBatchUpdate,
 ) -> InventoryBatch:
+    from backend.domains.shopping.batch_privacy_service import assert_can_manage_batch
+
     db_batch = repo.get_batch(db, batch_id, current_user.id)
     if not db_batch:
         raise HTTPException(status_code=404, detail="Lotto/Acquisto non trovato")
 
-    is_seed_batch = (db_batch.id <= 41)
-    if is_seed_batch and not current_user.is_superuser:
-        raise HTTPException(
-            status_code=403,
-            detail="Solo gli utenti SuperUser possono modificare i dati di primo inserimento.",
-        )
-
-    if not current_user.is_superuser:
-        is_allowed = (
-            db_batch.created_by_user_id == current_user.id
-            or db_batch.purchased_by_user_id == current_user.id
-        )
-        if db_batch.list_item_id:
-            db_item = repo.get_item(db, db_batch.list_item_id)
-            if db_item and db_item.shopping_list_id:
-                accessible_list = repo.get_list_accessible(db, db_item.shopping_list_id, current_user.id)
-                if accessible_list and accessible_list.group_id:
-                    role = repo.get_user_role_code_in_group(db, accessible_list.group_id, current_user.id)
-                    if role == "reader":
-                        raise HTTPException(
-                            status_code=403,
-                            detail="I lettori non hanno i permessi per modificare i rilevamenti di prezzo nel gruppo.",
-                        )
-                    elif role in ("owner", "admin", "editor"):
-                        is_allowed = True
-                elif accessible_list and accessible_list.owner_id == current_user.id:
-                    is_allowed = True
-        elif not is_allowed and db_batch.list_item_id is None:
-            is_allowed = True
-
-        if not is_allowed:
-            raise HTTPException(
-                status_code=403,
-                detail="Non hai i permessi per modificare questo rilevamento di prezzo.",
-            )
+    assert_can_manage_batch(db, db_batch, current_user, action_verb="modificare")
 
     update_data = batch_in.model_dump(exclude_unset=True)
 
@@ -1614,45 +1561,13 @@ def update_inventory_batch(
 
 
 def delete_inventory_batch(db: Session, current_user: User, batch_id: int) -> None:
+    from backend.domains.shopping.batch_privacy_service import assert_can_manage_batch
+
     db_batch = repo.get_batch(db, batch_id, current_user.id)
     if not db_batch:
         raise HTTPException(status_code=404, detail="Lotto/Acquisto non trovato")
 
-    is_seed_batch = (db_batch.id <= 41)
-    if is_seed_batch and not current_user.is_superuser:
-        raise HTTPException(
-            status_code=403,
-            detail="Solo gli utenti SuperUser possono eliminare i dati di primo inserimento.",
-        )
-
-    if not current_user.is_superuser:
-        is_allowed = (
-            db_batch.created_by_user_id == current_user.id
-            or db_batch.purchased_by_user_id == current_user.id
-        )
-        if db_batch.list_item_id:
-            db_item = repo.get_item(db, db_batch.list_item_id)
-            if db_item and db_item.shopping_list_id:
-                accessible_list = repo.get_list_accessible(db, db_item.shopping_list_id, current_user.id)
-                if accessible_list and accessible_list.group_id:
-                    role = repo.get_user_role_code_in_group(db, accessible_list.group_id, current_user.id)
-                    if role == "reader":
-                        raise HTTPException(
-                            status_code=403,
-                            detail="I lettori non hanno i permessi per eliminare i rilevamenti di prezzo nel gruppo.",
-                        )
-                    elif role in ("owner", "admin", "editor"):
-                        is_allowed = True
-                elif accessible_list and accessible_list.owner_id == current_user.id:
-                    is_allowed = True
-        elif not is_allowed and db_batch.list_item_id is None:
-            is_allowed = True
-
-        if not is_allowed:
-            raise HTTPException(
-                status_code=403,
-                detail="Non hai i permessi per eliminare questo rilevamento di prezzo.",
-            )
+    assert_can_manage_batch(db, db_batch, current_user, action_verb="eliminare")
 
     db_batch.deleted_at = _today()
     db_batch.deleted_by_user_id = current_user.id
@@ -1670,172 +1585,35 @@ def delete_inventory_batch(db: Session, current_user: User, batch_id: int) -> No
             repo.commit(db)
 
 
-def _get_product_brand_info(
-    product: Optional[ShoppingProduct],
-    item_name: Optional[str] = None,
-) -> tuple[Optional[int], Optional[str]]:
-    if not product or not getattr(product, "product_brands", None):
-        return None, None
-    if item_name and "(" in item_name and ")" in item_name:
-        candidate = item_name.split("(")[-1].split(")")[0].strip().lower()
-        for pb in product.product_brands:
-            if getattr(pb, "brand", None) and pb.brand.name_normalized.lower() == candidate:
-                return pb.brand.id, pb.brand.name_normalized
-    # Solo se il prodotto ha un unico brand censito, usalo come fallback naturale
-    if len(product.product_brands) == 1:
-        pb = product.product_brands[0]
-        if getattr(pb, "brand", None):
-            return pb.brand.id, pb.brand.name_normalized
-    return None, None
-
-
 def list_item_batches(
     db: Session,
     current_user: User,
     item_id: int,
 ) -> list:
-    """Restituisce i lotti di acquisto per un item della lista (storico acquisti personale)."""
-    from decimal import Decimal as D
-    batches = repo.list_batches_for_item(db, item_id=item_id, user_id=current_user.id)
-    result = []
-    for b in batches:
-        qty = b.quantity_purchased or D("1")
-        unit_price = (b.purchase_price / qty).quantize(D("0.01")) if qty else None
-        list_name: Optional[str] = None
-        unit_name: Optional[str] = None
-        if getattr(b, "brand_id", None):
-            brand_id = b.brand_id
-            brand_name = b.brand.name_normalized if getattr(b, "brand", None) else None
-        else:
-            item_name = b.list_item.name_normalized if b.list_item else None
-            brand_id, brand_name = _get_product_brand_info(b.product, item_name)
-            if brand_id is None and b.list_item:
-                brand_id, brand_name = _get_product_brand_info(b.list_item.product, item_name)
+    """Restituisce i lotti di acquisto per un item accessibile (propri/condivisi completi, altrui anonimi)."""
+    from backend.domains.shopping.batch_privacy_service import list_item_batches_anonymized
 
-        notes: Optional[str] = None
-        if b.list_item:
-            notes = b.list_item.notes
-            if b.list_item.shopping_list:
-                list_name = b.list_item.shopping_list.name
-            if b.list_item.unit:
-                unit_name = b.list_item.unit.code_value or b.list_item.unit.code_name
-        result.append({
-            "id": b.id,
-            "product_id": b.product_id,
-            "product_name": b.product.name_normalized if b.product else (b.list_item.name_normalized if b.list_item else "Prodotto"),
-            "brand_id": brand_id,
-            "brand_name": brand_name,
-            "purchase_date": b.purchase_date,
-            "quantity_purchased": b.quantity_purchased,
-            "purchase_price": b.purchase_price,
-            "unit_price": unit_price,
-            "supplier_id": b.supplier_id,
-            "supplier_name": b.supplier.name_normalized if b.supplier else None,
-            "unit_name": unit_name,
-            "list_name": list_name,
-            "notes": notes,
-            "is_on_sale": b.is_on_sale,
-        })
-    return result
-
-
-def _serialize_batch_orm_list(batches: List[InventoryBatch]) -> list:
-    from decimal import Decimal as D
-
-    result = []
-    for b in batches:
-        qty = b.quantity_purchased
-        unit_price = (b.purchase_price / qty).quantize(D("0.01")) if qty else None
-        list_name: Optional[str] = None
-        unit_name: Optional[str] = None
-        notes: Optional[str] = None
-        product_name: str = "Prodotto"
-        if getattr(b, "brand_id", None):
-            brand_id = b.brand_id
-            brand_name = b.brand.name_normalized if getattr(b, "brand", None) else None
-        else:
-            item_name = b.list_item.name_normalized if b.list_item else None
-            brand_id, brand_name = _get_product_brand_info(b.product, item_name)
-        if b.product:
-            product_name = b.product.name_normalized
-        elif b.list_item and b.list_item.name_normalized:
-            product_name = b.list_item.name_normalized
-            if brand_id is None and b.list_item.product:
-                brand_id, brand_name = _get_product_brand_info(b.list_item.product, item_name)
-
-        shopping_list_id: Optional[int] = None
-        unit_id: Optional[int] = None
-
-        if b.list_item:
-            notes = b.list_item.notes
-            unit_id = b.list_item.unit_id
-            shopping_list_id = b.list_item.shopping_list_id
-            if b.list_item.shopping_list:
-                list_name = b.list_item.shopping_list.name
-            if b.list_item.unit:
-                unit_name = b.list_item.unit.code_value or b.list_item.unit.code_name
-
-        result.append({
-            "id": b.id,
-            "product_id": b.product_id,
-            "product_name": product_name,
-            "brand_id": brand_id,
-            "brand_name": brand_name,
-            "purchase_date": b.purchase_date,
-            "quantity_purchased": b.quantity_purchased,
-            "purchase_price": b.purchase_price,
-            "unit_price": unit_price,
-            "supplier_id": b.supplier_id,
-            "supplier_name": b.supplier.name_normalized if b.supplier else None,
-            "unit_id": unit_id,
-            "unit_name": unit_name,
-            "shopping_list_id": shopping_list_id,
-            "list_name": list_name,
-            "list_item_id": b.list_item_id,
-            "created_by_user_id": b.created_by_user_id,
-            "is_seed": (b.id <= 41),
-            "notes": notes,
-            "is_on_sale": b.is_on_sale,
-        })
-    return result
+    return list_item_batches_anonymized(db, current_user, item_id)
 
 
 def list_all_batches(db: Session, current_user: User) -> list:
-    """Restituisce tutti i prezzi/batch registrati dall'utente o nei suoi gruppi."""
-    batches = repo.list_all_batches_for_user(db, current_user.id)
-    return _serialize_batch_orm_list(batches)
+    """Restituisce il pool comune dei prezzi anonimizzato (retrocompatibilità client `v15.9.15`)."""
+    from backend.domains.shopping.paged_batches_service import list_all_batches_anonymized
+
+    return list_all_batches_anonymized(db, current_user)
 
 
 def list_community_prices(
     db: Session,
     product_id: int,
     limit: int = 50,
+    *,
+    current_user: Optional[User] = None,
 ) -> list:
-    """Restituisce i prezzi anonimi della community per un prodotto."""
-    from decimal import Decimal as D
-    batches = repo.list_community_prices_for_product(db, product_id=product_id, limit=limit)
-    result = []
-    for b in batches:
-        qty = b.quantity_purchased or D("1")
-        unit_price = (b.purchase_price / qty).quantize(D("0.01")) if qty else b.purchase_price
-        unit_name: Optional[str] = None
-        item_name = b.list_item.name_normalized if b.list_item else None
-        brand_id, brand_name = _get_product_brand_info(b.product, item_name)
-        if brand_id is None and b.list_item:
-            brand_id, brand_name = _get_product_brand_info(b.list_item.product, item_name)
-        if b.list_item and b.list_item.unit:
-            unit_name = b.list_item.unit.code_value or b.list_item.unit.code_name
-        result.append({
-            "purchase_date": b.purchase_date,
-            "unit_price": unit_price,
-            "supplier_id": b.supplier_id,
-            "supplier_name": b.supplier.name_normalized if b.supplier else None,
-            "brand_id": brand_id,
-            "brand_name": brand_name,
-            "unit_name": unit_name,
-            "is_on_sale": b.is_on_sale,
-        })
-    return result
+    """Restituisce i prezzi del pool comune per un prodotto (`YYYY-MM` sugli acquisti altrui)."""
+    from backend.domains.shopping.batch_privacy_service import list_community_prices_anonymized
+
+    return list_community_prices_anonymized(db, current_user, product_id, limit=limit)
 
 
 

@@ -3,6 +3,7 @@ import React, { useMemo } from 'react';
 import { TagIcon, TrendDownIcon, ClockIcon } from '@/components/shared/utils/Icons';
 import type { ItemBatchRecord } from '@/types/shopping';
 import { formatUnitForQuantity } from '@/components/shared/shopping/ShoppingUnitSelect';
+import { formatToItalianShortDate } from '@/utils/dateUtils';
 
 export interface ProductPriceSummary {
   productId: number;
@@ -113,7 +114,7 @@ export const ShoppingPriceTableRow: React.FC<ShoppingPriceTableRowProps> = ({
             </span>
             {productSummary.latestDate && (
               <span className="hidden sm:inline text-[10px] text-slate-400 mt-0.5">
-                {productSummary.latestDate}
+                {formatToItalianShortDate(productSummary.latestDate)}
                 {productSummary.latestSupplier ? ` · ${productSummary.latestSupplier}` : ''}
               </span>
             )}

@@ -151,6 +151,7 @@ export const useAdminShoppingDataGridLogic = (): UseAdminShoppingDataGridLogicRe
       brandId: selectedBrandId === 'all' ? null : selectedBrandId,
       onlyOffers,
       onlyAnomalies,
+      adminView: true,
     }),
     [
       sortField,

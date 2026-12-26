@@ -12,6 +12,7 @@ import type {
   ShoppingListItem,
 } from '@/types/shopping';
 import { parseBrandPreference } from '@/utils/shoppingBrandPreference';
+import { formatCatalogShortDate } from '@/utils/dateUtils';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 
@@ -135,10 +136,7 @@ export const MobileQuickCatalogBrandModal: React.FC<MobileQuickCatalogBrandModal
                     <>
                       <span>•</span>
                       <span className="text-slate-400 text-[9px]">
-                        {new Date(product.lastPurchaseDate).toLocaleDateString('it-IT', {
-                          day: '2-digit',
-                          month: 'short',
-                        })}
+                        {formatCatalogShortDate(product.lastPurchaseDate)}
                       </span>
                     </>
                   )}
@@ -173,10 +171,7 @@ export const MobileQuickCatalogBrandModal: React.FC<MobileQuickCatalogBrandModal
                 : null;
             const supplier = pb.lastSupplierName;
             const lastDate = pb.lastPurchaseDate
-              ? new Date(pb.lastPurchaseDate).toLocaleDateString('it-IT', {
-                  day: '2-digit',
-                  month: 'short',
-                })
+              ? formatCatalogShortDate(pb.lastPurchaseDate)
               : null;
 
             return (
