@@ -1,8 +1,8 @@
 {
     "driveUrl":  "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
     "notes":  "Giudizi marche personali, modifica negozi/marche solo Admin, notifiche e push protetti, eliminazione commenti recensioni e bug fix",
-    "apkVersionCode":  17,
     "version":  "15.9.18",
     "apkVersion":  "15.9.18",
+    "apkVersionCode":  18,
     "serverVersion":  "15.9.18"
 }

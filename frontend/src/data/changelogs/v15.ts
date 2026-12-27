@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Privacy & Permessi — Giudizi Marche Personali, Catalogo Protetto & Notifiche Blindate',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Giudizi sulle marche della Spesa ora personali per ogni utente, e modifica/eliminazione di negozi e marche riservata agli Admin.',
       'Notifiche, messaggi, push e commenti blindati: solo amici accettati per messaggi/commenti/inviti, titoli protetti su inbox e push, e cestino dedicato sotto le recensioni per eliminare i commenti senza toccarli dalla campanella.',
