@@ -33,6 +33,7 @@ export const useCommentMentions = () => {
     const q = mentionQuery.query;
 
     return friends
+      .filter((f) => !f.status || f.status === 'accepted')
       .map((f) => getFriendUser(f, user?.id))
       .filter((u): u is MentionFriendUser => !!u && typeof u.username === 'string')
       .filter((u) => u.username.toLowerCase().includes(q))

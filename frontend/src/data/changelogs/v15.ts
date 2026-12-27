@@ -10,16 +10,18 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     isLatest: true,
     published: false,
     highlights: [
-      'Giudizi sulle marche della Spesa ora strettamente personali per ogni utente: ognuno vede e modifica solo il proprio pollice e il proprio testo personale, anche dai dispositivi con versioni precedenti.',
-      'Negozi, marche e catalogo comune protetti: tutti possono aggiungerne di nuovi, ma solo gli Admin possono modificarli, unirli o eliminarli (con gestione sicura anche dalla coda offline).',
+      'Giudizi sulle marche della Spesa ora personali per ogni utente, e modifica/eliminazione di negozi e marche riservata agli Admin.',
+      'Notifiche, messaggi, push e commenti blindati: solo amici accettati per messaggi/commenti/inviti, titoli protetti su inbox e push, e cestino dedicato sotto le recensioni per eliminare i commenti senza toccarli dalla campanella.',
     ],
-    features: [],
+    features: [
+      'Eliminazione Commenti sotto le Recensioni (Desktop & Mobile): aggiunto il cestino con conferma (visibile solo all\'autore del commento e al proprietario della recensione) che rimuove in un colpo solo il commento e tutte le relative notifiche e menzioni.',
+    ],
     improvements: [
-      'Giudizi Marche Personali (`PRIV-001`): introdotta la tabella dedicata `shopping_user_brand_judgments` con vincolo di unicita\' per utente/prodotto/marca e protezione fail-closed su catalogo prodotti, dettaglio prezzi, liste e unione prodotti.',
-      'Permessi Catalogo Spesa & Coda Offline (`PRIV-001`): modifica, scollegamento ed eliminazione di negozi e marche riservati agli Admin lato server (`403` chiaro in italiano) con pulsanti nascosti in Desktop/Mobile per gli altri utenti; messaggi espliciti senza esporre dati altrui se una marca ha acquisti o giudizi; rimozione sicura con avviso e riallineamento UI per eventuali operazioni diventate vietate in coda offline.',
+      'Giudizi Marche Personali & Permessi Catalogo Spesa (`PRIV-001`): nuova tabella `shopping_user_brand_judgments` con isolamento per utente (compatibile con i client precedenti), modifica/scollegamento/eliminazione di negozi e marche riservati agli Admin lato server e UI, e gestione sicura delle operazioni vietate (`403`) nella coda offline.',
+      'Privacy Notifiche, Messaggi, Push & Inviti Serie (`PRIV-001`): idratazione e notifiche push autorizzate su task, eventi, liste spesa e recensioni private; tipi di sistema bloccati su `POST /interactions`; mittente bloccato dalla lettura/eliminazione delle copie altrui (inclusi i messaggi effimeri); rimozione dalla campanella separata dall\'eliminazione dei commenti recensione; messaggi già ricevuti leggibili anche dopo rimozione amicizia e selettori limitati ai soli amici accettati.',
     ],
     fixes: [
-      'Chiuso un bypass in modifica acquisto (`PATCH /shopping/inventory-batches/{id}`) che permetteva di rinominare il prodotto condiviso nel catalogo globale anziche\' riagganciare il solo acquisto.',
+      'Chiuso un bypass in modifica acquisto (`PATCH /shopping/inventory-batches/{id}`) che permetteva di rinominare il prodotto condiviso nel catalogo globale anziché riagganciare il solo acquisto.',
     ],
   },
   {

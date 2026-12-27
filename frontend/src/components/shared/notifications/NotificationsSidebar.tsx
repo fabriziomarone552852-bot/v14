@@ -24,6 +24,7 @@ export const NotificationsSidebar: React.FC = () => {
     hasUnread,
     hasMoreInArchive,
     validFriends,
+    formerFriendMessages,
     friends,
     pendingRequests,
     acceptRequest,
@@ -100,6 +101,7 @@ export const NotificationsSidebar: React.FC = () => {
           {activeTab === 'messaggi' && (
             <MessagesTab 
               validFriends={validFriends}
+              formerFriendMessages={formerFriendMessages}
               friends={friends}
               isSearching={isSearching}
               setIsSearching={setIsSearching}

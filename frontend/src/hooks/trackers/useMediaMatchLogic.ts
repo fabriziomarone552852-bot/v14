@@ -5,6 +5,7 @@ import { useMediaLists } from '@/hooks/queries/useTrackersQueries';
 import { useSocial } from '@/hooks/useSocial';
 import { useAuth } from '@/context/AuthContext';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
+import { extractApiErrorMessage } from '@/utils/apiErrorUtils';
 
 export interface MatchSessionParticipant {
   user_id: number;
@@ -40,8 +41,9 @@ export const useMediaMatchLogic = ({ isOpen, domain = 'series' }: UseMediaMatchL
   const { user } = useAuth();
   const { data: myLists } = useMediaLists();
 
-  // Transform friends into clean list
+  // Transform accepted friends into clean list
   const mappedFriends: MappedFriend[] = (friends || [])
+    .filter((f) => !f.status || f.status === 'accepted')
     .map((f) => {
       const isRequester = f.requester_id === user?.id;
       return isRequester ? f.addressee : f.requester;
@@ -72,6 +74,12 @@ export const useMediaMatchLogic = ({ isOpen, domain = 'series' }: UseMediaMatchL
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['trackers', domain, 'match'] });
     },
+    onError: (err: unknown) => {
+      showTrackerToast(
+        extractApiErrorMessage(err, 'Impossibile creare la sessione di incrocio liste.'),
+        'warning'
+      );
+    },
   });
 
   // Join session mutation
@@ -85,6 +93,12 @@ export const useMediaMatchLogic = ({ isOpen, domain = 'series' }: UseMediaMatchL
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['trackers', domain, 'match'] });
+    },
+    onError: (err: unknown) => {
+      showTrackerToast(
+        extractApiErrorMessage(err, 'Impossibile unirsi alla sessione di incrocio liste.'),
+        'warning'
+      );
     },
   });
 

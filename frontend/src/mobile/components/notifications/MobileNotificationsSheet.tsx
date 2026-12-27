@@ -55,6 +55,7 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
     hasUnreadMessaggi,
     hasMoreInArchive,
     validFriends,
+    formerFriendMessages,
     friends,
     pendingRequests,
     acceptRequest,
@@ -170,6 +171,7 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
           {activeTab === 'messaggi' && (
             <MessagesTab
               validFriends={validFriends}
+              formerFriendMessages={formerFriendMessages}
               friends={friends}
               isSearching={isSearching}
               setIsSearching={setIsSearching}

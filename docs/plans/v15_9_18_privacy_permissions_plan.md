@@ -258,7 +258,7 @@ Su `test-smart`:
 
 ## 📋 Anteprima "DOPO IL DEPLOY — PASSI OBBLIGATORI"
 
-Dopo `deploy_proxmox.sh` (che applicherà automaticamente la migrazione additiva `g5b6c7d8e9f0`), saranno previsti 3 passi brevi in PuTTY:
+Dopo `deploy_proxmox.sh` (che applicherà automaticamente le due migrazioni additive `g5b6c7d8e9f0` e `h6c7d8e9f0a1`), saranno previsti 3 passi brevi in PuTTY:
 1. **Anteprima (dry-run, sola lettura)**:
    `docker exec vita_backend python -m backend.scripts.backfill_v15_9_18_brand_judgments`
 2. **Applicazione con conferma interattiva `SI`**:
@@ -268,21 +268,23 @@ Dopo `deploy_proxmox.sh` (che applicherà automaticamente la migrazione additiva
 
 ---
 
-## ✅ Checklist Prestazioni & Robustezza (`docs/PERFORMANCE_GUIDE.md` — Valori Attesi)
+## ✅ Checklist Prestazioni & Robustezza (`docs/PERFORMANCE_GUIDE.md` — Misure Reali su `test-smart`)
 
-- [ ] **1. Richieste HTTP all'apertura**: **`0` richieste aggiuntive** su tutte le schermate (Catalogo Prodotti, Dettaglio Prezzi, Negozi/Marche, Notifiche/Campanella, Schede Recensioni). Zero chiamate 1-per-elemento, zero query per modali chiusi (`enabled: isOpen`), `AbortSignal` invariato.
-- [ ] **2. Query SQL per endpoint**: numero di query **costante `O(1)`**:
-  - `GET /shopping/products` e `GET /shopping/products/{id}`: `+1` sola query batch su `shopping_user_brand_judgments` (indice `(user_id, product_id)`), invariante tra 10 e 500 prodotti.
-  - `GET /shopping/products/{id}/price-insights`: `1` sola query indicizzata per `(user_id, product_id)` al posto della scansione delle note globali.
-  - `GET /interactions`: idratazione batch `O(1)` con `+1` sola query di appartenenza gruppi Spesa / amicizie per l'intera pagina (`limit=50`), zero N+1 e zero `OFFSET`.
+- [x] **1. Richieste HTTP all'apertura**: **`0` richieste aggiuntive** su tutte le schermate (Catalogo Prodotti, Dettaglio Prezzi, Negozi/Marche, Notifiche/Campanella, Schede Recensioni). Zero chiamate 1-per-elemento, zero query per modali chiusi (`enabled: isOpen`), `AbortSignal` invariato.
+- [x] **2. Query SQL per endpoint**: numero di query **costante `O(1)`** verificato su `test-smart` e test `test_notifications_batch_hydration_constant_queries`:
+  - `GET /shopping/products?limit=500`: **`6` SQL fisse** su `285` prodotti (`dana.darc` e `fap_distro`), `+1` sola query batch indicizzata su `shopping_user_brand_judgments`.
+  - `GET /shopping/products/{id}/price-insights?scope=personal`: **`6` SQL fisse** con indice `(user_id, product_id)`.
+  - `GET /interactions?limit=50`: **`5` SQL** (`dana.darc`, `13` notifiche) / **`4` SQL** (`fap_distro`, `4` notifiche); su `35` notifiche miste di tutte le 7 famiglie `<= 9` SQL fisse (`8` SQL effettive con controllo permessi gruppi Spesa, task, eventi e recensioni).
   - Tutti i nuovi controlli di amicizia usano `IN (...)` batch in 1 query.
-- [ ] **3. Misure con molti dati (`test-smart`)**: target `< +5 ms` di overhead su `/shopping/products` (`dana.darc` / `fap_distro`) e `< +5 ms` su `/interactions?limit=50`; peso payload GZip sostanzialmente invariato (i giudizi personali sono anzi più snelli perché non includono note altrui). Misure reali da registrare prima di `"PRONTO PER LA BUILD"`.
-- [ ] **4. Prova limite 6 connessioni (APK Android)**: invariate le priorità di rete (nessun nuovo prefetch, nessuna richiesta parallela extra all'avvio).
-- [ ] **5. Prova server / API esterna lenta o assente**: su offline → accodamento e, al rientro online, gestione esplicita `403` in `syncEngine.ts` con rimozione dalla coda, toast chiaro in italiano, riallineamento UI e zero blocchi della coda. Zero falsi `"0"`, zero caricamenti infiniti, `0px` layout shift.
-- [ ] **6. Database, Segreti & Post-Deploy**:
-  - Migrazione `g5b6c7d8e9f0` **solo additiva**, compatibile con rollback e testata con ruolo non-superuser (`vita_test` via `alembic-test.bat`).
+- [x] **3. Misure reali con dati `test-smart` (PG17 su LAN Proxmox)**:
+  - `dana.darc`: `/interactions?limit=50` = **`43.0 ms`** (`0.65 KB` gzip) | `/shopping/products?limit=500` = **`156.7 ms`** (`21.09 KB` gzip) | `/price-insights` = **`54.3 ms`** (`0.28 KB` gzip).
+  - `fap_distro`: `/interactions?limit=50` = **`37.5 ms`** (`0.48 KB` gzip) | `/shopping/products?limit=500` = **`130.9 ms`** (`21.17 KB` gzip) | `/price-insights` = **`52.2 ms`** (`0.28 KB` gzip).
+- [x] **4. Prova limite 6 connessioni (APK Android)**: invariate le priorità di rete (`0` nuovi prefetch o chiamate parallele all'avvio); confermato dal test `v15_9_13_2_apk_calendar_fix.test.tsx`.
+- [x] **5. Prova server / API esterna lenta o assente**: su offline → accodamento e, al rientro online, gestione esplicita `403` in `syncEngine.ts` (verificata sia su `PATCH/DELETE /shopping/suppliers` sia su `POST /interactions` dopo rimozione amicizia offline) con rimozione dalla coda, toast chiaro in italiano, riallineamento UI e zero blocchi della coda. Zero falsi `"0"`, zero caricamenti infiniti, `0px` layout shift.
+- [x] **6. Database, Segreti & Post-Deploy**:
+  - Entrambe le migrazioni `g5b6c7d8e9f0` e `h6c7d8e9f0a1` **solo additive**, compatibili con rollback e testate con ciclo completo `downgrade f4a5b6c7d8e9 -> upgrade head` con ruolo non privilegiato `vita_test` via `alembic-test.bat`.
   - `python scripts/scan_secrets.py --all-tracked` = **`0` segreti**.
-  - Sezione **`"DOPO IL DEPLOY — PASSI OBBLIGATORI"`** con dry-run, `--apply` (conferma `"SI"`) e verifica sola lettura **`"TUTTO OK"`**.
+  - Sezione **`"DOPO IL DEPLOY — PASSI OBBLIGATORI"`** con dry-run, `--apply` (conferma `"SI"`) e verifica sola lettura **`"TUTTO OK"`** (`63` tabelle, `alembic_version = h6c7d8e9f0a1`).
 
 ---
 

@@ -5,6 +5,7 @@ import type { TrackerReviewTagItem, UnifiedReviewData } from '@/types/trackers';
 import { StarRating } from '@/components/trackers/shared/detail/StarRating';
 import { ReviewVisibilityIcon, getVisibilityLabel } from '@/components/trackers/shared/detail/ReviewVisibilityBadge';
 import { ReviewCommentItem } from '@/components/trackers/shared/detail/ReviewCommentItem';
+import { useReviewCommentDelete } from '@/components/trackers/shared/detail/useReviewCommentDelete';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
@@ -44,6 +45,13 @@ export const MobileReviewDetailView: React.FC<MobileReviewDetailViewProps> = ({
   isSubmittingComment = false,
   onSelectTag,
 }) => {
+  const {
+    visibleComments,
+    deletingCommentId,
+    canDeleteComment,
+    handleRequestDeleteComment,
+  } = useReviewCommentDelete(review);
+
   const hasVisibleTags = Boolean(
     (review.is_mine || review.review_visibility !== 'private') &&
       review.tags &&
@@ -192,10 +200,10 @@ export const MobileReviewDetailView: React.FC<MobileReviewDetailViewProps> = ({
         {/* Sezione Commenti */}
         <div className="space-y-3 pt-1">
           <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 px-1">
-            Commenti {review.comments.length > 0 && `(${review.comments.length})`}
+            Commenti {visibleComments.length > 0 && `(${visibleComments.length})`}
           </h3>
 
-          {review.comments.length === 0 ? (
+          {visibleComments.length === 0 ? (
             <div className="py-6 flex flex-col items-center justify-center">
               <EmptyState
                 message="Non ci sono ancora commenti."
@@ -208,8 +216,16 @@ export const MobileReviewDetailView: React.FC<MobileReviewDetailViewProps> = ({
             </div>
           ) : (
             <div className="space-y-2.5 bg-white border border-gray-200/90 rounded-2xl p-3.5 shadow-2xs">
-              {review.comments.map((comment) => (
-                <ReviewCommentItem key={comment.id} comment={comment} onReply={onReply} />
+              {visibleComments.map((comment) => (
+                <ReviewCommentItem
+                  key={comment.id}
+                  comment={comment}
+                  onReply={onReply}
+                  canDelete={canDeleteComment(comment)}
+                  onDelete={handleRequestDeleteComment}
+                  isDeleting={deletingCommentId === String(comment.id)}
+                  isMobile
+                />
               ))}
             </div>
           )}

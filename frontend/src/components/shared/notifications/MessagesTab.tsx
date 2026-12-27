@@ -17,6 +17,7 @@ export interface MessageFriend {
 
 interface Props {
   validFriends: MessageFriend[];
+  formerFriendMessages?: NotificationResponse[];
   friends: FriendshipResponse[];
   isSearching: boolean;
   setIsSearching: (b: boolean) => void;
@@ -32,7 +33,7 @@ interface Props {
 }
 
 export const MessagesTab: React.FC<Props> = ({
-  validFriends, selectedFriendId, setSelectedFriendId, friends, isSearching, setIsSearching, searchQuery, setSearchQuery,
+  validFriends, formerFriendMessages = [], selectedFriendId, setSelectedFriendId, friends, isSearching, setIsSearching, searchQuery, setSearchQuery,
   messageText, setMessageText, handleSendMessage, onOpenTimeCapsules,
 }) => {
   return (
@@ -48,6 +49,33 @@ export const MessagesTab: React.FC<Props> = ({
                 </button>
               )}
               
+              {formerFriendMessages.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">
+                    Messaggi già ricevuti
+                  </h3>
+                  {formerFriendMessages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className="p-3 rounded-xl border border-amber-200 bg-amber-50/60 shadow-2xs flex flex-col gap-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-gray-800">
+                          {msg.author_name || 'Utente'}
+                        </span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                          Sola lettura
+                        </span>
+                      </div>
+                      <p className="text-sm text-gray-800 italic">"{msg.content}"</p>
+                      <span className="text-[10px] text-gray-400 uppercase font-bold tracking-widest text-right">
+                        Letto e bruciato 🚀
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="flex flex-col gap-2 flex-1">
                 <div className="flex items-center justify-between mb-1 h-8">
                   {!isSearching ? (

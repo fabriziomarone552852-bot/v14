@@ -51,6 +51,20 @@ export const useCreateInteractionMutation = () => {
   });
 };
 
+export const useDeleteReviewCommentMutation = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<void, Error, number>({
+    mutationFn: async (commentId: number) => {
+      await api.delete(`/interactions/comments/${commentId}`);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['interactions'] });
+      void queryClient.invalidateQueries({ queryKey: ['trackers'] });
+    },
+  });
+};
+
 export const useReadInteractionMutation = () => {
   const queryClient = useQueryClient();
 
@@ -187,6 +201,9 @@ export const useNotifications = () => {
       await queryClient.cancelQueries({ queryKey: ['interactions'] });
       const prevAll = queryClient.getQueryData<NotificationResponse[]>(['interactions', 'all']);
       const prevUnread = queryClient.getQueryData<NotificationResponse[]>(['interactions', 'unread']);
+      const prevArchive = queryClient.getQueriesData<InfiniteData<NotificationResponse[]>>({
+        queryKey: ['interactions', 'archive'],
+      });
 
       if (prevAll) {
         queryClient.setQueryData<NotificationResponse[]>(
@@ -200,12 +217,27 @@ export const useNotifications = () => {
           prevUnread.filter((item) => item.id !== interactionId)
         );
       }
+      queryClient.setQueriesData<InfiniteData<NotificationResponse[]>>(
+        { queryKey: ['interactions', 'archive'] },
+        (old) =>
+          old
+            ? {
+                ...old,
+                pages: old.pages.map((page) => page.filter((item) => item.id !== interactionId)),
+              }
+            : old
+      );
 
-      return { prevAll, prevUnread };
+      return { prevAll, prevUnread, prevArchive };
     },
     onError: (_err, _id, context) => {
       if (context?.prevAll) queryClient.setQueryData(['interactions', 'all'], context.prevAll);
       if (context?.prevUnread) queryClient.setQueryData(['interactions', 'unread'], context.prevUnread);
+      if (context?.prevArchive) {
+        for (const [key, data] of context.prevArchive) {
+          queryClient.setQueryData(key, data);
+        }
+      }
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['interactions'] });

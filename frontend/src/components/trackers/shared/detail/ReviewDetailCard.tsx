@@ -3,6 +3,7 @@ import type { TrackerReviewTagItem, UnifiedReviewData } from '@/types/trackers';
 import { StarRating } from './StarRating';
 import { ReviewVisibilityIcon, getVisibilityLabel } from './ReviewVisibilityBadge';
 import { ReviewCommentItem } from './ReviewCommentItem';
+import { useReviewCommentDelete } from './useReviewCommentDelete';
 import { EditIcon, TrashIcon } from '@/components/shared/utils/Icons';
 import { UserAvatar } from '@/components/shared/utils/UserAvatar';
 
@@ -25,6 +26,13 @@ export const ReviewDetailCard: React.FC<ReviewDetailCardProps> = ({
   onSelectTag,
   commentInputSlot,
 }) => {
+  const {
+    visibleComments,
+    deletingCommentId,
+    canDeleteComment,
+    handleRequestDeleteComment,
+  } = useReviewCommentDelete(review);
+
   const hasVisibleTags = Boolean(
     (review.is_mine || review.review_visibility !== 'private') &&
       review.tags &&
@@ -158,14 +166,21 @@ export const ReviewDetailCard: React.FC<ReviewDetailCardProps> = ({
 
         {/* Comments Section */}
         <div className="flex flex-col gap-4">
-          {review.comments.length === 0 ? (
+          {visibleComments.length === 0 ? (
             <div className="text-center py-6 text-gray-500 text-sm bg-gray-50 rounded-xl border border-dashed border-gray-200">
               Non ci sono ancora commenti. Sii il primo a commentare!
             </div>
           ) : (
             <div className="flex flex-col gap-3">
-              {review.comments.map((comment) => (
-                <ReviewCommentItem key={comment.id} comment={comment} onReply={onReply} />
+              {visibleComments.map((comment) => (
+                <ReviewCommentItem
+                  key={comment.id}
+                  comment={comment}
+                  onReply={onReply}
+                  canDelete={canDeleteComment(comment)}
+                  onDelete={handleRequestDeleteComment}
+                  isDeleting={deletingCommentId === String(comment.id)}
+                />
               ))}
             </div>
           )}

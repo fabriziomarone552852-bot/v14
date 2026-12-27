@@ -93,6 +93,16 @@ def send_test_push_notification(
     return service.send_test_push(db, current_user, payload)
 
 
+@router.delete("/comments/{interaction_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_review_comment(
+    interaction_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Elimina definitivamente un commento recensione (solo autore o proprietario recensione)."""
+    service.delete_review_comment(db, current_user, interaction_id)
+
+
 @router.get("/{interaction_id}", response_model=schemas.InteractionResponse)
 def read_interaction(
     interaction_id: int,

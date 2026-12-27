@@ -8,6 +8,8 @@ import type { NotificationResponse } from '@/types/notifications';
 import type { FriendshipResponse } from '@/types/social';
 import type { MessageFriend } from '@/components/shared/notifications/MessagesTab';
 import { getNotificationNavigationTarget } from '@/utils/notificationUtils';
+import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
+import { extractApiErrorMessage } from '@/utils/apiErrorUtils';
 
 export interface UseNotificationsInboxOptions {
   isOpen?: boolean;
@@ -42,7 +44,9 @@ export const useNotificationsInbox = (options?: UseNotificationsInboxOptions) =>
   // Difesa contro risposte anomale: garantisce sempre array validi
   const safeAllNotifications = Array.isArray(allNotifications) ? allNotifications : [];
   const safeUnreadNotifications = Array.isArray(unreadNotifications) ? unreadNotifications : [];
-  const safeFriends = Array.isArray(friends) ? friends : [];
+  const safeFriends = Array.isArray(friends)
+    ? friends.filter((f) => !f.status || f.status === 'accepted')
+    : [];
   const safePendingRequests = Array.isArray(pendingRequests) ? pendingRequests : [];
 
   // Separazione Notifiche regolari da Messaggi Effimeri, ordinate dalla più recente
@@ -117,15 +121,22 @@ export const useNotificationsInbox = (options?: UseNotificationsInboxOptions) =>
     return friendship.requester_id === user?.id ? friendship.addressee : friendship.requester;
   };
 
+  const acceptedFriendIds = new Set<number>();
   const validFriends = safeFriends
     .map(f => {
       const friendUser = getFriendUser(f);
       if (!friendUser) return null;
+      acceptedFriendIds.add(friendUser.id);
       const friendMessages = ephemeralMessages.filter(m => m.author_id === friendUser.id);
       return { ...friendUser, friendMessages };
     })
     .filter((f): f is MessageFriend => f != null)
     .filter(f => f.username.toLowerCase().includes(searchQuery.toLowerCase()));
+
+  // Messaggi già ricevuti da utenti non più amici (restano leggibili in sola lettura)
+  const formerFriendMessages = ephemeralMessages.filter(
+    (m) => m.author_id === null || !acceptedFriendIds.has(m.author_id)
+  );
 
   // Ordinamento: amici con messaggi in sospeso in cima (dal più recente), poi ordine alfabetico
   validFriends.sort((a, b) => {
@@ -142,12 +153,23 @@ export const useNotificationsInbox = (options?: UseNotificationsInboxOptions) =>
   });
 
   const handleSendMessage = (friendId: number) => {
-    if (!messageText.trim()) return;
-    createInteraction.mutate({
-      interaction_type: 'EPHEMERAL_MSG',
-      recipient_id: friendId,
-      content: messageText.trim(),
-    });
+    const trimmed = messageText.trim();
+    if (!trimmed) return;
+    createInteraction.mutate(
+      {
+        interaction_type: 'EPHEMERAL_MSG',
+        recipient_id: friendId,
+        content: trimmed,
+      },
+      {
+        onError: (err: unknown) => {
+          showTrackerToast(
+            extractApiErrorMessage(err, 'Impossibile inviare il messaggio.'),
+            'warning'
+          );
+        },
+      }
+    );
     setMessageText('');
     setSelectedFriendId(null);
   };
@@ -184,6 +206,7 @@ export const useNotificationsInbox = (options?: UseNotificationsInboxOptions) =>
     hasUnread,
     hasMoreInArchive,
     validFriends,
+    formerFriendMessages,
     friends: safeFriends,
     pendingRequests: safePendingRequests,
     acceptRequest,

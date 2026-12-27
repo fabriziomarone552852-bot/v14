@@ -70,6 +70,16 @@ class Interaction(Base):
         default=lambda: datetime.now(timezone.utc),
     )
     read_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    dismissed_by_recipient_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    parent_interaction_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("interactions.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
 
     author: Mapped[Optional["User"]] = relationship("User", foreign_keys=[author_id], back_populates="authored_interactions")
     recipient: Mapped[Optional["User"]] = relationship("User", foreign_keys=[recipient_id], back_populates="received_interactions")

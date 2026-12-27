@@ -259,8 +259,8 @@ def _truncate(text: str, max_len: int = 160) -> str:
 
 def _build_interaction_push_payload(
     hydrated: schemas.InteractionResponse,
-) -> Tuple[str, str, str, Dict[str, str]]:
-    """Costruisce titolo, corpo, canale e deep-link per qualsiasi Interaction di Vita."""
+) -> Optional[Tuple[str, str, str, Dict[str, str]]]:
+    """Costruisce titolo, corpo, canale e deep-link rispettando le regole di privacy."""
     itype = hydrated.interaction_type
     author = hydrated.author_name or "Qualcuno"
     ctx = hydrated.context_title
@@ -281,6 +281,8 @@ def _build_interaction_push_payload(
         )
 
     if itype == "SHOPPING_GROUP_NEW_LIST":
+        if hydrated.reference_id is not None and not ctx:
+            return None
         if hydrated.reference_id:
             data["route"] = f"/shopping?listId={hydrated.reference_id}"
         return ("🛒 Nuova lista spesa", _truncate(hydrated.content), CHANNEL_SHOPPING, data)
@@ -291,6 +293,8 @@ def _build_interaction_push_payload(
         return ("🛒 Invito gruppo spesa", _truncate(hydrated.content), CHANNEL_SHOPPING, data)
 
     if itype in ("SERIES_REVIEW_COMMENT", "SERIES_REVIEW_COMMENT_THREAD", "SERIES_REVIEW_MENTION"):
+        if hydrated.reference_id is not None and not ctx:
+            return None
         if hydrated.series_tmdb_id:
             data["route"] = (
                 f"/trackers/serie-tv?tmdb_id={hydrated.series_tmdb_id}"
@@ -301,6 +305,8 @@ def _build_interaction_push_payload(
         return (title, body, CHANNEL_SOCIAL, data)
 
     if itype in ("EPISODE_REVIEW_COMMENT", "EPISODE_REVIEW_COMMENT_THREAD", "EPISODE_REVIEW_MENTION"):
+        if hydrated.reference_id is not None and not ctx:
+            return None
         if hydrated.series_tmdb_id:
             data["route"] = (
                 f"/trackers/serie-tv?tmdb_id={hydrated.series_tmdb_id}"
@@ -311,6 +317,8 @@ def _build_interaction_push_payload(
         return (title, body, CHANNEL_SOCIAL, data)
 
     if itype in ("SEASON_REVIEW_COMMENT", "SEASON_REVIEW_COMMENT_THREAD", "SEASON_REVIEW_MENTION"):
+        if hydrated.reference_id is not None and not ctx:
+            return None
         if hydrated.series_tmdb_id:
             data["route"] = (
                 f"/trackers/serie-tv?tmdb_id={hydrated.series_tmdb_id}"
@@ -322,6 +330,8 @@ def _build_interaction_push_payload(
         return (title, body, CHANNEL_SOCIAL, data)
 
     if itype in ("MOVIE_REVIEW_COMMENT", "MOVIE_REVIEW_COMMENT_THREAD", "MOVIE_REVIEW_MENTION"):
+        if hydrated.reference_id is not None and not ctx:
+            return None
         if hydrated.movie_tmdb_id:
             data["route"] = (
                 f"/trackers/film?tmdb_id={hydrated.movie_tmdb_id}"
@@ -332,6 +342,8 @@ def _build_interaction_push_payload(
         return (title, body, CHANNEL_SOCIAL, data)
 
     if itype in ("BOOK_REVIEW_COMMENT", "BOOK_REVIEW_COMMENT_THREAD", "BOOK_REVIEW_MENTION"):
+        if hydrated.reference_id is not None and not ctx:
+            return None
         if hydrated.book_id:
             data["route"] = (
                 f"/trackers/libri?book_id={hydrated.book_id}"
@@ -347,10 +359,14 @@ def _build_interaction_push_payload(
         return ("🕰️ Capsula Temporale sbloccata", _truncate(hydrated.content), CHANNEL_GENERAL, data)
 
     if itype == "TASK_REMINDER":
+        if hydrated.reference_id is not None and not ctx:
+            return None
         data["route"] = f"/giorno?date={hydrated.target_date}" if hydrated.target_date else "/giorno"
         return ("⏰ Promemoria Task", _truncate(hydrated.content), CHANNEL_REMINDERS, data)
 
     if itype == "EVENT_REMINDER":
+        if hydrated.reference_id is not None and not ctx:
+            return None
         data["route"] = f"/giorno?date={hydrated.target_date}" if hydrated.target_date else "/giorno"
         return ("📅 Promemoria Evento", _truncate(hydrated.content), CHANNEL_REMINDERS, data)
 
@@ -365,11 +381,15 @@ def _build_interaction_push_payload(
 
 
 def notify_interaction_async(db: Session, hydrated: schemas.InteractionResponse) -> None:
-    """Invia una push Android per una Interaction appena creata (se ha un destinatario valido)."""
+    """Invia una push Android per una Interaction appena creata (se il destinatario è autorizzato)."""
     if not hydrated.recipient_id:
         return
     if hydrated.author_id and hydrated.author_id == hydrated.recipient_id:
         return
 
-    title, body, channel_id, data = _build_interaction_push_payload(hydrated)
+    payload = _build_interaction_push_payload(hydrated)
+    if payload is None:
+        return
+
+    title, body, channel_id, data = payload
     notify_users_async(db, [hydrated.recipient_id], title=title, body=body, channel_id=channel_id, data=data)

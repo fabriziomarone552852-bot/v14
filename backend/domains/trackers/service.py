@@ -1980,9 +1980,23 @@ async def discover_tmdb_series(
 from datetime import timedelta
 import sqlalchemy
 from backend.domains.trackers import models, schemas
-from backend.domains.notifications.service import create_interaction
-from backend.domains.notifications.schemas import InteractionCreate
+from backend.domains.notifications.service import create_system_interaction
+from backend.domains.social.permissions import get_accepted_friend_ids, is_blocked_between
 from backend.domains.users.models import User
+
+
+def _assert_owned_media_list(db: Session, user_id: int, media_list_id: Optional[int]) -> None:
+    if media_list_id is None:
+        return
+    owned = db.execute(
+        sqlalchemy.select(models.MediaList.id).where(
+            models.MediaList.id == media_list_id,
+            models.MediaList.user_id == user_id,
+        )
+    ).scalar_one_or_none()
+    if owned is None:
+        raise HTTPException(status_code=404, detail="Lista media non trovata.")
+
 
 def create_series_match_session(
     db: Session,
@@ -1990,10 +2004,27 @@ def create_series_match_session(
     data: schemas.SeriesMatchSessionCreate
 ) -> models.SeriesMatchSession:
     # Validate input
-    if not data.friend_ids:
+    unique_friend_ids = list(dict.fromkeys(data.friend_ids or []))
+    if not unique_friend_ids:
         raise HTTPException(status_code=400, detail="Devi invitare almeno un amico.")
+    if user_id in unique_friend_ids:
+        raise HTTPException(status_code=400, detail="Non puoi invitare te stesso a un incrocio liste.")
     if not data.media_list_id and not data.use_entire_catalog:
         raise HTTPException(status_code=400, detail="Devi selezionare una lista o l'intero catalogo.")
+
+    _assert_owned_media_list(db, user_id, data.media_list_id)
+
+    accepted_ids = get_accepted_friend_ids(db, user_id, unique_friend_ids)
+    if len(accepted_ids) != len(unique_friend_ids):
+        raise HTTPException(
+            status_code=403,
+            detail="Puoi invitare all'incrocio liste solo i tuoi amici.",
+        )
+
+    initiator_username = (
+        db.execute(sqlalchemy.select(User.username).where(User.id == user_id)).scalar_one_or_none()
+        or "Un amico"
+    )
 
     # Create session
     new_session = models.SeriesMatchSession(
@@ -2015,29 +2046,30 @@ def create_series_match_session(
     db.add(initiator_participant)
 
     # Add friends as invited
-    for friend_id in data.friend_ids:
+    for friend_id in unique_friend_ids:
         friend_participant = models.SeriesMatchParticipant(
             session_id=new_session.id,
             user_id=friend_id,
             status="invited"
         )
         db.add(friend_participant)
-        
-        # Send Notification to friend
-        system_user = db.execute(sqlalchemy.select(User).where(User.username == "System")).scalar_one_or_none()
-        if system_user:
-            create_interaction(
-                db=db,
-                current_user=system_user,
-                payload=InteractionCreate(
-                    interaction_type="SYSTEM_ALERT",
-                    recipient_id=friend_id,
-                    reference_id=new_session.id,
-                    content=f"Sei stato invitato a un incrocio di liste TV da {user_id}! Clicca qui per unirti: /trackers/series/match/{new_session.id}"
-                )
-            )
 
     db.commit()
+    db.refresh(new_session)
+
+    # Send system notifications to invited friends (via internal helper, non POST /interactions)
+    system_user = db.execute(sqlalchemy.select(User).where(User.username == "System")).scalar_one_or_none()
+    system_author_id = system_user.id if system_user else None
+    for friend_id in unique_friend_ids:
+        create_system_interaction(
+            db=db,
+            interaction_type="SYSTEM_ALERT",
+            author_id=system_author_id,
+            recipient_id=friend_id,
+            reference_id=new_session.id,
+            content=f"Sei stato invitato a un incrocio di liste TV da {initiator_username}! Clicca qui per unirti: /trackers/series/match/{new_session.id}",
+        )
+
     db.refresh(new_session)
     return new_session
 
@@ -2049,6 +2081,8 @@ def join_series_match_session(
 ) -> models.SeriesMatchSession:
     if not data.media_list_id and not data.use_entire_catalog:
         raise HTTPException(status_code=400, detail="Devi selezionare una lista o l'intero catalogo.")
+
+    _assert_owned_media_list(db, user_id, data.media_list_id)
 
     stmt = sqlalchemy.select(models.SeriesMatchParticipant).where(
         models.SeriesMatchParticipant.session_id == session_id,
@@ -2062,6 +2096,13 @@ def join_series_match_session(
     if participant.status != "invited":
         raise HTTPException(status_code=400, detail="Hai già risposto a questo invito.")
 
+    match_session = db.execute(
+        sqlalchemy.select(models.SeriesMatchSession).where(models.SeriesMatchSession.id == session_id)
+    ).scalar_one()
+
+    if is_blocked_between(db, user_id, match_session.initiator_id):
+        raise HTTPException(status_code=403, detail="Non puoi partecipare a questa sessione.")
+
     participant.media_list_id = data.media_list_id
     participant.use_entire_catalog = data.use_entire_catalog
     participant.status = "joined"
@@ -2074,29 +2115,26 @@ def join_series_match_session(
     all_participants = db.execute(all_stmt).scalars().all()
 
     all_joined = all(p.status == "joined" for p in all_participants)
-    
-    match_session = db.execute(sqlalchemy.select(models.SeriesMatchSession).where(models.SeriesMatchSession.id == session_id)).scalar_one()
 
     if all_joined:
         match_session.status = "completed"
         match_session.expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
-        
-        # Notify all participants that it's complete
-        for p in all_participants:
-            system_user = db.execute(sqlalchemy.select(User).where(User.username == "System")).scalar_one_or_none()
-            if system_user:
-                create_interaction(
-                    db=db,
-                    current_user=system_user,
-                    payload=InteractionCreate(
-                        interaction_type="SYSTEM_ALERT",
-                        recipient_id=p.user_id,
-                        reference_id=session_id,
-                        content=f"L'incrocio liste è pronto! Scopri i risultati: /trackers/series/match/{session_id}/results"
-                    )
-                )
 
     db.commit()
+
+    if all_joined:
+        system_user = db.execute(sqlalchemy.select(User).where(User.username == "System")).scalar_one_or_none()
+        system_author_id = system_user.id if system_user else None
+        for p in all_participants:
+            create_system_interaction(
+                db=db,
+                interaction_type="SYSTEM_ALERT",
+                author_id=system_author_id,
+                recipient_id=p.user_id,
+                reference_id=session_id,
+                content=f"L'incrocio liste è pronto! Scopri i risultati: /trackers/series/match/{session_id}/results",
+            )
+
     db.refresh(match_session)
     return match_session
 

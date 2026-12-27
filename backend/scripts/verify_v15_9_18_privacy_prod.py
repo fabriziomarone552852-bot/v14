@@ -75,6 +75,37 @@ def verify_v15_9_18_privacy(db: Session) -> Tuple[bool, List[str]]:
     if not idx_exists:
         errors.append("Indice 'ix_shopping_user_brand_judgments_user_product' assente.")
 
+    # Verifica colonne e indici Commit C su `interactions` (h6c7d8e9f0a1)
+    for col_name in ("dismissed_by_recipient_at", "parent_interaction_id"):
+        col_exists = db.execute(
+            text(
+                "SELECT EXISTS ("
+                "  SELECT 1 FROM information_schema.columns "
+                "  WHERE table_schema = 'public' AND table_name = 'interactions' "
+                "    AND column_name = :c"
+                ")"
+            ),
+            {"c": col_name},
+        ).scalar()
+        if not col_exists:
+            errors.append(f"Colonna 'interactions.{col_name}' assente.")
+
+    for idx_name in (
+        "ix_interactions_recipient_active_id",
+        "ix_interactions_parent_interaction_id",
+    ):
+        i_exists = db.execute(
+            text(
+                "SELECT EXISTS ("
+                "  SELECT 1 FROM pg_indexes "
+                "  WHERE schemaname = 'public' AND indexname = :i"
+                ")"
+            ),
+            {"i": idx_name},
+        ).scalar()
+        if not i_exists:
+            errors.append(f"Indice '{idx_name}' assente su interactions.")
+
     # Verifica permessi automatici vita_readonly (attivo solo sui DB dove vita_readonly ha CONNECT, es. prod)
     ro_exists = db.execute(
         text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vita_readonly')")

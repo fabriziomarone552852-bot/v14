@@ -277,21 +277,30 @@ def test_pg17_all_domains_crud_profile_and_password_changes() -> None:
                     await client.delete(f"/trackers/movies/{_TEMP_MOVIE_ID}", headers=hdrs)
                 ).status_code in (200, 204)
 
-                # 6) NOTIFICHE: Crea, Leggi (marca read_at), Elimina
+                # 6) NOTIFICHE & SOCIAL: Amicizia, Messaggio effimero (crea + leggi/brucia), Pulizia amicizia
+                assert (
+                    await client.post(f"/social/friends/request/{temp_uid}", headers=admin_hdrs)
+                ).status_code in (200, 201)
+                assert (
+                    await client.post(f"/social/friends/accept/{fap.id}", headers=hdrs)
+                ).status_code in (200, 201)
                 r_nt = await client.post(
                     "/interactions",
                     headers=admin_hdrs,
                     json={
-                        "interaction_type": "SYSTEM_ALERT",
+                        "interaction_type": "EPHEMERAL_MSG",
                         "recipient_id": temp_uid,
-                        "content": "Notifica test CRUD v15.9.16",
+                        "content": "Notifica test CRUD v15.9.18",
                     },
                 )
                 assert r_nt.status_code in (200, 201), r_nt.text
                 nt_id = r_nt.json()["id"]
                 r_nt_read = await client.get(f"/interactions/{nt_id}", headers=hdrs)
                 assert r_nt_read.status_code == 200 and r_nt_read.json()["read_at"] is not None
-                assert (await client.delete(f"/interactions/{nt_id}", headers=hdrs)).status_code == 204
+                assert (await client.delete(f"/social/friends/{fap.id}", headers=hdrs)).status_code in (
+                    200,
+                    204,
+                )
 
                 # 7) PROFILO + CAMBIO PASSWORD (ordinario + obbligatorio) + DISATTIVAZIONE
                 r_prof = await client.patch(

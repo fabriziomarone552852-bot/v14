@@ -22,6 +22,7 @@ def list_for_user(
 ) -> List[Interaction]:
     query = db.query(Interaction).filter(
         Interaction.recipient_id == user_id,
+        Interaction.dismissed_by_recipient_at.is_(None),
         or_(
             Interaction.author_id != user_id,
             Interaction.author_id.is_(None),
@@ -57,6 +58,11 @@ def list_for_user(
     return query.all()
 
 
+def get_by_id(db: Session, interaction_id: int) -> Optional[Interaction]:
+    """Ottiene una interazione per ID senza filtrare su autore/destinatario."""
+    return db.query(Interaction).filter(Interaction.id == interaction_id).first()
+
+
 def get_owned(db: Session, interaction_id: int, user_id: int) -> Optional[Interaction]:
     """Ottiene una interazione solo se il destinatario o autore corrisponde all'utente."""
     return db.query(Interaction).filter(
@@ -81,6 +87,34 @@ def save(db: Session, obj: Interaction) -> Interaction:
 def delete(db: Session, obj: Interaction) -> None:
     db.delete(obj)
     db.commit()
+
+
+def delete_comment_and_mentions(db: Session, comment_interaction: Interaction) -> int:
+    """Elimina un commento recensione insieme a tutte le sue notifiche di menzione."""
+    mention_type = comment_interaction.interaction_type.replace("_COMMENT", "_MENTION")
+    conditions = [Interaction.parent_interaction_id == comment_interaction.id]
+    if comment_interaction.reference_id is not None and comment_interaction.author_id is not None:
+        conditions.append(
+            and_(
+                Interaction.parent_interaction_id.is_(None),
+                Interaction.interaction_type == mention_type,
+                Interaction.reference_id == comment_interaction.reference_id,
+                Interaction.author_id == comment_interaction.author_id,
+                Interaction.created_at == comment_interaction.created_at,
+            )
+        )
+
+    mentions_deleted = (
+        db.query(Interaction)
+        .filter(
+            Interaction.id != comment_interaction.id,
+            or_(*conditions),
+        )
+        .delete(synchronize_session=False)
+    )
+    db.delete(comment_interaction)
+    db.commit()
+    return int(mentions_deleted)
 
 
 def delete_expired_ephemeral(db: Session, ttl_hours: int = 24) -> int:

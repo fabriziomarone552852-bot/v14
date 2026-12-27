@@ -18,6 +18,7 @@ import { useConfirm } from '@/context/ConfirmContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
+import { extractApiErrorMessage } from '@/utils/apiErrorUtils';
 import {
   getSeasonPersonalRating,
   roundRatingToHalfStar,
@@ -305,8 +306,23 @@ export const useSeasonDetailLogic = ({
         content: textToSend,
       },
       {
-        onError: () => {
-          showTrackerToast('Impossibile inviare il commento. Riprova.', 'warning');
+        onSuccess: (created) => {
+          setSelectedReview((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  comments: (prev.comments || []).map((c) =>
+                    c.id === tempId ? { ...c, id: String(created.id) } : c
+                  ),
+                }
+              : null
+          );
+        },
+        onError: (err: unknown) => {
+          showTrackerToast(
+            extractApiErrorMessage(err, 'Impossibile inviare il commento. Riprova.'),
+            'warning'
+          );
           setSelectedReview((prev) =>
             prev
               ? {
