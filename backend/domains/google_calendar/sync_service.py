@@ -63,79 +63,90 @@ def sync_event_to_google(
     time_zone: Optional[str] = None,
 ) -> Optional[str]:
     """Sincronizza un singolo evento verso Google Calendar (PUT se collegato, altrimenti POST)."""
-    auth = repo.get_user_auth(db, user.id)
-    if not auth or not auth.sync_enabled:
-        return None
+    with _GCAL_SYNC_LOCKS.acquire(user.id):
+        auth = repo.get_user_auth(db, user.id)
+        if not auth or not auth.sync_enabled:
+            return None
 
-    access_token = oauth_service.get_valid_access_token(db, auth)
-    if not access_token:
-        return None
+        # Se un'altra sync concorrente ha appena collegato l'evento su Google mentre
+        # attendevamo il lock, riusiamo quell'ID (PUT) evitando un secondo POST duplicato.
+        if event.id is not None and not event.google_event_id:
+            fresh_gid = db.execute(
+                select(Event.google_event_id).where(Event.id == event.id)
+            ).scalar_one_or_none()
+            if fresh_gid:
+                event.google_event_id = str(fresh_gid)
 
-    calendar_id = auth.calendar_id or "primary"
-    calendar_tz = time_zone or get_calendar_timezone(access_token, calendar_id)
-    payload = _format_event_payload(event, time_zone=calendar_tz)
+        access_token = oauth_service.get_valid_access_token(db, auth)
+        if not access_token:
+            return None
 
-    try:
-        if event.google_event_id:
-            url = f"{GOOGLE_CALENDAR_API_BASE}/calendars/{calendar_id}/events/{event.google_event_id}"
+        calendar_id = auth.calendar_id or "primary"
+        calendar_tz = time_zone or get_calendar_timezone(access_token, calendar_id)
+        payload = _format_event_payload(event, time_zone=calendar_tz)
+
+        try:
+            if event.google_event_id:
+                url = f"{GOOGLE_CALENDAR_API_BASE}/calendars/{calendar_id}/events/{event.google_event_id}"
+                status_code, res_data = http_client._http_request(
+                    url,
+                    method="PUT",
+                    headers={"Authorization": f"Bearer {access_token}"},
+                    data=payload,
+                    is_json=True,
+                )
+                if status_code == 200:
+                    return event.google_event_id
+                if status_code not in (404, 410):
+                    logger.warning("Fallito aggiornamento evento Google (%s): %s", status_code, res_data)
+                    return None
+
+            url = f"{GOOGLE_CALENDAR_API_BASE}/calendars/{calendar_id}/events"
             status_code, res_data = http_client._http_request(
                 url,
-                method="PUT",
+                method="POST",
                 headers={"Authorization": f"Bearer {access_token}"},
                 data=payload,
                 is_json=True,
             )
-            if status_code == 200:
-                return event.google_event_id
-            if status_code not in (404, 410):
-                logger.warning("Fallito aggiornamento evento Google (%s): %s", status_code, res_data)
-                return None
+            if status_code in (200, 201) and isinstance(res_data, dict):
+                google_id = res_data.get("id")
+                if google_id:
+                    event.google_event_id = str(google_id)
+                    repo.update_event_google_id(db, event.id, str(google_id))
+                    return str(google_id)
+            else:
+                logger.error("Errore creazione evento su Google (%s): %s", status_code, res_data)
+        except Exception as exc:
+            logger.exception("Eccezione durante sync singolo evento Google Calendar: %s", exc)
 
-        url = f"{GOOGLE_CALENDAR_API_BASE}/calendars/{calendar_id}/events"
-        status_code, res_data = http_client._http_request(
-            url,
-            method="POST",
-            headers={"Authorization": f"Bearer {access_token}"},
-            data=payload,
-            is_json=True,
-        )
-        if status_code in (200, 201) and isinstance(res_data, dict):
-            google_id = res_data.get("id")
-            if google_id:
-                event.google_event_id = str(google_id)
-                repo.update_event_google_id(db, event.id, str(google_id))
-                return str(google_id)
-        else:
-            logger.error("Errore creazione evento su Google (%s): %s", status_code, res_data)
-    except Exception as exc:
-        logger.exception("Eccezione durante sync singolo evento Google Calendar: %s", exc)
-
-    return None
+        return None
 
 
 def delete_event_from_google(db: Session, user: User, google_event_id: Optional[str]) -> None:
     """Elimina l'evento da Google Calendar se associato."""
     if not google_event_id:
         return
-    auth = repo.get_user_auth(db, user.id)
-    if not auth:
-        return
-    access_token = oauth_service.get_valid_access_token(db, auth)
-    if not access_token:
-        return
+    with _GCAL_SYNC_LOCKS.acquire(user.id):
+        auth = repo.get_user_auth(db, user.id)
+        if not auth:
+            return
+        access_token = oauth_service.get_valid_access_token(db, auth)
+        if not access_token:
+            return
 
-    calendar_id = auth.calendar_id or "primary"
-    url = f"{GOOGLE_CALENDAR_API_BASE}/calendars/{calendar_id}/events/{google_event_id}"
-    try:
-        status_code, _ = http_client._http_request(
-            url,
-            method="DELETE",
-            headers={"Authorization": f"Bearer {access_token}"},
-        )
-        if status_code not in (200, 204, 404, 410):
-            logger.warning("Eliminazione evento Google fallita (status=%s)", status_code)
-    except Exception as exc:
-        logger.exception("Eccezione eliminazione evento Google Calendar: %s", exc)
+        calendar_id = auth.calendar_id or "primary"
+        url = f"{GOOGLE_CALENDAR_API_BASE}/calendars/{calendar_id}/events/{google_event_id}"
+        try:
+            status_code, _ = http_client._http_request(
+                url,
+                method="DELETE",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            if status_code not in (200, 204, 404, 410):
+                logger.warning("Eliminazione evento Google fallita (status=%s)", status_code)
+        except Exception as exc:
+            logger.exception("Eccezione eliminazione evento Google Calendar: %s", exc)
 
 
 def _apply_google_pull_atomic(
@@ -231,6 +242,10 @@ def _apply_google_pull_atomic(
 def sync_bidirectional(db: Session, user: User) -> dict[str, Any]:
     """Sincronizzazione bidirezionale atomica, idempotente e protetta da lock per utente."""
     with _GCAL_SYNC_LOCKS.acquire(user.id):
+        # Assicura che una sessione rimasta in attesa sul lock legga lo stato appena
+        # committato da un'eventuale sincronizzazione concorrente (es. telefono + PC).
+        db.expire_all()
+
         auth = repo.get_user_auth(db, user.id)
         if not auth:
             raise ValueError("Google Calendar non è collegato a questo account.")
@@ -243,21 +258,12 @@ def sync_bidirectional(db: Session, user: User) -> dict[str, Any]:
         calendar_id = auth.calendar_id or "primary"
         time_zone = get_calendar_timezone(access_token, calendar_id)
 
-        url = (
-            f"{GOOGLE_CALENDAR_API_BASE}/calendars/{calendar_id}/events"
-            "?maxResults=250&showDeleted=true&singleEvents=false"
-        )
-        status_code, g_data = http_client._http_request(
-            url,
-            method="GET",
-            headers={"Authorization": f"Bearer {access_token}"},
-        )
-        if status_code != 200 or not isinstance(g_data, dict):
-            logger.warning("Google Calendar non raggiungibile (%s): %s", status_code, g_data)
+        google_items = http_client.fetch_all_calendar_events(access_token, calendar_id)
+        if google_items is None:
             return build_unavailable_fallback(db, user.id, last_cache)
 
         deleted_count, imported_count, updated_count = _apply_google_pull_atomic(
-            db, user.id, g_data.get("items") or [], time_zone
+            db, user.id, google_items, time_zone
         )
 
         unsynced_events = list(

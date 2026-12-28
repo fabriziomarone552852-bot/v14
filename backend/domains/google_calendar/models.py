@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Optional
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, backref, mapped_column, relationship
 
 from backend.core.database import Base
 
@@ -49,7 +49,14 @@ class UserGoogleAuth(Base):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
-    user: Mapped["User"] = relationship("User", backref="google_auth")
+    user: Mapped["User"] = relationship(
+        "User",
+        backref=backref(
+            "google_auth",
+            cascade="all, delete-orphan",
+            passive_deletes=True,
+        ),
+    )
 
     def __repr__(self) -> str:
         return f"<UserGoogleAuth user_id={self.user_id} email={self.google_email!r} sync={self.sync_enabled}>"
