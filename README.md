@@ -24,7 +24,7 @@ frontend/src/
 │
 ├── 📱 [VISTE MOBILE APP] (Visualizzazione ottimizzata per smartphone Android)
 │   └── mobile/
-│       ├── components/        # MobileHeader, MobileBottomNav, AgendaViewSwitcher
+│       ├── components/        # MobileHeader, MobileDrawer, modali e componenti dedicati
 │       ├── layouts/           # MobileAppShell.tsx (Layout nativo con supporto Safe-Area)
 │       ├── views/             # MobileSettingsView (Hub unico: Profilo, Archivio, Admin, Logout)
 │       └── routes/            # MobileRoutes.tsx (Rotte per smartphone)

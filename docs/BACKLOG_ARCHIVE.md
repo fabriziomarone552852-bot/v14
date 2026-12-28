@@ -215,7 +215,7 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
   - `GET /trackers/movies/stats`, `/full-stats` (2 query scalari costanti) e nuovo `GET /trackers/movies/watch-calendar` (1 query scalare) con `JOIN user_movie_tracking` (esclusione film rimossi), fuso `ZoneInfo("Europe/Rome")` senza `AT TIME ZONE` in SQL ed esclusione delle mezzanotti sintetiche (`00:00:00.000 UTC` / `Europe/Rome`) da `viewing_habits.by_hour`.
 - **Notifiche Paginate, Cache 24h TMDB Anti-500 & Bonifica Import Film (`e3f4a5b6c7d8`, `tmdb_resilience.py`, `bingers_movie_resolver.py`, `movie_placeholder_cleanup.py`)**:
   - Campanella con `limit=50` e `staleTime` 3 min, hook `useCreateInteractionMutation` separato dai 5 tab recensioni e paginazione keyset `before_id` + pulsante `"Mostra precedenti"` in `/archivio/notifiche` (`ix_interactions_recipient_created_id`).
-  - Cache duale RAM + tabella `config` (`24h` + fallback stale-on-error anti-500) per generi e provider TMDB (Film e Serie TV), `TMDB_TIMEOUT` uniforme, `format_tmdb_error` nei log di backfill, prevenzione film segnaposto/FK error in Bingers e Letterboxd e script post-deploy `cleanup_bingers_placeholder_movies.py` + `verify_movies_cleanup_prod.py` (Opzione 5A).
+  - Cache duale RAM + tabella `config` (`24h` + fallback stale-on-error anti-500) per generi e provider TMDB (Film e Serie TV), `TMDB_TIMEOUT` uniforme, `format_tmdb_error` nei log di backfill, prevenzione film segnaposto/FK error in Bingers e Letterboxd e bonifica una tantum post-deploy Opzione 5A eseguita e verificata in produzione (script una tantum rimossi nella pulizia `v15.9.19`).
 
 ---
 
@@ -298,7 +298,7 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
   - **Social (`social/service.py`)**: `joinedload` su `requester`/`addressee` (`1` sola query JOIN) e lookup amicizie in blocco in `search_users` (`2` query totali).
   - **Recensioni Amici Trackers (`trackers/comments_loader.py`)**: batch commenti in `get_friends_series_logs`, `get_friends_episode_logs`, `get_friends_movie_logs`, `_build_series_response` e `_build_episode_response`; corretto inoltre un bug di spacchettamento (`ValueError`) in `get_friends_episode_logs`.
   - **Admin (`admin/router.py`)**: conteggi utenti in `list_system_users` convertiti in 3 query `GROUP BY` (`4` query fisse invece di `1 + 3×N`; ~34× più veloce).
-  - **Test & Feature Flag**: aggiunta suite `backend/tests/test_batch_loaders.py` (7/7 test passati) e mantenuto `ENABLE_BOOKS_TRACKER = false` con `v15.10.0` parcheggiata in `docs/UPCOMING_V15_10_CHANGELOG.md` fino al rilascio della `v15.9.6`.
+  - **Test & Feature Flag**: aggiunta suite `backend/tests/test_batch_loaders.py` (7/7 test passati) e mantenuto `ENABLE_BOOKS_TRACKER = false` con la bozza `v15.10.0` parcheggiata fino al rilascio della `v15.9.6`.
 
 ---
 
@@ -333,7 +333,7 @@ Questo file contiene lo storico completo e strutturato di tutte le funzionalità
   - Aggiunto `Cache-Control: public, max-age=31536000, immutable` su `/uploads/` (`backend/main.py` e `frontend/nginx.conf`) e compressione WebP dedicata a `320px` per `folder="profiles"` (`backend/domains/media/service.py`).
   - Corretta la chiave di invalidazione push Android in `useAndroidPushNotifications.ts` (`['friends']` -> `['social']`) e impostati `staleTime: 0` + `refetchOnMount: 'always'` in `useSocial.ts` e `useNotifications.ts` + refresh all'apertura Inbox.
 - **Isolamento Release `v15.9.5`**:
-  - Introdotto feature flag centralizzato `ENABLE_BOOKS_TRACKER = false` (`frontend/src/config/featureFlags.ts`) per nascondere/reindirizzare la sezione Libri su Desktop e Mobile fino alla `v15.10.0`, con bozza changelog parcheggiata in `docs/UPCOMING_V15_10_CHANGELOG.md`.
+  - Introdotto feature flag centralizzato `ENABLE_BOOKS_TRACKER = false` (`frontend/src/config/featureFlags.ts`) per nascondere/reindirizzare la sezione Libri su Desktop e Mobile fino alla `v15.10.0`.
 
 ---
 
@@ -470,7 +470,7 @@ Riprogettato e unificato il comportamento del tasto Indietro Android/Mobile su t
   - Stabilizzata la callback di `useBackHandler` tramite `useRef` (i re-render in background non spostano più un modale sottostante in cima alla pila), sostituito il tie-breaker `createdAt` con `id` monotono deterministico e gestita la race condition asincrona del listener Capacitor `backButton` con flag `disposed`.
   - Unificate le priorità a `10` su tutta l'app per affidarsi al vero ordine di apertura LIFO; montato il listener nativo una sola volta in `MobileAppShell` tramite `ref`, esteso il rientro Archivio (`/notifications` e sotto-pagine tramite `isArchivePath` / `archiveConfig.hasBack`) e aggiunto il fallback `/categories/:id/edit` → `/categories`.
 - **Modali Condivisi, Selettori & Dialoghi**:
-  - Agganciato `useBackHandler` (priorità `10`) a `SelectModalDialog`, `ConfirmDialog`, `DatePicker`, `ColorPickerModal`, `CategorySelect`, `PrioritySelect`, `ArchiveFilterCategorySelect`, `TaskFilterModal` (selettore priorità), `ShoppingListSelect`, `ShoppingRoleSelect`, `LookbackUnitSelect`, `UserProfileModal`, `BaseReviewModal`; normalizzati a `10` anche `ReminderUnitPickerModal`, `TaskCopySubtasksModal`, `TimeCapsuleReadModal`, `WeatherDetailModal` e `RandomTrackerModal` (con blocco durante l'animazione e rientro `RESULT` → `SELECTION`).
+  - Agganciato `useBackHandler` (priorità `10`) a `SelectModalDialog`, `ConfirmDialog`, `DatePicker`, `CategorySelect`, `PrioritySelect`, `ArchiveFilterCategorySelect`, `TaskFilterModal` (selettore priorità), `ShoppingListSelect`, `ShoppingRoleSelect`, `LookbackUnitSelect`, `UserProfileModal`, `BaseReviewModal`; normalizzati a `10` anche `ReminderUnitPickerModal`, `TaskCopySubtasksModal`, `TimeCapsuleReadModal`, `WeatherDetailModal` e `RandomTrackerModal` (con blocco durante l'animazione e rientro `RESULT` → `SELECTION`).
 - **Agenda, Calendari, Spesa, Impostazioni & Capsule Temporali**:
   - Estesa la gestione Back a viste espanse Home/Giorno (`useMobileHomeLogic`, `MobileDayExpandedViews`), popup `MobileWeekEventPopup` e `MobileMonthDayPopup`, `MobileMonthMoodPickerModal`, `MobileExpandedDayTasksModal`, `useMobileMoodEventColumnLogic`, `MobileBingoModal` (collasso card espansa prima di chiudere), `MobileMonthReviewModal`, `MonthReviewEventsExpandedModal`, `MobileYearReviewModal`, `MobileCountdownDetailModal`, `MobileEventDetailModal` (opzioni eliminazione ricorrenti), `MobileEventFrequencyPickerModal`, `MobileTaskParentSelectorOverlay`, navigazione sottotask Mobile (`TaskModalContext`), `MobileSyncFeedbackModal`, Catalogo Rapido Spesa (`MobileShoppingView`), `MobileShoppingListPickerModal` e `MobileWeatherCityModal`.
   - Normalizzati a priorità `10` i restanti drawer/modali di Spesa, Impostazioni, Notifiche e Capsule Temporali e rimossi handler duplicati in `MobileTimeCapsuleExpiryModal`.
