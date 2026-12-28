@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Stabilità Serie TV, Gesti Android, Resilienza & Privacy Admin',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Spunte Serie TV stabili anche in raffica o toccando più volte lo stesso episodio, Home Serie TV sempre ancorata su "I prossimi da guardare" e gesti "Indietro" Android dinamici senza cambi slide indesiderati.',
       'Meteo, Cinema e Google Calendar resilienti anche se i servizi esterni non rispondono, con ultima copia valida in cache persistente, data/ora italiana e sincronizzazione Google atomica anti-duplicati.',
