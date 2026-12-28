@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Fix Margini Barre di Sistema Android (Edge-to-Edge)',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Corretta la sovrapposizione con barra di stato, fotocamera e barra di navigazione Android nei modali a tutto schermo (Trackers, Statistiche, Calendari e resto dell\'app).',
     ],
