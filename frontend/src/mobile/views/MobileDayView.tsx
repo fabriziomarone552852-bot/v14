@@ -39,6 +39,7 @@ export const MobileDayView: React.FC = () => {
     getSlideClass,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
     swipeDirection,
     handlePrevDay,
     handleNextDay,
@@ -142,6 +143,7 @@ export const MobileDayView: React.FC = () => {
         }`}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
       >
         {/* Pagina 1: Focus & Task */}
         <div

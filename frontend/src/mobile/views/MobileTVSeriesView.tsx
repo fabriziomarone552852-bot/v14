@@ -6,25 +6,20 @@ import { useTVSeriesPageLogic } from '@/hooks/trackers/useTVSeriesPageLogic';
 import { getFullSeriesStatsQueryOptions } from '@/hooks/queries/useTrackersQueries';
 import { useIdlePrefetchTrackerFullStats } from '@/hooks/trackers/useIdlePrefetchTrackerFullStats';
 import { DEFAULT_SERIES_FILTERS } from '@/hooks/trackers/useMediaFilterOptions';
-import RandomTrackerModal from '@/components/trackers/shared/RandomTrackerModal';
-import { MobileSeriesStatsModal } from '../components/trackers/series/stats';
-import { MobileTVSeriesDetailModal } from '../components/trackers/series/detail';
-import MobileTVSeriesSearchModal from '../components/trackers/series/MobileTVSeriesSearchModal';
 import MobileTVEpisodesTimeline from '../components/trackers/series/MobileTVEpisodesTimeline';
 import MobileTVSeriesDashboardSlide from '../components/trackers/series/MobileTVSeriesDashboardSlide';
-import MobileTVSeriesDiarySlide from '../components/trackers/series/MobileTVSeriesDiarySlide';
-import MobileSeriesCatalogModal from '../components/trackers/series/MobileSeriesCatalogModal';
+import MobileTVSeriesDiarySlide, {
+  type DiaryDetailOrigin,
+} from '../components/trackers/series/MobileTVSeriesDiarySlide';
+import { MobileTVSeriesViewModals } from '../components/trackers/series/MobileTVSeriesViewModals';
+import { useDiaryReenterAnchorTrigger } from '../components/trackers/series/diary/hooks/useDiaryReenterAnchorTrigger';
 import type {
   SeriesSummary,
   UpcomingEpisode,
   TMDBEpisode,
   SeriesDetailTarget,
 } from '@/types/trackers';
-import { extractSeriesTmdbId } from '@/types/trackers';
-import {
-  MobileTrackerPaginationDots,
-  MobileTrackerPersonalListsModal,
-} from '../components/trackers/shared';
+import { MobileTrackerPaginationDots } from '../components/trackers/shared';
 import { useTrackerHeader } from '@/context/TrackerHeaderContext';
 import { useMobileHorizontalSlidePages } from '../hooks/useMobileHorizontalSlidePages';
 import { getTopSeriesHighlights } from '@/utils/seriesStatusUtils';
@@ -134,10 +129,22 @@ export const MobileTVSeriesView: React.FC = () => {
     getSlideClass,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
   } = useMobileHorizontalSlidePages<0 | 1 | 2>({
     pageCount: 3,
     initialPage: 1,
     circular: true,
+  });
+
+  const { reenterTrigger, markDetailOpenOrigin } = useDiaryReenterAnchorTrigger({
+    activePageIndex,
+    detailModalOpen,
+    anyOtherModalOpen:
+      statsModalOpen ||
+      isFilterModalOpen ||
+      isCatalogModalOpen ||
+      isPersonalListsModalOpen ||
+      isRandomModalOpen,
   });
 
   useIdlePrefetchTrackerFullStats(
@@ -188,19 +195,21 @@ export const MobileTVSeriesView: React.FC = () => {
   );
 
   const handleOpenDiaryEpisode = useCallback(
-    (s: SeriesDetailTarget, ep: TMDBEpisode) => {
+    (s: SeriesDetailTarget, ep: TMDBEpisode, origin?: DiaryDetailOrigin) => {
+      markDetailOpenOrigin(origin);
       openSeriesDetail(s, 'seasons', ep, undefined, undefined, {
         isStandaloneEpisode: true,
       });
     },
-    [openSeriesDetail]
+    [markDetailOpenOrigin, openSeriesDetail]
   );
 
   const handleOpenDiarySeriesDetail = useCallback(
-    (s: SeriesDetailTarget) => {
+    (s: SeriesDetailTarget, origin?: DiaryDetailOrigin) => {
+      markDetailOpenOrigin(origin);
       openSeriesDetail(s);
     },
-    [openSeriesDetail]
+    [markDetailOpenOrigin, openSeriesDetail]
   );
 
   const handleTimelineOpenSeriesDetail = useCallback(
@@ -250,6 +259,7 @@ export const MobileTVSeriesView: React.FC = () => {
       className="h-full w-full flex flex-col justify-between overflow-hidden animate-fadeIn relative select-none"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
     >
       <div className="flex-1 min-h-0 relative overflow-hidden">
         {/* PAGINA 0: TIMELINE USCITE EPISODI */}
@@ -271,6 +281,7 @@ export const MobileTVSeriesView: React.FC = () => {
           <MobileTVSeriesDiarySlide
             series={series}
             activePageIndex={activePageIndex}
+            reenterTrigger={reenterTrigger}
             onOpenEpisode={handleOpenDiaryEpisode}
             onOpenSeriesDetail={handleOpenDiarySeriesDetail}
           />
@@ -301,95 +312,48 @@ export const MobileTVSeriesView: React.FC = () => {
         onSelectPage={setActivePageIndex}
       />
 
-      {isRandomModalOpen && (
-        <RandomTrackerModal
-          isOpen={isRandomModalOpen}
-          onClose={() => setRandomModalOpen(false)}
-          items={safeSeries}
-          onItemClick={(seriesItem) => {
-            setRandomModalOpen(false);
-            openSeriesDetail(seriesItem);
-          }}
-          modalTitle="Cosa guardare oggi?"
-          emptyMessage="Nessuna serie salvata nella libreria."
-          noUnstartedMessage="Non hai nessuna serie da iniziare nella lista!"
-          fullScreen={true}
-        />
-      )}
-
-      {detailModalOpen && detailModalSeries && (
-        <MobileTVSeriesDetailModal
-          isOpen={detailModalOpen}
-          onClose={closeSeriesDetail}
-          series={
-            (series?.find(
-              (s) => s.tmdb_id === extractSeriesTmdbId(detailModalSeries)
-            ) as SeriesDetailTarget) || detailModalSeries
-          }
-          initialTab={detailModalTab}
-          initialEpisode={detailModalEpisode}
-          initialSeasonNumber={detailModalSeasonNumber}
-          initialReviewLogId={detailModalReviewLogId}
-          isStandaloneEpisode={isStandaloneEpisode}
-          onSelectRecommendation={(rec) => openSeriesDetail(rec)}
-          onToggleTrack={handleToggleTrack}
-          onGenreClick={handleMobileGenreClick}
-          onPlatformClick={handleMobilePlatformClick}
-          zIndexClass="z-[10030]"
-        />
-      )}
-
-      {statsModalOpen && (
-        <MobileSeriesStatsModal
-          isOpen={statsModalOpen}
-          onClose={handleCloseStats}
-        />
-      )}
-
-      {isFilterModalOpen && (
-        <MobileTVSeriesSearchModal
-          isOpen={isFilterModalOpen}
-          onClose={() => setIsFilterModalOpen(false)}
-          filters={filters}
-          onFilterChange={handleFilterChange}
-          onReset={handleResetFilters}
-          hasActiveFilters={hasActiveFilters}
-          series={safeSeries}
-          myLists={myLists}
-          debouncedQuery={debouncedQuery}
-          setDebouncedQuery={setDebouncedQuery}
-          searchResults={searchResults}
-          discoverData={discoverData}
-          isSearchLoading={isSearchLoading}
-          isDiscoverLoading={isDiscoverLoading}
-          onCardClick={(mockSeries) => openSeriesDetail(mockSeries)}
-          onAddClick={handleAdd}
-          onToggleTrack={(tmdbId, isTracked) => handleToggleTrack(tmdbId, isTracked)}
-          hasMoreResults={hasMoreResults}
-          isFetchingMore={isFetchingMore}
-          onFetchMore={fetchMoreResults}
-        />
-      )}
-
-      {/* Mantenuto montato per preservare filtri/tab a costo 0 quando chiuso (enabled = isOpen) */}
-      <MobileSeriesCatalogModal
-        isOpen={isCatalogModalOpen}
-        onClose={handleCloseCatalog}
-        series={safeSeries}
+      <MobileTVSeriesViewModals
+        series={series}
+        safeSeries={safeSeries}
         myLists={myLists}
-        onOpenSeriesDetail={handleOpenDiarySeriesDetail}
+        isRandomModalOpen={isRandomModalOpen}
+        onCloseRandom={() => setRandomModalOpen(false)}
+        detailModalOpen={detailModalOpen}
+        detailModalSeries={detailModalSeries}
+        detailModalTab={detailModalTab}
+        detailModalEpisode={detailModalEpisode}
+        detailModalSeasonNumber={detailModalSeasonNumber}
+        detailModalReviewLogId={detailModalReviewLogId}
+        isStandaloneEpisode={isStandaloneEpisode}
+        onCloseDetail={closeSeriesDetail}
+        onOpenSeriesDetail={(target) => openSeriesDetail(target)}
+        onToggleTrack={handleToggleTrack}
+        onGenreClick={handleMobileGenreClick}
+        onPlatformClick={handleMobilePlatformClick}
+        statsModalOpen={statsModalOpen}
+        onCloseStats={handleCloseStats}
+        isFilterModalOpen={isFilterModalOpen}
+        onCloseFilter={() => setIsFilterModalOpen(false)}
+        filters={filters}
+        onFilterChange={handleFilterChange}
+        onResetFilters={handleResetFilters}
+        hasActiveFilters={hasActiveFilters}
+        debouncedQuery={debouncedQuery}
+        setDebouncedQuery={setDebouncedQuery}
+        searchResults={searchResults}
+        discoverData={discoverData}
+        isSearchLoading={isSearchLoading}
+        isDiscoverLoading={isDiscoverLoading}
+        onAddClick={handleAdd}
+        hasMoreResults={hasMoreResults}
+        isFetchingMore={isFetchingMore}
+        onFetchMore={fetchMoreResults}
+        isCatalogModalOpen={isCatalogModalOpen}
+        onCloseCatalog={handleCloseCatalog}
+        isPersonalListsModalOpen={isPersonalListsModalOpen}
+        onClosePersonalLists={handleClosePersonalLists}
+        onOpenDiarySeriesDetail={handleOpenDiarySeriesDetail}
       />
-
-      {isPersonalListsModalOpen && (
-        <MobileTrackerPersonalListsModal
-          isOpen={isPersonalListsModalOpen}
-          onClose={handleClosePersonalLists}
-          mediaType="tv"
-          myLists={myLists || []}
-          series={safeSeries}
-          onOpenSeriesDetail={handleOpenDiarySeriesDetail}
-        />
-      )}
     </div>
   );
 };

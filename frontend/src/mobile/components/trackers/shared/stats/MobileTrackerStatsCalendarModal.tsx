@@ -1,7 +1,12 @@
 // src/mobile/components/trackers/stats/MobileTrackerStatsCalendarModal.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useBackHandler } from '@/utils/backButtonManager';
+import { useBackHandlerRef } from '@/utils/backButtonManager';
+import {
+  shouldAcceptSwipeEnd,
+  shouldAcceptSwipeStart,
+  type SwipeStartPoint,
+} from '@/mobile/hooks/touchSwipeGuard';
 import { LoadingIcon, UndoIcon } from '@/components/shared/utils/Icons';
 import DatePicker from '@/components/shared/utils/DatePicker/DatePicker';
 import { DayCellPostersGrid } from '@/components/trackers/shared/stats/DayCellPostersGrid';
@@ -89,37 +94,8 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
     }
   }, [isOpen]);
 
-  // Gesture Touch Swipe Verticale per scorrere i mesi in alto e in basso
-  const [touchStartY, setTouchStartY] = useState<number | null>(null);
-  const [touchStartX, setTouchStartX] = useState<number | null>(null);
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    setTouchStartY(e.touches[0].clientY);
-    setTouchStartX(e.touches[0].clientX);
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartY === null || touchStartX === null) return;
-    const deltaY = e.changedTouches[0].clientY - touchStartY;
-    const deltaX = e.changedTouches[0].clientX - touchStartX;
-    setTouchStartY(null);
-    setTouchStartX(null);
-
-    // Se prevale lo scorrimento orizzontale o il movimento è troppo breve, ignora
-    if (Math.abs(deltaX) > Math.abs(deltaY)) return;
-    if (Math.abs(deltaY) < 45) return;
-
-    if (deltaY < 0) {
-      // Dito verso l'alto (scorrimento verso il basso) -> Mese successivo
-      goToNextMonth();
-    } else {
-      // Dito verso il basso (scorrimento verso l'alto) -> Mese precedente
-      goToPrevMonth();
-    }
-  };
-
-  // Supporto Tasto Indietro Hardware/Gesture Android
-  useBackHandler(
+  // Supporto Tasto Indietro Hardware/Gesture Android (espone l'ID nello stack LIFO per lo swipe interno)
+  const backHandlerIdRef = useBackHandlerRef(
     isOpen,
     () => {
       if (isDatePickerOpen) {
@@ -135,6 +111,44 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
     },
     20
   );
+
+  // Gesture Touch Swipe Verticale per scorrere i mesi in alto e in basso
+  const touchStartRef = useRef<SwipeStartPoint | null>(null);
+  const hasNestedOverlay = Boolean(selectedDay || isDatePickerOpen);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartRef.current = shouldAcceptSwipeStart(e, {
+      ownerBackHandlerId: backHandlerIdRef.current,
+      hasNestedOverlay,
+    });
+  };
+
+  const handleTouchCancel = () => {
+    touchStartRef.current = null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    const delta = shouldAcceptSwipeEnd(e, start, {
+      ownerBackHandlerId: backHandlerIdRef.current,
+      hasNestedOverlay,
+    });
+    if (!delta) return;
+
+    const { deltaX, deltaY } = delta;
+    // Se prevale lo scorrimento orizzontale o il movimento è troppo breve, ignora
+    if (Math.abs(deltaX) > Math.abs(deltaY)) return;
+    if (Math.abs(deltaY) < 45) return;
+
+    if (deltaY < 0) {
+      // Dito verso l'alto (scorrimento verso il basso) -> Mese successivo
+      goToNextMonth();
+    } else {
+      // Dito verso il basso (scorrimento verso l'alto) -> Mese precedente
+      goToPrevMonth();
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -233,6 +247,7 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
         className="flex-1 min-h-0 flex flex-col p-2.5 overflow-hidden"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
       >
         {/* Intestazione Colonne Giorni (L M M G V S D) */}
         <div className="grid grid-cols-7 gap-1.5 pb-1.5 text-center shrink-0">

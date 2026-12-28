@@ -166,9 +166,9 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
         if (seriesTmdbId && seriesTmdbId > 0) touchedSeriesTmdbIds.add(seriesTmdbId);
         if (episodeId && episodeId > 0) touchedEpisodeIds.add(episodeId);
         if (movieTmdbId && movieTmdbId > 0) touchedMovieTmdbIds.add(movieTmdbId);
-      }
-
-      if (qc) {
+      } else if (qc) {
+        // Per i Trackers (spunte in raffica offline) rimandiamo l'unico riallineamento alla fine del loop
+        // per evitare ricaricamenti intermedi durante lo svuotamento della coda.
         if (item.queryKeysToInvalidate && item.queryKeysToInvalidate.length > 0) {
           for (const key of item.queryKeysToInvalidate) {
             void qc.invalidateQueries({ queryKey: [key] });

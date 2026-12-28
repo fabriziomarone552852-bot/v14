@@ -28,6 +28,7 @@ from backend.domains.trackers.series_progress_diagnostics import (
     record_diagnostic_event,
     should_emit_daily_log_warning,
 )
+from backend.domains.trackers.series_progress_shadow import run_shadow_comparison
 from backend.domains.trackers.series_progress_store import (
     StoredProgressRow,
     get_series_progress_mode,
@@ -338,53 +339,19 @@ def load_progress_for_metas_configured(
                 db, user_id, metas, now_utc=effective_now, include_platforms=include_platforms
             )
 
-    # mode == "shadow" (default)
-    legacy_map, legacy_ws = (
-        load_progress_and_watch_counts_for_metas(
-            db, user_id, metas, now_utc=effective_now, include_platforms=include_platforms
-        )
-        if metas
-        else ({}, {})
+    # mode == "shadow" (default): snapshot unico REPEATABLE READ READ ONLY (`v15.9.19`)
+    return run_shadow_comparison(
+        db,
+        user_id,
+        metas,
+        endpoint_name=endpoint_name,
+        effective_now=effective_now,
+        rome_day=rome_day,
+        include_platforms=include_platforms,
+        lock_timeout_ms=lock_timeout_ms,
+        is_full_library=is_full_library,
+        query_stored_rows_fn=_query_stored_rows_for_user,
+        derive_fast_path_fn=_derive_fast_path_progress,
+        load_legacy_fn=load_progress_and_watch_counts_for_metas,
+        reconcile_fn=reconcile_user_series_progress,
     )
-    try:
-        table_map = load_progress_from_table(
-            db,
-            user_id,
-            metas,
-            effective_now=effective_now,
-            include_platforms=include_platforms,
-            lock_timeout_ms=lock_timeout_ms,
-            is_full_library=is_full_library,
-        )
-        diffs = compare_progress_maps(legacy_map, table_map, compare_platforms=include_platforms)
-        for sid, diff_fields in diffs.items():
-            record_diagnostic_event(
-                db,
-                rome_day=rome_day,
-                user_id=user_id,
-                series_tmdb_id=sid,
-                endpoint=endpoint_name,
-                sample={"kind": "shadow_mismatch", "fields": diff_fields},
-            )
-            if should_emit_daily_log_warning(rome_day, sid):
-                logger.warning(
-                    "[SeriesProgress][SHADOW] Differenza rilevata (endpoint=%s, user=%s, series=%s): %s",
-                    endpoint_name,
-                    user_id,
-                    sid,
-                    diff_fields,
-                )
-    except Exception as exc:
-        db.rollback()
-        sample_sid = metas[0].tmdb_id if metas else 0
-        if sample_sid > 0:
-            record_diagnostic_event(
-                db,
-                rome_day=rome_day,
-                user_id=user_id,
-                series_tmdb_id=sample_sid,
-                endpoint=f"{endpoint_name}_shadow_err",
-                sample={"kind": "shadow_error", "error_type": type(exc).__name__, "message": str(exc)[:300]},
-                is_fallback_error=True,
-            )
-    return legacy_map, legacy_ws

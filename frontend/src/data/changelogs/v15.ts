@@ -3,11 +3,32 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.19',
+    version: '15.9.19',
+    date: 'Dicembre 2026',
+    title: 'Stabilità Serie TV, Gesti Android & Affidabilità App',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Spunte Serie TV stabili anche in raffica o toccando più volte lo stesso episodio: nessun lampeggio, rollback della sola spunta fallita e un solo riallineamento finale.',
+      'Home Serie TV sempre ancorata su "I prossimi da guardare", gesti "Indietro" Android dinamici senza cambi slide indesiderati e confronto shadow DB su snapshot unico REPEATABLE READ.',
+    ],
+    features: [],
+    improvements: [
+      'Confronto Shadow Serie TV su Snapshot Unico (`REPEATABLE READ READ ONLY`): letture `legacy`, tabella progressi e righe `dirty` eseguite dallo stesso istante MVCC con rilascio immediato della connessione del pool, rilevazione garantita delle righe `dirty` anteriori alla riconciliazione e contatore dei confronti saltati per concorrenza visibile nella card Admin.',
+      'Gesti "Indietro" Android & Aree Scorrevoli: rilevazione dinamica degli inset di sistema Android (`WindowInsetsCompat.Type.systemGestures()`, compatibile anche con la navigazione a 3 pulsanti), blocco dei tocchi annullati dal sistema, dei portal e dei modali sovrapposti su tutte le 11 aree scorrevoli mobile.',
+    ],
+    fixes: [
+      'Risolto il lampeggio delle spunte Serie TV su raffiche rapide, azioni batch/tutta la serie e tocchi ripetuti sullo stesso episodio, con rollback chirurgico della sola spunta fallita, riallineamento unico allo svuotamento della coda offline e recupero automatico dopo chiusura forzata.',
+      'Corretta la regressione di scorrimento nella Home Serie TV: la lista si riancora sempre su "I prossimi da guardare" rientrando da ricerca, modali, altre slide o dopo ≥ 60s di assenza, preservando la posizione esatta solo tornando da un dettaglio aperto dallo storico, con assenza < 60s o durante lo scorrimento/inerzia.',
+    ],
+  },
+  {
     id: 'v15.9.18',
     version: '15.9.18',
     date: 'Dicembre 2026',
     title: 'Privacy & Permessi — Giudizi Marche Personali, Catalogo Protetto & Notifiche Blindate',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Giudizi sulle marche della Spesa ora personali per ogni utente, e modifica/eliminazione di negozi e marche riservata agli Admin.',

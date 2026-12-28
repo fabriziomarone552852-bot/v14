@@ -64,6 +64,7 @@ export const useMobileMonthLogic = () => {
     getSlideClass,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
   } = useMobileHorizontalSlidePages<0 | 1 | 2>({
     pageCount: 3,
     initialPage: 1,
@@ -146,6 +147,7 @@ export const useMobileMonthLogic = () => {
     handleSelectTaskSummary,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
     swipeDirection,
     handlePrevMonth,
     handleNextMonth,

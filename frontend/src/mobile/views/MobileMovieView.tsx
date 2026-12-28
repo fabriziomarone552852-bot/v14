@@ -123,6 +123,7 @@ export const MobileMovieView: React.FC = () => {
     getSlideClass,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
   } = useMobileHorizontalSlidePages<0 | 1>({
     pageCount: 2,
     initialPage: 0,
@@ -227,6 +228,7 @@ export const MobileMovieView: React.FC = () => {
       className="h-full w-full flex flex-col justify-between overflow-hidden animate-fadeIn relative select-none"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
     >
       <div className="flex-1 min-h-0 relative overflow-hidden">
         {/* PAGINA 0: AL CINEMA & PROSSIME USCITE */}

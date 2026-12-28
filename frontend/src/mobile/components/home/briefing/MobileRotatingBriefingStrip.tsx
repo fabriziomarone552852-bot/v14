@@ -13,6 +13,7 @@ export const MobileRotatingBriefingStrip: React.FC = () => {
     selectSlideManually,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
     handleStripClick,
     isWeatherDetailOpen,
     closeWeatherDetail,
@@ -55,6 +56,7 @@ export const MobileRotatingBriefingStrip: React.FC = () => {
         onClick={onContainerClick}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();

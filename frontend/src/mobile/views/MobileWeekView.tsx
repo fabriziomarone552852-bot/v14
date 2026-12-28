@@ -36,6 +36,7 @@ export const MobileWeekView: React.FC = () => {
     handleSelectTaskSummary,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
     swipeDirection,
     handlePrevWeek,
     handleNextWeek,
@@ -81,6 +82,7 @@ export const MobileWeekView: React.FC = () => {
         }`}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
       >
         {/* Slide 0: Focus Obiettivi/Priorità & Calendario Settimanale */}
         <MobileWeekCalendarSlide

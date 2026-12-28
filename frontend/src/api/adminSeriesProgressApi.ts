@@ -47,6 +47,8 @@ export interface AdminSeriesProgressStatus {
   dirty_rows_count: number;
   shadow_mismatches_total: number;
   shadow_mismatches_last_7d: number;
+  shadow_skipped_total: number;
+  shadow_skipped_last_7d: number;
   fallback_errors_total: number;
   fallback_errors_last_7d: number;
   last_check_run: AdminProgressCheckRun | null;

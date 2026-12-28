@@ -3,6 +3,11 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { FilmIcon, TvIcon } from '@/components/shared/utils/Icons';
 import { MobileUserPlatformsButton } from '../shared/MobileUserPlatformsButton';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
+import {
+  shouldAcceptSwipeEnd,
+  shouldAcceptSwipeStart,
+  type SwipeStartPoint,
+} from '@/mobile/hooks/touchSwipeGuard';
 import type { MovieDetailTarget } from '@/types/movies';
 import {
   resolveMovieMediaUrl,
@@ -39,25 +44,28 @@ export const MobileMovieStreamingFallbackView: React.FC<
     }
   }, [showcaseItems.length, currentIndex]);
 
-  const touchStartPos = useRef<{ x: number; y: number } | null>(null);
+  const touchStartPos = useRef<SwipeStartPoint | null>(null);
   const isSwiping = useRef(false);
 
   const handleWindowTouchStart = (e: React.TouchEvent) => {
     isSwiping.current = false;
-    touchStartPos.current = {
-      x: e.touches[0].clientX,
-      y: e.touches[0].clientY,
-    };
+    touchStartPos.current = shouldAcceptSwipeStart(e);
+  };
+
+  const handleWindowTouchCancel = () => {
+    touchStartPos.current = null;
+    isSwiping.current = false;
   };
 
   const handleWindowTouchEnd = (e: React.TouchEvent) => {
-    if (!touchStartPos.current || showcaseItems.length <= 1) {
-      touchStartPos.current = null;
+    const start = touchStartPos.current;
+    touchStartPos.current = null;
+    if (!start || showcaseItems.length <= 1) {
       return;
     }
-    const deltaX = e.changedTouches[0].clientX - touchStartPos.current.x;
-    const deltaY = e.changedTouches[0].clientY - touchStartPos.current.y;
-    touchStartPos.current = null;
+    const delta = shouldAcceptSwipeEnd(e, start);
+    if (!delta) return;
+    const { deltaX, deltaY } = delta;
 
     if (Math.abs(deltaX) > 30 && Math.abs(deltaX) > Math.abs(deltaY)) {
       isSwiping.current = true;
@@ -104,6 +112,7 @@ export const MobileMovieStreamingFallbackView: React.FC<
       <div
         onTouchStart={handleWindowTouchStart}
         onTouchEnd={handleWindowTouchEnd}
+        onTouchCancel={handleWindowTouchCancel}
         onClick={handleShowcaseClick}
         className="h-52 w-full rounded-3xl bg-gradient-to-br from-blue-700 via-indigo-700 to-blue-800 text-white shadow-md relative overflow-hidden flex flex-col justify-between border border-blue-400/30 select-none shrink-0 cursor-pointer"
       >

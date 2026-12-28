@@ -80,12 +80,12 @@ async def system_boot_guard(request: Request, call_next):
     if _cached_ready:
         return await call_next(request)
 
+    current_state: BootStatus = "READY"
     async with _boot_guard_locks.acquire("boot_check"):
-        if _cached_ready:
-            return await call_next(request)
-        current_state = await run_with_db_in_thread(_compute_boot_status)
-        if current_state == "READY":
-            _cached_ready = True
+        if not _cached_ready:
+            current_state = await run_with_db_in_thread(_compute_boot_status)
+            if current_state == "READY":
+                _cached_ready = True
 
     if current_state != "READY":
         return JSONResponse(

@@ -13,16 +13,24 @@ import TimelineLoadingCard from './TimelineLoadingCard';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { TvIcon } from '@/components/shared/utils/Icons';
 
+export type DiaryDetailOrigin = 'history' | 'diary';
+
 export interface MobileTVSeriesDiarySlideProps {
   series: SeriesSummary[] | undefined;
   activePageIndex: number;
-  onOpenEpisode: (series: SeriesDetailTarget, episode: TMDBEpisode) => void;
-  onOpenSeriesDetail: (series: SeriesDetailTarget) => void;
+  reenterTrigger?: number;
+  onOpenEpisode: (
+    series: SeriesDetailTarget,
+    episode: TMDBEpisode,
+    origin?: DiaryDetailOrigin
+  ) => void;
+  onOpenSeriesDetail: (series: SeriesDetailTarget, origin?: DiaryDetailOrigin) => void;
 }
 
 const MobileTVSeriesDiarySlideComponent: React.FC<MobileTVSeriesDiarySlideProps> = ({
   series,
   activePageIndex,
+  reenterTrigger = 0,
   onOpenEpisode,
   onOpenSeriesDetail,
 }) => {
@@ -59,6 +67,7 @@ const MobileTVSeriesDiarySlideComponent: React.FC<MobileTVSeriesDiarySlideProps>
 
   const {
     scrollContainerRef,
+    historySectionRef,
     anchorRef,
     scrollbarClass,
     showBackToAnchor,
@@ -77,12 +86,29 @@ const MobileTVSeriesDiarySlideComponent: React.FC<MobileTVSeriesDiarySlideProps>
     isFetchingOlderHistory,
     isFetchOlderHistoryError,
     onLoadOlderHistory: handleLoadOlderHistory,
+    reenterTrigger,
   });
+
+  const handleHistoryEpisodeClick = useCallback(
+    (targetSeries: DiarySeriesItemRef, targetEpisode: DiaryEpisodeItemRef) => {
+      const fullSummary = summaryByTmdbId.get(targetSeries.tmdb_id) ?? targetSeries;
+      onOpenEpisode(fullSummary, targetEpisode as TMDBEpisode, 'history');
+    },
+    [onOpenEpisode, summaryByTmdbId]
+  );
+
+  const handleHistoryPosterClick = useCallback(
+    (targetSeries: DiarySeriesItemRef) => {
+      const fullSummary = summaryByTmdbId.get(targetSeries.tmdb_id) ?? targetSeries;
+      onOpenSeriesDetail(fullSummary, 'history');
+    },
+    [onOpenSeriesDetail, summaryByTmdbId]
+  );
 
   const handleEpisodeCardClick = useCallback(
     (targetSeries: DiarySeriesItemRef, targetEpisode: DiaryEpisodeItemRef) => {
       const fullSummary = summaryByTmdbId.get(targetSeries.tmdb_id) ?? targetSeries;
-      onOpenEpisode(fullSummary, targetEpisode as TMDBEpisode);
+      onOpenEpisode(fullSummary, targetEpisode as TMDBEpisode, 'diary');
     },
     [onOpenEpisode, summaryByTmdbId]
   );
@@ -90,7 +116,7 @@ const MobileTVSeriesDiarySlideComponent: React.FC<MobileTVSeriesDiarySlideProps>
   const handleSeriesPosterClick = useCallback(
     (targetSeries: DiarySeriesItemRef) => {
       const fullSummary = summaryByTmdbId.get(targetSeries.tmdb_id) ?? targetSeries;
-      onOpenSeriesDetail(fullSummary);
+      onOpenSeriesDetail(fullSummary, 'diary');
     },
     [onOpenSeriesDetail, summaryByTmdbId]
   );
@@ -124,13 +150,16 @@ const MobileTVSeriesDiarySlideComponent: React.FC<MobileTVSeriesDiarySlideProps>
         ref={scrollContainerRef}
         onScroll={handleScroll}
         style={{ overflowAnchor: 'none' }}
-        className={`flex-1 min-h-0 overflow-y-auto px-3.5 flex flex-col select-none ${scrollbarClass} ${
+        className={`relative flex-1 min-h-0 overflow-y-auto px-3.5 flex flex-col select-none ${scrollbarClass} ${
           hasAnyToWatch ? 'pt-2 pb-24' : ''
         }`}
       >
         {/* 1. SEZIONE STORICO: EPISODI GUARDATI (Sopra l'ancora, caricamento automatico scorrendo verso l'alto) */}
         {showHistorySection && (
-          <div className={`flex flex-col gap-2.5 pb-4 shrink-0 ${!hasAnyToWatch ? 'pt-2' : ''}`}>
+          <div
+            ref={historySectionRef}
+            className={`flex flex-col gap-2.5 pb-4 shrink-0 ${!hasAnyToWatch ? 'pt-2' : ''}`}
+          >
             {/* Fascia inizio storico raggiunto (stesso stile di MobileTVEpisodesTimeline) */}
             {!hasOlderHistory &&
               !isFetchingOlderHistory &&
@@ -178,8 +207,8 @@ const MobileTVSeriesDiarySlideComponent: React.FC<MobileTVSeriesDiarySlideProps>
                       episode={item.episode}
                       isWatched={true}
                       watchedDateStr={item.watchedDateStr}
-                      onClick={handleEpisodeCardClick}
-                      onOpenSeriesDetail={handleSeriesPosterClick}
+                      onClick={handleHistoryEpisodeClick}
+                      onOpenSeriesDetail={handleHistoryPosterClick}
                       onToggleWatch={handleToggleWatch}
                     />
                   ))}

@@ -141,17 +141,22 @@ export function patchDetailCacheOptimistically(params: {
   updatedDetail: TMDBSeries;
   targetEpisodeLite: DiaryEpisodeLite | null;
   removedLogIdHint: number | null;
+  removedEpisodeLog: UserEpisodeLog | null;
+  resolvedEpisodeId: number | undefined;
 } {
   const { queryClient, seriesTmdbId, previousDetail, action, tempLogId, watchedAtIso, nowIso } =
     params;
   let targetEpisodeLite: DiaryEpisodeLite | null = null;
   let removedLogIdHint: number | null = action.logId ?? null;
+  let removedEpisodeLog: UserEpisodeLog | null = null;
+  let resolvedEpisodeId: number | undefined = action.episodeId;
 
   const nextEpisodes = (previousDetail.episodes || []).map((ep) => {
     const isMatch =
       (action.episodeId !== undefined && ep.id === action.episodeId) ||
       (action.logId !== undefined && ep.logs?.some((l) => l.id === action.logId));
     if (!isMatch) return ep;
+    resolvedEpisodeId = ep.id;
 
     let nextLogs = [...(ep.logs || [])];
     let nextCount = ep.watch_count || 0;
@@ -173,8 +178,10 @@ export function patchDetailCacheOptimistically(params: {
       nextLogs = [optLog, ...nextLogs];
     } else {
       if (action.logId !== undefined) {
+        removedEpisodeLog = nextLogs.find((l) => l.id === action.logId) ?? null;
         nextLogs = nextLogs.filter((l) => l.id !== action.logId);
       } else if (nextLogs.length > 0) {
+        removedEpisodeLog = nextLogs[0];
         removedLogIdHint = nextLogs[0].id;
         nextLogs = nextLogs.slice(1);
       }
@@ -203,7 +210,13 @@ export function patchDetailCacheOptimistically(params: {
 
   const updatedDetail: TMDBSeries = { ...previousDetail, episodes: nextEpisodes };
   queryClient.setQueryData<TMDBSeries | null>(seriesKeys.detail(seriesTmdbId), updatedDetail);
-  return { updatedDetail, targetEpisodeLite, removedLogIdHint };
+  return {
+    updatedDetail,
+    targetEpisodeLite,
+    removedLogIdHint,
+    removedEpisodeLog,
+    resolvedEpisodeId,
+  };
 }
 
 export function patchSummaryAndDiaryWithDetail(params: {

@@ -153,6 +153,12 @@ export const AdminSeriesProgressCardView: React.FC<AdminSeriesProgressCardViewPr
                 {status.shadow_mismatches_last_7d} (ultimi 7 gg)
               </div>
               <div className="text-[11px] text-slate-600">Totale storico (30 gg): {status.shadow_mismatches_total}</div>
+              <div
+                data-testid="series-progress-shadow-skipped"
+                className="text-[11px] text-slate-500"
+              >
+                Confronti saltati: {status.shadow_skipped_last_7d} (7 gg) · {status.shadow_skipped_total} tot.
+              </div>
             </div>
 
             <div className="rounded-2xl border border-slate-100 bg-slate-50 p-3 space-y-1">

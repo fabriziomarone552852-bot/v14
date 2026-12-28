@@ -68,6 +68,7 @@ export const MobileBookView: React.FC = () => {
     getSlideClass,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
   } = useMobileHorizontalSlidePages<0 | 1 | 2>({
     pageCount: 3,
     initialPage: 1,
@@ -89,6 +90,7 @@ export const MobileBookView: React.FC = () => {
       className="h-full w-full flex flex-col justify-between overflow-hidden animate-fadeIn relative select-none"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
     >
       <div className="flex-1 min-h-0 relative overflow-hidden">
         {/* SLIDE 0 (SINISTRA): PROSSIME USCITE IT & TIMELINE LETTURE */}

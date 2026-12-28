@@ -28,6 +28,7 @@ from backend.domains.trackers.progress_models import (
 )
 from backend.domains.trackers.progress_triggers_ddl import get_triggers_health_status
 from backend.domains.trackers.series_progress import ROME_TZ
+from backend.domains.trackers.series_progress_diagnostics import get_shadow_skipped_stats
 from backend.domains.trackers.series_progress_jobs import (
     run_series_progress_consistency_check,
 )
@@ -86,6 +87,8 @@ class AdminSeriesProgressStatusResponse(BaseModel):
     dirty_rows_count: int
     shadow_mismatches_total: int
     shadow_mismatches_last_7d: int
+    shadow_skipped_total: int = 0
+    shadow_skipped_last_7d: int = 0
     fallback_errors_total: int
     fallback_errors_last_7d: int
     last_check_run: Optional[AdminCheckRunSchema] = None
@@ -261,6 +264,9 @@ def build_admin_series_progress_status(db: Session) -> AdminSeriesProgressStatus
     )
     cfg_fb_val = conn.execute(select(Config.value).where(Config.key == CONFIG_KEY_FALLBACK_COUNT)).scalar_one_or_none()
     extra_cfg_fb = int(cfg_fb_val) if cfg_fb_val and str(cfg_fb_val).isdigit() else 0
+    shadow_skipped_total, shadow_skipped_7d = get_shadow_skipped_stats(
+        conn, seven_days_ago_rome=seven_days_ago_rome
+    )
 
     last_run_row = (
         db.query(SeriesProgressCheckRun)
@@ -309,6 +315,8 @@ def build_admin_series_progress_status(db: Session) -> AdminSeriesProgressStatus
         dirty_rows_count=dirty_cnt,
         shadow_mismatches_total=shadow_tot,
         shadow_mismatches_last_7d=shadow_7d,
+        shadow_skipped_total=shadow_skipped_total,
+        shadow_skipped_last_7d=shadow_skipped_7d,
         fallback_errors_total=fb_log_tot + extra_cfg_fb,
         fallback_errors_last_7d=fb_log_7d + extra_cfg_fb,
         last_check_run=last_run_schema,

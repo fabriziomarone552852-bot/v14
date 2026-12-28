@@ -1,6 +1,11 @@
 // src/mobile/hooks/useMobileHorizontalSlidePages.ts
 import { useState, useCallback, useEffect, useRef } from 'react';
 import type React from 'react';
+import {
+  shouldAcceptSwipeEnd,
+  shouldAcceptSwipeStart,
+  type SwipeStartPoint,
+} from './touchSwipeGuard';
 
 export type HorizontalSlideDirection = 'next' | 'prev';
 
@@ -26,6 +31,7 @@ export interface UseMobileHorizontalSlidePagesReturn<TPage extends number> {
   getSlideClass: (pageIdx: TPage) => string;
   handleTouchStart: (e: React.TouchEvent) => void;
   handleTouchEnd: (e: React.TouchEvent) => void;
+  handleTouchCancel: () => void;
 }
 
 const SLIDE_ANIMATION_RESET_MS = 320;
@@ -45,7 +51,7 @@ export const useMobileHorizontalSlidePages = <TPage extends number>({
     direction: null,
   });
 
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const touchStartRef = useRef<SwipeStartPoint | null>(null);
   const hasVerticalHandlers = Boolean(onVerticalSwipeDown || onVerticalSwipeUp);
   const resolvedRatio = axisDominanceRatio ?? (hasVerticalHandlers ? 1.5 : 1);
 
@@ -139,19 +145,21 @@ export const useMobileHorizontalSlidePages = <TPage extends number>({
   );
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    touchStartRef.current = {
-      x: e.touches[0].clientX,
-      y: e.touches[0].clientY,
-    };
+    touchStartRef.current = shouldAcceptSwipeStart(e);
+  }, []);
+
+  const handleTouchCancel = useCallback(() => {
+    touchStartRef.current = null;
   }, []);
 
   const handleTouchEnd = useCallback(
     (e: React.TouchEvent) => {
-      if (!touchStartRef.current) return;
-      const deltaX = e.changedTouches[0].clientX - touchStartRef.current.x;
-      const deltaY = e.changedTouches[0].clientY - touchStartRef.current.y;
+      const start = touchStartRef.current;
       touchStartRef.current = null;
+      const delta = shouldAcceptSwipeEnd(e, start);
+      if (!delta) return;
 
+      const { deltaX, deltaY } = delta;
       if (
         Math.abs(deltaX) >= minSwipeDeltaPx &&
         Math.abs(deltaX) > Math.abs(deltaY) * resolvedRatio
@@ -188,6 +196,7 @@ export const useMobileHorizontalSlidePages = <TPage extends number>({
     getSlideClass,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
   };
 };
 

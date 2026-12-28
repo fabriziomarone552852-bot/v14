@@ -136,10 +136,12 @@ describe('v15.9.9.1 edge cases (a), (b), (c)', () => {
     expect(qc.getQueryData<SeriesSummary[]>(seriesKeys.summary())?.[0].episodes_watched).toBe(3);
 
     // Tap #1 FAILS while Tap #2 and Tap #3 are still queued:
-    // Rule: NO snapshot rollback (must NOT wipe out Tap #2 and Tap #3!) and NO refetch yet (queue not empty)
+    // v15.9.19 Precisazione 1: rollback chirurgico della SOLA spunta fallita (1001),
+    // Tap #2 e Tap #3 restano intatti e NESSUN refetch intermedio finche' la coda non si svuota!
     rollbackSeriesEpisodeMutation(qc, ctx1);
-    expect(qc.getQueryData<SeriesSummary[]>(seriesKeys.summary())?.[0].episodes_watched).toBe(3);
+    expect(qc.getQueryData<SeriesSummary[]>(seriesKeys.summary())?.[0].episodes_watched).toBe(2);
     const detailAfterErr1 = qc.getQueryData<TMDBSeries>(seriesKeys.detail(100));
+    expect(detailAfterErr1?.episodes?.find((e) => e.id === 1001)?.is_watched).toBe(false);
     expect(detailAfterErr1?.episodes?.find((e) => e.id === 1002)?.is_watched).toBe(true);
     expect(detailAfterErr1?.episodes?.find((e) => e.id === 1003)?.is_watched).toBe(true);
     expect(invalidateSpy).not.toHaveBeenCalled();

@@ -32,6 +32,7 @@ export const MobileYearView: React.FC = () => {
     handleSavePriority,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
     swipeDirection,
     handlePrevYear,
     handleNextYear,
@@ -63,6 +64,7 @@ export const MobileYearView: React.FC = () => {
         }`}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
       >
         <div
           className={`w-full h-full relative transition-opacity duration-150 ${

@@ -14,6 +14,7 @@ import {
 import { initNetworkManager } from '@/offline/networkManager';
 import { processOutboxQueue, registerQueryClientForSync } from '@/offline/syncEngine';
 import { useOutboxStore } from '@/offline/outboxStore';
+import { reconcileInterruptedSeriesBurstsOnStartup } from '@/hooks/mutations/seriesBurstReconcile';
 
 // 1. Persister IndexedDB per singola query (avvio istantaneo Home/Spesa, nessun blob unico)
 const queryPersister = createPerQueryIndexedDBPersister();
@@ -42,8 +43,10 @@ void useOutboxStore.getState().init().then(() => {
   initNetworkManager(() => {
     void processOutboxQueue(queryClient);
   });
-  // Avvia sincronizzazione di eventuali code residue
-  void processOutboxQueue(queryClient);
+  // Avvia sincronizzazione di eventuali code residue e riallinea eventuali raffiche interrotte
+  void processOutboxQueue(queryClient).finally(() => {
+    void reconcileInterruptedSeriesBurstsOnStartup(queryClient);
+  });
 });
 
 // 4. Bootstrap React

@@ -227,6 +227,7 @@ export const useMobileDayLogic = () => {
     getSlideClass: dateNav.getSlideClass,
     handleTouchStart: dateNav.handleTouchStart,
     handleTouchEnd: dateNav.handleTouchEnd,
+    handleTouchCancel: dateNav.handleTouchCancel,
     swipeDirection: dateNav.swipeDirection,
     handlePrevDay: dateNav.handlePrevDay,
     handleNextDay: dateNav.handleNextDay,

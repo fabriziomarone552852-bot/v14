@@ -10,9 +10,9 @@ import type {
   SeriesSummary,
   TMDBSeries,
   UpcomingEpisode,
+  UserEpisodeLog,
 } from '@/types/trackers';
 import { seriesKeys } from '@/hooks/queries/seriesKeys';
-import { evictPersistedSeriesDetails } from '@/offline/indexedDbPersister';
 import {
   completeSeriesPendingOnError,
   completeSeriesPendingOnSuccess,
@@ -30,14 +30,28 @@ import {
   patchSummaryAndDiaryWithDetail,
   reconcileDiaryHistoryPages,
   resolveSeriesTmdbIdFromCaches,
-  upsertDiaryCardInOrder,
 } from './seriesCachePatchHelpers';
+import {
+  applyCanonicalDetailAndSummary,
+  patchDiaryHistoryOptimistically,
+  patchSummaryAndDiaryFallbackOptimistically,
+  patchUpcomingOptimistically,
+} from './seriesOptimisticHelpers';
+import {
+  reconcileInterruptedSeriesBurstsOnStartup,
+  reconcileSeriesOnceAfterBurst,
+  resetAndInvalidateSeriesBulk,
+  surgicallyRollbackSingleEpisodeCache,
+} from './seriesBurstReconcile';
 
 export {
   countPendingEpisodeMutationsForSeries,
   enqueueSeriesEpisodeRequest,
   EPISODE_WATCH_MUTATION_KEY,
   hasSeriesRequestQueueEntry,
+  reconcileInterruptedSeriesBurstsOnStartup,
+  reconcileSeriesOnceAfterBurst,
+  resetAndInvalidateSeriesBulk,
   resolveSeriesTmdbIdFromCaches,
 };
 
@@ -59,29 +73,24 @@ export interface EpisodeOptimisticAction {
   notes?: string | null;
   reviewVisibility?: string;
   viewingPlatformName?: string | null;
+  requiresFinalReconcile?: boolean;
 }
 
 export interface SeriesEpisodeMutationContext {
   seriesTmdbId: number | undefined;
+  episodeId: number | undefined;
+  kind: 'watch' | 'unwatch';
   tempLogId: number | null;
   removedLogIdHint: number | null;
+  removedEpisodeLog: UserEpisodeLog | null;
+  removedHistoryItem: DiaryHistoryItem | null;
+  previousUpcomingWatched: boolean | undefined;
   previousSummary: SeriesSummary[] | undefined;
   previousDetail: TMDBSeries | null | undefined;
   previousDiaryNext: DiaryEpisodeCard[] | undefined;
   previousDiaryHistory: InfiniteData<DiaryHistoryPage> | undefined;
   previousUpcoming: [readonly unknown[], UpcomingEpisode[] | undefined][];
   trackedInSeriesCounter: boolean;
-}
-
-function refetchSeriesAfterDirtyDrain(
-  queryClient: QueryClient,
-  seriesTmdbId: number | undefined
-): void {
-  void queryClient.invalidateQueries({ queryKey: seriesKeys.summary() });
-  void queryClient.invalidateQueries({ queryKey: seriesKeys.diaryNext() });
-  if (seriesTmdbId && queryClient.getQueryState(seriesKeys.detail(seriesTmdbId)) !== undefined) {
-    void queryClient.invalidateQueries({ queryKey: seriesKeys.detail(seriesTmdbId) });
-  }
 }
 
 export function beginSeriesEpisodeMutation(
@@ -93,7 +102,6 @@ export function beginSeriesEpisodeMutation(
     episodeId: action.episodeId,
     logId: action.logId,
   });
-  const trackedInSeriesCounter = incrementSeriesPending(queryClient, seriesTmdbId);
   const nowIso = new Date().toISOString();
 
   void queryClient.cancelQueries({ queryKey: seriesKeys.summary(), exact: true });
@@ -107,9 +115,7 @@ export function beginSeriesEpisodeMutation(
   const previousDetail = seriesTmdbId
     ? queryClient.getQueryData<TMDBSeries | null>(seriesKeys.detail(seriesTmdbId))
     : undefined;
-  const previousDiaryNext = queryClient.getQueryData<DiaryEpisodeCard[]>(
-    seriesKeys.diaryNext()
-  );
+  const previousDiaryNext = queryClient.getQueryData<DiaryEpisodeCard[]>(seriesKeys.diaryNext());
   const previousDiaryHistory = queryClient.getQueryData<InfiniteData<DiaryHistoryPage>>(
     seriesKeys.diaryHistory()
   );
@@ -120,6 +126,8 @@ export function beginSeriesEpisodeMutation(
   const watchedAtIso = normalizeWatchedAtIso(action.watchedAt, action.isHistoric, nowIso);
   const tempLogId = action.kind === 'watch' ? nextTempLogId() : null;
   let removedLogIdHint: number | null = action.logId ?? null;
+  let removedEpisodeLog: UserEpisodeLog | null = null;
+  let resolvedEpisodeId: number | undefined = action.episodeId;
   let targetEpisodeLite: DiaryEpisodeLite | null = null;
   let targetSeriesLite: DiarySeriesLite | null = null;
 
@@ -144,10 +152,12 @@ export function beginSeriesEpisodeMutation(
     updatedDetail = patched.updatedDetail;
     targetEpisodeLite = patched.targetEpisodeLite;
     removedLogIdHint = patched.removedLogIdHint;
+    removedEpisodeLog = patched.removedEpisodeLog;
+    resolvedEpisodeId = patched.resolvedEpisodeId ?? resolvedEpisodeId;
   }
 
-  if (!targetEpisodeLite && previousDiaryNext && action.episodeId) {
-    const card = previousDiaryNext.find((c) => c.episode.id === action.episodeId);
+  if (!targetEpisodeLite && previousDiaryNext && resolvedEpisodeId) {
+    const card = previousDiaryNext.find((c) => c.episode.id === resolvedEpisodeId);
     if (card) {
       targetSeriesLite = targetSeriesLite ?? card.series;
       const nextWc =
@@ -157,24 +167,41 @@ export function beginSeriesEpisodeMutation(
       targetEpisodeLite = { ...card.episode, watch_count: nextWc, is_watched: nextWc > 0 };
     }
   }
-  if (!targetEpisodeLite && previousDiaryHistory) {
+
+  let removedHistoryItem: DiaryHistoryItem | null = null;
+  if (previousDiaryHistory) {
     for (const p of previousDiaryHistory.pages) {
       const hit = p.items.find(
         (it) =>
           (action.logId !== undefined && it.log_id === action.logId) ||
-          (action.episodeId !== undefined && it.episode.id === action.episodeId)
+          (removedLogIdHint !== null && it.log_id === removedLogIdHint) ||
+          (resolvedEpisodeId !== undefined && it.episode.id === resolvedEpisodeId)
       );
       if (hit) {
-        targetSeriesLite = targetSeriesLite ?? hit.series;
-        const nextWc =
-          action.kind === 'watch'
-            ? (hit.episode.watch_count || 0) + 1
-            : Math.max(0, (hit.episode.watch_count || 1) - 1);
-        targetEpisodeLite = { ...hit.episode, watch_count: nextWc, is_watched: nextWc > 0 };
+        if (action.kind === 'unwatch' && removedHistoryItem === null) {
+          removedHistoryItem = hit;
+          if (removedLogIdHint === null) removedLogIdHint = hit.log_id;
+          if (resolvedEpisodeId === undefined) resolvedEpisodeId = hit.episode.id;
+        }
+        if (!targetEpisodeLite) {
+          targetSeriesLite = targetSeriesLite ?? hit.series;
+          const nextWc =
+            action.kind === 'watch'
+              ? (hit.episode.watch_count || 0) + 1
+              : Math.max(0, (hit.episode.watch_count || 1) - 1);
+          targetEpisodeLite = { ...hit.episode, watch_count: nextWc, is_watched: nextWc > 0 };
+        }
         break;
       }
     }
   }
+
+  const trackedInSeriesCounter = incrementSeriesPending(
+    queryClient,
+    seriesTmdbId,
+    resolvedEpisodeId !== undefined ? [resolvedEpisodeId] : undefined,
+    { requiresFinalReconcile: action.requiresFinalReconcile }
+  );
 
   if (seriesTmdbId) {
     if (updatedDetail?.episodes && summaryRow) {
@@ -187,109 +214,48 @@ export function beginSeriesEpisodeMutation(
         nowIso,
       });
     } else {
-      queryClient.setQueryData<SeriesSummary[]>(seriesKeys.summary(), (old) =>
-        old?.map((s) => {
-          if (s.tmdb_id !== seriesTmdbId) return s;
-          const delta = action.kind === 'watch' ? 1 : -1;
-          const nextWatched = Math.max(0, Math.min(s.episodes_total, s.episodes_watched + delta));
-          const nextStatus =
-            s.status === 'dropped'
-              ? 'dropped'
-              : nextWatched === 0
-              ? 'to_watch'
-              : s.episodes_aired > 0 && nextWatched >= s.episodes_aired
-              ? 'watched'
-              : 'watching';
-          return {
-            ...s,
-            status: nextStatus,
-            episodes_watched: nextWatched,
-            last_watched_at:
-              action.kind === 'watch' && watchedAtIso ? watchedAtIso : s.last_watched_at,
-          };
-        })
-      );
-
-      if (previousDiaryNext && action.kind === 'watch' && action.episodeId) {
-        queryClient.setQueryData<DiaryEpisodeCard[]>(
-          seriesKeys.diaryNext(),
-          previousDiaryNext
-            .map((c) => {
-              if (c.series.tmdb_id !== seriesTmdbId || c.episode.id !== action.episodeId) {
-                return c;
-              }
-              if (c.remaining_after <= 0) return null;
-              return {
-                ...c,
-                section: 'next' as const,
-                episode: {
-                  ...c.episode,
-                  episode_number: c.episode.episode_number + 1,
-                  title: 'Caricamento prossimo episodio...',
-                  watch_count: 0,
-                  is_watched: false,
-                },
-                remaining_after: Math.max(0, c.remaining_after - 1),
-                last_activity_at: watchedAtIso ?? nowIso,
-              };
-            })
-            .filter((c): c is DiaryEpisodeCard => c !== null)
-        );
-      }
-    }
-  }
-
-  if (previousDiaryHistory && previousDiaryHistory.pages.length > 0) {
-    if (
-      action.kind === 'watch' &&
-      tempLogId !== null &&
-      watchedAtIso !== null &&
-      targetSeriesLite &&
-      targetEpisodeLite
-    ) {
-      const optHistoryItem: DiaryHistoryItem = {
-        log_id: tempLogId,
-        watched_at: watchedAtIso,
-        rating: action.rating ?? null,
-        has_notes: Boolean(action.notes && action.notes.trim()),
-        series: targetSeriesLite,
-        episode: targetEpisodeLite,
-      };
-      const firstPage = previousDiaryHistory.pages[0];
-      queryClient.setQueryData<InfiniteData<DiaryHistoryPage>>(seriesKeys.diaryHistory(), {
-        pageParams: previousDiaryHistory.pageParams,
-        pages: [
-          { ...firstPage, items: [...firstPage.items, optHistoryItem] },
-          ...previousDiaryHistory.pages.slice(1),
-        ],
-      });
-    } else if (action.kind === 'unwatch') {
-      queryClient.setQueryData<InfiniteData<DiaryHistoryPage>>(seriesKeys.diaryHistory(), {
-        pageParams: previousDiaryHistory.pageParams,
-        pages: previousDiaryHistory.pages.map((page) => ({
-          ...page,
-          items: page.items.filter((it) =>
-            removedLogIdHint !== null ? it.log_id !== removedLogIdHint : true
-          ),
-        })),
+      patchSummaryAndDiaryFallbackOptimistically({
+        queryClient,
+        seriesTmdbId,
+        resolvedEpisodeId,
+        kind: action.kind,
+        watchedAtIso,
+        nowIso,
+        previousDiaryNext,
       });
     }
   }
 
-  if (action.episodeId !== undefined) {
-    const isNowWatched =
-      targetEpisodeLite !== null ? Boolean(targetEpisodeLite.is_watched) : action.kind === 'watch';
-    queryClient.setQueriesData<UpcomingEpisode[]>({ queryKey: ['trackers', 'upcoming'] }, (old) =>
-      old?.map((u) =>
-        u.episode_id === action.episodeId ? { ...u, is_watched: isNowWatched } : u
-      )
-    );
-  }
+  patchDiaryHistoryOptimistically({
+    queryClient,
+    previousDiaryHistory,
+    kind: action.kind,
+    tempLogId,
+    removedLogIdHint,
+    watchedAtIso,
+    rating: action.rating,
+    notes: action.notes,
+    targetSeriesLite,
+    targetEpisodeLite,
+  });
+
+  const previousUpcomingWatched = patchUpcomingOptimistically({
+    queryClient,
+    previousUpcoming,
+    resolvedEpisodeId,
+    targetEpisodeLite,
+    kind: action.kind,
+  });
 
   return {
     seriesTmdbId,
+    episodeId: resolvedEpisodeId,
+    kind: action.kind,
     tempLogId,
     removedLogIdHint,
+    removedEpisodeLog,
+    removedHistoryItem,
+    previousUpcomingWatched,
     previousSummary,
     previousDetail,
     previousDiaryNext,
@@ -302,88 +268,58 @@ export function beginSeriesEpisodeMutation(
 export function applyCanonicalEpisodeMutationSuccess(
   queryClient: QueryClient,
   context: SeriesEpisodeMutationContext | undefined,
-  response: EpisodeMutationResponse | null | undefined
+  response: EpisodeMutationResponse | null | undefined,
+  options?: { requiresFinalReconcile?: boolean }
 ): void {
   const seriesTmdbId = response?.series_tmdb_id ?? context?.seriesTmdbId;
-  const hasValidCanonicalResponse = Boolean(response && !response._offlineQueued);
+  const targetEpisodeId = response?.id ?? context?.episodeId;
+  const isOfflineQueued = Boolean(response?._offlineQueued);
+  const hasValidCanonicalResponse = Boolean(response && !isOfflineQueued);
 
-  const { pendingBefore, wasDirtyAfterError, shouldRefetchAfterDirtyDrain } =
+  const { remainingPending, episodePendingAfter, shouldRefetchAfterDirtyDrain } =
     completeSeriesPendingOnSuccess(
       queryClient,
       seriesTmdbId,
       Boolean(context?.trackedInSeriesCounter),
-      hasValidCanonicalResponse
+      hasValidCanonicalResponse,
+      targetEpisodeId !== undefined ? [targetEpisodeId] : undefined,
+      {
+        requiresFinalReconcile: options?.requiresFinalReconcile,
+        isOfflineQueued,
+      }
     );
 
-  if (shouldRefetchAfterDirtyDrain) {
-    refetchSeriesAfterDirtyDrain(queryClient, seriesTmdbId);
+  if (response && !isOfflineQueued) {
+    applyCanonicalDetailAndSummary({
+      queryClient,
+      seriesTmdbId,
+      response,
+      episodePendingAfter,
+      remainingPending,
+    });
+
+    if (episodePendingAfter === 0 || context?.tempLogId !== null) {
+      queryClient.setQueryData<InfiniteData<DiaryHistoryPage>>(
+        seriesKeys.diaryHistory(),
+        (old) => reconcileDiaryHistoryPages(old, context?.tempLogId ?? null, response)
+      );
+    }
   }
 
-  if (!response || response._offlineQueued) return;
+  // UNO e UN SOLO ricaricamento finale solo allo svuotamento completo della coda della serie
+  if (shouldRefetchAfterDirtyDrain) {
+    reconcileSeriesOnceAfterBurst(queryClient, seriesTmdbId);
+    return;
+  }
 
-  if (seriesTmdbId) {
-    queryClient.setQueryData<TMDBSeries | null>(seriesKeys.detail(seriesTmdbId), (old) => {
-      if (!old?.episodes) return old;
-      return {
-        ...old,
-        episodes: old.episodes.map((ep) =>
-          ep.id === response.id
-            ? {
-                ...ep,
-                is_watched: response.is_watched,
-                watch_count: response.watch_count,
-                logs: response.logs ?? ep.logs,
-                quotes: response.quotes ?? ep.quotes,
-              }
-            : ep
-        ),
-      };
+  if (remainingPending === 0 && hasValidCanonicalResponse) {
+    void queryClient.invalidateQueries({ queryKey: seriesKeys.stats(), refetchType: 'none' });
+    void queryClient.invalidateQueries({ queryKey: seriesKeys.fullStatsAll(), refetchType: 'none' });
+    void queryClient.invalidateQueries({
+      queryKey: seriesKeys.watchCalendarAll(),
+      refetchType: 'none',
     });
   }
-
-  queryClient.setQueryData<InfiniteData<DiaryHistoryPage>>(seriesKeys.diaryHistory(), (old) =>
-    reconcileDiaryHistoryPages(old, context?.tempLogId ?? null, response)
-  );
-
-  // Applica `series_summary` e `diary_entry` SOLO se non ci sono altre mutazioni in volo per QUESTA serie
-  if (seriesTmdbId && pendingBefore <= 1) {
-    if (response.series_summary) {
-      const canonicalSummary = response.series_summary;
-      queryClient.setQueryData<SeriesSummary[]>(seriesKeys.summary(), (old) => {
-        if (!old) return old;
-        const exists = old.some((s) => s.tmdb_id === seriesTmdbId);
-        if (!exists) return [canonicalSummary, ...old];
-        return old.map((s) => (s.tmdb_id === seriesTmdbId ? canonicalSummary : s));
-      });
-    }
-
-    if ('diary_entry' in response) {
-      queryClient.setQueryData<DiaryEpisodeCard[]>(seriesKeys.diaryNext(), (old) => {
-        if (!old) return old;
-        return upsertDiaryCardInOrder(old, seriesTmdbId, response.diary_entry ?? null);
-      });
-    }
-
-    if (
-      wasDirtyAfterError &&
-      queryClient.getQueryState(seriesKeys.detail(seriesTmdbId)) !== undefined
-    ) {
-      void queryClient.invalidateQueries({ queryKey: seriesKeys.detail(seriesTmdbId) });
-    }
-  }
-
-  queryClient.setQueriesData<UpcomingEpisode[]>({ queryKey: ['trackers', 'upcoming'] }, (old) =>
-    old?.map((u) =>
-      u.episode_id === response.id ? { ...u, is_watched: Boolean(response.is_watched) } : u
-    )
-  );
-
-  void queryClient.invalidateQueries({ queryKey: seriesKeys.stats(), refetchType: 'none' });
-  void queryClient.invalidateQueries({ queryKey: seriesKeys.fullStatsAll(), refetchType: 'none' });
-  void queryClient.invalidateQueries({
-    queryKey: seriesKeys.watchCalendarAll(),
-    refetchType: 'none',
-  });
 }
 
 export function rollbackSeriesEpisodeMutation(
@@ -391,10 +327,15 @@ export function rollbackSeriesEpisodeMutation(
   context: SeriesEpisodeMutationContext | undefined
 ): void {
   if (!context) return;
-  const { shouldRestoreSnapshot, shouldRefetchOnDrain } = completeSeriesPendingOnError(
+  const {
+    shouldRestoreSnapshot,
+    shouldSurgicalRollbackEpisode,
+    shouldRefetchOnDrain,
+  } = completeSeriesPendingOnError(
     queryClient,
     context.seriesTmdbId,
-    context.trackedInSeriesCounter
+    context.trackedInSeriesCounter,
+    context.episodeId !== undefined ? [context.episodeId] : undefined
   );
 
   if (shouldRestoreSnapshot) {
@@ -416,65 +357,11 @@ export function rollbackSeriesEpisodeMutation(
     return;
   }
 
+  if (shouldSurgicalRollbackEpisode) {
+    surgicallyRollbackSingleEpisodeCache(queryClient, context);
+  }
+
   if (shouldRefetchOnDrain) {
-    refetchSeriesAfterDirtyDrain(queryClient, context.seriesTmdbId);
-  }
-}
-
-export async function resetAndInvalidateSeriesBulk(
-  queryClient: QueryClient,
-  seriesTmdbIds?: number | ReadonlyArray<number>,
-  episodeIds?: ReadonlyArray<number>
-): Promise<void> {
-  void queryClient.resetQueries({ queryKey: seriesKeys.diaryHistory() });
-  void queryClient.invalidateQueries({ queryKey: seriesKeys.summary() });
-  void queryClient.invalidateQueries({ queryKey: seriesKeys.diaryNext() });
-  void queryClient.invalidateQueries({ queryKey: seriesKeys.stats() });
-  void queryClient.invalidateQueries({ queryKey: seriesKeys.fullStatsAll() });
-  void queryClient.invalidateQueries({ queryKey: seriesKeys.watchCalendarAll() });
-  void queryClient.invalidateQueries({ queryKey: ['trackers', 'upcoming'] });
-
-  const resolvedTmdbIds = new Set<number>();
-  if (typeof seriesTmdbIds === 'number' && seriesTmdbIds > 0) {
-    resolvedTmdbIds.add(seriesTmdbIds);
-  } else if (Array.isArray(seriesTmdbIds)) {
-    for (const id of seriesTmdbIds) {
-      if (typeof id === 'number' && id > 0) resolvedTmdbIds.add(id);
-    }
-  }
-
-  if (episodeIds && episodeIds.length > 0) {
-    const epIdSet = new Set<number>(episodeIds);
-    const cachedDetails = queryClient.getQueriesData<TMDBSeries | null>({
-      queryKey: seriesKeys.detailsRoot,
-    });
-    for (const [, detail] of cachedDetails) {
-      if (!detail) continue;
-      const matchesEp = detail.episodes?.some(
-        (ep) => epIdSet.has(ep.id) || ep.logs?.some((l) => l.id < 0)
-      );
-      if (matchesEp) resolvedTmdbIds.add(detail.tmdb_id);
-    }
-  }
-
-  if (resolvedTmdbIds.size > 0) {
-    for (const id of resolvedTmdbIds) {
-      void queryClient.invalidateQueries({
-        queryKey: seriesKeys.detail(id),
-        refetchType: 'active',
-      });
-    }
-    await evictPersistedSeriesDetails({
-      seriesTmdbIds: Array.from(resolvedTmdbIds),
-      episodeIds,
-    });
-  } else {
-    void queryClient.invalidateQueries({
-      queryKey: seriesKeys.detailsRoot,
-      refetchType: 'active',
-    });
-    await evictPersistedSeriesDetails(
-      episodeIds && episodeIds.length > 0 ? { episodeIds } : undefined
-    );
+    reconcileSeriesOnceAfterBurst(queryClient, context.seriesTmdbId);
   }
 }

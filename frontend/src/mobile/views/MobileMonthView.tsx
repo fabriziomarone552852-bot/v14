@@ -43,6 +43,7 @@ export const MobileMonthView: React.FC = () => {
     handleSelectTaskSummary,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
     swipeDirection,
     handlePrevMonth,
     handleNextMonth,
@@ -89,6 +90,7 @@ export const MobileMonthView: React.FC = () => {
         }`}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
       >
         {/* Slide 0: Grafici Tracker (Umore & Sfere) */}
         <MobileMonthTrackersSlide

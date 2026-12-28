@@ -24,6 +24,8 @@ function makeSampleStatus(overrides: Partial<AdminSeriesProgressStatus> = {}): A
     dirty_rows_count: 0,
     shadow_mismatches_total: 0,
     shadow_mismatches_last_7d: 0,
+    shadow_skipped_total: 0,
+    shadow_skipped_last_7d: 0,
     fallback_errors_total: 0,
     fallback_errors_last_7d: 0,
     last_check_run: {
@@ -120,7 +122,13 @@ describe('AdminSeriesProgressCardView & API', () => {
 
     const legacyHtml = renderToStaticMarkup(
       <AdminSeriesProgressCardView
-        status={makeSampleStatus({ mode: 'legacy', fallback_errors_total: 2, fallback_errors_last_7d: 1 })}
+        status={makeSampleStatus({
+          mode: 'legacy',
+          shadow_skipped_last_7d: 3,
+          shadow_skipped_total: 5,
+          fallback_errors_total: 2,
+          fallback_errors_last_7d: 1,
+        })}
         loading={false}
         actionBusy={false}
         error={null}
@@ -137,6 +145,8 @@ describe('AdminSeriesProgressCardView & API', () => {
     expect(legacyHtml).toContain('continuano a marcare i dirty anche in legacy');
     expect(legacyHtml).toContain('1 (ultimi 7 gg)');
     expect(legacyHtml).toContain('Totale storico: 2');
+    expect(legacyHtml).toContain('data-testid="series-progress-shadow-skipped"');
+    expect(legacyHtml).toContain('Confronti saltati: 3 (7 gg) · 5 tot.');
   });
 
   it('calls the 3 Admin Series Progress endpoints with strict typed payloads', async () => {

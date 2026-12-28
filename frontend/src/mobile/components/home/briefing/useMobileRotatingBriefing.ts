@@ -3,6 +3,11 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type React from 'react';
 import { useDailyQuote } from '@/hooks/useDailyQuote';
 import { useWeather } from '@/hooks/useWeather';
+import {
+  shouldAcceptSwipeEnd,
+  shouldAcceptSwipeStart,
+  type SwipeStartPoint,
+} from '@/mobile/hooks/touchSwipeGuard';
 
 export type ActiveStripSlideId = 'quote' | 'weather';
 
@@ -32,7 +37,7 @@ export const useMobileRotatingBriefing = () => {
     ? rawActiveSlide
     : availableSlides[0];
 
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const touchStartRef = useRef<SwipeStartPoint | null>(null);
   const swipedRef = useRef(false);
 
   const stepSlide = useCallback(
@@ -70,19 +75,23 @@ export const useMobileRotatingBriefing = () => {
   }, []);
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    const t = e.touches[0];
-    touchStartRef.current = { x: t.clientX, y: t.clientY };
+    touchStartRef.current = shouldAcceptSwipeStart(e);
+    swipedRef.current = false;
+  }, []);
+
+  const handleTouchCancel = useCallback(() => {
+    touchStartRef.current = null;
     swipedRef.current = false;
   }, []);
 
   const handleTouchEnd = useCallback(
     (e: React.TouchEvent) => {
-      if (!touchStartRef.current) return;
-      const t = e.changedTouches[0];
-      const dx = t.clientX - touchStartRef.current.x;
-      const dy = t.clientY - touchStartRef.current.y;
+      const start = touchStartRef.current;
       touchStartRef.current = null;
+      const delta = shouldAcceptSwipeEnd(e, start);
+      if (!delta) return;
 
+      const { deltaX: dx, deltaY: dy } = delta;
       if (Math.abs(dx) >= MIN_SWIPE_DELTA_PX && Math.abs(dx) > Math.abs(dy)) {
         swipedRef.current = true;
         stepSlide(dx < 0 ? 1 : -1);
@@ -122,6 +131,7 @@ export const useMobileRotatingBriefing = () => {
     selectSlideManually,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
     handleStripClick,
     isWeatherDetailOpen,
     closeWeatherDetail: () => setIsWeatherDetailOpen(false),

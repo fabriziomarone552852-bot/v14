@@ -37,6 +37,7 @@ export const useMobileYearLogic = () => {
     getSlideClass,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
   } = useMobileHorizontalSlidePages<0 | 1>({
     pageCount: 2,
     initialPage: 0,
@@ -92,6 +93,7 @@ export const useMobileYearLogic = () => {
     handleSavePriority,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
     swipeDirection,
     handlePrevYear,
     handleNextYear,

@@ -57,6 +57,7 @@ export function useMobileDayDateNavigation() {
     getSlideClass,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
   } = useMobileHorizontalSlidePages<0 | 1>({
     pageCount: 2,
     initialPage: 0,
@@ -82,6 +83,7 @@ export function useMobileDayDateNavigation() {
     getSlideClass,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
     swipeDirection,
     handlePrevDay,
     handleNextDay,

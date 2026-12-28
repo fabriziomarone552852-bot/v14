@@ -48,6 +48,7 @@ export const useMobileWeekLogic = () => {
     getSlideClass,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
   } = useMobileHorizontalSlidePages<0 | 1>({
     pageCount: 2,
     initialPage: 0,
@@ -104,6 +105,7 @@ export const useMobileWeekLogic = () => {
     handleSelectTaskSummary,
     handleTouchStart,
     handleTouchEnd,
+    handleTouchCancel,
     swipeDirection,
     handlePrevWeek,
     handleNextWeek,
