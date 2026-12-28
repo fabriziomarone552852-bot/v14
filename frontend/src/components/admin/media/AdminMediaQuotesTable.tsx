@@ -1,5 +1,6 @@
 // src/components/admin/media/AdminMediaQuotesTable.tsx
 import React from 'react';
+import { Lock } from 'lucide-react';
 import type { EnrichedAdminMediaQuoteItem } from './types';
 import { CheckIcon, CloseIcon, TrashIcon } from '@/components/shared/utils/Icons';
 
@@ -9,7 +10,7 @@ interface AdminMediaQuotesTableProps {
   onDraftChange: (mediaType: 'tv' | 'movie', id: number, text: string) => void;
   onCancelDraft: (mediaType: 'tv' | 'movie', id: number) => void;
   onSave: (item: EnrichedAdminMediaQuoteItem) => void;
-  onDelete: (mediaType: 'tv' | 'movie', id: number) => void;
+  onDelete: (item: EnrichedAdminMediaQuoteItem) => void;
   disabled?: boolean;
 }
 
@@ -94,16 +95,26 @@ export const AdminMediaQuotesTable: React.FC<AdminMediaQuotesTableProps> = ({
                     </span>
                   </td>
 
-                  {/* Testo Citazione */}
+                  {/* Testo Citazione (Sola lettura *** per altri utenti) */}
                   <td className="py-2 px-3">
-                    <textarea
-                      rows={2}
-                      value={currentText}
-                      disabled={disabled}
-                      onChange={(e) => onDraftChange(item.media_type, item.id, e.target.value)}
-                      placeholder="Testo della citazione..."
-                      className="w-full px-2.5 py-1.5 text-xs text-slate-800 border border-slate-200 rounded-xl bg-white/95 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition resize-y italic"
-                    />
+                    {item.is_text_masked ? (
+                      <div
+                        className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-100/80 text-slate-500 font-mono text-xs select-none"
+                        title="Citazione personale protetta: non visibile e non modificabile"
+                      >
+                        <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="font-bold">***</span>
+                      </div>
+                    ) : (
+                      <textarea
+                        rows={2}
+                        value={currentText}
+                        disabled={disabled}
+                        onChange={(e) => onDraftChange(item.media_type, item.id, e.target.value)}
+                        placeholder="Testo della citazione..."
+                        className="w-full px-2.5 py-1.5 text-xs text-slate-800 border border-slate-200 rounded-xl bg-white/95 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition resize-y italic"
+                      />
+                    )}
                   </td>
 
                   {/* Azioni */}
@@ -133,7 +144,7 @@ export const AdminMediaQuotesTable: React.FC<AdminMediaQuotesTableProps> = ({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => onDelete(item.media_type, item.id)}
+                          onClick={() => onDelete(item)}
                           disabled={disabled}
                           title="Elimina citazione"
                           className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40 transition"

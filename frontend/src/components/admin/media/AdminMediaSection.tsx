@@ -62,7 +62,7 @@ export const AdminMediaSection: React.FC = () => {
             </h3>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Console centralizzata per correggere refusi nei nomi delle piattaforme streaming personalizzate, rettificare titoli o descrizioni delle liste multimediali e correggere frasi o citazioni salvate per Film e Serie TV.
+            Console centralizzata per piattaforme streaming, liste multimediali e citazioni TV/Film. Le liste private e le citazioni degli altri utenti sono protette come <span className="font-mono font-bold">***</span> in sola lettura.
           </p>
         </div>
       </div>

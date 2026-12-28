@@ -15,6 +15,12 @@ PRIVATE_TEXT_FIELDS = frozenset({"titolo", "descrizione", "luogo"})
 PRIVATE_TEXT_FORBIDDEN_DETAIL = (
     "Non puoi modificare titolo, descrizione o luogo di elementi appartenenti ad altri utenti."
 )
+OWNERSHIP_CHANGE_FORBIDDEN_DETAIL = (
+    "Non puoi cambiare il proprietario di elementi appartenenti ad altri utenti."
+)
+CROSS_USER_CATEGORY_FORBIDDEN_DETAIL = (
+    "Puoi assegnare solo categorie appartenenti allo stesso proprietario dell'elemento."
+)
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -73,12 +79,13 @@ def assert_private_text_mutation_allowed(
     viewer_user_id: int,
     fields_set: Set[str],
     payload_values: Optional[dict[str, Any]] = None,
+    payload_user_id: Optional[int] = None,
     shared_with_viewer: bool = False,
 ) -> None:
-    """Blocca con 403 qualunque scrittura sui testi privati di elementi altrui.
+    """Blocca con 403 qualunque scrittura sui testi privati o cambio proprietario di elementi altrui.
 
     Impedisce anche che un client vecchio (es. v15.9.18) o una coda offline
-    salvi mai `"***"` nel database al posto del testo reale.
+    salvi mai `"***"` nel database o riassegni `user_id` per leggere testi privati.
     """
     if can_viewer_read_owner_text(
         viewer_user_id,
@@ -87,6 +94,12 @@ def assert_private_text_mutation_allowed(
     ):
         return
 
+    if "user_id" in fields_set and payload_user_id != owner_user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=OWNERSHIP_CHANGE_FORBIDDEN_DETAIL,
+        )
+
     if fields_set.intersection(PRIVATE_TEXT_FIELDS):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -94,6 +107,11 @@ def assert_private_text_mutation_allowed(
         )
 
     if payload_values:
+        if "user_id" in payload_values and payload_values["user_id"] != owner_user_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=OWNERSHIP_CHANGE_FORBIDDEN_DETAIL,
+            )
         for field in PRIVATE_TEXT_FIELDS:
             if field in payload_values and payload_values[field] is not None:
                 raise HTTPException(

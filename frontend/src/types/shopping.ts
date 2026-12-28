@@ -299,6 +299,7 @@ export interface ItemBatchRecord {
   isAccessible?: boolean;
   canManage?: boolean;
   notes?: string | null;
+  isNotesMasked?: boolean;
   isOnSale: boolean;
 }
 

@@ -8,8 +8,19 @@ import {
   fetchAdminCountdowns,
   updateAdminCountdown,
   deleteAdminCountdown,
+  type AdminCountdownUpdatePayload,
+  type AdminHabitUpdatePayload,
 } from '@/api/adminHabitsGoalsApi';
 import { fetchSystemUsers, type SystemUserItem } from '@/api/adminApi';
+import { useConfirm } from '@/context/ConfirmContext';
+import { extractErrorMessage } from '@/utils/errorUtils';
+import { formatAdminSingleDeleteLabel } from '../common/adminGridUtils';
+import {
+  buildAdminCountdownUpdatePayload,
+  buildAdminHabitUpdatePayload,
+  matchesAdminCountdownSearch,
+  matchesAdminHabitSearch,
+} from './adminHabitsGoalsUtils';
 import type {
   HabitsGoalsSubTab,
   EnrichedAdminHabitItem,
@@ -19,6 +30,7 @@ import type {
 
 export const useAdminHabitsGoalsLogic = () => {
   const queryClient = useQueryClient();
+  const { confirm } = useConfirm();
   const [subTab, setSubTab] = useState<HabitsGoalsSubTab>('habits');
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -85,14 +97,7 @@ export const useAdminHabitsGoalsLogic = () => {
     return enrichedHabits.filter((h) => {
       if (h.draftTipo !== 'A') return false;
       if (selectedUserId !== null && h.user_id !== selectedUserId) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
-        const matchesTitle = (h.draftTitle || h.titolo).toLowerCase().includes(q);
-        const matchesUser = (h.username || '').toLowerCase().includes(q);
-        const matchesId = String(h.id) === q;
-        if (!matchesTitle && !matchesUser && !matchesId) return false;
-      }
-      return true;
+      return matchesAdminHabitSearch(h, searchQuery);
     });
   }, [enrichedHabits, selectedUserId, searchQuery]);
 
@@ -100,28 +105,14 @@ export const useAdminHabitsGoalsLogic = () => {
     return enrichedHabits.filter((h) => {
       if (h.draftTipo !== 'R') return false;
       if (selectedUserId !== null && h.user_id !== selectedUserId) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
-        const matchesTitle = (h.draftTitle || h.titolo).toLowerCase().includes(q);
-        const matchesUser = (h.username || '').toLowerCase().includes(q);
-        const matchesId = String(h.id) === q;
-        if (!matchesTitle && !matchesUser && !matchesId) return false;
-      }
-      return true;
+      return matchesAdminHabitSearch(h, searchQuery);
     });
   }, [enrichedHabits, selectedUserId, searchQuery]);
 
   const filteredCountdowns = useMemo(() => {
     return enrichedCountdowns.filter((c) => {
       if (selectedUserId !== null && c.user_id !== selectedUserId) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
-        const matchesTitle = (c.draftTitle || c.title).toLowerCase().includes(q);
-        const matchesUser = (c.username || '').toLowerCase().includes(q);
-        const matchesId = String(c.id) === q;
-        if (!matchesTitle && !matchesUser && !matchesId) return false;
-      }
-      return true;
+      return matchesAdminCountdownSearch(c, searchQuery);
     });
   }, [enrichedCountdowns, selectedUserId, searchQuery]);
 
@@ -143,6 +134,8 @@ export const useAdminHabitsGoalsLogic = () => {
   // 4. GESTIONE BOZZE HABIT
   const handleHabitDraftChange = useCallback(
     (id: number, field: 'title' | 'tipo' | 'target' | 'rrule', value: unknown) => {
+      const original = rawHabits.find((h) => h.id === id);
+      if (original?.is_text_masked && field === 'title') return;
       setHabitDrafts((prev) => {
         const current = prev[id] || {};
         return {
@@ -154,7 +147,7 @@ export const useAdminHabitsGoalsLogic = () => {
         };
       });
     },
-    []
+    [rawHabits]
   );
 
   const handleCancelHabitDraft = useCallback((id: number) => {
@@ -173,6 +166,8 @@ export const useAdminHabitsGoalsLogic = () => {
   // 5. GESTIONE BOZZE COUNTDOWN
   const handleCountdownDraftChange = useCallback(
     (id: number, field: 'title' | 'targetDate' | 'status', value: unknown) => {
+      const original = rawCountdowns.find((c) => c.id === id);
+      if (original?.is_text_masked && field === 'title') return;
       setCountdownDrafts((prev) => {
         const current = prev[id] || {};
         return {
@@ -184,7 +179,7 @@ export const useAdminHabitsGoalsLogic = () => {
         };
       });
     },
-    []
+    [rawCountdowns]
   );
 
   const handleCancelCountdownDraft = useCallback((id: number) => {
@@ -204,51 +199,38 @@ export const useAdminHabitsGoalsLogic = () => {
   const updateHabitMutation = useMutation({
     mutationFn: async ({
       id,
-      titolo,
-      tipo,
-      target,
-      rrule,
+      payload,
     }: {
       id: number;
-      titolo?: string;
-      tipo?: 'A' | 'R';
-      target?: number;
-      rrule?: string | null;
-    }) => {
-      return await updateAdminHabit(id, { titolo, tipo, target, rrule });
-    },
+      payload: AdminHabitUpdatePayload;
+    }) => updateAdminHabit(id, payload),
     onSuccess: (updated) => {
       const label = updated.tipo === 'R' ? 'Routine' : 'Abitudine';
       setMessage({
         type: 'success',
-        text: `${label} #${updated.id} "${updated.titolo}" aggiornata con successo.`,
+        text: updated.is_text_masked
+          ? `${label} #${updated.id} aggiornata con successo.`
+          : `${label} #${updated.id} "${updated.titolo}" aggiornata con successo.`,
       });
       handleCancelHabitDraft(updated.id);
       queryClient.invalidateQueries({ queryKey: ['admin', 'habits'] });
       queryClient.invalidateQueries({ queryKey: ['habits'] });
     },
     onError: (err: unknown) => {
-      const detail = err instanceof Error ? err.message : 'Errore nel salvataggio.';
-      setMessage({ type: 'error', text: `Impossibile aggiornare: ${detail}` });
+      setMessage({ type: 'error', text: extractErrorMessage(err, 'Impossibile aggiornare.') });
     },
   });
 
   const deleteHabitMutation = useMutation({
-    mutationFn: async (id: number) => {
-      return await deleteAdminHabit(id);
-    },
+    mutationFn: async (id: number) => deleteAdminHabit(id),
     onSuccess: (_, id) => {
-      setMessage({
-        type: 'success',
-        text: `Elemento #${id} eliminato con successo.`,
-      });
+      setMessage({ type: 'success', text: `Elemento #${id} eliminato con successo.` });
       handleCancelHabitDraft(id);
       queryClient.invalidateQueries({ queryKey: ['admin', 'habits'] });
       queryClient.invalidateQueries({ queryKey: ['habits'] });
     },
     onError: (err: unknown) => {
-      const detail = err instanceof Error ? err.message : 'Errore nell\'eliminazione.';
-      setMessage({ type: 'error', text: `Impossibile eliminare: ${detail}` });
+      setMessage({ type: 'error', text: extractErrorMessage(err, "Impossibile eliminare.") });
     },
   });
 
@@ -256,40 +238,29 @@ export const useAdminHabitsGoalsLogic = () => {
   const updateCountdownMutation = useMutation({
     mutationFn: async ({
       id,
-      title,
-      targetDate,
-      status,
+      payload,
     }: {
       id: number;
-      title?: string;
-      targetDate?: string;
-      status?: 'active' | 'closed';
-    }) => {
-      return await updateAdminCountdown(id, {
-        title,
-        target_date: targetDate,
-        status,
-      });
-    },
+      payload: AdminCountdownUpdatePayload;
+    }) => updateAdminCountdown(id, payload),
     onSuccess: (updated) => {
       setMessage({
         type: 'success',
-        text: `Conto alla rovescia #${updated.id} "${updated.title}" aggiornato con successo.`,
+        text: updated.is_text_masked
+          ? `Conto alla rovescia #${updated.id} aggiornato con successo.`
+          : `Conto alla rovescia #${updated.id} "${updated.title}" aggiornato con successo.`,
       });
       handleCancelCountdownDraft(updated.id);
       queryClient.invalidateQueries({ queryKey: ['admin', 'countdowns'] });
       queryClient.invalidateQueries({ queryKey: ['countdowns'] });
     },
     onError: (err: unknown) => {
-      const detail = err instanceof Error ? err.message : 'Errore nel salvataggio.';
-      setMessage({ type: 'error', text: `Impossibile aggiornare: ${detail}` });
+      setMessage({ type: 'error', text: extractErrorMessage(err, 'Impossibile aggiornare.') });
     },
   });
 
   const deleteCountdownMutation = useMutation({
-    mutationFn: async (id: number) => {
-      return await deleteAdminCountdown(id);
-    },
+    mutationFn: async (id: number) => deleteAdminCountdown(id),
     onSuccess: (_, id) => {
       setMessage({
         type: 'success',
@@ -300,8 +271,7 @@ export const useAdminHabitsGoalsLogic = () => {
       queryClient.invalidateQueries({ queryKey: ['countdowns'] });
     },
     onError: (err: unknown) => {
-      const detail = err instanceof Error ? err.message : 'Errore nell\'eliminazione.';
-      setMessage({ type: 'error', text: `Impossibile eliminare: ${detail}` });
+      setMessage({ type: 'error', text: extractErrorMessage(err, "Impossibile eliminare.") });
     },
   });
 
@@ -309,43 +279,61 @@ export const useAdminHabitsGoalsLogic = () => {
     (item: EnrichedAdminHabitItem) => {
       updateHabitMutation.mutate({
         id: item.id,
-        titolo: item.draftTitle?.trim() || item.titolo,
-        tipo: item.draftTipo || item.tipo,
-        target: item.draftTarget !== undefined ? item.draftTarget : item.target,
-        rrule: item.draftRrule !== undefined ? item.draftRrule : item.rrule,
+        payload: buildAdminHabitUpdatePayload(item),
       });
     },
     [updateHabitMutation]
   );
 
   const handleDeleteHabit = useCallback(
-    (id: number, title: string) => {
-      if (window.confirm(`Sei sicuro di voler eliminare definitivamente "${title}"?`)) {
-        deleteHabitMutation.mutate(id);
-      }
+    (item: EnrichedAdminHabitItem) => {
+      const entity = item.tipo === 'R' ? 'la routine' : "l'abitudine";
+      const label = formatAdminSingleDeleteLabel({
+        entitySingular: entity,
+        id: item.id,
+        title: item.titolo,
+        username: item.username || `User #${item.user_id}`,
+        isTextMasked: item.is_text_masked,
+      });
+      confirm({
+        title: item.tipo === 'R' ? 'Elimina routine' : 'Elimina abitudine',
+        message: `Sei sicuro di voler eliminare definitivamente ${label}?`,
+        confirmText: 'Elimina',
+        isDestructive: true,
+        onConfirm: () => deleteHabitMutation.mutate(item.id),
+      });
     },
-    [deleteHabitMutation]
+    [confirm, deleteHabitMutation]
   );
 
   const handleSaveCountdown = useCallback(
     (item: EnrichedAdminCountdownItem) => {
       updateCountdownMutation.mutate({
         id: item.id,
-        title: item.draftTitle?.trim() || item.title,
-        targetDate: item.draftTargetDate || item.target_date,
-        status: item.draftStatus || item.status,
+        payload: buildAdminCountdownUpdatePayload(item),
       });
     },
     [updateCountdownMutation]
   );
 
   const handleDeleteCountdown = useCallback(
-    (id: number, title: string) => {
-      if (window.confirm(`Sei sicuro di voler eliminare definitivamente il countdown "${title}"?`)) {
-        deleteCountdownMutation.mutate(id);
-      }
+    (item: EnrichedAdminCountdownItem) => {
+      const label = formatAdminSingleDeleteLabel({
+        entitySingular: 'il countdown',
+        id: item.id,
+        title: item.title,
+        username: item.username || `User #${item.user_id}`,
+        isTextMasked: item.is_text_masked,
+      });
+      confirm({
+        title: 'Elimina traguardo / countdown',
+        message: `Sei sicuro di voler eliminare definitivamente ${label}?`,
+        confirmText: 'Elimina',
+        isDestructive: true,
+        onConfirm: () => deleteCountdownMutation.mutate(item.id),
+      });
     },
-    [deleteCountdownMutation]
+    [confirm, deleteCountdownMutation]
   );
 
   const isSaving =

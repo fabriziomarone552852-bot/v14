@@ -1,5 +1,6 @@
 // src/components/admin/habits_goals/AdminCountdownsTable.tsx
 import React from 'react';
+import { Lock } from 'lucide-react';
 import type { EnrichedAdminCountdownItem } from './types';
 import { CheckIcon, CloseIcon, TrashIcon } from '@/components/shared/utils/Icons';
 
@@ -9,7 +10,7 @@ interface AdminCountdownsTableProps {
   onDraftChange: (id: number, field: 'title' | 'targetDate' | 'status', val: unknown) => void;
   onCancelDraft: (id: number) => void;
   onSave: (item: EnrichedAdminCountdownItem) => void;
-  onDelete: (id: number, title: string) => void;
+  onDelete: (item: EnrichedAdminCountdownItem) => void;
   disabled?: boolean;
 }
 
@@ -90,16 +91,26 @@ export const AdminCountdownsTable: React.FC<AdminCountdownsTableProps> = ({
                     </span>
                   </td>
 
-                  {/* 3. Titolo */}
+                  {/* 3. Titolo (Sola lettura *** per altri utenti) */}
                   <td className="py-2 px-3">
-                    <input
-                      type="text"
-                      value={currentTitle}
-                      disabled={disabled}
-                      onChange={(e) => onDraftChange(item.id, 'title', e.target.value)}
-                      placeholder="Titolo evento o traguardo..."
-                      className="w-full px-2.5 py-1.5 text-xs font-bold text-slate-800 border border-slate-200 rounded-xl bg-white/95 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition"
-                    />
+                    {item.is_text_masked ? (
+                      <div
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-100/80 text-slate-500 font-mono text-xs select-none"
+                        title="Titolo privato protetto: non visibile e non modificabile"
+                      >
+                        <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="font-bold">***</span>
+                      </div>
+                    ) : (
+                      <input
+                        type="text"
+                        value={currentTitle}
+                        disabled={disabled}
+                        onChange={(e) => onDraftChange(item.id, 'title', e.target.value)}
+                        placeholder="Titolo evento o traguardo..."
+                        className="w-full px-2.5 py-1.5 text-xs font-bold text-slate-800 border border-slate-200 rounded-xl bg-white/95 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition"
+                      />
+                    )}
                   </td>
 
                   {/* 4. Data Obiettivo */}
@@ -139,7 +150,7 @@ export const AdminCountdownsTable: React.FC<AdminCountdownsTableProps> = ({
                         <>
                           <button
                             type="button"
-                            disabled={disabled || !currentTitle.trim()}
+                            disabled={disabled || (!item.is_text_masked && !currentTitle.trim())}
                             onClick={() => onSave(item)}
                             className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-2xs transition cursor-pointer flex items-center gap-1"
                             title="Salva modifiche"
@@ -161,7 +172,7 @@ export const AdminCountdownsTable: React.FC<AdminCountdownsTableProps> = ({
                         <button
                           type="button"
                           disabled={disabled}
-                          onClick={() => onDelete(item.id, currentTitle)}
+                          onClick={() => onDelete(item)}
                           className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
                           title="Elimina definitivamente"
                         >

@@ -11,6 +11,18 @@ from sqlalchemy.orm import Session, selectinload
 from backend.core import deps
 from backend.core.sequence_sync import sync_all_table_sequences
 from backend.domains.admin import service
+from backend.domains.admin.admin_habits_countdowns_service import (
+    list_admin_countdowns_masked,
+    list_admin_habits_masked,
+    update_admin_countdown_masked,
+    update_admin_habit_masked,
+)
+from backend.domains.admin.admin_media_privacy_service import (
+    list_admin_media_lists_masked,
+    list_admin_media_quotes_masked,
+    update_admin_media_list_masked,
+    update_admin_media_quote_masked,
+)
 from backend.domains.admin.data_grid_events_service import (
     EventSortBy,
     bulk_delete_admin_events,
@@ -346,9 +358,20 @@ def transfer_group_ownership(
     current_user: User = Depends(deps.require_superuser),
 ):
     """Trasferisce la proprietà di un gruppo spesa orfano ad un nuovo utente attivo."""
-    group = db.query(ShoppingGroup).filter(ShoppingGroup.id == payload.group_id).first()
+    group = (
+        db.query(ShoppingGroup)
+        .options(selectinload(ShoppingGroup.owner))
+        .filter(ShoppingGroup.id == payload.group_id, ShoppingGroup.deleted_at.is_(None))
+        .first()
+    )
     if not group:
         raise HTTPException(status_code=404, detail="Gruppo spesa non trovato")
+
+    if group.owner is not None and group.owner.deleted_at is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Puoi trasferire la proprietà solo di gruppi spesa orfani (proprietario disattivato).",
+        )
 
     new_owner = db.query(User).filter(User.id == payload.new_owner_id, User.deleted_at.is_(None)).first()
     if not new_owner:
@@ -679,6 +702,7 @@ class AdminHabitItem(BaseModel):
     rrule: Optional[str] = None
     target: int = 1
     logs_count: int = 0
+    is_text_masked: bool = False
 
     class Config:
         from_attributes = True
@@ -700,6 +724,7 @@ class AdminCountdownItem(BaseModel):
     status: str
     created_at: datetime
     closed_at: Optional[datetime] = None
+    is_text_masked: bool = False
 
     class Config:
         from_attributes = True
@@ -736,6 +761,7 @@ class AdminMediaListItem(BaseModel):
     items_count: int = 0
     created_at: datetime
     updated_at: Optional[datetime] = None
+    is_text_masked: bool = False
 
     class Config:
         from_attributes = True
@@ -756,6 +782,7 @@ class AdminMediaQuoteItem(BaseModel):
     quote_text: str
     created_at: datetime
     updated_at: Optional[datetime] = None
+    is_text_masked: bool = False
 
     class Config:
         from_attributes = True
@@ -1111,37 +1138,15 @@ def delete_admin_broadcast(
 
 @router.get("/habits", response_model=List[AdminHabitItem])
 def list_admin_habits(
+    q: Optional[str] = Query(None, max_length=200),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
-    """Restituisce tutte le abitudini e routine degli utenti per la sanatoria."""
-    habits = (
-        db.query(Habit)
-        .options(selectinload(Habit.user), selectinload(Habit.periods))
-        .order_by(Habit.titolo.asc())
-        .all()
-    )
-    log_counts = dict(
-        db.query(HabitLog.habit_id, func.count(HabitLog.id))
-        .group_by(HabitLog.habit_id)
-        .all()
-    )
-    results: List[AdminHabitItem] = []
-    for h in habits:
-        target = h.periods[0].target if h.periods else 1
-        results.append(
-            AdminHabitItem(
-                id=h.id,
-                user_id=h.user_id,
-                username=h.user.username if h.user else f"User #{h.user_id}",
-                titolo=h.titolo,
-                tipo=h.tipo,
-                rrule=h.rrule,
-                target=target,
-                logs_count=log_counts.get(h.id, 0),
-            )
-        )
-    return results
+    """Restituisce tutte le abitudini e routine mascherando i titoli altrui con '***'."""
+    return [
+        AdminHabitItem(**row)
+        for row in list_admin_habits_masked(db, viewer_user_id=current_user.id, q=q)
+    ]
 
 
 @router.patch("/habits/{habit_id}", response_model=AdminHabitItem)
@@ -1151,40 +1156,14 @@ def update_admin_habit(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
-    """Permette all'admin di correggere titolo, tipo o parametri di un'abitudine o routine."""
-    habit = db.query(Habit).options(selectinload(Habit.user), selectinload(Habit.periods)).filter(Habit.id == habit_id).first()
-    if not habit:
-        raise HTTPException(status_code=404, detail="Abitudine/Routine non trovata")
-
-    update_data = payload.model_dump(exclude_unset=True)
-    if "titolo" in update_data and update_data["titolo"] is not None:
-        habit.titolo = update_data["titolo"].strip()
-    if "tipo" in update_data and update_data["tipo"] is not None:
-        habit.tipo = update_data["tipo"]
-    if "rrule" in update_data:
-        habit.rrule = update_data["rrule"]
-    if "target" in update_data and update_data["target"] is not None:
-        if habit.periods:
-            habit.periods[0].target = update_data["target"]
-        else:
-            p = HabitPeriod(habit_id=habit.id, data_inizio=datetime.now(timezone.utc).date(), target=update_data["target"])
-            db.add(p)
-
-    db.commit()
-    db.refresh(habit)
-
-    logs_count = db.query(func.count(HabitLog.id)).filter(HabitLog.habit_id == habit.id).scalar() or 0
-    target = habit.periods[0].target if habit.periods else 1
-
+    """Aggiorna un'abitudine o routine da Admin (titoli altrui protetti con 403)."""
     return AdminHabitItem(
-        id=habit.id,
-        user_id=habit.user_id,
-        username=habit.user.username if habit.user else f"User #{habit.user_id}",
-        titolo=habit.titolo,
-        tipo=habit.tipo,
-        rrule=habit.rrule,
-        target=target,
-        logs_count=logs_count,
+        **update_admin_habit_masked(
+            db,
+            habit_id=habit_id,
+            payload=payload,
+            viewer_user_id=current_user.id,
+        )
     )
 
 
@@ -1209,28 +1188,14 @@ def delete_admin_habit(
 
 @router.get("/countdowns", response_model=List[AdminCountdownItem])
 def list_admin_countdowns(
+    q: Optional[str] = Query(None, max_length=200),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
-    """Restituisce tutti i conti alla rovescia / traguardi per la sanatoria."""
-    countdowns = (
-        db.query(Countdown)
-        .options(selectinload(Countdown.user))
-        .order_by(Countdown.target_date.asc())
-        .all()
-    )
+    """Restituisce tutti i countdown mascherando i titoli altrui con '***'."""
     return [
-        AdminCountdownItem(
-            id=c.id,
-            user_id=c.user_id,
-            username=c.user.username if c.user else f"User #{c.user_id}",
-            title=c.title,
-            target_date=c.target_date,
-            status=c.status,
-            created_at=c.created_at,
-            closed_at=c.closed_at,
-        )
-        for c in countdowns
+        AdminCountdownItem(**row)
+        for row in list_admin_countdowns_masked(db, viewer_user_id=current_user.id, q=q)
     ]
 
 
@@ -1241,36 +1206,14 @@ def update_admin_countdown(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
-    """Permette all'admin di correggere titolo, data o stato di un countdown."""
-    cd = db.query(Countdown).options(selectinload(Countdown.user)).filter(Countdown.id == countdown_id).first()
-    if not cd:
-        raise HTTPException(status_code=404, detail="Countdown non trovato")
-
-    update_data = payload.model_dump(exclude_unset=True)
-    if "title" in update_data and update_data["title"] is not None:
-        cd.title = update_data["title"].strip()
-    if "target_date" in update_data and update_data["target_date"] is not None:
-        cd.target_date = update_data["target_date"]
-    if "status" in update_data and update_data["status"] is not None:
-        cd.status = update_data["status"]
-        if cd.status == "closed" and not cd.closed_at:
-            cd.closed_at = datetime.now(timezone.utc)
-        elif cd.status == "active":
-            cd.closed_at = None
-
-    cd.updated_at = datetime.now(timezone.utc)
-    db.commit()
-    db.refresh(cd)
-
+    """Aggiorna un countdown da Admin (titoli altrui protetti con 403)."""
     return AdminCountdownItem(
-        id=cd.id,
-        user_id=cd.user_id,
-        username=cd.user.username if cd.user else f"User #{cd.user_id}",
-        title=cd.title,
-        target_date=cd.target_date,
-        status=cd.status,
-        created_at=cd.created_at,
-        closed_at=cd.closed_at,
+        **update_admin_countdown_masked(
+            db,
+            countdown_id=countdown_id,
+            payload=payload,
+            viewer_user_id=current_user.id,
+        )
     )
 
 
@@ -1385,39 +1328,15 @@ def delete_admin_media_platform(
 
 @router.get("/media/lists", response_model=List[AdminMediaListItem])
 def list_admin_media_lists(
+    q: Optional[str] = Query(None, max_length=200),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
-    """Restituisce tutte le liste multimediali create dagli utenti con conteggio elementi."""
-    lists = (
-        db.query(MediaList)
-        .options(selectinload(MediaList.user))
-        .order_by(MediaList.name.asc())
-        .all()
-    )
-
-    items_counts = dict(
-        db.query(MediaListItem.list_id, func.count(MediaListItem.id))
-        .group_by(MediaListItem.list_id)
-        .all()
-    )
-
-    results: List[AdminMediaListItem] = []
-    for ml in lists:
-        results.append(
-            AdminMediaListItem(
-                id=ml.id,
-                user_id=ml.user_id,
-                username=ml.user.username if ml.user else f"User #{ml.user_id}",
-                name=ml.name,
-                description=ml.description,
-                visibility=ml.visibility,
-                items_count=items_counts.get(ml.id, 0),
-                created_at=ml.created_at,
-                updated_at=ml.updated_at,
-            )
-        )
-    return results
+    """Restituisce le liste media mascherando con '***' nome e descrizione delle liste private altrui."""
+    return [
+        AdminMediaListItem(**row)
+        for row in list_admin_media_lists_masked(db, viewer_user_id=current_user.id, q=q)
+    ]
 
 
 @router.patch("/media/lists/{list_id}", response_model=AdminMediaListItem)
@@ -1427,40 +1346,14 @@ def update_admin_media_list(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
-    """Permette all'admin di correggere titolo, descrizione o visibilità di una lista multimediale."""
-    ml = (
-        db.query(MediaList)
-        .options(selectinload(MediaList.user))
-        .filter(MediaList.id == list_id)
-        .first()
-    )
-    if not ml:
-        raise HTTPException(status_code=404, detail="Lista multimediale non trovata")
-
-    update_data = payload.model_dump(exclude_unset=True)
-    if "name" in update_data and update_data["name"] is not None:
-        ml.name = update_data["name"].strip()
-    if "description" in update_data:
-        ml.description = update_data["description"].strip() if update_data["description"] else None
-    if "visibility" in update_data and update_data["visibility"] is not None:
-        ml.visibility = update_data["visibility"]
-
-    ml.updated_at = datetime.now(timezone.utc)
-    db.commit()
-    db.refresh(ml)
-
-    items_count = db.query(func.count(MediaListItem.id)).filter(MediaListItem.list_id == ml.id).scalar() or 0
-
+    """Aggiorna una lista media da Admin (liste private altrui protette con 403)."""
     return AdminMediaListItem(
-        id=ml.id,
-        user_id=ml.user_id,
-        username=ml.user.username if ml.user else f"User #{ml.user_id}",
-        name=ml.name,
-        description=ml.description,
-        visibility=ml.visibility,
-        items_count=items_count,
-        created_at=ml.created_at,
-        updated_at=ml.updated_at,
+        **update_admin_media_list_masked(
+            db,
+            list_id=list_id,
+            payload=payload,
+            viewer_user_id=current_user.id,
+        )
     )
 
 
@@ -1482,67 +1375,15 @@ def delete_admin_media_list(
 
 @router.get("/media/quotes", response_model=List[AdminMediaQuoteItem])
 def list_admin_media_quotes(
+    q: Optional[str] = Query(None, max_length=200),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
-    """Restituisce tutte le citazioni di serie TV e film per la correzione di refusi."""
-    tv_quotes = (
-        db.query(TVQuote)
-        .options(
-            selectinload(TVQuote.user),
-            selectinload(TVQuote.tmdb_episode).selectinload(TMDBEpisode.series),
-        )
-        .order_by(TVQuote.created_at.desc())
-        .all()
-    )
-
-    movie_quotes = (
-        db.query(MovieQuote)
-        .options(
-            selectinload(MovieQuote.user),
-            selectinload(MovieQuote.tmdb_movie),
-        )
-        .order_by(MovieQuote.created_at.desc())
-        .all()
-    )
-
-    results: List[AdminMediaQuoteItem] = []
-    for tq in tv_quotes:
-        ep = tq.tmdb_episode
-        s_title = ep.series.title if ep and ep.series else "Serie TV"
-        ep_label = f"S{ep.season_number:02d}E{ep.episode_number:02d}" if ep else ""
-        full_title = f"{s_title} ({ep_label})" if ep_label else s_title
-        results.append(
-            AdminMediaQuoteItem(
-                id=tq.id,
-                user_id=tq.user_id,
-                username=tq.user.username if tq.user else f"User #{tq.user_id}",
-                media_type="tv",
-                media_title=full_title,
-                quote_text=tq.quote_text,
-                created_at=tq.created_at,
-                updated_at=tq.updated_at,
-            )
-        )
-
-    for mq in movie_quotes:
-        m = mq.tmdb_movie
-        m_title = m.title if m else f"Film #{mq.movie_tmdb_id}"
-        results.append(
-            AdminMediaQuoteItem(
-                id=mq.id,
-                user_id=mq.user_id,
-                username=mq.user.username if mq.user else f"User #{mq.user_id}",
-                media_type="movie",
-                media_title=m_title,
-                quote_text=mq.quote_text,
-                created_at=mq.created_at,
-                updated_at=mq.updated_at,
-            )
-        )
-
-    results.sort(key=lambda x: x.created_at, reverse=True)
-    return results
+    """Restituisce le citazioni TV/Film mascherando con '***' il testo delle citazioni altrui."""
+    return [
+        AdminMediaQuoteItem(**row)
+        for row in list_admin_media_quotes_masked(db, viewer_user_id=current_user.id, q=q)
+    ]
 
 
 @router.patch("/media/quotes/{media_type}/{quote_id}", response_model=AdminMediaQuoteItem)
@@ -1553,68 +1394,16 @@ def update_admin_media_quote(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
-    """Permette all'admin di correggere il testo di una citazione di serie TV o film."""
-    if media_type == "tv":
-        tq = (
-            db.query(TVQuote)
-            .options(
-                selectinload(TVQuote.user),
-                selectinload(TVQuote.tmdb_episode).selectinload(TMDBEpisode.series),
-            )
-            .filter(TVQuote.id == quote_id)
-            .first()
+    """Aggiorna una citazione TV/Film da Admin (citazioni altrui protette con 403)."""
+    return AdminMediaQuoteItem(
+        **update_admin_media_quote_masked(
+            db,
+            media_type=media_type,
+            quote_id=quote_id,
+            payload=payload,
+            viewer_user_id=current_user.id,
         )
-        if not tq:
-            raise HTTPException(status_code=404, detail="Citazione TV non trovata")
-        tq.quote_text = payload.quote_text.strip()
-        tq.updated_at = datetime.now(timezone.utc)
-        db.commit()
-        db.refresh(tq)
-
-        ep = tq.tmdb_episode
-        s_title = ep.series.title if ep and ep.series else "Serie TV"
-        ep_label = f"S{ep.season_number:02d}E{ep.episode_number:02d}" if ep else ""
-        return AdminMediaQuoteItem(
-            id=tq.id,
-            user_id=tq.user_id,
-            username=tq.user.username if tq.user else f"User #{tq.user_id}",
-            media_type="tv",
-            media_title=f"{s_title} ({ep_label})" if ep_label else s_title,
-            quote_text=tq.quote_text,
-            created_at=tq.created_at,
-            updated_at=tq.updated_at,
-        )
-
-    elif media_type == "movie":
-        mq = (
-            db.query(MovieQuote)
-            .options(
-                selectinload(MovieQuote.user),
-                selectinload(MovieQuote.tmdb_movie),
-            )
-            .filter(MovieQuote.id == quote_id)
-            .first()
-        )
-        if not mq:
-            raise HTTPException(status_code=404, detail="Citazione Film non trovata")
-        mq.quote_text = payload.quote_text.strip()
-        mq.updated_at = datetime.now(timezone.utc)
-        db.commit()
-        db.refresh(mq)
-
-        m = mq.tmdb_movie
-        return AdminMediaQuoteItem(
-            id=mq.id,
-            user_id=mq.user_id,
-            username=mq.user.username if mq.user else f"User #{mq.user_id}",
-            media_type="movie",
-            media_title=m.title if m else f"Film #{mq.movie_tmdb_id}",
-            quote_text=mq.quote_text,
-            created_at=mq.created_at,
-            updated_at=mq.updated_at,
-        )
-    else:
-        raise HTTPException(status_code=400, detail="media_type deve essere 'tv' o 'movie'")
+    )
 
 
 @router.delete("/media/quotes/{media_type}/{quote_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -289,7 +289,8 @@ def test_pg17_unshared_users_anonymization_anti_inference_and_admin_views() -> N
         assert client.get(f"/shopping/items/{dana_item['id']}/inventory-batches", headers=h_gaia).status_code == 404
         assert client.get(f"/analytics/shopping/items/{dana_item['id']}/price-history", headers=h_gaia).status_code == 403
 
-        # 5) Admin (`fap_distro`): anonimizzato fuori da `admin_view`, completo in `admin_view=true`
+        # 5) Admin (`fap_distro`): anonimizzato fuori da `admin_view`; in `admin_view=true` (Blocco 4B)
+        #    vede date/id/lista per manutenzione ma le note personali altrui sono mascherate `***` e protette (403)
         fap_user_view = client.get(f"/shopping/inventory-batches/paged?product_id={prod_id}", headers=h_fap).json()["items"][0]
         assert fap_user_view["purchase_date"] == expected_month and fap_user_view["id"] < 0 and fap_user_view["notes"] is None
 
@@ -297,6 +298,22 @@ def test_pg17_unshared_users_anonymization_anti_inference_and_admin_views() -> N
             f"/shopping/inventory-batches/paged?product_id={prod_id}&admin_view=true", headers=h_fap
         ).json()["items"][0]
         assert fap_admin_view["id"] == real_batch_id and fap_admin_view["purchase_date"] == exact_day
-        assert fap_admin_view["notes"] == secret_note and fap_admin_view["list_name"] == dana_list_name
+        assert fap_admin_view["notes"] == "***" and fap_admin_view["is_notes_masked"] is True
+        assert fap_admin_view["list_name"] == dana_list_name
+        assert (
+            client.get(
+                f"/shopping/inventory-batches/paged?admin_view=true&search={secret_note}",
+                headers=h_fap,
+            ).json()["items"]
+            == []
+        )
+        assert (
+            client.patch(
+                f"/shopping/inventory-batches/{real_batch_id}?admin_view=true",
+                json={"notes": "***"},
+                headers=h_fap,
+            ).status_code
+            == 403
+        )
     finally:
         cleanup_b2_artifacts()

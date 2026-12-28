@@ -10,6 +10,7 @@ export interface AdminHabitItem {
   rrule?: string | null;
   target: number;
   logs_count: number;
+  is_text_masked?: boolean;
 }
 
 export interface AdminHabitUpdatePayload {
@@ -28,6 +29,7 @@ export interface AdminCountdownItem {
   status: 'active' | 'closed';
   created_at: string;
   closed_at?: string | null;
+  is_text_masked?: boolean;
 }
 
 export interface AdminCountdownUpdatePayload {

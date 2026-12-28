@@ -117,6 +117,7 @@ export interface RawBatchApiItem {
   created_by_user_id?: number | null;
   purchased_by_user_id?: number | null;
   notes?: string | null;
+  is_notes_masked?: boolean;
   is_seed?: boolean | null;
   is_own?: boolean;
   is_accessible?: boolean;
@@ -147,6 +148,7 @@ export function normalizeBatchRecord(b: RawBatchApiItem): ItemBatchRecord {
     createdByUserId: b.created_by_user_id ?? null,
     purchasedByUserId: b.purchased_by_user_id ?? null,
     notes: b.notes ?? null,
+    isNotesMasked: Boolean(b.is_notes_masked),
     isSeed: b.is_seed ?? (b.id > 0 && b.id <= 41),
     isOwn,
     isAccessible,

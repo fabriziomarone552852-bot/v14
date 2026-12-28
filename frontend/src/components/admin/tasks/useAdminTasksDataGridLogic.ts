@@ -24,6 +24,7 @@ import {
   formatAdminBulkDeleteMessage,
   formatAdminSingleDeleteLabel,
   sanitizeAdminTaskUpdatePayload,
+  summarizeSelectedOtherUsers,
 } from '../common/adminGridUtils';
 import { useAdminGridDrafts } from '../common/useAdminGridDrafts';
 import { useAdminGridSelection } from '../common/useAdminGridSelection';
@@ -242,6 +243,7 @@ export function useAdminTasksDataGridLogic() {
   const handleBulkDeleteSelected = useCallback(() => {
     if (selection.selectedCount === 0) return;
     const idsToDelete = [...selection.selectedIds];
+    const { otherUsersCount, otherUsersBreakdown } = summarizeSelectedOtherUsers(tasks, idsToDelete);
     confirm({
       title: `Elimina ${idsToDelete.length} attività selezionate`,
       message: formatAdminBulkDeleteMessage({
@@ -249,6 +251,8 @@ export function useAdminTasksDataGridLogic() {
         selectedCount: idsToDelete.length,
         loadedCount: tasks.length,
         filteredCount: filteredSummary.count,
+        otherUsersCount,
+        otherUsersBreakdown,
       }),
       confirmText: `Elimina (${idsToDelete.length})`,
       isDestructive: true,
@@ -271,7 +275,7 @@ export function useAdminTasksDataGridLogic() {
         }
       },
     });
-  }, [confirm, draftOps, filteredSummary.count, invalidateTasksGrid, selection, tasks.length]);
+  }, [confirm, draftOps, filteredSummary.count, invalidateTasksGrid, selection, tasks]);
 
   const loadAllData = useCallback(async () => {
     setMessage(null);

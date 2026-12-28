@@ -99,8 +99,10 @@ describe('PERF-007 Admin Grids — Privacy, Payload Sanitization & Transparency'
 
     expect(html).toContain('***');
     expect(html).toContain('Date incoerenti');
+    expect(html).toContain('dana.darc');
     expect(html).not.toContain('placeholder="Titolo impegno..."');
     expect(html).not.toContain('placeholder="Luogo..."');
+    expect(html).not.toContain('<option value="2">fap_distro</option>');
   });
 
   it('renders own unmasked event and task rows with editable title and location inputs', () => {
@@ -175,25 +177,26 @@ describe('PERF-007 Admin Grids — Privacy, Payload Sanitization & Transparency'
     );
     expect(tkHtml).toContain('***');
     expect(tkHtml).toContain('Scaduto &gt;60gg');
+    expect(tkHtml).toContain('dana.darc');
     expect(tkHtml).not.toContain('placeholder="Titolo attività..."');
     expect(tkHtml).not.toContain('placeholder="Luogo..."');
+    expect(tkHtml).not.toContain('<option value="2">fap_distro</option>');
   });
 
-  it('strips titolo/descrizione/luogo when sanitizing masked rows so *** can never be sent', () => {
+  it('strips titolo/descrizione/luogo AND user_id when sanitizing masked rows so *** or hijack can never be sent', () => {
     const evPayload = sanitizeAdminEventUpdatePayload(
       {
         titolo: '***',
         descrizione: '***',
         luogo: '***',
         data_inizio: '2026-12-29T09:00:00Z',
-        user_id: 4,
-        username: 'dana.darc',
+        user_id: 2,
+        username: 'fap_distro',
       },
       true
     );
     expect(evPayload).toEqual({
       data_inizio: '2026-12-29T09:00:00Z',
-      user_id: 4,
     });
 
     const tkPayload = sanitizeAdminTaskUpdatePayload(
@@ -201,6 +204,7 @@ describe('PERF-007 Admin Grids — Privacy, Payload Sanitization & Transparency'
         titolo: '***',
         descrizione: '***',
         luogo: '***',
+        user_id: 2,
         priorita: 'Bassa',
         fatto: true,
       },
@@ -211,12 +215,12 @@ describe('PERF-007 Admin Grids — Privacy, Payload Sanitization & Transparency'
       fatto: true,
     });
 
-    // Unmasked own row keeps private text fields
+    // Unmasked own row keeps private text fields and user_id
     const ownPayload = sanitizeAdminEventUpdatePayload(
-      { titolo: 'Titolo Reale', luogo: 'Casa' },
+      { titolo: 'Titolo Reale', luogo: 'Casa', user_id: 4 },
       false
     );
-    expect(ownPayload).toEqual({ titolo: 'Titolo Reale', luogo: 'Casa' });
+    expect(ownPayload).toEqual({ titolo: 'Titolo Reale', luogo: 'Casa', user_id: 4 });
   });
 
   it('formats explicit selection, pagination and no-false-zero feedback stats', () => {
@@ -318,6 +322,11 @@ describe('PERF-007 Offline Outbox Replay — 403 rejection on masked admin PATCH
       method: 'PATCH',
       data: { titolo: '***', luogo: '***' },
     });
+    await useOutboxStore.getState().enqueue({
+      url: '/admin/events/42',
+      method: 'PATCH',
+      data: { user_id: 2 },
+    });
 
     const forbiddenErr = Object.assign(new Error('Forbidden'), {
       isAxiosError: true,
@@ -336,12 +345,13 @@ describe('PERF-007 Offline Outbox Replay — 403 rejection on masked admin PATCH
 
     try {
       const result = await processOutboxQueue();
-      expect(result.processed).toBe(2);
+      expect(result.processed).toBe(3);
       expect(result.succeeded).toBe(0);
-      expect(result.failed).toBe(2);
+      expect(result.failed).toBe(3);
       expect(useOutboxStore.getState().items).toHaveLength(0);
-      expect(rejections).toHaveLength(2);
+      expect(rejections).toHaveLength(3);
       expect(rejections[0].status).toBe(403);
+      expect(rejections[2].status).toBe(403);
       expect(rejections[0].message).toContain('altri utenti');
     } finally {
       fakeWindow.removeEventListener('offline-sync-rejected', listener);

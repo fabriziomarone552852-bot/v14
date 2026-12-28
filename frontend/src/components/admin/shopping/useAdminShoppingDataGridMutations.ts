@@ -1,6 +1,33 @@
 // src/components/admin/shopping/useAdminShoppingDataGridMutations.ts
 import { useCallback, useMemo, useState } from 'react';
-import type { ItemBatchRecord, ShoppingSupplierOption } from '@/types/shopping';
+import type {
+  InventoryBatchCreatePayload,
+  ItemBatchRecord,
+  ShoppingSupplierOption,
+} from '@/types/shopping';
+
+export function isAdminShoppingBatchNotesProtected(batch: ItemBatchRecord): boolean {
+  return Boolean(batch.isNotesMasked || batch.isAccessible === false);
+}
+
+export function buildAdminShoppingBatchUpdatePayload(
+  effective: ItemBatchRecord
+): Partial<InventoryBatchCreatePayload> {
+  const payload: Partial<InventoryBatchCreatePayload> = {
+    purchasePrice: effective.purchasePrice,
+    purchaseDate: effective.purchaseDate,
+    quantity: effective.quantityPurchased,
+    supplierId: effective.supplierId,
+    isOnSale: effective.isOnSale,
+    productName: effective.productName ?? undefined,
+    productId: effective.productId ?? undefined,
+    brandId: effective.brandId ?? undefined,
+  };
+  if (!isAdminShoppingBatchNotesProtected(effective)) {
+    payload.notes = effective.notes ?? undefined;
+  }
+  return payload;
+}
 import {
   deleteInventoryBatch,
   updateInventoryBatch,
@@ -60,13 +87,17 @@ export const useAdminShoppingDataGridMutations = ({
 
   const handleCellChange = useCallback(
     (batchId: number, field: keyof ItemBatchRecord, value: unknown) => {
+      const original = batches.find((b) => b.id === batchId);
+      if (field === 'notes' && original && isAdminShoppingBatchNotesProtected(original)) {
+        return;
+      }
       setDrafts((prev) => {
         const rowDraft = prev[batchId] ? { ...prev[batchId] } : {};
         (rowDraft as Record<string, unknown>)[field] = value;
         return { ...prev, [batchId]: rowDraft };
       });
     },
-    []
+    [batches]
   );
 
   const handleRevertRow = useCallback((batchId: number) => {
@@ -98,23 +129,15 @@ export const useAdminShoppingDataGridMutations = ({
         effective = { ...effective, supplierId: newSupplier.id, supplierName: newSupplier.name };
       }
 
+      const notesProtected = isAdminShoppingBatchNotesProtected(effective);
+
       await updateInventoryBatch(
         batchId,
-        {
-          purchasePrice: effective.purchasePrice,
-          purchaseDate: effective.purchaseDate,
-          quantity: effective.quantityPurchased,
-          supplierId: effective.supplierId,
-          isOnSale: effective.isOnSale,
-          productName: effective.productName ?? undefined,
-          productId: effective.productId ?? undefined,
-          brandId: effective.brandId ?? undefined,
-          notes: effective.notes ?? undefined,
-        },
+        buildAdminShoppingBatchUpdatePayload(effective),
         { adminView: true }
       );
 
-      if (effective.productId && effective.brandId) {
+      if (!notesProtected && effective.productId && effective.brandId) {
         try {
           await saveProductBrandPreference({
             productId: effective.productId,

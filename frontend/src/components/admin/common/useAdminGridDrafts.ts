@@ -1,7 +1,7 @@
 // src/components/admin/common/useAdminGridDrafts.ts
 import { useCallback, useMemo, useState } from 'react';
 import { extractErrorMessage } from '@/utils/errorUtils';
-import { isAdminPrivateTextField } from './adminGridUtils';
+import { isAdminLockedMaskedField } from './adminGridUtils';
 
 export interface AdminGridRowBase {
   id: number;
@@ -56,7 +56,7 @@ export function useAdminGridDrafts<TItem extends AdminGridRowBase, TPayload exte
   const handleCellChange = useCallback(
     (id: number, field: keyof TItem, value: unknown) => {
       const original = items.find((item) => item.id === id);
-      if (original?.is_text_masked && isAdminPrivateTextField(String(field))) {
+      if (original?.is_text_masked && isAdminLockedMaskedField(String(field))) {
         return;
       }
       setDrafts((prev) => {

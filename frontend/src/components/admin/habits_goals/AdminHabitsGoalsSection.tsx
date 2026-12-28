@@ -53,7 +53,7 @@ export const AdminHabitsGoalsSection: React.FC = () => {
             </h3>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Console per correggere refusi nei titoli, ricalibrare gli obiettivi o modificare date e stati di abitudini, routine e conti alla rovescia di qualsiasi utente.
+            Console per gestire tipo, obiettivi, date e stati di abitudini, routine e conti alla rovescia. I titoli degli altri utenti sono protetti come <span className="font-mono font-bold">***</span> in sola lettura.
           </p>
         </div>
       </div>
@@ -131,7 +131,7 @@ export const AdminHabitsGoalsSection: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cerca per titolo o ID..."
+              placeholder="Cerca nei tuoi titoli, utente o ID..."
               className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-sky-500 transition"
             />
             <SearchIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />

@@ -61,7 +61,7 @@ export const AdminShoppingDataGridSection: React.FC = () => {
             </h3>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Console tabellare desktop per correggere in linea date, prodotti, brand, negozi, prezzi e quantità senza dover ricorrere a pgAdmin.
+            Console tabellare desktop per correggere in linea date, prodotti, brand, negozi, prezzi e quantità. Le note personali degli acquisti altrui sono protette come <span className="font-mono font-bold">***</span> in sola lettura.
           </p>
         </div>
       </div>

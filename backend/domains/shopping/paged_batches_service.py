@@ -181,14 +181,15 @@ def list_paged_batches(
 
     if search and search.strip():
         pattern = f"%{search.strip().lower()}%"
-        private_gate = literal(True) if admin_view else is_acc_expr.is_(True)
+        list_gate = literal(True) if admin_view else is_acc_expr.is_(True)
         filters.append(
             or_(
                 func.lower(eff_prod_name).like(pattern),
                 func.lower(func.coalesce(eff_brand_name, literal(""))).like(pattern),
                 func.lower(func.coalesce(sup.name_normalized, literal(""))).like(pattern),
-                and_(private_gate, func.lower(func.coalesce(ShoppingListItem.notes, literal(""))).like(pattern)),
-                and_(private_gate, func.lower(func.coalesce(ShoppingList.name, literal(""))).like(pattern)),
+                # Anti-deduzione note personali: anche in admin_view si cerca solo nelle note accessibili fuori Admin
+                and_(is_acc_expr.is_(True), func.lower(func.coalesce(ShoppingListItem.notes, literal(""))).like(pattern)),
+                and_(list_gate, func.lower(func.coalesce(ShoppingList.name, literal(""))).like(pattern)),
             )
         )
 

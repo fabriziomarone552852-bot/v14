@@ -34,6 +34,68 @@ from backend.domains.shopping.models.lists import ShoppingList, ShoppingListItem
 from backend.domains.users.models import User
 
 
+def is_batch_accessible_outside_admin(
+    db: Session,
+    db_batch: InventoryBatch,
+    current_user: User,
+) -> bool:
+    """Ritorna True solo se l'utente ha già diritto di accesso a questo acquisto fuori dall'Admin."""
+    if (
+        db_batch.created_by_user_id == current_user.id
+        or db_batch.purchased_by_user_id == current_user.id
+    ):
+        return True
+
+    if db_batch.list_item_id:
+        raw_item = (
+            db.query(ShoppingListItem)
+            .filter(ShoppingListItem.id == db_batch.list_item_id)
+            .first()
+        )
+        if raw_item and raw_item.shopping_list_id:
+            acc_list = repo.get_list_accessible(db, raw_item.shopping_list_id, current_user.id)
+            if acc_list:
+                return True
+    return False
+
+
+def assert_admin_batch_privacy_mutation_allowed(
+    db: Session,
+    db_batch: InventoryBatch,
+    current_user: User,
+    update_data: dict,
+    *,
+    admin_view: bool = False,
+) -> None:
+    """In vista Admin impedisce di modificare note personali o cambiare proprietario/lista di acquisti altrui."""
+    if not admin_view:
+        return
+    if is_batch_accessible_outside_admin(db, db_batch, current_user):
+        return
+
+    if "notes" in update_data:
+        raise HTTPException(
+            status_code=403,
+            detail="Non puoi modificare le note personali di acquisti altrui.",
+        )
+    if (
+        "purchased_by_user_id" in update_data
+        and update_data["purchased_by_user_id"] != db_batch.purchased_by_user_id
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Non puoi cambiare il proprietario di un acquisto altrui.",
+        )
+    if "shopping_list_id" in update_data:
+        current_item = repo.get_item(db, db_batch.list_item_id) if db_batch.list_item_id else None
+        current_list_id = current_item.shopping_list_id if current_item else None
+        if update_data["shopping_list_id"] != current_list_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Non puoi spostare un acquisto altrui su un'altra lista.",
+            )
+
+
 def assert_can_manage_batch(
     db: Session,
     db_batch: InventoryBatch,

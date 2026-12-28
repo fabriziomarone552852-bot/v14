@@ -19,6 +19,7 @@ from backend.domains.admin.data_grid_cursor import (
     resolve_rome_date_bounds,
 )
 from backend.domains.admin.data_grid_privacy import (
+    CROSS_USER_CATEGORY_FORBIDDEN_DETAIL,
     MASKED_TEXT,
     assert_private_text_mutation_allowed,
     can_viewer_read_owner_text,
@@ -30,7 +31,9 @@ from backend.domains.admin.data_grid_schemas import (
     AdminTasksPageResponse,
     AdminTaskUpdate,
 )
-from backend.domains.categories.models import UserCategory
+from backend.domains.categories.models import CategoryGenre, UserCategory
+from backend.domains.notifications import repository as notif_repo
+from backend.domains.tasks import repository as tasks_repo
 from backend.domains.tasks.models import Task
 from backend.domains.users.models import User
 
@@ -314,7 +317,10 @@ def update_admin_task_record(
         viewer_user_id=viewer_user_id,
         fields_set=set(payload.model_fields_set),
         payload_values=payload.model_dump(exclude_unset=True),
+        payload_user_id=payload.user_id,
     )
+
+    old_scadenza = t.data_scadenza
 
     if was_readable_before:
         if "titolo" in payload.model_fields_set and payload.titolo is not None:
@@ -329,6 +335,17 @@ def update_admin_task_record(
             t.descrizione = payload.descrizione
         if "luogo" in payload.model_fields_set:
             t.luogo = payload.luogo
+        if "user_id" in payload.model_fields_set and payload.user_id is not None:
+            target_user = db.query(User).filter(User.id == payload.user_id).first()
+            if not target_user:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Utente assegnatario non trovato",
+                )
+            if payload.user_id != t.user_id:
+                t.user_id = payload.user_id
+                if t.user_category_id is not None and "user_category_id" not in payload.model_fields_set:
+                    t.user_category_id = None
 
     if "data_start" in payload.model_fields_set and payload.data_start is not None:
         t.data_start = payload.data_start
@@ -342,14 +359,6 @@ def update_admin_task_record(
             t.data_fatto = datetime.now(timezone.utc)
         elif not payload.fatto:
             t.data_fatto = None
-    if "user_id" in payload.model_fields_set and payload.user_id is not None:
-        target_user = db.query(User).filter(User.id == payload.user_id).first()
-        if not target_user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Utente assegnatario non trovato",
-            )
-        t.user_id = payload.user_id
     if "user_category_id" in payload.model_fields_set:
         if payload.user_category_id is None or payload.user_category_id == 0:
             t.user_category_id = None
@@ -364,7 +373,20 @@ def update_admin_task_record(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Categoria non trovata",
                 )
+            if cat.user_id != t.user_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=CROSS_USER_CATEGORY_FORBIDDEN_DETAIL,
+                )
+            if cat.genre not in (CategoryGenre.TASKS, CategoryGenre.COMMON):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="La categoria selezionata non è utilizzabile per le attività.",
+                )
             t.user_category_id = payload.user_category_id
+
+    if t.data_scadenza != old_scadenza:
+        notif_repo.clear_reminder_dispatches(db, "task", t.id)
 
     db.commit()
     refreshed = (
@@ -380,12 +402,34 @@ def update_admin_task_record(
     )
 
 
+def _delete_tasks_with_side_effects(db: Session, tasks: List[Task]) -> None:
+    """Elimina una o più attività con parità totale rispetto a `tasks/service.delete_task`:
+    - pulisce `ReminderDispatch` di ogni task e dell'intero sottoalbero di sottotask;
+    - elimina in ordine bottom-up senza doppie cancellazioni se padre e figlio sono nella stessa selezione.
+    """
+    all_subtree_ids_ordered: List[int] = []
+    seen_ids: set[int] = set()
+    for t in tasks:
+        for tid in reversed(tasks_repo.get_subtree_ids(db, t.id)):
+            if tid not in seen_ids:
+                seen_ids.add(tid)
+                all_subtree_ids_ordered.append(tid)
+
+    for tid in all_subtree_ids_ordered:
+        notif_repo.clear_reminder_dispatches(db, "task", tid)
+
+    for tid in all_subtree_ids_ordered:
+        obj = db.query(Task).filter(Task.id == tid).first()
+        if obj is not None:
+            db.delete(obj)
+    db.commit()
+
+
 def delete_admin_task_record(db: Session, *, task_id: int) -> None:
     t = db.query(Task).filter(Task.id == task_id).first()
     if not t:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attività non trovata")
-    db.delete(t)
-    db.commit()
+    _delete_tasks_with_side_effects(db, [t])
 
 
 def bulk_delete_admin_tasks(db: Session, *, ids: List[int]) -> AdminBulkDeleteResponse:
@@ -393,7 +437,6 @@ def bulk_delete_admin_tasks(db: Session, *, ids: List[int]) -> AdminBulkDeleteRe
     rows = db.query(Task).filter(Task.id.in_(unique_ids)).all()
     found_ids = {t.id for t in rows}
     missing_ids = [item_id for item_id in unique_ids if item_id not in found_ids]
-    for t in rows:
-        db.delete(t)
-    db.commit()
+    if rows:
+        _delete_tasks_with_side_effects(db, rows)
     return AdminBulkDeleteResponse(deleted_count=len(rows), missing_ids=missing_ids)

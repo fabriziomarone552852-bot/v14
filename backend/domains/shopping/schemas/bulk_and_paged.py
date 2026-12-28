@@ -59,6 +59,7 @@ class PagedBatchItemResponse(ORMBaseModel):
     is_accessible: bool = False
     can_manage: bool = False
     notes: Optional[str] = None
+    is_notes_masked: bool = False
     is_on_sale: bool = False
 
 

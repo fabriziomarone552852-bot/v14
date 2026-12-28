@@ -74,27 +74,46 @@ export const AdminEventsDataGridRow: React.FC<AdminEventsDataGridRowProps> = mem
           </span>
         </td>
 
-        {/* 2. Utente Assegnatario */}
+        {/* 2. Utente Assegnatario (Sola lettura per altri utenti) */}
         <td className="py-2 px-2 min-w-[130px] w-36">
-          <select
-            value={event.user_id}
-            disabled={disabled}
-            onChange={(e) => {
-              const newUid = Number(e.target.value);
-              const matchedUser = users.find((u) => u.id === newUid);
-              onCellChange(event.id, 'user_id', newUid);
-              if (matchedUser) {
-                onCellChange(event.id, 'username', matchedUser.username);
-              }
-            }}
-            className="w-full px-2 py-1 text-xs font-semibold border border-slate-200 rounded-lg bg-white/90 outline-none focus:border-violet-500 cursor-pointer"
-          >
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.username}
-              </option>
-            ))}
-          </select>
+          {isMasked ? (
+            <div
+              className="flex items-center gap-1.5 px-2 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-100/80 text-slate-600 select-none"
+              title="Proprietario in sola lettura: il cambio utente non è consentito su elementi altrui"
+            >
+              <Lock className="w-3 h-3 text-slate-400 shrink-0" />
+              <span className="truncate">{event.username}</span>
+            </div>
+          ) : (
+            <select
+              value={event.user_id}
+              disabled={disabled}
+              onChange={(e) => {
+                const newUid = Number(e.target.value);
+                const matchedUser = users.find((u) => u.id === newUid);
+                onCellChange(event.id, 'user_id', newUid);
+                if (matchedUser) {
+                  onCellChange(event.id, 'username', matchedUser.username);
+                }
+                if (event.user_category_id) {
+                  const catBelongsToNew = categories.some(
+                    (c) => c.id === event.user_category_id && c.user_id === newUid
+                  );
+                  if (!catBelongsToNew) {
+                    onCellChange(event.id, 'user_category_id', null);
+                    onCellChange(event.id, 'category_name', null);
+                  }
+                }
+              }}
+              className="w-full px-2 py-1 text-xs font-semibold border border-slate-200 rounded-lg bg-white/90 outline-none focus:border-violet-500 cursor-pointer"
+            >
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.username}
+                </option>
+              ))}
+            </select>
+          )}
         </td>
 
         {/* 3. Titolo Impegno (Sola lettura *** per altri utenti) */}
@@ -183,7 +202,7 @@ export const AdminEventsDataGridRow: React.FC<AdminEventsDataGridRowProps> = mem
           >
             <option value={0}>- Nessuna Categoria -</option>
             {categories
-              .filter((c) => c.genre === 2 || c.genre === 3)
+              .filter((c) => c.user_id === event.user_id && (c.genre === 2 || c.genre === 3))
               .map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.category_name} ({c.username || 'Sistema'})

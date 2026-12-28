@@ -3,9 +3,20 @@ import type { AdminEventItem, AdminEventUpdatePayload } from '@/api/adminEventsA
 import type { AdminTaskItem, AdminTaskUpdatePayload } from '@/api/adminTasksApi';
 
 export const ADMIN_PRIVATE_TEXT_FIELDS = new Set<string>(['titolo', 'descrizione', 'luogo']);
+export const ADMIN_MASKED_LOCKED_FIELDS = new Set<string>([
+  'titolo',
+  'descrizione',
+  'luogo',
+  'user_id',
+  'username',
+]);
 
 export function isAdminPrivateTextField(field: string): boolean {
   return ADMIN_PRIVATE_TEXT_FIELDS.has(field);
+}
+
+export function isAdminLockedMaskedField(field: string): boolean {
+  return ADMIN_MASKED_LOCKED_FIELDS.has(field);
 }
 
 export function toInputDateTime(isoStr?: string | null): string {
@@ -25,6 +36,7 @@ export function sanitizeAdminEventUpdatePayload(
     if ('titolo' in draft && draft.titolo !== undefined) payload.titolo = draft.titolo;
     if ('descrizione' in draft) payload.descrizione = draft.descrizione ?? null;
     if ('luogo' in draft) payload.luogo = draft.luogo ?? null;
+    if ('user_id' in draft && draft.user_id !== undefined) payload.user_id = draft.user_id;
   }
   if ('data_inizio' in draft && draft.data_inizio !== undefined) payload.data_inizio = draft.data_inizio;
   if ('data_fine' in draft) payload.data_fine = draft.data_fine ?? null;
@@ -34,7 +46,6 @@ export function sanitizeAdminEventUpdatePayload(
   if ('user_category_id' in draft) {
     payload.user_category_id = draft.user_category_id === null ? 0 : draft.user_category_id;
   }
-  if ('user_id' in draft && draft.user_id !== undefined) payload.user_id = draft.user_id;
   if ('rrule' in draft) payload.rrule = draft.rrule ?? null;
   return payload;
 }
@@ -48,6 +59,7 @@ export function sanitizeAdminTaskUpdatePayload(
     if ('titolo' in draft && draft.titolo !== undefined) payload.titolo = draft.titolo;
     if ('descrizione' in draft) payload.descrizione = draft.descrizione ?? null;
     if ('luogo' in draft) payload.luogo = draft.luogo ?? null;
+    if ('user_id' in draft && draft.user_id !== undefined) payload.user_id = draft.user_id;
   }
   if ('data_start' in draft && draft.data_start !== undefined) payload.data_start = draft.data_start;
   if ('data_scadenza' in draft) payload.data_scadenza = draft.data_scadenza ?? null;
@@ -56,7 +68,6 @@ export function sanitizeAdminTaskUpdatePayload(
   if ('user_category_id' in draft) {
     payload.user_category_id = draft.user_category_id === null ? 0 : draft.user_category_id;
   }
-  if ('user_id' in draft && draft.user_id !== undefined) payload.user_id = draft.user_id;
   return payload;
 }
 
@@ -73,18 +84,74 @@ export function formatAdminAnomalyLabel(code: string): string {
   }
 }
 
+export interface AdminOwnerCountBreakdown {
+  username: string;
+  count: number;
+}
+
+export function summarizeSelectedOtherUsers<
+  T extends { id: number; user_id: number; username: string; is_text_masked?: boolean },
+>(
+  items: T[],
+  selectedIds: number[]
+): { otherUsersCount: number; otherUsersBreakdown: AdminOwnerCountBreakdown[] } {
+  const selectedSet = new Set(selectedIds);
+  const byUser = new Map<string, number>();
+  let otherUsersCount = 0;
+
+  for (const item of items) {
+    if (!selectedSet.has(item.id)) continue;
+    if (!item.is_text_masked) continue;
+    otherUsersCount += 1;
+    const ownerLabel = item.username?.trim() || `User #${item.user_id}`;
+    byUser.set(ownerLabel, (byUser.get(ownerLabel) ?? 0) + 1);
+  }
+
+  const otherUsersBreakdown = Array.from(byUser.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([username, count]) => ({ username, count }));
+
+  return { otherUsersCount, otherUsersBreakdown };
+}
+
 export function formatAdminBulkDeleteMessage(params: {
   entityPlural: string;
   selectedCount: number;
   loadedCount: number;
   filteredCount: number;
+  otherUsersCount?: number;
+  otherUsersBreakdown?: AdminOwnerCountBreakdown[];
 }): string {
-  const { entityPlural, selectedCount, loadedCount, filteredCount } = params;
-  return (
+  const {
+    entityPlural,
+    selectedCount,
+    loadedCount,
+    filteredCount,
+    otherUsersCount,
+    otherUsersBreakdown,
+  } = params;
+
+  const base =
     `Stai per eliminare definitivamente ${selectedCount} ${entityPlural} selezionati ` +
     `(tra i ${loadedCount} caricati nella pagina su ${filteredCount} totali filtrati). ` +
-    `Le righe non caricate non verranno toccate.`
-  );
+    `Le righe non caricate non verranno toccate.`;
+
+  if (otherUsersCount && otherUsersCount > 0) {
+    const details = (otherUsersBreakdown ?? [])
+      .map((entry) => `${entry.username}: ${entry.count}`)
+      .join(', ');
+    const ownershipLine =
+      otherUsersCount === 1
+        ? `Attenzione: 1 elemento appartiene a un altro utente (${details}).`
+        : `Attenzione: ${otherUsersCount} elementi appartengono ad altri utenti (${details}).`;
+    return `${base} ${ownershipLine}`;
+  }
+
+  if (otherUsersCount === 0) {
+    return `${base} Tutti gli elementi selezionati appartengono al tuo account.`;
+  }
+
+  return base;
 }
 
 export function formatAdminSingleDeleteLabel(params: {

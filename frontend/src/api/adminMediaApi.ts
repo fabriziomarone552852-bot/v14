@@ -23,6 +23,7 @@ export interface AdminMediaListItem {
   items_count: number;
   created_at: string;
   updated_at?: string | null;
+  is_text_masked?: boolean;
 }
 
 export interface AdminMediaListUpdatePayload {
@@ -40,6 +41,7 @@ export interface AdminMediaQuoteItem {
   quote_text: string;
   created_at: string;
   updated_at?: string | null;
+  is_text_masked?: boolean;
 }
 
 export interface AdminMediaQuoteUpdatePayload {

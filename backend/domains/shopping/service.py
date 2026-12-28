@@ -1513,7 +1513,10 @@ def update_inventory_batch(
     *,
     admin_view: bool = False,
 ) -> InventoryBatch:
-    from backend.domains.shopping.batch_privacy_service import assert_can_manage_batch
+    from backend.domains.shopping.batch_privacy_service import (
+        assert_admin_batch_privacy_mutation_allowed,
+        assert_can_manage_batch,
+    )
 
     db_batch = repo.get_batch(db, batch_id, current_user.id)
     if not db_batch:
@@ -1528,6 +1531,13 @@ def update_inventory_batch(
     )
 
     update_data = batch_in.model_dump(exclude_unset=True)
+    assert_admin_batch_privacy_mutation_allowed(
+        db,
+        db_batch,
+        current_user,
+        update_data,
+        admin_view=admin_view,
+    )
 
     if "supplier_id" in update_data and update_data["supplier_id"] is not None:
         if not repo.get_supplier(db, update_data["supplier_id"]):

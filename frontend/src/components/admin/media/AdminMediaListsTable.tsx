@@ -1,5 +1,6 @@
 // src/components/admin/media/AdminMediaListsTable.tsx
 import React from 'react';
+import { Lock } from 'lucide-react';
 import type { EnrichedAdminMediaListItem } from './types';
 import { CheckIcon, CloseIcon, TrashIcon } from '@/components/shared/utils/Icons';
 
@@ -9,7 +10,7 @@ interface AdminMediaListsTableProps {
   onDraftChange: (id: number, field: 'name' | 'description' | 'visibility', val: string) => void;
   onCancelDraft: (id: number) => void;
   onSave: (item: EnrichedAdminMediaListItem) => void;
-  onDelete: (id: number, name: string) => void;
+  onDelete: (item: EnrichedAdminMediaListItem) => void;
   disabled?: boolean;
 }
 
@@ -77,48 +78,76 @@ export const AdminMediaListsTable: React.FC<AdminMediaListsTableProps> = ({
                     </span>
                   </td>
 
-                  {/* Nome Lista */}
+                  {/* Nome Lista (Sola lettura *** per liste private altrui) */}
                   <td className="py-2 px-3">
-                    <input
-                      type="text"
-                      value={currentName}
-                      disabled={disabled}
-                      onChange={(e) => onDraftChange(item.id, 'name', e.target.value)}
-                      placeholder="Nome lista..."
-                      className="w-full px-2.5 py-1.5 text-xs font-bold text-slate-800 border border-slate-200 rounded-xl bg-white/95 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition"
-                    />
+                    {item.is_text_masked ? (
+                      <div
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-100/80 text-slate-500 font-mono text-xs select-none"
+                        title="Lista privata altrui: nome non visibile e non modificabile"
+                      >
+                        <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="font-bold">***</span>
+                      </div>
+                    ) : (
+                      <input
+                        type="text"
+                        value={currentName}
+                        disabled={disabled}
+                        onChange={(e) => onDraftChange(item.id, 'name', e.target.value)}
+                        placeholder="Nome lista..."
+                        className="w-full px-2.5 py-1.5 text-xs font-bold text-slate-800 border border-slate-200 rounded-xl bg-white/95 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition"
+                      />
+                    )}
                   </td>
 
-                  {/* Descrizione */}
+                  {/* Descrizione (Sola lettura *** per liste private altrui) */}
                   <td className="py-2 px-3">
-                    <input
-                      type="text"
-                      value={currentDesc}
-                      disabled={disabled}
-                      onChange={(e) => onDraftChange(item.id, 'description', e.target.value)}
-                      placeholder="Descrizione opzionale..."
-                      className="w-full px-2.5 py-1.5 text-xs text-slate-700 border border-slate-200 rounded-xl bg-white/95 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition"
-                    />
+                    {item.is_text_masked ? (
+                      <div
+                        className="px-2.5 py-1.5 text-xs font-mono rounded-xl border border-slate-200 bg-slate-100/80 text-slate-400 select-none"
+                        title="Descrizione privata protetta"
+                      >
+                        {item.description ? '🔒 ***' : '—'}
+                      </div>
+                    ) : (
+                      <input
+                        type="text"
+                        value={currentDesc}
+                        disabled={disabled}
+                        onChange={(e) => onDraftChange(item.id, 'description', e.target.value)}
+                        placeholder="Descrizione opzionale..."
+                        className="w-full px-2.5 py-1.5 text-xs text-slate-700 border border-slate-200 rounded-xl bg-white/95 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition"
+                      />
+                    )}
                   </td>
 
-                  {/* Visibilità */}
+                  {/* Visibilità (Bloccata su liste private altrui) */}
                   <td className="py-2 px-3 text-center">
-                    <select
-                      value={currentVis}
-                      disabled={disabled}
-                      onChange={(e) => onDraftChange(item.id, 'visibility', e.target.value)}
-                      className={`px-2 py-1 text-xs font-bold rounded-xl border outline-none cursor-pointer ${
-                        currentVis === 'public'
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                          : currentVis === 'friends_only'
-                          ? 'bg-sky-50 text-sky-800 border-sky-200'
-                          : 'bg-slate-100 text-slate-700 border-slate-200'
-                      }`}
-                    >
-                      <option value="private">🔒 Privata</option>
-                      <option value="friends_only">👥 Amici</option>
-                      <option value="public">🌍 Pubblica</option>
-                    </select>
+                    {item.is_text_masked ? (
+                      <span
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-xl border bg-slate-100 text-slate-600 border-slate-200 select-none"
+                        title="Visibilità bloccata su liste private altrui"
+                      >
+                        🔒 Privata
+                      </span>
+                    ) : (
+                      <select
+                        value={currentVis}
+                        disabled={disabled}
+                        onChange={(e) => onDraftChange(item.id, 'visibility', e.target.value)}
+                        className={`px-2 py-1 text-xs font-bold rounded-xl border outline-none cursor-pointer ${
+                          currentVis === 'public'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : currentVis === 'friends_only'
+                            ? 'bg-sky-50 text-sky-800 border-sky-200'
+                            : 'bg-slate-100 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        <option value="private">🔒 Privata</option>
+                        <option value="friends_only">👥 Amici</option>
+                        <option value="public">🌍 Pubblica</option>
+                      </select>
+                    )}
                   </td>
 
                   {/* Elementi in lista */}
@@ -161,7 +190,7 @@ export const AdminMediaListsTable: React.FC<AdminMediaListsTableProps> = ({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => onDelete(item.id, item.name)}
+                          onClick={() => onDelete(item)}
                           disabled={disabled}
                           title="Elimina lista e contenuti"
                           className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40 transition"

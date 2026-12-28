@@ -494,26 +494,42 @@ def test_privacy_asterisks_never_persisted_single_multi_move_and_v15_9_18_client
     assert r_v18_partial.status_code == 200
     assert r_v18_partial.json()["titolo"] == "***"
 
-    # 4. Move / Spostamento: date shift + user_id reassignment (owner_alice -> other_bob)
-    r_move_ev = client.patch(
-        "/admin/events/2",
-        json={"user_id": 30, "data_inizio": "2026-12-22T08:00:00Z"},
-    )
-    assert r_move_ev.status_code == 200
-    assert r_move_ev.json()["user_id"] == 30
-    assert r_move_ev.json()["titolo"] == "***"
+    # 4. Blocco 4B: ownership change (user_id) on other user's items MUST be rejected with 403
+    for bad_owner_id in (10, 30):
+        r_hijack_ev = client.patch(
+            "/admin/events/2",
+            json={"user_id": bad_owner_id, "data_inizio": "2026-12-22T08:00:00Z"},
+        )
+        assert r_hijack_ev.status_code == 403
+        assert "SEGRETO_VISITA_CARDIOLOGICA_991" not in r_hijack_ev.text
 
-    r_move_tk = client.patch(
-        "/admin/tasks/12",
-        json={"user_id": 30, "data_scadenza": "2026-12-29T18:00:00Z", "fatto": True},
+        r_hijack_tk = client.patch(
+            "/admin/tasks/12",
+            json={"user_id": bad_owner_id, "data_scadenza": "2026-12-29T18:00:00Z", "fatto": True},
+        )
+        assert r_hijack_tk.status_code == 403
+        assert "SEGRETO_TASK_FISCO_664" not in r_hijack_tk.text
+
+    # Non-text / non-owner metadata edit still succeeds with 200 and preserves masking
+    r_meta_ev = client.patch(
+        "/admin/events/2",
+        json={"data_inizio": "2026-12-22T08:00:00Z"},
     )
-    assert r_move_tk.status_code == 200
-    assert r_move_tk.json()["user_id"] == 30
-    assert r_move_tk.json()["fatto"] is True
-    assert r_move_tk.json()["titolo"] == "***"
+    assert r_meta_ev.status_code == 200
+    assert r_meta_ev.json()["user_id"] == 20
+    assert r_meta_ev.json()["titolo"] == "***"
+
+    r_meta_tk = client.patch(
+        "/admin/tasks/12",
+        json={"data_scadenza": "2026-12-29T18:00:00Z", "fatto": True},
+    )
+    assert r_meta_tk.status_code == 200
+    assert r_meta_tk.json()["user_id"] == 20
+    assert r_meta_tk.json()["fatto"] is True
+    assert r_meta_tk.json()["titolo"] == "***"
 
     # 5. Reassign with '***' in same payload -> 403, no partial write
-    r_move_bad = client.patch("/admin/events/2", json={"user_id": 20, "titolo": "***"})
+    r_move_bad = client.patch("/admin/events/2", json={"user_id": 30, "titolo": "***"})
     assert r_move_bad.status_code == 403
 
     # 6. Multi-row sequence: own event text edit succeeds while other user's text edit is rejected
@@ -521,20 +537,20 @@ def test_privacy_asterisks_never_persisted_single_multi_move_and_v15_9_18_client
     assert r_own_edit.status_code == 200
     assert r_own_edit.json()["titolo"] == "Mio Impegno Aggiornato"
 
-    # 7. Verify DB directly: ZERO '***' stored anywhere in events or tasks, real texts 100% preserved!
+    # 7. Verify DB directly: ZERO '***' stored anywhere in events or tasks, owners & real texts 100% preserved!
     db = Session()
     try:
         ev2 = db.query(Event).filter(Event.id == 2).first()
         assert ev2.titolo == "SEGRETO_VISITA_CARDIOLOGICA_991"
         assert ev2.descrizione == "DESCRIZIONE_CONFIDENZIALE_882"
         assert ev2.luogo == "LUOGO_CLINICA_PRIVATA_773"
-        assert ev2.user_id == 30
+        assert ev2.user_id == 20
 
         tk12 = db.query(Task).filter(Task.id == 12).first()
         assert tk12.titolo == "SEGRETO_TASK_FISCO_664"
         assert tk12.descrizione == "NOTE_TASK_RISERVATE_555"
         assert tk12.luogo == "LUOGO_UFFICIO_SEGRETO_446"
-        assert tk12.user_id == 30
+        assert tk12.user_id == 20
 
         all_ev_texts = [
             v

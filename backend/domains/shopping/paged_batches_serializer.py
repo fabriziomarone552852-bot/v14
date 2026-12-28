@@ -114,6 +114,9 @@ def serialize_paged_batch_rows(
         if full_access:
             list_active = r[18] is None
             item_active = r[24] is None
+            raw_notes = r[27]
+            mask_notes = bool(admin_view and not is_acc)
+            display_notes = ("***" if raw_notes else None) if mask_notes else raw_notes
             items.append(
                 PagedBatchItemResponse(
                     id=bid_val,
@@ -138,7 +141,8 @@ def serialize_paged_batch_rows(
                     is_own=is_own,
                     is_accessible=is_acc,
                     can_manage=can_manage,
-                    notes=r[27],
+                    notes=display_notes,
+                    is_notes_masked=mask_notes,
                     is_on_sale=bool(r[28]),
                 )
             )
@@ -168,6 +172,7 @@ def serialize_paged_batch_rows(
                     is_accessible=False,
                     can_manage=False,
                     notes=None,
+                    is_notes_masked=False,
                     is_on_sale=bool(r[28]),
                 )
             )

@@ -18,6 +18,7 @@ from backend.domains.admin.data_grid_cursor import (
     resolve_rome_date_bounds,
 )
 from backend.domains.admin.data_grid_privacy import (
+    CROSS_USER_CATEGORY_FORBIDDEN_DETAIL,
     MASKED_TEXT,
     assert_private_text_mutation_allowed,
     can_viewer_read_owner_text,
@@ -29,8 +30,12 @@ from backend.domains.admin.data_grid_schemas import (
     AdminEventsPageResponse,
     AdminEventUpdate,
 )
-from backend.domains.categories.models import UserCategory
+from backend.domains.categories.models import CategoryGenre, UserCategory
 from backend.domains.events.models import Event
+from backend.domains.google_calendar.service import delete_event_from_google
+from backend.domains.notifications import repository as notif_repo
+from backend.domains.tasks import repository as tasks_repo
+from backend.domains.tasks.models import Task
 from backend.domains.users.models import User
 
 EventSortBy = Literal["data_inizio", "titolo", "username", "category_name"]
@@ -278,7 +283,12 @@ def update_admin_event_record(
         viewer_user_id=viewer_user_id,
         fields_set=set(payload.model_fields_set),
         payload_values=payload.model_dump(exclude_unset=True),
+        payload_user_id=payload.user_id,
     )
+
+    old_start = ev.data_inizio
+    old_all_day = ev.tutto_il_giorno
+    old_rrule = ev.rrule
 
     if was_readable_before:
         if "titolo" in payload.model_fields_set and payload.titolo is not None:
@@ -293,6 +303,17 @@ def update_admin_event_record(
             ev.descrizione = payload.descrizione
         if "luogo" in payload.model_fields_set:
             ev.luogo = payload.luogo
+        if "user_id" in payload.model_fields_set and payload.user_id is not None:
+            target_user = db.query(User).filter(User.id == payload.user_id).first()
+            if not target_user:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Utente assegnatario non trovato",
+                )
+            if payload.user_id != ev.user_id:
+                ev.user_id = payload.user_id
+                if ev.user_category_id is not None and "user_category_id" not in payload.model_fields_set:
+                    ev.user_category_id = None
 
     if "data_inizio" in payload.model_fields_set and payload.data_inizio is not None:
         ev.data_inizio = payload.data_inizio
@@ -300,14 +321,6 @@ def update_admin_event_record(
         ev.data_fine = payload.data_fine
     if "tutto_il_giorno" in payload.model_fields_set and payload.tutto_il_giorno is not None:
         ev.tutto_il_giorno = payload.tutto_il_giorno
-    if "user_id" in payload.model_fields_set and payload.user_id is not None:
-        target_user = db.query(User).filter(User.id == payload.user_id).first()
-        if not target_user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Utente assegnatario non trovato",
-            )
-        ev.user_id = payload.user_id
     if "user_category_id" in payload.model_fields_set:
         if payload.user_category_id is None or payload.user_category_id == 0:
             ev.user_category_id = None
@@ -322,9 +335,26 @@ def update_admin_event_record(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Categoria non trovata",
                 )
+            if cat.user_id != ev.user_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=CROSS_USER_CATEGORY_FORBIDDEN_DETAIL,
+                )
+            if cat.genre not in (CategoryGenre.EVENTS, CategoryGenre.COMMON):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="La categoria selezionata non è utilizzabile per gli eventi.",
+                )
             ev.user_category_id = payload.user_category_id
     if "rrule" in payload.model_fields_set:
         ev.rrule = payload.rrule.strip() if payload.rrule else None
+
+    if (
+        ev.data_inizio != old_start
+        or ev.tutto_il_giorno != old_all_day
+        or ev.rrule != old_rrule
+    ):
+        notif_repo.clear_reminder_dispatches(db, "event", ev.id)
 
     db.commit()
     refreshed = (
@@ -340,20 +370,59 @@ def update_admin_event_record(
     )
 
 
+def _delete_events_with_side_effects(db: Session, events: List[Event]) -> None:
+    """Elimina uno o più eventi con parità totale rispetto a `events/service.delete_event`:
+    - pulisce `ReminderDispatch` dell'evento (inclusi ricorrenti) e delle task/sottotask collegate;
+    - rimuove le task/sottotask collegate in cascata;
+    - sincronizza la cancellazione su Google Calendar (best-effort post-commit) per il proprietario.
+    """
+    gcal_targets: List[tuple[User, str]] = []
+    for ev in events:
+        linked_tasks = db.query(Task).filter(Task.event_id == ev.id).all()
+        for lt in linked_tasks:
+            subtree_ids = tasks_repo.get_subtree_ids(db, lt.id)
+            for tid in subtree_ids:
+                notif_repo.clear_reminder_dispatches(db, "task", tid)
+            for tid in reversed(subtree_ids):
+                sub_obj = db.query(Task).filter(Task.id == tid).first()
+                if sub_obj is not None:
+                    db.delete(sub_obj)
+        notif_repo.clear_reminder_dispatches(db, "event", ev.id)
+        if ev.google_event_id and ev.user is not None:
+            gcal_targets.append((ev.user, ev.google_event_id))
+        db.delete(ev)
+
+    db.commit()
+
+    for owner_user, google_event_id in gcal_targets:
+        try:
+            delete_event_from_google(db, owner_user, google_event_id)
+        except Exception:
+            pass
+
+
 def delete_admin_event_record(db: Session, *, event_id: int) -> None:
-    ev = db.query(Event).filter(Event.id == event_id).first()
+    ev = (
+        db.query(Event)
+        .options(selectinload(Event.user))
+        .filter(Event.id == event_id)
+        .first()
+    )
     if not ev:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Impegno non trovato")
-    db.delete(ev)
-    db.commit()
+    _delete_events_with_side_effects(db, [ev])
 
 
 def bulk_delete_admin_events(db: Session, *, ids: List[int]) -> AdminBulkDeleteResponse:
     unique_ids = list(dict.fromkeys(ids))
-    rows = db.query(Event).filter(Event.id.in_(unique_ids)).all()
+    rows = (
+        db.query(Event)
+        .options(selectinload(Event.user))
+        .filter(Event.id.in_(unique_ids))
+        .all()
+    )
     found_ids = {ev.id for ev in rows}
     missing_ids = [item_id for item_id in unique_ids if item_id not in found_ids]
-    for ev in rows:
-        db.delete(ev)
-    db.commit()
+    if rows:
+        _delete_events_with_side_effects(db, rows)
     return AdminBulkDeleteResponse(deleted_count=len(rows), missing_ids=missing_ids)
