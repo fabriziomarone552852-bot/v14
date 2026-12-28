@@ -26,6 +26,33 @@ export interface FeedbackReport {
   user_email?: string | null;
 }
 
+export interface FeedbackStatsSummary {
+  total: number;
+  new_count: number;
+  in_progress_count: number;
+  resolved_count: number;
+  critical_count: number;
+}
+
+export interface FeedbackReportsPageResponse {
+  items: FeedbackReport[];
+  next_cursor: string | null;
+  has_more: boolean;
+  cursor_reset: boolean;
+  total_count: number;
+  filtered_count: number;
+  stats: FeedbackStatsSummary;
+}
+
+export interface FeedbackReportsPageParams {
+  limit?: number;
+  cursor?: string | null;
+  status?: string;
+  severity?: string;
+  type?: string;
+  q?: string;
+}
+
 export interface FeedbackReportCreatePayload {
   report_type: FeedbackType;
   severity: FeedbackSeverity;
@@ -49,5 +76,4 @@ export interface FeedbackFilterParams {
   severity?: FeedbackSeverity | '';
   type?: FeedbackType | '';
   limit?: number;
-  offset?: number;
 }

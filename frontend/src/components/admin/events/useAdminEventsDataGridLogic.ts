@@ -1,418 +1,290 @@
 // src/components/admin/events/useAdminEventsDataGridLogic.ts
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import type { AdminEventItem, AdminCategoryOption } from '@/api/adminEventsApi';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  fetchAdminEvents,
+  fetchAdminEventsPage,
   updateAdminEvent,
   deleteAdminEvent,
+  bulkDeleteAdminEvents,
   fetchAdminCategories,
+  type AdminEventItem,
+  type AdminCategoryOption,
+  type AdminEventSortField,
+  type AdminGridDatePreset,
+  type AdminEventTimeFilter,
 } from '@/api/adminEventsApi';
-import type { SystemUserItem } from '@/api/adminApi';
-import { fetchSystemUsers } from '@/api/adminApi';
+import { fetchSystemUsers, type SystemUserItem } from '@/api/adminApi';
+import { useConfirm } from '@/context/ConfirmContext';
+import { useQueryLoadGuard } from '@/hooks/ui/useQueryLoadGuard';
 import { extractErrorMessage } from '@/utils/errorUtils';
+import {
+  formatAdminBulkDeleteMessage,
+  formatAdminSingleDeleteLabel,
+  sanitizeAdminEventUpdatePayload,
+} from '../common/adminGridUtils';
+import { useAdminGridDrafts } from '../common/useAdminGridDrafts';
+import { useAdminGridSelection } from '../common/useAdminGridSelection';
 
-export type EventsDatePreset = 'today' | '7days' | 'month' | 'year' | 'all' | 'custom';
-export type EventsSortField = 'data_inizio' | 'titolo' | 'username' | 'category_name';
+export type EventsDatePreset = AdminGridDatePreset;
+export type EventsSortField = AdminEventSortField;
 
-export interface UseAdminEventsDataGridLogicReturn {
-  loading: boolean;
-  saving: boolean;
-  message: { text: string; type: 'success' | 'error' } | null;
-  setMessage: (msg: { text: string; type: 'success' | 'error' } | null) => void;
-  events: AdminEventItem[];
-  users: SystemUserItem[];
-  categories: AdminCategoryOption[];
-  // Filtri
-  datePreset: EventsDatePreset;
-  setDatePreset: (preset: EventsDatePreset) => void;
-  startDate: string;
-  setStartDate: (d: string) => void;
-  endDate: string;
-  setEndDate: (d: string) => void;
-  selectedUserId: number | 'all';
-  setSelectedUserId: (id: number | 'all') => void;
-  selectedCategoryId: number | 'all';
-  setSelectedCategoryId: (id: number | 'all') => void;
-  searchQuery: string;
-  setSearchQuery: (q: string) => void;
-  onlyAnomalies: boolean;
-  setOnlyAnomalies: (val: boolean) => void;
-  timeFilter: 'all' | 'all-day' | 'timed';
-  setTimeFilter: (val: 'all' | 'all-day' | 'timed') => void;
-  // Ordinamento
-  sortField: EventsSortField;
-  sortDirection: 'asc' | 'desc';
-  handleSort: (field: EventsSortField) => void;
-  // Dati & Drafts
-  filteredEvents: AdminEventItem[];
-  totalEventsCount: number;
-  filteredSummary: { count: number; anomaliesCount: number };
-  drafts: Record<number, Partial<AdminEventItem>>;
-  pendingCount: number;
-  hasRowChanges: (eventId: number) => boolean;
-  getEffectiveEvent: (ev: AdminEventItem) => AdminEventItem;
-  handleCellChange: (eventId: number, field: keyof AdminEventItem, value: unknown) => void;
-  handleRevertRow: (eventId: number) => void;
-  handleSaveRow: (eventId: number) => Promise<void>;
-  handleSaveAllPending: () => Promise<void>;
-  handleRevertAllPending: () => void;
-  handleDeleteEvent: (eventId: number, title: string) => Promise<void>;
-  loadAllData: () => Promise<void>;
-}
+const PAGE_LIMIT = 50;
 
-export function useAdminEventsDataGridLogic(): UseAdminEventsDataGridLogicReturn {
-  const [loading, setLoading] = useState(true);
+export function useAdminEventsDataGridLogic() {
+  const queryClient = useQueryClient();
+  const { confirm } = useConfirm();
+
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
-  const [events, setEvents] = useState<AdminEventItem[]>([]);
-  const [users, setUsers] = useState<SystemUserItem[]>([]);
-  const [categories, setCategories] = useState<AdminCategoryOption[]>([]);
-
-  // Filtri
   const [datePreset, setDatePreset] = useState<EventsDatePreset>('all');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
   const [selectedUserId, setSelectedUserId] = useState<number | 'all'>('all');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | 'all'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [onlyAnomalies, setOnlyAnomalies] = useState(false);
-  const [timeFilter, setTimeFilter] = useState<'all' | 'all-day' | 'timed'>('all');
+  const [timeFilter, setTimeFilter] = useState<AdminEventTimeFilter>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
+  const [onlyAnomalies, setOnlyAnomalies] = useState<boolean>(false);
 
-  // Ordinamento
   const [sortField, setSortField] = useState<EventsSortField>('data_inizio');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
 
-  // Modifiche locali
-  const [drafts, setDrafts] = useState<Record<number, Partial<AdminEventItem>>>({});
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  const filterKey = useMemo(
+    () => ({
+      sort_by: sortField,
+      sort_dir: sortDirection,
+      date_preset: datePreset,
+      start_date: datePreset === 'custom' ? startDate : '',
+      end_date: datePreset === 'custom' ? endDate : '',
+      user_id: selectedUserId === 'all' ? undefined : selectedUserId,
+      category_id: selectedCategoryId === 'all' ? undefined : selectedCategoryId,
+      time_filter: timeFilter,
+      only_anomalies: onlyAnomalies,
+      q: debouncedSearch,
+    }),
+    [
+      sortField,
+      sortDirection,
+      datePreset,
+      startDate,
+      endDate,
+      selectedUserId,
+      selectedCategoryId,
+      timeFilter,
+      onlyAnomalies,
+      debouncedSearch,
+    ]
+  );
+
+  const queryKey = useMemo(() => ['admin', 'events', 'page', filterKey] as const, [filterKey]);
+
+  const usersQuery = useQuery<SystemUserItem[]>({
+    queryKey: ['admin', 'users'],
+    queryFn: ({ signal }) => fetchSystemUsers({ signal }),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const categoriesQuery = useQuery<AdminCategoryOption[]>({
+    queryKey: ['admin', 'categories'],
+    queryFn: ({ signal }) => fetchAdminCategories({ signal }),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const eventsQuery = useInfiniteQuery({
+    queryKey,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) =>
+      fetchAdminEventsPage(
+        {
+          limit: PAGE_LIMIT,
+          cursor: pageParam,
+          sort_by: filterKey.sort_by,
+          sort_dir: filterKey.sort_dir,
+          date_preset: filterKey.date_preset,
+          start_date: filterKey.start_date || undefined,
+          end_date: filterKey.end_date || undefined,
+          user_id: filterKey.user_id,
+          category_id: filterKey.category_id,
+          time_filter: filterKey.time_filter,
+          only_anomalies: filterKey.only_anomalies,
+          q: filterKey.q || undefined,
+        },
+        signal
+      ),
+    getNextPageParam: (lastPage) => (lastPage.has_more ? lastPage.next_cursor : undefined),
+    staleTime: 2 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const loadGuard = useQueryLoadGuard({
+    enabled: true,
+    queryKey,
+    isPending: eventsQuery.isPending,
+    isFetching: eventsQuery.isFetching,
+    isError: eventsQuery.isError && !eventsQuery.data,
+    isPaused: eventsQuery.fetchStatus === 'paused',
+    refetch: eventsQuery.refetch,
+    messages: {
+      error: 'Impossibile caricare gli impegni dal server.',
+      paused: 'Connessione in attesa. Premi Riprova per caricare gli impegni.',
+      timeout: 'Il caricamento degli impegni sta impiegando più del previsto.',
+    },
+  });
+
+  const events = useMemo(() => {
+    const pages = eventsQuery.data?.pages ?? [];
+    const seen = new Set<number>();
+    const flat: AdminEventItem[] = [];
+    for (const page of pages) {
+      for (const item of page.items) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          flat.push(item);
+        }
+      }
+    }
+    return flat;
+  }, [eventsQuery.data]);
+
+  const firstPage = eventsQuery.data?.pages[0];
+  const hasLoadedStats = Boolean(firstPage);
+  const totalEventsCount = firstPage?.total_count ?? 0;
+  const filteredSummary = useMemo(
+    () => ({
+      count: firstPage?.filtered_count ?? 0,
+      anomaliesCount: firstPage?.anomalies_count ?? 0,
+    }),
+    [firstPage]
+  );
+
+  const loadedIds = useMemo(() => events.map((ev) => ev.id), [events]);
+  const selection = useAdminGridSelection(loadedIds, JSON.stringify(filterKey));
+
+  const invalidateEventsGrid = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: ['admin', 'events', 'page'] });
+  }, [queryClient]);
+
+  const draftOps = useAdminGridDrafts({
+    items: events,
+    entityLabel: 'Impegno',
+    entityPlural: 'impegni',
+    sanitizePayload: sanitizeAdminEventUpdatePayload,
+    saveItem: updateAdminEvent,
+    onSaved: invalidateEventsGrid,
+    setSaving,
+    setMessage,
+  });
+
+  const handleSort = useCallback(
+    (field: EventsSortField) => {
+      if (sortField === field) {
+        setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+      } else {
+        setSortField(field);
+        setSortDirection('desc');
+      }
+    },
+    [sortField]
+  );
+
+  const handleDeleteEvent = useCallback(
+    (event: AdminEventItem) => {
+      const label = formatAdminSingleDeleteLabel({
+        entitySingular: "l'impegno",
+        id: event.id,
+        title: event.titolo,
+        username: event.username,
+        isTextMasked: event.is_text_masked,
+      });
+      confirm({
+        title: 'Elimina impegno',
+        message: `Sei sicuro di voler eliminare definitivamente ${label}?`,
+        confirmText: 'Elimina',
+        isDestructive: true,
+        onConfirm: async () => {
+          setSaving(true);
+          try {
+            await deleteAdminEvent(event.id);
+            draftOps.handleRevertRow(event.id);
+            selection.removeFromSelection([event.id]);
+            await invalidateEventsGrid();
+            setMessage({ type: 'success', text: `Impegno #${event.id} eliminato con successo.` });
+          } catch (err: unknown) {
+            setMessage({
+              type: 'error',
+              text: extractErrorMessage(err, "Errore durante l'eliminazione dell'impegno."),
+            });
+          } finally {
+            setSaving(false);
+          }
+        },
+      });
+    },
+    [confirm, draftOps, invalidateEventsGrid, selection]
+  );
+
+  const handleBulkDeleteSelected = useCallback(() => {
+    if (selection.selectedCount === 0) return;
+    const idsToDelete = [...selection.selectedIds];
+    confirm({
+      title: `Elimina ${idsToDelete.length} impegni selezionati`,
+      message: formatAdminBulkDeleteMessage({
+        entityPlural: 'impegni',
+        selectedCount: idsToDelete.length,
+        loadedCount: events.length,
+        filteredCount: filteredSummary.count,
+      }),
+      confirmText: `Elimina (${idsToDelete.length})`,
+      isDestructive: true,
+      onConfirm: async () => {
+        setSaving(true);
+        setMessage(null);
+        try {
+          const res = await bulkDeleteAdminEvents(idsToDelete);
+          selection.clearSelection();
+          draftOps.clearDraftIds(idsToDelete);
+          await invalidateEventsGrid();
+          setMessage({ type: 'success', text: `Eliminati ${res.deleted_count} impegni selezionati.` });
+        } catch (err: unknown) {
+          setMessage({
+            type: 'error',
+            text: extractErrorMessage(err, "Errore durante l'eliminazione multipla degli impegni."),
+          });
+        } finally {
+          setSaving(false);
+        }
+      },
+    });
+  }, [confirm, draftOps, events.length, filteredSummary.count, invalidateEventsGrid, selection]);
 
   const loadAllData = useCallback(async () => {
-    setLoading(true);
     setMessage(null);
-    try {
-      const [eventsData, usersData, catsData] = await Promise.all([
-        fetchAdminEvents(),
-        fetchSystemUsers(),
-        fetchAdminCategories(),
-      ]);
-      setEvents(eventsData);
-      setUsers(usersData);
-      setCategories(catsData);
-      setDrafts({});
-    } catch (err: unknown) {
-      setMessage({
-        type: 'error',
-        text: extractErrorMessage(err, 'Errore nel caricamento del registro eventi.'),
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadAllData();
-  }, [loadAllData]);
-
-  // Calcolo intervallo date da preset
-  const dateBounds = useMemo(() => {
-    const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
-
-    if (datePreset === 'today') {
-      return { start: todayStr, end: todayStr };
-    }
-    if (datePreset === '7days') {
-      const past = new Date(now);
-      past.setDate(past.getDate() - 7);
-      return { start: past.toISOString().split('T')[0], end: todayStr };
-    }
-    if (datePreset === 'month') {
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
-      return { start: `${y}-${m}-01`, end: `${y}-${m}-${lastDay}` };
-    }
-    if (datePreset === 'year') {
-      const y = now.getFullYear();
-      return { start: `${y}-01-01`, end: `${y}-12-31` };
-    }
-    if (datePreset === 'custom') {
-      return { start: startDate, end: endDate };
-    }
-    return { start: '', end: '' };
-  }, [datePreset, startDate, endDate]);
-
-  // Rilevamento anomalie
-  const isAnomaly = useCallback((ev: AdminEventItem): boolean => {
-    if (!ev.titolo || !ev.titolo.trim()) return true;
-    if (ev.data_fine && ev.data_fine < ev.data_inizio) return true;
-    return false;
-  }, []);
-
-  // Lotti filtrati
-  const filteredEvents = useMemo(() => {
-    let result = [...events];
-
-    // 1. Filtro data (su data_inizio stringa ISO)
-    if (dateBounds.start) {
-      result = result.filter((e) => e.data_inizio.split('T')[0] >= dateBounds.start);
-    }
-    if (dateBounds.end) {
-      result = result.filter((e) => e.data_inizio.split('T')[0] <= dateBounds.end);
-    }
-
-    // 2. Filtro Utente
-    if (selectedUserId !== 'all') {
-      result = result.filter((e) => e.user_id === selectedUserId);
-    }
-
-    // 3. Filtro Categoria
-    if (selectedCategoryId !== 'all') {
-      result = result.filter((e) => e.user_category_id === selectedCategoryId);
-    }
-
-    // 4. Filtro Tutto il giorno
-    if (timeFilter === 'all-day') {
-      result = result.filter((e) => e.tutto_il_giorno);
-    } else if (timeFilter === 'timed') {
-      result = result.filter((e) => !e.tutto_il_giorno);
-    }
-
-    // 5. Solo anomalie
-    if (onlyAnomalies) {
-      result = result.filter((e) => isAnomaly(e));
-    }
-
-    // 6. Ricerca testuale
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      result = result.filter((e) => {
-        const tit = (e.titolo || '').toLowerCase();
-        const desc = (e.descrizione || '').toLowerCase();
-        const luogo = (e.luogo || '').toLowerCase();
-        const user = (e.username || '').toLowerCase();
-        const cat = (e.category_name || '').toLowerCase();
-        return tit.includes(q) || desc.includes(q) || luogo.includes(q) || user.includes(q) || cat.includes(q);
-      });
-    }
-
-    // 7. Ordinamento
-    result.sort((a, b) => {
-      let comparison = 0;
-      if (sortField === 'data_inizio') {
-        comparison = a.data_inizio.localeCompare(b.data_inizio);
-      } else if (sortField === 'titolo') {
-        comparison = (a.titolo || '').localeCompare(b.titolo || '');
-      } else if (sortField === 'username') {
-        comparison = (a.username || '').localeCompare(b.username || '');
-      } else if (sortField === 'category_name') {
-        comparison = (a.category_name || '').localeCompare(b.category_name || '');
-      }
-      return sortDirection === 'asc' ? comparison : -comparison;
-    });
-
-    return result;
-  }, [
-    events,
-    dateBounds,
-    selectedUserId,
-    selectedCategoryId,
-    timeFilter,
-    onlyAnomalies,
-    searchQuery,
-    sortField,
-    sortDirection,
-    isAnomaly,
-  ]);
-
-  const filteredSummary = useMemo(() => {
-    let anomalies = 0;
-    for (const e of filteredEvents) {
-      if (isAnomaly(e)) anomalies++;
-    }
-    return {
-      count: filteredEvents.length,
-      anomaliesCount: anomalies,
-    };
-  }, [filteredEvents, isAnomaly]);
-
-  const handleSort = (field: EventsSortField) => {
-    if (sortField === field) {
-      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortField(field);
-      setSortDirection('asc');
-    }
-  };
-
-  const hasRowChanges = useCallback(
-    (eventId: number): boolean => {
-      return Boolean(drafts[eventId] && Object.keys(drafts[eventId]).length > 0);
-    },
-    [drafts]
-  );
-
-  const pendingCount = useMemo(() => {
-    return Object.keys(drafts).filter((id) => {
-      const d = drafts[Number(id)];
-      return d && Object.keys(d).length > 0;
-    }).length;
-  }, [drafts]);
-
-  const getEffectiveEvent = useCallback(
-    (ev: AdminEventItem): AdminEventItem => {
-      const draft = drafts[ev.id];
-      if (!draft) return ev;
-      return { ...ev, ...draft };
-    },
-    [drafts]
-  );
-
-  const handleCellChange = useCallback(
-    (eventId: number, field: keyof AdminEventItem, value: unknown) => {
-      setDrafts((prev) => {
-        const existing = prev[eventId] || {};
-        const original = events.find((e) => e.id === eventId);
-        if (original && original[field] === value) {
-          const updated = { ...existing };
-          delete updated[field];
-          if (Object.keys(updated).length === 0) {
-            const next = { ...prev };
-            delete next[eventId];
-            return next;
-          }
-          return { ...prev, [eventId]: updated };
-        }
-        return {
-          ...prev,
-          [eventId]: {
-            ...existing,
-            [field]: value,
-          },
-        };
-      });
-    },
-    [events]
-  );
-
-  const handleRevertRow = useCallback((eventId: number) => {
-    setDrafts((prev) => {
-      const next = { ...prev };
-      delete next[eventId];
-      return next;
-    });
-  }, []);
-
-  const handleSaveRow = useCallback(
-    async (eventId: number) => {
-      const draft = drafts[eventId];
-      if (!draft) return;
-
-      setSaving(true);
-      setMessage(null);
-      try {
-        const updated = await updateAdminEvent(eventId, draft);
-        setEvents((prev) => prev.map((e) => (e.id === eventId ? updated : e)));
-        setDrafts((prev) => {
-          const next = { ...prev };
-          delete next[eventId];
-          return next;
-        });
-        setMessage({
-          type: 'success',
-          text: `Evento #${eventId} aggiornato con successo.`,
-        });
-      } catch (err: unknown) {
-        setMessage({
-          type: 'error',
-          text: extractErrorMessage(err, `Errore nel salvataggio dell'evento #${eventId}.`),
-        });
-      } finally {
-        setSaving(false);
-      }
-    },
-    [drafts]
-  );
-
-  const handleSaveAllPending = useCallback(async () => {
-    const pendingIds = Object.keys(drafts)
-      .map(Number)
-      .filter((id) => drafts[id] && Object.keys(drafts[id]).length > 0);
-
-    if (pendingIds.length === 0) return;
-
-    setSaving(true);
-    setMessage(null);
-    let successCount = 0;
-    const errors: string[] = [];
-
-    for (const id of pendingIds) {
-      const draft = drafts[id];
-      try {
-        const updated = await updateAdminEvent(id, draft);
-        setEvents((prev) => prev.map((e) => (e.id === id ? updated : e)));
-        successCount++;
-        setDrafts((prev) => {
-          const next = { ...prev };
-          delete next[id];
-          return next;
-        });
-      } catch (err: unknown) {
-        errors.push(`Evento #${id}: ${extractErrorMessage(err)}`);
-      }
-    }
-
-    setSaving(false);
-
-    if (errors.length === 0) {
-      setMessage({
-        type: 'success',
-        text: `Salvate con successo tutte le ${successCount} modifiche in sospeso.`,
-      });
-    } else {
-      setMessage({
-        type: 'error',
-        text: `Salvate ${successCount} modifiche. Errori in ${errors.length} righe: ${errors.join(', ')}`,
-      });
-    }
-  }, [drafts]);
-
-  const handleRevertAllPending = useCallback(() => {
-    setDrafts({});
-  }, []);
-
-  const handleDeleteEvent = useCallback(async (eventId: number, title: string) => {
-    if (!window.confirm(`Sei sicuro di voler eliminare definitivamente l'evento "${title}" (#${eventId})?`)) {
-      return;
-    }
-    try {
-      await deleteAdminEvent(eventId);
-      setEvents((prev) => prev.filter((e) => e.id !== eventId));
-      setDrafts((prev) => {
-        const next = { ...prev };
-        delete next[eventId];
-        return next;
-      });
-      setMessage({
-        type: 'success',
-        text: `Evento "${title}" eliminato con successo.`,
-      });
-    } catch (err: unknown) {
-      setMessage({
-        type: 'error',
-        text: extractErrorMessage(err, "Errore durante l'eliminazione dell'evento."),
-      });
-    }
-  }, []);
+    draftOps.handleRevertAllPending();
+    selection.clearSelection();
+    await Promise.all([usersQuery.refetch(), categoriesQuery.refetch(), loadGuard.retry()]);
+  }, [categoriesQuery, draftOps, loadGuard, selection, usersQuery]);
 
   return {
-    loading,
+    loading: loadGuard.isLoading,
+    isRefetching: eventsQuery.isFetching && !eventsQuery.isPending && !eventsQuery.isFetchingNextPage,
+    isFetchingNextPage: eventsQuery.isFetchingNextPage,
+    hasMore: Boolean(eventsQuery.hasNextPage),
+    nextPageError: eventsQuery.isFetchNextPageError
+      ? extractErrorMessage(eventsQuery.error, 'Errore caricamento pagina successiva.')
+      : null,
+    loadGuard,
     saving,
     message,
-    setMessage,
-    events,
-    users,
-    categories,
+    users: usersQuery.data ?? [],
+    categories: categoriesQuery.data ?? [],
     datePreset,
     setDatePreset,
     startDate,
@@ -423,28 +295,31 @@ export function useAdminEventsDataGridLogic(): UseAdminEventsDataGridLogicReturn
     setSelectedUserId,
     selectedCategoryId,
     setSelectedCategoryId,
+    timeFilter,
+    setTimeFilter,
     searchQuery,
     setSearchQuery,
     onlyAnomalies,
     setOnlyAnomalies,
-    timeFilter,
-    setTimeFilter,
     sortField,
     sortDirection,
     handleSort,
-    filteredEvents,
-    totalEventsCount: events.length,
+    filteredEvents: events,
+    hasLoadedStats,
+    totalEventsCount,
     filteredSummary,
-    drafts,
-    pendingCount,
-    hasRowChanges,
-    getEffectiveEvent,
-    handleCellChange,
-    handleRevertRow,
-    handleSaveRow,
-    handleSaveAllPending,
-    handleRevertAllPending,
+    pendingCount: draftOps.pendingCount,
+    hasRowChanges: draftOps.hasRowChanges,
+    getEffectiveEvent: draftOps.getEffectiveItem,
+    handleCellChange: draftOps.handleCellChange,
+    handleRevertRow: draftOps.handleRevertRow,
+    handleSaveRow: draftOps.handleSaveRow,
+    handleSaveAllPending: draftOps.handleSaveAllPending,
+    handleRevertAllPending: draftOps.handleRevertAllPending,
     handleDeleteEvent,
+    handleBulkDeleteSelected,
+    loadMoreEvents: () => void eventsQuery.fetchNextPage(),
     loadAllData,
+    selection,
   };
 }

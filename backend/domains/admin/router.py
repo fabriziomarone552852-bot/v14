@@ -1,9 +1,9 @@
 import os
 import time
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import date, datetime, timezone
+from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, selectinload
@@ -11,6 +11,32 @@ from sqlalchemy.orm import Session, selectinload
 from backend.core import deps
 from backend.core.sequence_sync import sync_all_table_sequences
 from backend.domains.admin import service
+from backend.domains.admin.data_grid_events_service import (
+    EventSortBy,
+    bulk_delete_admin_events,
+    delete_admin_event_record,
+    list_admin_events_legacy,
+    list_admin_events_page,
+    update_admin_event_record,
+)
+from backend.domains.admin.data_grid_schemas import (
+    AdminBulkDeletePayload,
+    AdminBulkDeleteResponse,
+    AdminEventItem,
+    AdminEventsPageResponse,
+    AdminEventUpdate,
+    AdminTaskItem,
+    AdminTasksPageResponse,
+    AdminTaskUpdate,
+)
+from backend.domains.admin.data_grid_tasks_service import (
+    TaskSortBy,
+    bulk_delete_admin_tasks,
+    delete_admin_task_record,
+    list_admin_tasks_legacy,
+    list_admin_tasks_page,
+    update_admin_task_record,
+)
 from backend.domains.admin.series_progress_router import series_progress_admin_router
 from backend.domains.categories.models import UserCategory
 from backend.domains.config.models import Config
@@ -620,70 +646,9 @@ def trigger_database_restore(
 
 
 # ---------------------------------------------------------------------------
-# SCHEMAS DATA GRID: EVENTI & ATTIVITÀ
+# SCHEMAS DATA GRID: CATEGORIE, ABITUDINI, COUNTDOWN, MEDIA
+# (Eventi e Attività sono in backend/domains/admin/data_grid_schemas.py)
 # ---------------------------------------------------------------------------
-
-class AdminEventItem(BaseModel):
-    id: int
-    user_id: int
-    username: str
-    titolo: str
-    descrizione: Optional[str] = None
-    data_inizio: datetime
-    data_fine: Optional[datetime] = None
-    tutto_il_giorno: bool = False
-    luogo: Optional[str] = None
-    user_category_id: Optional[int] = None
-    category_name: Optional[str] = None
-    rrule: Optional[str] = None
-
-    class Config:
-        from_attributes = True
-
-
-class AdminEventUpdate(BaseModel):
-    titolo: Optional[str] = None
-    descrizione: Optional[str] = None
-    data_inizio: Optional[datetime] = None
-    data_fine: Optional[datetime] = None
-    tutto_il_giorno: Optional[bool] = None
-    luogo: Optional[str] = None
-    user_category_id: Optional[int] = None
-    user_id: Optional[int] = None
-    rrule: Optional[str] = None
-
-
-class AdminTaskItem(BaseModel):
-    id: int
-    user_id: int
-    username: str
-    titolo: str
-    descrizione: Optional[str] = None
-    data_start: datetime
-    data_scadenza: Optional[datetime] = None
-    priorita: str
-    fatto: bool = False
-    data_fatto: Optional[datetime] = None
-    luogo: Optional[str] = None
-    user_category_id: Optional[int] = None
-    category_name: Optional[str] = None
-    parent_id: Optional[int] = None
-
-    class Config:
-        from_attributes = True
-
-
-class AdminTaskUpdate(BaseModel):
-    titolo: Optional[str] = None
-    descrizione: Optional[str] = None
-    data_start: Optional[datetime] = None
-    data_scadenza: Optional[datetime] = None
-    priorita: Optional[str] = None
-    fatto: Optional[bool] = None
-    luogo: Optional[str] = None
-    user_category_id: Optional[int] = None
-    user_id: Optional[int] = None
-
 
 class AdminCategoryItem(BaseModel):
     id: int
@@ -801,44 +766,53 @@ class AdminMediaQuoteUpdate(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# DATA GRID AMMINISTRAZIONE: EVENTI
+# DATA GRID AMMINISTRAZIONE: EVENTI (Paginato keyset + Privacy '***')
 # ---------------------------------------------------------------------------
 
-@router.get("/events", response_model=List[AdminEventItem])
+@router.get("/events/page", response_model=AdminEventsPageResponse)
+def get_admin_events_page(
+    limit: int = Query(50, ge=1, le=200),
+    cursor: Optional[str] = Query(None),
+    sort_by: EventSortBy = Query("data_inizio"),
+    sort_dir: Literal["asc", "desc"] = Query("desc"),
+    date_preset: Optional[Literal["all", "today", "7days", "month", "year", "custom"]] = Query(None),
+    start_date: Optional[date] = Query(None),
+    end_date: Optional[date] = Query(None),
+    user_id: Optional[int] = Query(None),
+    category_id: Optional[int] = Query(None),
+    time_filter: Optional[Literal["all", "all-day", "timed"]] = Query(None),
+    only_anomalies: bool = Query(False),
+    q: Optional[str] = Query(None, max_length=200),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Restituisce gli impegni paginati a cursore keyset con mascheramento testi altrui."""
+    return list_admin_events_page(
+        db,
+        viewer_user_id=current_user.id,
+        limit=limit,
+        cursor=cursor,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
+        date_preset=None if date_preset in (None, "all", "custom") else date_preset,
+        start_date=start_date,
+        end_date=end_date,
+        user_id=user_id,
+        category_id=category_id,
+        time_filter=None if time_filter in (None, "all") else time_filter,
+        only_anomalies=only_anomalies,
+        q=q,
+    )
+
+
+@router.get("/events", response_model=List[AdminEventItem], deprecated=True)
 def list_admin_events(
     user_id: Optional[int] = None,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
-    """Restituisce tutti gli impegni per l'editing tabellare admin."""
-    query = (
-        db.query(Event)
-        .options(selectinload(Event.user), selectinload(Event.category))
-        .order_by(Event.data_inizio.desc())
-    )
-    if user_id is not None:
-        query = query.filter(Event.user_id == user_id)
-
-    events = query.all()
-    results = []
-    for ev in events:
-        results.append(
-            AdminEventItem(
-                id=ev.id,
-                user_id=ev.user_id,
-                username=ev.user.username if ev.user else f"User #{ev.user_id}",
-                titolo=ev.titolo,
-                descrizione=ev.descrizione,
-                data_inizio=ev.data_inizio,
-                data_fine=ev.data_fine,
-                tutto_il_giorno=ev.tutto_il_giorno,
-                luogo=ev.luogo,
-                user_category_id=ev.user_category_id,
-                category_name=ev.category.category_name if ev.category else None,
-                rrule=ev.rrule,
-            )
-        )
-    return results
+    """Endpoint legacy (v15.9.18): mantiene retrocompatibilità con mascheramento testi altrui."""
+    return list_admin_events_legacy(db, viewer_user_id=current_user.id, user_id=user_id)
 
 
 @router.patch("/events/{event_id}", response_model=AdminEventItem)
@@ -848,72 +822,23 @@ def update_admin_event(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
-    """Aggiorna un impegno da console admin."""
-    ev = (
-        db.query(Event)
-        .options(selectinload(Event.user), selectinload(Event.category))
-        .filter(Event.id == event_id)
-        .first()
+    """Aggiorna un impegno da console admin (testi altrui protetti con 403)."""
+    return update_admin_event_record(
+        db,
+        event_id=event_id,
+        payload=payload,
+        viewer_user_id=current_user.id,
     )
-    if not ev:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Impegno non trovato")
 
-    if payload.titolo is not None:
-        val = payload.titolo.strip()
-        if not val:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Il titolo non può essere vuoto")
-        ev.titolo = val
 
-    if payload.descrizione is not None:
-        ev.descrizione = payload.descrizione
-
-    if payload.data_inizio is not None:
-        ev.data_inizio = payload.data_inizio
-
-    if payload.data_fine is not None:
-        ev.data_fine = payload.data_fine
-
-    if payload.tutto_il_giorno is not None:
-        ev.tutto_il_giorno = payload.tutto_il_giorno
-
-    if payload.luogo is not None:
-        ev.luogo = payload.luogo
-
-    if payload.user_id is not None:
-        target_user = db.query(User).filter(User.id == payload.user_id).first()
-        if not target_user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utente assegnatario non trovato")
-        ev.user_id = payload.user_id
-
-    if payload.user_category_id is not None:
-        if payload.user_category_id == 0:
-            ev.user_category_id = None
-        else:
-            cat = db.query(UserCategory).filter(UserCategory.id == payload.user_category_id).first()
-            if not cat:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Categoria non trovata")
-            ev.user_category_id = payload.user_category_id
-
-    if payload.rrule is not None:
-        ev.rrule = payload.rrule.strip() or None
-
-    db.commit()
-    db.refresh(ev)
-
-    return AdminEventItem(
-        id=ev.id,
-        user_id=ev.user_id,
-        username=ev.user.username if ev.user else f"User #{ev.user_id}",
-        titolo=ev.titolo,
-        descrizione=ev.descrizione,
-        data_inizio=ev.data_inizio,
-        data_fine=ev.data_fine,
-        tutto_il_giorno=ev.tutto_il_giorno,
-        luogo=ev.luogo,
-        user_category_id=ev.user_category_id,
-        category_name=ev.category.category_name if ev.category else None,
-        rrule=ev.rrule,
-    )
+@router.post("/events/bulk-delete", response_model=AdminBulkDeleteResponse)
+def bulk_delete_events_by_admin(
+    payload: AdminBulkDeletePayload,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Elimina in una singola transazione gli impegni esplicitamente selezionati."""
+    return bulk_delete_admin_events(db, ids=payload.ids)
 
 
 @router.delete("/events/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -923,55 +848,60 @@ def delete_admin_event(
     current_user: User = Depends(deps.require_superuser),
 ):
     """Elimina definitivamente un evento da console admin."""
-    ev = db.query(Event).filter(Event.id == event_id).first()
-    if not ev:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Impegno non trovato")
-    db.delete(ev)
-    db.commit()
+    delete_admin_event_record(db, event_id=event_id)
     return None
 
 
 # ---------------------------------------------------------------------------
-# DATA GRID AMMINISTRAZIONE: ATTIVITÀ / TASKS
+# DATA GRID AMMINISTRAZIONE: ATTIVITÀ / TASKS (Paginato keyset + Privacy '***')
 # ---------------------------------------------------------------------------
 
-@router.get("/tasks", response_model=List[AdminTaskItem])
+@router.get("/tasks/page", response_model=AdminTasksPageResponse)
+def get_admin_tasks_page(
+    limit: int = Query(50, ge=1, le=200),
+    cursor: Optional[str] = Query(None),
+    sort_by: TaskSortBy = Query("data_scadenza"),
+    sort_dir: Literal["asc", "desc"] = Query("desc"),
+    date_preset: Optional[Literal["all", "today", "7days", "month", "year", "custom"]] = Query(None),
+    start_date: Optional[date] = Query(None),
+    end_date: Optional[date] = Query(None),
+    user_id: Optional[int] = Query(None),
+    category_id: Optional[int] = Query(None),
+    priority: Optional[Literal["all", "Alta", "Media", "Bassa"]] = Query(None),
+    status_filter: Optional[Literal["all", "pending", "completed"]] = Query(None, alias="status"),
+    only_anomalies: bool = Query(False),
+    q: Optional[str] = Query(None, max_length=200),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Restituisce le attività paginate a cursore keyset con mascheramento testi altrui."""
+    return list_admin_tasks_page(
+        db,
+        viewer_user_id=current_user.id,
+        limit=limit,
+        cursor=cursor,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
+        date_preset=None if date_preset in (None, "all", "custom") else date_preset,
+        start_date=start_date,
+        end_date=end_date,
+        user_id=user_id,
+        category_id=category_id,
+        priority=None if priority in (None, "all") else priority,
+        status_filter=None if status_filter in (None, "all") else status_filter,
+        only_anomalies=only_anomalies,
+        q=q,
+    )
+
+
+@router.get("/tasks", response_model=List[AdminTaskItem], deprecated=True)
 def list_admin_tasks(
     user_id: Optional[int] = None,
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
-    """Restituisce tutte le attività per l'editing tabellare admin."""
-    query = (
-        db.query(Task)
-        .options(selectinload(Task.user), selectinload(Task.category))
-        .order_by(Task.id.desc())
-    )
-    if user_id is not None:
-        query = query.filter(Task.user_id == user_id)
-
-    tasks = query.all()
-    results = []
-    for t in tasks:
-        results.append(
-            AdminTaskItem(
-                id=t.id,
-                user_id=t.user_id,
-                username=t.user.username if t.user else f"User #{t.user_id}",
-                titolo=t.titolo,
-                descrizione=t.descrizione,
-                data_start=t.data_start,
-                data_scadenza=t.data_scadenza,
-                priorita=t.priorita.value if hasattr(t.priorita, 'value') else str(t.priorita),
-                fatto=t.fatto,
-                data_fatto=t.data_fatto,
-                luogo=t.luogo,
-                user_category_id=t.user_category_id,
-                category_name=t.category.category_name if t.category else None,
-                parent_id=t.parent_id,
-            )
-        )
-    return results
+    """Endpoint legacy (v15.9.18): mantiene retrocompatibilità con mascheramento testi altrui."""
+    return list_admin_tasks_legacy(db, viewer_user_id=current_user.id, user_id=user_id)
 
 
 @router.patch("/tasks/{task_id}", response_model=AdminTaskItem)
@@ -981,78 +911,23 @@ def update_admin_task(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
-    """Aggiorna un'attività da console admin."""
-    t = (
-        db.query(Task)
-        .options(selectinload(Task.user), selectinload(Task.category))
-        .filter(Task.id == task_id)
-        .first()
+    """Aggiorna un'attività da console admin (testi altrui protetti con 403)."""
+    return update_admin_task_record(
+        db,
+        task_id=task_id,
+        payload=payload,
+        viewer_user_id=current_user.id,
     )
-    if not t:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attività non trovata")
 
-    if payload.titolo is not None:
-        val = payload.titolo.strip()
-        if not val:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Il titolo non può essere vuoto")
-        t.titolo = val
 
-    if payload.descrizione is not None:
-        t.descrizione = payload.descrizione
-
-    if payload.data_start is not None:
-        t.data_start = payload.data_start
-
-    if payload.data_scadenza is not None:
-        t.data_scadenza = payload.data_scadenza
-
-    if payload.priorita is not None:
-        t.priorita = payload.priorita
-
-    if payload.fatto is not None:
-        t.fatto = payload.fatto
-        if payload.fatto and not t.data_fatto:
-            t.data_fatto = datetime.now(timezone.utc)
-        elif not payload.fatto:
-            t.data_fatto = None
-
-    if payload.luogo is not None:
-        t.luogo = payload.luogo
-
-    if payload.user_id is not None:
-        target_user = db.query(User).filter(User.id == payload.user_id).first()
-        if not target_user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utente assegnatario non trovato")
-        t.user_id = payload.user_id
-
-    if payload.user_category_id is not None:
-        if payload.user_category_id == 0:
-            t.user_category_id = None
-        else:
-            cat = db.query(UserCategory).filter(UserCategory.id == payload.user_category_id).first()
-            if not cat:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Categoria non trovata")
-            t.user_category_id = payload.user_category_id
-
-    db.commit()
-    db.refresh(t)
-
-    return AdminTaskItem(
-        id=t.id,
-        user_id=t.user_id,
-        username=t.user.username if t.user else f"User #{t.user_id}",
-        titolo=t.titolo,
-        descrizione=t.descrizione,
-        data_start=t.data_start,
-        data_scadenza=t.data_scadenza,
-        priorita=t.priorita.value if hasattr(t.priorita, 'value') else str(t.priorita),
-        fatto=t.fatto,
-        data_fatto=t.data_fatto,
-        luogo=t.luogo,
-        user_category_id=t.user_category_id,
-        category_name=t.category.category_name if t.category else None,
-        parent_id=t.parent_id,
-    )
+@router.post("/tasks/bulk-delete", response_model=AdminBulkDeleteResponse)
+def bulk_delete_tasks_by_admin(
+    payload: AdminBulkDeletePayload,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Elimina in una singola transazione le attività esplicitamente selezionate."""
+    return bulk_delete_admin_tasks(db, ids=payload.ids)
 
 
 @router.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1062,11 +937,7 @@ def delete_admin_task(
     current_user: User = Depends(deps.require_superuser),
 ):
     """Elimina definitivamente un'attività da console admin."""
-    t = db.query(Task).filter(Task.id == task_id).first()
-    if not t:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attività non trovata")
-    db.delete(t)
-    db.commit()
+    delete_admin_task_record(db, task_id=task_id)
     return None
 
 

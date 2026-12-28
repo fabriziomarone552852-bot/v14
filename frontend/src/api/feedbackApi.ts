@@ -5,6 +5,8 @@ import type {
   FeedbackReportCreatePayload,
   FeedbackReportUpdatePayload,
   FeedbackFilterParams,
+  FeedbackReportsPageParams,
+  FeedbackReportsPageResponse,
 } from '@/types/feedback';
 
 /**
@@ -18,10 +20,32 @@ export async function createFeedbackReport(
 }
 
 /**
- * Recupera l'elenco di tutte le segnalazioni con filtri opzionali (Riservato SuperUser).
+ * Recupera una pagina di segnalazioni con cursore keyset e KPI aggregati dal server (SuperUser).
+ */
+export async function fetchFeedbackReportsPage(
+  params: FeedbackReportsPageParams,
+  signal?: AbortSignal
+): Promise<FeedbackReportsPageResponse> {
+  const response = await apiClient.get<FeedbackReportsPageResponse>('/feedback/reports/page', {
+    params: {
+      limit: params.limit ?? 30,
+      cursor: params.cursor || undefined,
+      status: params.status && params.status !== 'all' ? params.status : undefined,
+      severity: params.severity && params.severity !== 'all' ? params.severity : undefined,
+      type: params.type && params.type !== 'all' ? params.type : undefined,
+      q: params.q?.trim() || undefined,
+    },
+    signal,
+  });
+  return response.data;
+}
+
+/**
+ * Recupera l'elenco di tutte le segnalazioni (endpoint legacy, SuperUser).
  */
 export async function fetchFeedbackReports(
-  params?: FeedbackFilterParams
+  params?: FeedbackFilterParams,
+  signal?: AbortSignal
 ): Promise<FeedbackReport[]> {
   const response = await apiClient.get<FeedbackReport[]>('/feedback/reports', {
     params: {
@@ -29,8 +53,8 @@ export async function fetchFeedbackReports(
       severity: params?.severity || undefined,
       type: params?.type || undefined,
       limit: params?.limit ?? undefined,
-      offset: params?.offset ?? undefined,
     },
+    signal,
   });
   return response.data;
 }

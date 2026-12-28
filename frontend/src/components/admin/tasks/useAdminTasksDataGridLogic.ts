@@ -1,444 +1,298 @@
 // src/components/admin/tasks/useAdminTasksDataGridLogic.ts
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import type { AdminTaskItem, TaskPriority } from '@/api/adminTasksApi';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  fetchAdminTasks,
+  fetchAdminTasksPage,
   updateAdminTask,
   deleteAdminTask,
+  bulkDeleteAdminTasks,
+  type AdminTaskItem,
+  type TaskPriority,
+  type AdminTaskSortField,
+  type AdminTaskStatusFilter,
 } from '@/api/adminTasksApi';
-import type { AdminCategoryOption } from '@/api/adminEventsApi';
-import { fetchAdminCategories } from '@/api/adminEventsApi';
-import type { SystemUserItem } from '@/api/adminApi';
-import { fetchSystemUsers } from '@/api/adminApi';
+import {
+  fetchAdminCategories,
+  type AdminCategoryOption,
+  type AdminGridDatePreset,
+} from '@/api/adminEventsApi';
+import { fetchSystemUsers, type SystemUserItem } from '@/api/adminApi';
+import { useConfirm } from '@/context/ConfirmContext';
+import { useQueryLoadGuard } from '@/hooks/ui/useQueryLoadGuard';
 import { extractErrorMessage } from '@/utils/errorUtils';
+import {
+  formatAdminBulkDeleteMessage,
+  formatAdminSingleDeleteLabel,
+  sanitizeAdminTaskUpdatePayload,
+} from '../common/adminGridUtils';
+import { useAdminGridDrafts } from '../common/useAdminGridDrafts';
+import { useAdminGridSelection } from '../common/useAdminGridSelection';
 
-export type TasksDatePreset = 'today' | '7days' | 'month' | 'year' | 'all' | 'custom';
-export type TasksSortField = 'data_scadenza' | 'titolo' | 'priorita' | 'username' | 'fatto';
+export type TasksDatePreset = AdminGridDatePreset;
+export type TasksSortField = AdminTaskSortField;
 
-export interface UseAdminTasksDataGridLogicReturn {
-  loading: boolean;
-  saving: boolean;
-  message: { text: string; type: 'success' | 'error' } | null;
-  setMessage: (msg: { text: string; type: 'success' | 'error' } | null) => void;
-  tasks: AdminTaskItem[];
-  users: SystemUserItem[];
-  categories: AdminCategoryOption[];
-  // Filtri
-  datePreset: TasksDatePreset;
-  setDatePreset: (preset: TasksDatePreset) => void;
-  startDate: string;
-  setStartDate: (d: string) => void;
-  endDate: string;
-  setEndDate: (d: string) => void;
-  selectedUserId: number | 'all';
-  setSelectedUserId: (id: number | 'all') => void;
-  selectedCategoryId: number | 'all';
-  setSelectedCategoryId: (id: number | 'all') => void;
-  selectedPriority: TaskPriority | 'all';
-  setSelectedPriority: (p: TaskPriority | 'all') => void;
-  selectedStatus: 'all' | 'pending' | 'completed';
-  setSelectedStatus: (s: 'all' | 'pending' | 'completed') => void;
-  searchQuery: string;
-  setSearchQuery: (q: string) => void;
-  onlyAnomalies: boolean;
-  setOnlyAnomalies: (val: boolean) => void;
-  // Ordinamento
-  sortField: TasksSortField;
-  sortDirection: 'asc' | 'desc';
-  handleSort: (field: TasksSortField) => void;
-  // Dati & Drafts
-  filteredTasks: AdminTaskItem[];
-  totalTasksCount: number;
-  filteredSummary: { count: number; completedCount: number; anomaliesCount: number };
-  drafts: Record<number, Partial<AdminTaskItem>>;
-  pendingCount: number;
-  hasRowChanges: (taskId: number) => boolean;
-  getEffectiveTask: (task: AdminTaskItem) => AdminTaskItem;
-  handleCellChange: (taskId: number, field: keyof AdminTaskItem, value: unknown) => void;
-  handleRevertRow: (taskId: number) => void;
-  handleSaveRow: (taskId: number) => Promise<void>;
-  handleSaveAllPending: () => Promise<void>;
-  handleRevertAllPending: () => void;
-  handleDeleteTask: (taskId: number, title: string) => Promise<void>;
-  loadAllData: () => Promise<void>;
-}
+const PAGE_LIMIT = 50;
 
-export function useAdminTasksDataGridLogic(): UseAdminTasksDataGridLogicReturn {
-  const [loading, setLoading] = useState(true);
+export function useAdminTasksDataGridLogic() {
+  const queryClient = useQueryClient();
+  const { confirm } = useConfirm();
+
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
-  const [tasks, setTasks] = useState<AdminTaskItem[]>([]);
-  const [users, setUsers] = useState<SystemUserItem[]>([]);
-  const [categories, setCategories] = useState<AdminCategoryOption[]>([]);
-
-  // Filtri
   const [datePreset, setDatePreset] = useState<TasksDatePreset>('all');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
   const [selectedUserId, setSelectedUserId] = useState<number | 'all'>('all');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | 'all'>('all');
   const [selectedPriority, setSelectedPriority] = useState<TaskPriority | 'all'>('all');
-  const [selectedStatus, setSelectedStatus] = useState<'all' | 'pending' | 'completed'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [onlyAnomalies, setOnlyAnomalies] = useState(false);
+  const [selectedStatus, setSelectedStatus] = useState<AdminTaskStatusFilter>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
+  const [onlyAnomalies, setOnlyAnomalies] = useState<boolean>(false);
 
-  // Ordinamento
   const [sortField, setSortField] = useState<TasksSortField>('data_scadenza');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
-
-  // Modifiche locali
-  const [drafts, setDrafts] = useState<Record<number, Partial<AdminTaskItem>>>({});
-
-  const loadAllData = useCallback(async () => {
-    setLoading(true);
-    setMessage(null);
-    try {
-      const [tasksData, usersData, catsData] = await Promise.all([
-        fetchAdminTasks(),
-        fetchSystemUsers(),
-        fetchAdminCategories(),
-      ]);
-      setTasks(tasksData);
-      setUsers(usersData);
-      setCategories(catsData);
-      setDrafts({});
-    } catch (err: unknown) {
-      setMessage({
-        type: 'error',
-        text: extractErrorMessage(err, 'Errore nel caricamento del registro attività.'),
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
 
   useEffect(() => {
-    loadAllData();
-  }, [loadAllData]);
+    const timer = window.setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
-  // Calcolo intervallo date da preset
-  const dateBounds = useMemo(() => {
-    const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
-
-    if (datePreset === 'today') {
-      return { start: todayStr, end: todayStr };
-    }
-    if (datePreset === '7days') {
-      const past = new Date(now);
-      past.setDate(past.getDate() - 7);
-      return { start: past.toISOString().split('T')[0], end: todayStr };
-    }
-    if (datePreset === 'month') {
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
-      return { start: `${y}-${m}-01`, end: `${y}-${m}-${lastDay}` };
-    }
-    if (datePreset === 'year') {
-      const y = now.getFullYear();
-      return { start: `${y}-01-01`, end: `${y}-12-31` };
-    }
-    if (datePreset === 'custom') {
-      return { start: startDate, end: endDate };
-    }
-    return { start: '', end: '' };
-  }, [datePreset, startDate, endDate]);
-
-  // Rilevamento anomalie
-  const isAnomaly = useCallback((t: AdminTaskItem): boolean => {
-    if (!t.titolo || !t.titolo.trim()) return true;
-    if (t.data_scadenza && t.data_scadenza < t.data_start) return true;
-    // Task non completato scaduto da oltre 60 giorni
-    if (!t.fatto && t.data_scadenza) {
-      const diffMs = Date.now() - new Date(t.data_scadenza).getTime();
-      const diffDays = diffMs / (1000 * 60 * 60 * 24);
-      if (diffDays > 60) return true;
-    }
-    return false;
-  }, []);
-
-  // Task filtrati
-  const filteredTasks = useMemo(() => {
-    let result = [...tasks];
-
-    // 1. Filtro data (su data_scadenza se presente, altrimenti data_start)
-    if (dateBounds.start || dateBounds.end) {
-      result = result.filter((t) => {
-        const refDate = (t.data_scadenza || t.data_start).split('T')[0];
-        if (dateBounds.start && refDate < dateBounds.start) return false;
-        if (dateBounds.end && refDate > dateBounds.end) return false;
-        return true;
-      });
-    }
-
-    // 2. Filtro Utente
-    if (selectedUserId !== 'all') {
-      result = result.filter((t) => t.user_id === selectedUserId);
-    }
-
-    // 3. Filtro Categoria
-    if (selectedCategoryId !== 'all') {
-      result = result.filter((t) => t.user_category_id === selectedCategoryId);
-    }
-
-    // 4. Filtro Priorità
-    if (selectedPriority !== 'all') {
-      result = result.filter((t) => t.priorita === selectedPriority);
-    }
-
-    // 5. Filtro Stato
-    if (selectedStatus === 'pending') {
-      result = result.filter((t) => !t.fatto);
-    } else if (selectedStatus === 'completed') {
-      result = result.filter((t) => t.fatto);
-    }
-
-    // 6. Solo anomalie
-    if (onlyAnomalies) {
-      result = result.filter((t) => isAnomaly(t));
-    }
-
-    // 7. Ricerca testuale
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      result = result.filter((t) => {
-        const tit = (t.titolo || '').toLowerCase();
-        const desc = (t.descrizione || '').toLowerCase();
-        const luogo = (t.luogo || '').toLowerCase();
-        const user = (t.username || '').toLowerCase();
-        const cat = (t.category_name || '').toLowerCase();
-        return tit.includes(q) || desc.includes(q) || luogo.includes(q) || user.includes(q) || cat.includes(q);
-      });
-    }
-
-    // 8. Ordinamento
-    const priorityWeight: Record<TaskPriority, number> = { Alta: 3, Media: 2, Bassa: 1 };
-    result.sort((a, b) => {
-      let comparison = 0;
-      if (sortField === 'data_scadenza') {
-        const dateA = a.data_scadenza || a.data_start || '';
-        const dateB = b.data_scadenza || b.data_start || '';
-        comparison = dateA.localeCompare(dateB);
-      } else if (sortField === 'titolo') {
-        comparison = (a.titolo || '').localeCompare(b.titolo || '');
-      } else if (sortField === 'priorita') {
-        comparison = (priorityWeight[a.priorita] || 0) - (priorityWeight[b.priorita] || 0);
-      } else if (sortField === 'username') {
-        comparison = (a.username || '').localeCompare(b.username || '');
-      } else if (sortField === 'fatto') {
-        comparison = Number(a.fatto) - Number(b.fatto);
-      }
-      return sortDirection === 'asc' ? comparison : -comparison;
-    });
-
-    return result;
-  }, [
-    tasks,
-    dateBounds,
-    selectedUserId,
-    selectedCategoryId,
-    selectedPriority,
-    selectedStatus,
-    onlyAnomalies,
-    searchQuery,
-    sortField,
-    sortDirection,
-    isAnomaly,
-  ]);
-
-  const filteredSummary = useMemo(() => {
-    let completed = 0;
-    let anomalies = 0;
-    for (const t of filteredTasks) {
-      if (t.fatto) completed++;
-      if (isAnomaly(t)) anomalies++;
-    }
-    return {
-      count: filteredTasks.length,
-      completedCount: completed,
-      anomaliesCount: anomalies,
-    };
-  }, [filteredTasks, isAnomaly]);
-
-  const handleSort = (field: TasksSortField) => {
-    if (sortField === field) {
-      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortField(field);
-      setSortDirection('asc');
-    }
-  };
-
-  const hasRowChanges = useCallback(
-    (taskId: number): boolean => {
-      return Boolean(drafts[taskId] && Object.keys(drafts[taskId]).length > 0);
-    },
-    [drafts]
+  const filterKey = useMemo(
+    () => ({
+      sort_by: sortField,
+      sort_dir: sortDirection,
+      date_preset: datePreset,
+      start_date: datePreset === 'custom' ? startDate : '',
+      end_date: datePreset === 'custom' ? endDate : '',
+      user_id: selectedUserId === 'all' ? undefined : selectedUserId,
+      category_id: selectedCategoryId === 'all' ? undefined : selectedCategoryId,
+      priority: selectedPriority,
+      status: selectedStatus,
+      only_anomalies: onlyAnomalies,
+      q: debouncedSearch,
+    }),
+    [
+      sortField,
+      sortDirection,
+      datePreset,
+      startDate,
+      endDate,
+      selectedUserId,
+      selectedCategoryId,
+      selectedPriority,
+      selectedStatus,
+      onlyAnomalies,
+      debouncedSearch,
+    ]
   );
 
-  const pendingCount = useMemo(() => {
-    return Object.keys(drafts).filter((id) => {
-      const d = drafts[Number(id)];
-      return d && Object.keys(d).length > 0;
-    }).length;
-  }, [drafts]);
+  const queryKey = useMemo(() => ['admin', 'tasks', 'page', filterKey] as const, [filterKey]);
 
-  const getEffectiveTask = useCallback(
-    (task: AdminTaskItem): AdminTaskItem => {
-      const draft = drafts[task.id];
-      if (!draft) return task;
-      return { ...task, ...draft };
+  const usersQuery = useQuery<SystemUserItem[]>({
+    queryKey: ['admin', 'users'],
+    queryFn: ({ signal }) => fetchSystemUsers({ signal }),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const categoriesQuery = useQuery<AdminCategoryOption[]>({
+    queryKey: ['admin', 'categories'],
+    queryFn: ({ signal }) => fetchAdminCategories({ signal }),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const tasksQuery = useInfiniteQuery({
+    queryKey,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) =>
+      fetchAdminTasksPage(
+        {
+          limit: PAGE_LIMIT,
+          cursor: pageParam,
+          sort_by: filterKey.sort_by,
+          sort_dir: filterKey.sort_dir,
+          date_preset: filterKey.date_preset,
+          start_date: filterKey.start_date || undefined,
+          end_date: filterKey.end_date || undefined,
+          user_id: filterKey.user_id,
+          category_id: filterKey.category_id,
+          priority: filterKey.priority,
+          status: filterKey.status,
+          only_anomalies: filterKey.only_anomalies,
+          q: filterKey.q || undefined,
+        },
+        signal
+      ),
+    getNextPageParam: (lastPage) => (lastPage.has_more ? lastPage.next_cursor : undefined),
+    staleTime: 2 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const loadGuard = useQueryLoadGuard({
+    enabled: true,
+    queryKey,
+    isPending: tasksQuery.isPending,
+    isFetching: tasksQuery.isFetching,
+    isError: tasksQuery.isError && !tasksQuery.data,
+    isPaused: tasksQuery.fetchStatus === 'paused',
+    refetch: tasksQuery.refetch,
+    messages: {
+      error: 'Impossibile caricare le attività dal server.',
+      paused: 'Connessione in attesa. Premi Riprova per caricare le attività.',
+      timeout: 'Il caricamento delle attività sta impiegando più del previsto.',
     },
-    [drafts]
-  );
+  });
 
-  const handleCellChange = useCallback(
-    (taskId: number, field: keyof AdminTaskItem, value: unknown) => {
-      setDrafts((prev) => {
-        const existing = prev[taskId] || {};
-        const original = tasks.find((t) => t.id === taskId);
-        if (original && original[field] === value) {
-          const updated = { ...existing };
-          delete updated[field];
-          if (Object.keys(updated).length === 0) {
-            const next = { ...prev };
-            delete next[taskId];
-            return next;
-          }
-          return { ...prev, [taskId]: updated };
+  const tasks = useMemo(() => {
+    const pages = tasksQuery.data?.pages ?? [];
+    const seen = new Set<number>();
+    const flat: AdminTaskItem[] = [];
+    for (const page of pages) {
+      for (const item of page.items) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          flat.push(item);
         }
-        return {
-          ...prev,
-          [taskId]: {
-            ...existing,
-            [field]: value,
-          },
-        };
-      });
-    },
-    [tasks]
+      }
+    }
+    return flat;
+  }, [tasksQuery.data]);
+
+  const firstPage = tasksQuery.data?.pages[0];
+  const hasLoadedStats = Boolean(firstPage);
+  const totalTasksCount = firstPage?.total_count ?? 0;
+  const filteredSummary = useMemo(
+    () => ({
+      count: firstPage?.filtered_count ?? 0,
+      completedCount: firstPage?.completed_count ?? 0,
+      anomaliesCount: firstPage?.anomalies_count ?? 0,
+    }),
+    [firstPage]
   );
 
-  const handleRevertRow = useCallback((taskId: number) => {
-    setDrafts((prev) => {
-      const next = { ...prev };
-      delete next[taskId];
-      return next;
+  const loadedIds = useMemo(() => tasks.map((t) => t.id), [tasks]);
+  const selection = useAdminGridSelection(loadedIds, JSON.stringify(filterKey));
+
+  const invalidateTasksGrid = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: ['admin', 'tasks', 'page'] });
+  }, [queryClient]);
+
+  const draftOps = useAdminGridDrafts({
+    items: tasks,
+    entityLabel: 'Attività',
+    entityPlural: 'attività',
+    sanitizePayload: sanitizeAdminTaskUpdatePayload,
+    saveItem: updateAdminTask,
+    onSaved: invalidateTasksGrid,
+    setSaving,
+    setMessage,
+  });
+
+  const handleSort = useCallback(
+    (field: TasksSortField) => {
+      if (sortField === field) {
+        setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+      } else {
+        setSortField(field);
+        setSortDirection('desc');
+      }
+    },
+    [sortField]
+  );
+
+  const handleDeleteTask = useCallback(
+    (task: AdminTaskItem) => {
+      const label = formatAdminSingleDeleteLabel({
+        entitySingular: "l'attività",
+        id: task.id,
+        title: task.titolo,
+        username: task.username,
+        isTextMasked: task.is_text_masked,
+      });
+      confirm({
+        title: 'Elimina attività',
+        message: `Sei sicuro di voler eliminare definitivamente ${label}?`,
+        confirmText: 'Elimina',
+        isDestructive: true,
+        onConfirm: async () => {
+          setSaving(true);
+          try {
+            await deleteAdminTask(task.id);
+            draftOps.handleRevertRow(task.id);
+            selection.removeFromSelection([task.id]);
+            await invalidateTasksGrid();
+            setMessage({ type: 'success', text: `Attività #${task.id} eliminata con successo.` });
+          } catch (err: unknown) {
+            setMessage({
+              type: 'error',
+              text: extractErrorMessage(err, "Errore durante l'eliminazione dell'attività."),
+            });
+          } finally {
+            setSaving(false);
+          }
+        },
+      });
+    },
+    [confirm, draftOps, invalidateTasksGrid, selection]
+  );
+
+  const handleBulkDeleteSelected = useCallback(() => {
+    if (selection.selectedCount === 0) return;
+    const idsToDelete = [...selection.selectedIds];
+    confirm({
+      title: `Elimina ${idsToDelete.length} attività selezionate`,
+      message: formatAdminBulkDeleteMessage({
+        entityPlural: 'attività',
+        selectedCount: idsToDelete.length,
+        loadedCount: tasks.length,
+        filteredCount: filteredSummary.count,
+      }),
+      confirmText: `Elimina (${idsToDelete.length})`,
+      isDestructive: true,
+      onConfirm: async () => {
+        setSaving(true);
+        setMessage(null);
+        try {
+          const res = await bulkDeleteAdminTasks(idsToDelete);
+          selection.clearSelection();
+          draftOps.clearDraftIds(idsToDelete);
+          await invalidateTasksGrid();
+          setMessage({ type: 'success', text: `Eliminate ${res.deleted_count} attività selezionate.` });
+        } catch (err: unknown) {
+          setMessage({
+            type: 'error',
+            text: extractErrorMessage(err, "Errore durante l'eliminazione multipla delle attività."),
+          });
+        } finally {
+          setSaving(false);
+        }
+      },
     });
-  }, []);
+  }, [confirm, draftOps, filteredSummary.count, invalidateTasksGrid, selection, tasks.length]);
 
-  const handleSaveRow = useCallback(
-    async (taskId: number) => {
-      const draft = drafts[taskId];
-      if (!draft) return;
-
-      setSaving(true);
-      setMessage(null);
-      try {
-        const updated = await updateAdminTask(taskId, draft);
-        setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
-        setDrafts((prev) => {
-          const next = { ...prev };
-          delete next[taskId];
-          return next;
-        });
-        setMessage({
-          type: 'success',
-          text: `Attività #${taskId} salvata con successo.`,
-        });
-      } catch (err: unknown) {
-        setMessage({
-          type: 'error',
-          text: extractErrorMessage(err, `Errore nel salvataggio dell'attività #${taskId}.`),
-        });
-      } finally {
-        setSaving(false);
-      }
-    },
-    [drafts]
-  );
-
-  const handleSaveAllPending = useCallback(async () => {
-    const pendingIds = Object.keys(drafts)
-      .map(Number)
-      .filter((id) => drafts[id] && Object.keys(drafts[id]).length > 0);
-
-    if (pendingIds.length === 0) return;
-
-    setSaving(true);
+  const loadAllData = useCallback(async () => {
     setMessage(null);
-    let successCount = 0;
-    const errors: string[] = [];
-
-    for (const id of pendingIds) {
-      const draft = drafts[id];
-      try {
-        const updated = await updateAdminTask(id, draft);
-        setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
-        successCount++;
-        setDrafts((prev) => {
-          const next = { ...prev };
-          delete next[id];
-          return next;
-        });
-      } catch (err: unknown) {
-        errors.push(`Attività #${id}: ${extractErrorMessage(err)}`);
-      }
-    }
-
-    setSaving(false);
-
-    if (errors.length === 0) {
-      setMessage({
-        type: 'success',
-        text: `Salvate con successo tutte le ${successCount} modifiche in sospeso.`,
-      });
-    } else {
-      setMessage({
-        type: 'error',
-        text: `Salvate ${successCount} attività. Errori in ${errors.length} righe: ${errors.join(', ')}`,
-      });
-    }
-  }, [drafts]);
-
-  const handleRevertAllPending = useCallback(() => {
-    setDrafts({});
-  }, []);
-
-  const handleDeleteTask = useCallback(async (taskId: number, title: string) => {
-    if (!window.confirm(`Sei sicuro di voler eliminare definitivamente l'attività "${title}" (#${taskId})?`)) {
-      return;
-    }
-    try {
-      await deleteAdminTask(taskId);
-      setTasks((prev) => prev.filter((t) => t.id !== taskId));
-      setDrafts((prev) => {
-        const next = { ...prev };
-        delete next[taskId];
-        return next;
-      });
-      setMessage({
-        type: 'success',
-        text: `Attività "${title}" eliminata con successo.`,
-      });
-    } catch (err: unknown) {
-      setMessage({
-        type: 'error',
-        text: extractErrorMessage(err, "Errore durante l'eliminazione dell'attività."),
-      });
-    }
-  }, []);
+    draftOps.handleRevertAllPending();
+    selection.clearSelection();
+    await Promise.all([usersQuery.refetch(), categoriesQuery.refetch(), loadGuard.retry()]);
+  }, [categoriesQuery, draftOps, loadGuard, selection, usersQuery]);
 
   return {
-    loading,
+    loading: loadGuard.isLoading,
+    isRefetching: tasksQuery.isFetching && !tasksQuery.isPending && !tasksQuery.isFetchingNextPage,
+    isFetchingNextPage: tasksQuery.isFetchingNextPage,
+    hasMore: Boolean(tasksQuery.hasNextPage),
+    nextPageError: tasksQuery.isFetchNextPageError
+      ? extractErrorMessage(tasksQuery.error, 'Errore caricamento pagina successiva.')
+      : null,
+    loadGuard,
     saving,
     message,
-    setMessage,
-    tasks,
-    users,
-    categories,
+    users: usersQuery.data ?? [],
+    categories: categoriesQuery.data ?? [],
     datePreset,
     setDatePreset,
     startDate,
@@ -460,19 +314,22 @@ export function useAdminTasksDataGridLogic(): UseAdminTasksDataGridLogicReturn {
     sortField,
     sortDirection,
     handleSort,
-    filteredTasks,
-    totalTasksCount: tasks.length,
+    filteredTasks: tasks,
+    hasLoadedStats,
+    totalTasksCount,
     filteredSummary,
-    drafts,
-    pendingCount,
-    hasRowChanges,
-    getEffectiveTask,
-    handleCellChange,
-    handleRevertRow,
-    handleSaveRow,
-    handleSaveAllPending,
-    handleRevertAllPending,
+    pendingCount: draftOps.pendingCount,
+    hasRowChanges: draftOps.hasRowChanges,
+    getEffectiveTask: draftOps.getEffectiveItem,
+    handleCellChange: draftOps.handleCellChange,
+    handleRevertRow: draftOps.handleRevertRow,
+    handleSaveRow: draftOps.handleSaveRow,
+    handleSaveAllPending: draftOps.handleSaveAllPending,
+    handleRevertAllPending: draftOps.handleRevertAllPending,
     handleDeleteTask,
+    handleBulkDeleteSelected,
+    loadMoreTasks: () => void tasksQuery.fetchNextPage(),
     loadAllData,
+    selection,
   };
 }

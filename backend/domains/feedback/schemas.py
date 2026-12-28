@@ -5,7 +5,7 @@ Pydantic models for feedback report requests and responses.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal, Optional
+from typing import List, Literal, Optional
 
 from pydantic import Field, field_validator
 
@@ -70,3 +70,25 @@ class FeedbackReportResponse(ORMBaseModel):
     # Campi calcolati / arricchiti
     user_username: Optional[str] = None
     user_email: Optional[str] = None
+
+
+class FeedbackStatsSummary(ORMBaseModel):
+    """KPI aggregati calcolati direttamente in SQL su tutte le segnalazioni."""
+
+    total: int = 0
+    new_count: int = 0
+    in_progress_count: int = 0
+    resolved_count: int = 0
+    critical_count: int = 0
+
+
+class FeedbackReportsPageResponse(ORMBaseModel):
+    """Risposta paginata a cursore keyset per /feedback/reports/page."""
+
+    items: List[FeedbackReportResponse]
+    next_cursor: Optional[str] = None
+    has_more: bool = False
+    cursor_reset: bool = False
+    total_count: int = 0
+    filtered_count: int = 0
+    stats: FeedbackStatsSummary

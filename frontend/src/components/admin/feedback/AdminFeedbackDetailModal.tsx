@@ -18,7 +18,7 @@ export interface AdminFeedbackDetailModalProps {
   report: FeedbackReport | null;
   onClose: () => void;
   onSave: (status: FeedbackStatus, adminNotes: string) => Promise<void>;
-  onDelete: () => Promise<void>;
+  onDelete: () => void | Promise<void>;
   isUpdating: boolean;
   isDeleting: boolean;
   updateSuccessMsg: string | null;

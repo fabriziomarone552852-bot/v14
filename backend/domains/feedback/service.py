@@ -67,22 +67,53 @@ def create_report(
     return _to_response_dto(full_report or saved_report)
 
 
+def list_reports_page(
+    db: Session,
+    *,
+    limit: int = 30,
+    cursor: Optional[str] = None,
+    status_filter: Optional[str] = None,
+    severity_filter: Optional[str] = None,
+    report_type_filter: Optional[str] = None,
+    q: Optional[str] = None,
+) -> schemas.FeedbackReportsPageResponse:
+    """Elenca i report paginati a cursore keyset con KPI SQL aggregati (SuperUser)."""
+    reports, next_cursor, has_more, cursor_reset, filtered_count, kpis = (
+        repository.list_reports_page(
+            db,
+            limit=limit,
+            cursor=cursor,
+            status_filter=status_filter,
+            severity_filter=severity_filter,
+            report_type_filter=report_type_filter,
+            q=q,
+        )
+    )
+    return schemas.FeedbackReportsPageResponse(
+        items=[_to_response_dto(r) for r in reports],
+        next_cursor=next_cursor,
+        has_more=has_more,
+        cursor_reset=cursor_reset,
+        total_count=kpis["total"],
+        filtered_count=filtered_count,
+        stats=schemas.FeedbackStatsSummary(**kpis),
+    )
+
+
 def list_reports(
     db: Session,
     status_filter: Optional[str] = None,
     severity_filter: Optional[str] = None,
     report_type_filter: Optional[str] = None,
     limit: Optional[int] = None,
-    offset: Optional[int] = None,
 ) -> List[schemas.FeedbackReportResponse]:
-    """Elenca tutti i report (riservato agli amministratori)."""
+    """Elenca tutti i report (endpoint legacy v15.9.18 riservato agli amministratori)."""
     reports = repository.list_reports(
         db,
         status_filter=status_filter,
         severity_filter=severity_filter,
         report_type_filter=report_type_filter,
         limit=limit,
-        offset=offset,
     )
     return [_to_response_dto(r) for r in reports]
 

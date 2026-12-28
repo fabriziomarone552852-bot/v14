@@ -130,8 +130,12 @@ export async function pingAdmin(): Promise<{ message: string; timestamp: string 
   return res.data;
 }
 
-export async function fetchSystemUsers(): Promise<SystemUserItem[]> {
-  const res = await apiClient.get<SystemUserItem[]>('/admin/users');
+export async function fetchSystemUsers(options?: {
+  signal?: AbortSignal;
+}): Promise<SystemUserItem[]> {
+  const res = await apiClient.get<SystemUserItem[]>('/admin/users', {
+    signal: options?.signal,
+  });
   return res.data;
 }
 

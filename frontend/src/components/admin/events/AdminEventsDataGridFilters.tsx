@@ -23,6 +23,8 @@ export interface AdminEventsDataGridFiltersProps {
   onSearchChange: (q: string) => void;
   onlyAnomalies: boolean;
   onToggleOnlyAnomalies: (val: boolean) => void;
+  hasLoadedStats: boolean;
+  loadedCount: number;
   filteredCount: number;
   totalCount: number;
   anomaliesCount: number;
@@ -49,6 +51,8 @@ export const AdminEventsDataGridFilters: React.FC<AdminEventsDataGridFiltersProp
   onSearchChange,
   onlyAnomalies,
   onToggleOnlyAnomalies,
+  hasLoadedStats,
+  loadedCount,
   filteredCount,
   totalCount,
   anomaliesCount,
@@ -57,9 +61,7 @@ export const AdminEventsDataGridFilters: React.FC<AdminEventsDataGridFiltersProp
 }) => {
   return (
     <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs space-y-3.5">
-      {/* 1. RIGA SUPERIORE: PRESET DATE & UTENTE & RICERCA */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Preset Date a Pillola */}
         <div className="flex flex-wrap items-center gap-1 bg-slate-100/80 p-1 rounded-2xl text-xs font-bold text-slate-600">
           {[
             { id: 'all' as EventsDatePreset, label: 'Tutti' },
@@ -84,13 +86,12 @@ export const AdminEventsDataGridFilters: React.FC<AdminEventsDataGridFiltersProp
           ))}
         </div>
 
-        {/* Ricerca Testuale in RAM */}
-        <div className="relative min-w-[240px] flex-1 max-w-sm">
+        <div className="relative min-w-[260px] flex-1 max-w-md">
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Cerca per titolo, luogo, note, utente..."
+            placeholder="Cerca nei tuoi titoli/luoghi o per utente, categoria, #ID..."
             className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50/50 outline-none focus:border-violet-500 focus:bg-white transition"
           />
           <span className="absolute left-2.5 top-2 text-slate-400 text-xs">🔍</span>
@@ -106,7 +107,6 @@ export const AdminEventsDataGridFilters: React.FC<AdminEventsDataGridFiltersProp
         </div>
       </div>
 
-      {/* 2. RIGA INTERMEDIA: DATE CUSTOM (Se 'custom') & SELECT UTENTE & CATEGORIA */}
       <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-100 text-xs">
         {datePreset === 'custom' && (
           <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
@@ -127,7 +127,6 @@ export const AdminEventsDataGridFilters: React.FC<AdminEventsDataGridFiltersProp
           </div>
         )}
 
-        {/* Dropdown Filtro Utente */}
         <div className="flex items-center gap-1.5 min-w-[170px]">
           <span className="text-[11px] font-bold text-slate-400">👤 Utente:</span>
           <select
@@ -144,12 +143,13 @@ export const AdminEventsDataGridFilters: React.FC<AdminEventsDataGridFiltersProp
           </select>
         </div>
 
-        {/* Dropdown Filtro Categoria */}
         <div className="flex items-center gap-1.5 min-w-[170px]">
           <span className="text-[11px] font-bold text-slate-400">🏷️ Categoria:</span>
           <select
             value={selectedCategoryId}
-            onChange={(e) => onCategoryChange(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+            onChange={(e) =>
+              onCategoryChange(e.target.value === 'all' ? 'all' : Number(e.target.value))
+            }
             className="flex-1 px-2.5 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 outline-none focus:border-violet-500 cursor-pointer"
           >
             <option value="all">Tutte le categorie ({categories.length})</option>
@@ -161,7 +161,6 @@ export const AdminEventsDataGridFilters: React.FC<AdminEventsDataGridFiltersProp
           </select>
         </div>
 
-        {/* Filtro Orario / Tutto il giorno */}
         <div className="flex items-center gap-1.5">
           <span className="text-[11px] font-bold text-slate-400">🕒 Tipo:</span>
           <select
@@ -175,7 +174,6 @@ export const AdminEventsDataGridFilters: React.FC<AdminEventsDataGridFiltersProp
           </select>
         </div>
 
-        {/* Toggle Solo Anomalie */}
         <button
           type="button"
           onClick={() => onToggleOnlyAnomalies(!onlyAnomalies)}
@@ -186,7 +184,7 @@ export const AdminEventsDataGridFilters: React.FC<AdminEventsDataGridFiltersProp
           }`}
         >
           <span>⚠️ Solo anomalie</span>
-          {anomaliesCount > 0 && (
+          {hasLoadedStats && anomaliesCount > 0 && (
             <span
               className={`rounded-full px-1.5 py-0.2 text-[10px] font-black ${
                 onlyAnomalies ? 'bg-white text-rose-700' : 'bg-rose-100 text-rose-700'
@@ -197,10 +195,17 @@ export const AdminEventsDataGridFilters: React.FC<AdminEventsDataGridFiltersProp
           )}
         </button>
 
-        {/* Refresh & Totali a Destra */}
         <div className="ml-auto flex items-center gap-2">
           <div className="text-[11px] text-slate-500 font-medium">
-            Mostrati: <strong className="text-slate-800 font-mono">{filteredCount}</strong> / {totalCount}
+            {hasLoadedStats ? (
+              <>
+                Caricati: <strong className="text-slate-800 font-mono">{loadedCount}</strong> /{' '}
+                <strong className="text-slate-800 font-mono">{filteredCount}</strong> (tot.{' '}
+                {totalCount})
+              </>
+            ) : (
+              <span className="text-slate-400">Caricamento conteggi...</span>
+            )}
           </div>
           <button
             type="button"

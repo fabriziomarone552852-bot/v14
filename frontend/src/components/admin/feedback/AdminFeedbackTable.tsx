@@ -7,15 +7,21 @@ import { STATUS_CONFIG, SEVERITY_CONFIG, TYPE_ICONS } from './feedbackConfig';
 export interface AdminFeedbackTableProps {
   reports: FeedbackReport[];
   onSelectReport: (report: FeedbackReport) => void;
+  embedded?: boolean;
 }
 
 export const AdminFeedbackTable: React.FC<AdminFeedbackTableProps> = ({
   reports,
   onSelectReport,
+  embedded = false,
 }) => {
   if (reports.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-12 text-center text-slate-400 space-y-2 select-none">
+      <div
+        className={`bg-white p-12 text-center text-slate-400 space-y-2 select-none ${
+          embedded ? '' : 'rounded-2xl border border-slate-200 shadow-2xs'
+        }`}
+      >
         <div className="text-3xl">📭</div>
         <div className="text-xs font-bold">Nessuna segnalazione trovata con i filtri selezionati</div>
       </div>
@@ -23,7 +29,11 @@ export const AdminFeedbackTable: React.FC<AdminFeedbackTableProps> = ({
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden select-none">
+    <div
+      className={`bg-white overflow-hidden select-none ${
+        embedded ? '' : 'rounded-2xl border border-slate-200 shadow-2xs'
+      }`}
+    >
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>

@@ -28,26 +28,53 @@ def create_feedback_report(
 
 
 @router.get(
+    "/reports/page",
+    response_model=schemas.FeedbackReportsPageResponse,
+    summary="Elenca le segnalazioni paginate a cursore con KPI SQL (Solo SuperUser)",
+)
+def list_feedback_reports_page(
+    limit: int = Query(30, ge=1, le=100),
+    cursor: Optional[str] = Query(None),
+    status_filter: Optional[str] = Query(None, alias="status"),
+    severity_filter: Optional[str] = Query(None, alias="severity"),
+    report_type_filter: Optional[str] = Query(None, alias="type"),
+    q: Optional[str] = Query(None, max_length=200),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    return service.list_reports_page(
+        db,
+        limit=limit,
+        cursor=cursor,
+        status_filter=None if status_filter in (None, "all") else status_filter,
+        severity_filter=None if severity_filter in (None, "all") else severity_filter,
+        report_type_filter=None if report_type_filter in (None, "all") else report_type_filter,
+        q=q,
+    )
+
+
+@router.get(
     "/reports",
     response_model=List[schemas.FeedbackReportResponse],
-    summary="Elenca tutte le segnalazioni (Solo SuperUser)",
+    deprecated=True,
+    summary="Elenca tutte le segnalazioni (Legacy v15.9.18, Solo SuperUser)",
 )
 def list_feedback_reports(
     status_filter: Optional[str] = Query(None, alias="status", description="Filtra per status: new, in_progress, resolved, dismissed"),
     severity_filter: Optional[str] = Query(None, alias="severity", description="Filtra per gravità: low, medium, high, critical"),
     report_type_filter: Optional[str] = Query(None, alias="type", description="Filtra per tipologia: bug, visual, feature_request, other"),
     limit: Optional[int] = Query(None, ge=1, le=1000),
-    offset: Optional[int] = Query(None, ge=0),
+    offset: Optional[int] = Query(None, ge=0, deprecated=True),
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
+    _ = offset
     return service.list_reports(
         db,
         status_filter=status_filter,
         severity_filter=severity_filter,
         report_type_filter=report_type_filter,
         limit=limit,
-        offset=offset,
     )
 
 
