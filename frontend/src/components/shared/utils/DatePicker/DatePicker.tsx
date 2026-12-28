@@ -239,7 +239,7 @@ const DatePicker: React.FC<DatePickerProps> = ({
 
   const popupContent = overlay ? (
     <div
-      className="fixed inset-0 z-[10050] bg-black/50 backdrop-blur-2xs flex items-center justify-center p-4 animate-fadeIn pointer-events-auto select-none"
+      className="fixed inset-0 z-[10050] bg-black/50 backdrop-blur-2xs flex items-center justify-center safe-dialog-viewport animate-fadeIn pointer-events-auto select-none"
       onClick={(e: React.MouseEvent<HTMLDivElement>) => {
         e.stopPropagation();
         onClose();

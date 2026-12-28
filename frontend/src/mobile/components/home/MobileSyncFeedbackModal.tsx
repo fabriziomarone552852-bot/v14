@@ -19,7 +19,7 @@ export const MobileSyncFeedbackModal: React.FC<MobileSyncFeedbackModalProps> = (
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[99999] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+      className="fixed inset-0 z-[99999] bg-black/40 backdrop-blur-xs flex items-center justify-center safe-dialog-viewport animate-fadeIn"
       onClick={onClose}
       aria-hidden="true"
     >

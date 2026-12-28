@@ -78,7 +78,7 @@ export const MobileWeatherCityModal: React.FC<MobileWeatherCityModalProps> = ({
 
   const modalNode = (
     <div
-      className="fixed inset-0 z-[10040] flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-xs animate-fadeIn select-none"
+      className="fixed inset-0 z-[10040] flex items-center justify-center safe-dialog-viewport bg-slate-900/55 backdrop-blur-xs animate-fadeIn select-none"
       onClick={handleClose}
       role="dialog"
       aria-modal="true"

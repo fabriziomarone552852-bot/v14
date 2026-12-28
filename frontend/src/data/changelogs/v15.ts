@@ -3,11 +3,30 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.19.1',
+    version: '15.9.19.1',
+    date: 'Dicembre 2026',
+    title: 'Fix Margini Barre di Sistema Android (Edge-to-Edge)',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Corretta la sovrapposizione con barra di stato, fotocamera e barra di navigazione Android nei modali a tutto schermo (Trackers, Statistiche, Calendari e resto dell\'app).',
+    ],
+    features: [],
+    improvements: [
+      'Layout mobile unificato con `MobileFullscreenModalShell` e variabili `--vita-safe-*`: gli sfondi e i banner fotografici restano a tutto schermo fino ai bordi, mentre tutti i pulsanti e i testi rimangono sempre nell\'area sicura senza spazi doppi (verticale e orizzontale, gesti e 3 pulsanti).',
+      'Aggiunto test automatico anti-regressione (`mobileSafeAreaGuard.test.tsx`) e relativa regola in `PERFORMANCE_GUIDE.md` per impedire modali mobile full-screen privi di margini di sicurezza o sovrascritture del listener `SystemBars` su `decorView`.',
+    ],
+    fixes: [
+      'Ripristinato il plugin `SystemBars` di Capacitor 8 in `MainActivity.java` (spostando la lettura dei gesti laterali `systemGestures` su una vista osservatrice separata invece del `decorView`): i tasti in alto nei dettagli Serie TV e Film (tra cui il menu `⋮` per la Modalità Inserimento Storico e la `X` di chiusura) sono di nuovo sempre raggiungibili e cliccabili, mantenendo intatti i gesti "Indietro" della v15.9.19.',
+    ],
+  },
+  {
     id: 'v15.9.19',
     version: '15.9.19',
     date: 'Dicembre 2026',
     title: 'Stabilità Serie TV, Gesti Android, Resilienza & Privacy Admin',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Spunte Serie TV stabili anche in raffica o toccando più volte lo stesso episodio, Home Serie TV sempre ancorata su "I prossimi da guardare" e gesti "Indietro" Android dinamici senza cambi slide indesiderati.',

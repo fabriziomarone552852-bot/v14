@@ -1,7 +1,7 @@
 // src/mobile/components/modals/MobileMonthReviewModal.tsx
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import type { MonthReviewData } from '@/hooks/uiMonth/useMonthReview';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 import type { TrackerItem, MonthlyType } from '@/types/monthlyentries';
 
 // Sub-componenti e Hook Modulari
@@ -78,8 +78,15 @@ export const MobileMonthReviewModal: React.FC<MobileMonthReviewModalProps> = ({
     return null;
   };
 
-  const modalElement = (
-    <div className="fixed inset-0 z-[9999] bg-white flex flex-col h-[100dvh] w-full overflow-hidden select-none animate-fadeIn">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[9999]"
+      backgroundClassName="bg-white"
+      topSafeArea="child"
+      bottomSafeArea="child"
+      horizontalSafeArea="child"
+      className="select-none"
+    >
       {/* 1. Header Modale */}
       <ReviewModalHeader
         title={`Analisi di ${monthName}`}
@@ -143,10 +150,8 @@ export const MobileMonthReviewModal: React.FC<MobileMonthReviewModalProps> = ({
           onUpdateSphere={onUpdateSphere}
         />
       )}
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return createPortal(modalElement, document.body);
 };
 
 export default MobileMonthReviewModal;

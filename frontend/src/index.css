@@ -1,6 +1,46 @@
 @import "tailwindcss";
 
+:root {
+  /* Unica fonte di verità per i margini di sicurezza edge-to-edge (Android Capacitor / iOS / browser).
+     max() garantisce zero doppio margine se sia env() sia --safe-area-inset-* (Capacitor SystemBars) sono valorizzati.
+     Su desktop e su WebView < 140 (dove SystemBars applica padding nativo al decorView) valgono tutte 0px. */
+  --vita-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --vita-safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  --vita-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --vita-safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+}
+
 @layer utilities {
+  /* Margini di sicurezza edge-to-edge riutilizzabili su tutte le schermate e i modali mobile */
+  .pt-safe-top {
+    padding-top: var(--vita-safe-top);
+  }
+  .pb-safe-bottom {
+    padding-bottom: var(--vita-safe-bottom);
+  }
+  .pl-safe-left {
+    padding-left: var(--vita-safe-left);
+  }
+  .pr-safe-right {
+    padding-right: var(--vita-safe-right);
+  }
+  .px-safe-x {
+    padding-left: var(--vita-safe-left);
+    padding-right: var(--vita-safe-right);
+  }
+  .safe-dialog-viewport {
+    padding-top: calc(var(--vita-safe-top) + 1rem);
+    padding-right: calc(var(--vita-safe-right) + 1rem);
+    padding-bottom: calc(var(--vita-safe-bottom) + 1rem);
+    padding-left: calc(var(--vita-safe-left) + 1rem);
+  }
+  .safe-dialog-card-max-h {
+    max-height: calc(100dvh - var(--vita-safe-top) - var(--vita-safe-bottom) - 2rem);
+  }
+  .safe-sheet-max-h {
+    max-height: calc(100dvh - var(--vita-safe-top) - 0.75rem);
+  }
+
   /* Scrollbar personalizzata invisibile/sottile per i menu interni */
   .custom-scrollbar::-webkit-scrollbar {
     width: 4px;

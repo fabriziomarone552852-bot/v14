@@ -85,7 +85,7 @@ export const MonthReviewEventsRecap: React.FC<MonthReviewEventsRecapProps> = ({
   const hasMoreNegative = allNegative.length > maxNegativeFit;
 
   return (
-    <div className="relative flex-1 min-h-0 flex flex-col gap-3 p-3 pb-[max(env(safe-area-inset-bottom,0px),20px)] overflow-hidden select-none">
+    <div className="relative flex-1 min-h-0 flex flex-col gap-3 pt-3 pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] pb-[calc(var(--vita-safe-bottom)+20px)] overflow-hidden select-none">
       <MonthReviewEventsBox
         type="positive"
         items={allPositive}

@@ -132,7 +132,7 @@ export const ShoppingEditBatchModal: React.FC<ShoppingEditBatchModalProps> = ({
             currencyOptions={effectiveCurrencies}
           />
 
-          <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/90 backdrop-blur-md border-t border-gray-100 flex items-center gap-3 z-30">
+          <div className="fixed bottom-0 left-0 right-0 pt-4 pb-[calc(var(--vita-safe-bottom)+16px)] pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] bg-white/90 backdrop-blur-md border-t border-gray-100 flex items-center gap-3 z-30">
             {onDelete && (
               <button
                 type="button"

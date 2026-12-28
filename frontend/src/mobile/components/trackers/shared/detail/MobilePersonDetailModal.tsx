@@ -13,6 +13,7 @@ import {
   MobilePersonCreditsSection,
   type MobilePersonCreditPosterItem,
 } from './MobilePersonCreditsSection';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobilePersonDetailModalProps {
   isOpen: boolean;
@@ -178,8 +179,14 @@ const MobilePersonDetailModalContent: React.FC<MobilePersonDetailModalContentPro
   const hasSearchQuery = creditSearch.trim().length > 0;
 
   return (
-    <div
-      className={`fixed inset-0 ${zIndexClass} bg-white h-[100dvh] w-full flex flex-col overflow-hidden animate-fadeIn select-none`}
+    <MobileFullscreenModalShell
+      zIndexClass={zIndexClass}
+      backgroundClassName="bg-white"
+      topSafeArea="child"
+      bottomSafeArea="shell"
+      horizontalSafeArea="child"
+      usePortal={false}
+      className="select-none"
     >
       {/* Tendina Biografia Espansa in Overlay (solo freccia verso l'alto per ridurre) */}
       {bioExpanded && detail?.biography && (
@@ -211,7 +218,7 @@ const MobilePersonDetailModalContent: React.FC<MobilePersonDetailModalContentPro
       />
 
       {/* Barra di Ricerca a tutta ampiezza */}
-      <div className="shrink-0 px-3 py-2.5 bg-white border-b border-gray-200 shadow-2xs">
+      <div className="shrink-0 py-2.5 pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] bg-white border-b border-gray-200 shadow-2xs">
         <div className="w-full max-w-lg mx-auto relative flex items-center">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 pointer-events-none" />
           <input
@@ -237,7 +244,7 @@ const MobilePersonDetailModalContent: React.FC<MobilePersonDetailModalContentPro
       {/* Corpo Filmografia stile Catalogo Mobile (Pill centrali collassabili + griglia 3 colonne) */}
       <div
         ref={scrollContainerRef}
-        className="flex-1 min-h-0 w-full overflow-y-auto no-scrollbar [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] bg-gray-50/40 pt-1 pb-12"
+        className="flex-1 min-h-0 w-full overflow-y-auto no-scrollbar [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] bg-gray-50/40 pt-1 pb-12 px-safe-x"
       >
         <div className="w-full max-w-lg mx-auto px-3">
           {isLoading ? (
@@ -294,7 +301,7 @@ const MobilePersonDetailModalContent: React.FC<MobilePersonDetailModalContentPro
           )}
         </div>
       </div>
-    </div>
+    </MobileFullscreenModalShell>
   );
 };
 

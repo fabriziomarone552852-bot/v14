@@ -79,7 +79,7 @@ export const MobileTrackerSortFilterModal: React.FC<MobileTrackerSortFilterModal
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10050] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn pointer-events-auto select-none"
+      className="fixed inset-0 z-[10050] bg-black/60 backdrop-blur-xs flex items-center justify-center safe-dialog-viewport animate-fadeIn pointer-events-auto select-none"
       onClick={onClose}
     >
       <div

@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/books/MobileBookCatalogModal.tsx
 import React, { useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { ArrowUpDown, Filter } from 'lucide-react';
 import { BackIcon, CheckCircleIcon, BookIcon } from '@/components/shared/utils/Icons';
 import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
@@ -9,6 +8,7 @@ import { TrackerCard } from '@/components/trackers/shared/TrackerCard';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { Book, BookFilters, BookStatus } from '@/types/books';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 interface MobileBookCatalogModalProps {
   isOpen: boolean;
@@ -92,10 +92,16 @@ export const MobileBookCatalogModal: React.FC<MobileBookCatalogModalProps> = ({
 
   const activeStatusLabel = STATUS_FILTERS.find((s) => s.value === statusFilter)?.label || 'Tutti';
 
-  return createPortal(
-    <div className="fixed inset-0 z-[10010] bg-gray-50 flex flex-col animate-fadeIn">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[10010]"
+      backgroundClassName="bg-gray-50"
+      topSafeArea="child"
+      bottomSafeArea="shell"
+      horizontalSafeArea="child"
+    >
       {/* Header */}
-      <div className="bg-white border-b border-gray-200 px-3 pt-safe-top pb-2.5 space-y-2 shrink-0">
+      <div className="bg-white border-b border-gray-200 pt-safe-top pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] pb-2.5 space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2 pt-2">
           <button
             type="button"
@@ -143,7 +149,7 @@ export const MobileBookCatalogModal: React.FC<MobileBookCatalogModalProps> = ({
       {/* Griglia */}
       <div
         onScroll={handleScroll}
-        className={`flex-1 overflow-y-auto p-3 pb-10 ${scrollbarClass}`}
+        className={`flex-1 overflow-y-auto pt-3 pb-10 pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] ${scrollbarClass}`}
       >
         {filtered.length === 0 ? (
           <EmptyState
@@ -227,7 +233,6 @@ export const MobileBookCatalogModal: React.FC<MobileBookCatalogModalProps> = ({
           })}
         </div>
       </SelectModalDialog>
-    </div>,
-    document.body
+    </MobileFullscreenModalShell>
   );
 };

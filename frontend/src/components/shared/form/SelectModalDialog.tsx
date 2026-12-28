@@ -42,11 +42,11 @@ export const SelectModalDialog: React.FC<SelectModalDialogProps> = ({
   return createPortal(
     <div
       style={{ zIndex }}
-      className="fixed inset-0 bg-gray-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn pointer-events-auto"
+      className="fixed inset-0 bg-gray-900/60 backdrop-blur-xs flex items-center justify-center safe-dialog-viewport animate-fadeIn pointer-events-auto"
       onClick={onClose}
     >
       <div
-        className={`bg-white rounded-3xl shadow-2xl w-full ${maxWidthClass} p-5 space-y-4 border border-gray-100 animate-scaleUp pointer-events-auto max-h-[85vh] flex flex-col`}
+        className={`bg-white rounded-3xl shadow-2xl w-full ${maxWidthClass} p-5 space-y-4 border border-gray-100 animate-scaleUp pointer-events-auto safe-dialog-card-max-h flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Finestra */}

@@ -21,7 +21,7 @@ export const MonthReviewTasksRecap: React.FC<MonthReviewTasksRecapProps> = ({
   return (
     <div
       onScroll={handleScroll}
-      className={`flex-1 min-h-0 overflow-y-auto p-3 pb-[max(env(safe-area-inset-bottom,0px),20px)] space-y-3.5 ${scrollbarClass}`}
+      className={`flex-1 min-h-0 overflow-y-auto pt-3 pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] pb-[calc(var(--vita-safe-bottom)+20px)] space-y-3.5 ${scrollbarClass}`}
     >
       {/* Banner Riassuntivo */}
       <div className="bg-gradient-to-br from-blue-500 to-indigo-600 rounded-2xl p-4 text-white shadow-xs flex flex-col items-center">

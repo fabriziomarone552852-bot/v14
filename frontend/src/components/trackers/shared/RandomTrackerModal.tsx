@@ -1,7 +1,7 @@
-import { createPortal } from 'react-dom';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { CloseIcon } from '@/components/shared/utils/Icons';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 import { useRandomTrackerModalLogic } from './useRandomTrackerModalLogic';
 
 export interface RandomMediaItem {
@@ -58,8 +58,15 @@ const RandomMediaModal = <T extends RandomMediaItem>({
   // 1. MODALITÀ FULLSCREEN (MOBILE: a tutto schermo, chiaro e smerigliato come webpage)
   // =========================================================================
   if (fullScreen) {
-    return createPortal(
-      <div className="fixed inset-0 z-[10000] bg-slate-100 flex flex-col overflow-hidden animate-fadeIn select-none pointer-events-auto">
+    return (
+      <MobileFullscreenModalShell
+        zIndexClass="z-[10000]"
+        backgroundClassName="bg-slate-100"
+        topSafeArea="child"
+        bottomSafeArea="child"
+        horizontalSafeArea="child"
+        className="select-none"
+      >
         {/* Sfondo Smerigliato leggero con locandine rotanti ben riconoscibili */}
         {activePoster && (
           <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none transition-all duration-300">
@@ -73,7 +80,7 @@ const RandomMediaModal = <T extends RandomMediaItem>({
         )}
 
         {/* Header Mobile: NO "Cosa guardare oggi?", solo la X per chiudere in alto a destra */}
-        <div className="relative z-20 flex items-center justify-end px-5 py-4 shrink-0">
+        <div className="relative z-20 flex items-center justify-end pb-4 pt-[calc(var(--vita-safe-top)+16px)] pl-[calc(var(--vita-safe-left)+20px)] pr-[calc(var(--vita-safe-right)+20px)] shrink-0">
           {phase !== 'ROTATING' && phase !== 'QUESTION' && (
             <button
               type="button"
@@ -87,7 +94,7 @@ const RandomMediaModal = <T extends RandomMediaItem>({
         </div>
 
         {/* Contenuto principale Mobile */}
-        <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 pb-8 overflow-y-auto">
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-center pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] pb-[calc(var(--vita-safe-bottom)+32px)] overflow-y-auto">
           {items.length === 0 ? (
             <div className="z-10 w-full py-8">
               <EmptyState 
@@ -188,8 +195,7 @@ const RandomMediaModal = <T extends RandomMediaItem>({
             </div>
           )}
         </div>
-      </div>,
-      document.body
+      </MobileFullscreenModalShell>
     );
   }
 

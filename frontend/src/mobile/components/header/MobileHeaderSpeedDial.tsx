@@ -48,7 +48,7 @@ export const MobileHeaderSpeedDial: React.FC<MobileHeaderSpeedDialProps> = ({
       />
 
       {/* Pulsanti Fluttuanti Speed-Dial */}
-      <div className="fixed top-20 right-4 z-50 flex flex-col items-end gap-3 animate-fadeIn select-none">
+      <div className="fixed top-[calc(var(--vita-safe-top)+5rem)] right-[calc(var(--vita-safe-right)+1rem)] z-50 flex flex-col items-end gap-3 animate-fadeIn select-none">
         {isShopping ? (
           /* Menu Speed-Dial per SHOPPING */
           <>

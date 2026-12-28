@@ -31,7 +31,7 @@ export const MobileQuickReadingProgressModal: React.FC<MobileQuickReadingProgres
   if (!book) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[10060] flex items-center justify-center p-4 animate-fadeIn">
+    <div className="fixed inset-0 z-[10060] flex items-center justify-center safe-dialog-viewport animate-fadeIn">
       <div className="absolute inset-0 bg-black/55 backdrop-blur-xs" onClick={onClose} />
       <div className="relative z-10 w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-gray-200 overflow-hidden">
         <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between gap-2 bg-gray-50">

@@ -1,6 +1,5 @@
 // src/mobile/components/modals/MobileCountdownDetailModal.tsx
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import { startOfDay, isBefore } from 'date-fns';
 import type { CountdownItem } from '@/components/day/CountdownWidget';
 import ConfirmDialog from '@/components/shared/dialog/ConfirmDialog';
@@ -8,6 +7,7 @@ import TickDisplay from '@/components/day/utils/TickDisplay';
 import starsGif from '@/assets/stars.gif';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 import { MobileCountdownDetailHeader } from './countdown/MobileCountdownDetailHeader';
 
 interface MobileCountdownDetailModalProps {
@@ -52,8 +52,15 @@ export const MobileCountdownDetailModal: React.FC<MobileCountdownDetailModalProp
     onRenewClick(renewedCountdown);
   };
 
-  const modalContent = (
-    <div className="fixed inset-0 z-[9999] bg-black flex flex-col h-[100dvh] w-full overflow-hidden select-none animate-fadeIn">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[9999]"
+      backgroundClassName="bg-black"
+      topSafeArea="child"
+      bottomSafeArea="child"
+      horizontalSafeArea="child"
+      className="select-none"
+    >
       {/* Dialogo di Eliminazione */}
       <ConfirmDialog
         isOpen={isDeleteDialogOpen}
@@ -101,7 +108,7 @@ export const MobileCountdownDetailModal: React.FC<MobileCountdownDetailModalProp
       {/* 2. Corpo Modale Centrato a Tutto Schermo */}
       <div
         onScroll={handleScroll}
-        className={`relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center text-center px-6 py-4 overflow-y-auto pb-[max(env(safe-area-inset-bottom,0px),16px)] ${scrollbarClass}`}
+        className={`relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center text-center pt-4 pl-[calc(var(--vita-safe-left)+24px)] pr-[calc(var(--vita-safe-right)+24px)] pb-[calc(var(--vita-safe-bottom)+16px)] overflow-y-auto ${scrollbarClass}`}
       >
         <h2 className="text-2xl sm:text-3xl font-black text-white uppercase tracking-wider mb-2 drop-shadow-md max-w-xs sm:max-w-md line-clamp-3">
           {countdown.title}
@@ -120,10 +127,8 @@ export const MobileCountdownDetailModal: React.FC<MobileCountdownDetailModalProp
           <TickDisplay targetDateStr={countdown.targetDateStr} />
         </div>
       </div>
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return createPortal(modalContent, document.body);
 };
 
 export default MobileCountdownDetailModal;

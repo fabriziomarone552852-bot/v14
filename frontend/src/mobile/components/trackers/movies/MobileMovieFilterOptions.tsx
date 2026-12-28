@@ -221,7 +221,7 @@ export const MobileMovieFilterOptions: React.FC<MobileMovieFilterOptionsProps> =
       </div>
 
       {/* 3. PULSANTE AZIONE FISSO IN FONDO */}
-      <div className="shrink-0 p-3 pt-2 pb-[max(env(safe-area-inset-bottom,0px),12px)] bg-white/95 backdrop-blur-md border-t border-gray-200 z-20 shadow-xs">
+      <div className="shrink-0 px-3 pt-2 pb-[calc(var(--vita-safe-bottom)+12px)] bg-white/95 backdrop-blur-md border-t border-gray-200 z-20 shadow-xs">
         <button
           type="button"
           onClick={onExecuteSearch}

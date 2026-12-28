@@ -1,8 +1,8 @@
 {
-    "driveUrl":  "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
-    "notes":  "Spunte Serie TV e gesti Android più fluidi, Meteo, Cinema e Google Calendar resilienti con cache, caricamenti con Riprova, pannelli Admin paginati con privacy rafforzata e bug fix",
-    "version":  "15.9.19",
-    "apkVersion":  "15.9.19",
-    "apkVersionCode":  19,
-    "serverVersion":  "15.9.19"
+    "driveUrl": "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
+    "notes": "bug fix",
+    "version": "15.9.19",
+    "apkVersion": "15.9.19",
+    "apkVersionCode": 19,
+    "serverVersion": "15.9.19.1"
 }

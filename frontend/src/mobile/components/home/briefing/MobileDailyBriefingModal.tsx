@@ -1,10 +1,10 @@
 // src/mobile/components/home/briefing/MobileDailyBriefingModal.tsx
 import React, { useMemo } from 'react';
-import { createPortal } from 'react-dom';
 import { Sun, Sparkles } from 'lucide-react';
 import { CloseIcon } from '@/components/shared/utils/Icons';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 import {
   MobileTrackerDetailBottomBar,
   type MobileTrackerBottomBarTab,
@@ -129,14 +129,19 @@ export const MobileDailyBriefingModal: React.FC<MobileDailyBriefingModalProps> =
 
   if (!isOpen || typeof document === 'undefined') return null;
 
-  const modalNode = (
-    <div
-      className="fixed inset-0 z-[9990] bg-white flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn select-none"
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[9990]"
+      backgroundClassName="bg-white"
+      topSafeArea="child"
+      bottomSafeArea="child"
+      horizontalSafeArea="child"
+      className="select-none"
       role="dialog"
-      aria-modal="true"
+      ariaModal={true}
     >
       {/* 1. HEADER SUPERIORE STANDARDIZZATO (Come Task ed Eventi) */}
-      <div className="px-4 py-3.5 border-b border-gray-200 flex justify-between items-center bg-gray-50/95 shrink-0 pt-[max(env(safe-area-inset-top,0px),14px)]">
+      <div className="pb-3.5 pt-[calc(var(--vita-safe-top)+14px)] pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] border-b border-gray-200 flex justify-between items-center bg-gray-50/95 shrink-0">
         <div className="text-base font-extrabold text-gray-900 uppercase tracking-wider truncate flex-1 min-w-0 pr-2">
           Oggi in pillole
         </div>
@@ -154,7 +159,7 @@ export const MobileDailyBriefingModal: React.FC<MobileDailyBriefingModalProps> =
       {/* 2. CORPO CENTRALE SCORREVOLE (flex-col per centrare la Citazione sull'asse Y con my-auto) */}
       <div
         onScroll={handleScroll}
-        className={`p-4 flex-1 min-h-0 overflow-y-auto flex flex-col ${scrollbarClass}`}
+        className={`py-4 pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] flex-1 min-h-0 overflow-y-auto flex flex-col ${scrollbarClass}`}
       >
         {activeTab === 'quote' && (
           <BriefingQuoteTab quote={quote} isTodayQuote={isTodayQuote} />
@@ -197,8 +202,6 @@ export const MobileDailyBriefingModal: React.FC<MobileDailyBriefingModalProps> =
         tabs={bottomTabs}
         onTabChange={onSelectTab}
       />
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return createPortal(modalNode, document.body);
 };

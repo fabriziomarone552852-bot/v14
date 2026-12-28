@@ -41,7 +41,7 @@ export const PersonBioCurtainOverlay: React.FC<PersonBioCurtainOverlayProps> = (
       />
       <div
         className={`absolute inset-x-0 top-0 z-30 max-h-[88%] bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 text-white shadow-2xl border-b border-white/15 sm:rounded-t-2xl rounded-b-2xl flex flex-col animate-fadeIn ${
-          respectSafeAreaTop ? 'pt-[env(safe-area-inset-top,0px)]' : ''
+          respectSafeAreaTop ? 'pt-safe-top px-safe-x' : ''
         }`}
         onClick={(e) => e.stopPropagation()}
       >

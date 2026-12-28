@@ -31,7 +31,7 @@ export const MobileBookQuoteModal: React.FC<MobileBookQuoteModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10060] bg-gray-900/60 backdrop-blur-xs flex items-center justify-center p-4 pointer-events-auto animate-fadeIn select-none"
+      className="fixed inset-0 z-[10060] bg-gray-900/60 backdrop-blur-xs flex items-center justify-center safe-dialog-viewport pointer-events-auto animate-fadeIn select-none"
       onClick={onCancel}
     >
       <div

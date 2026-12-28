@@ -25,7 +25,7 @@ export const MobileCalendarDayDetailDialog: React.FC<MobileCalendarDayDetailDial
 
   return (
     <div
-      className="fixed inset-0 z-[10060] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn"
+      className="fixed inset-0 z-[10060] flex items-center justify-center safe-dialog-viewport bg-black/60 backdrop-blur-xs animate-fadeIn"
       onClick={onClose}
     >
       <div

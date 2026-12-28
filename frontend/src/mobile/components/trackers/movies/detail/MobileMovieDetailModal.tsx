@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/movies/detail/MobileMovieDetailModal.tsx
 import React, { useState, useMemo } from 'react';
-import { createPortal } from 'react-dom';
 import type { MovieDetailTarget } from '@/types/movies';
 import type { MovieModalUiSnapshot } from '@/context/TrackerModalStackContext';
 import { useMovieDetailModalLogic } from '@/components/trackers/movies/detail/useMovieDetailModalLogic';
@@ -16,6 +15,7 @@ import { MobileMovieDetailDrawers } from './MobileMovieDetailDrawers';
 import { buildMobileMovieDetailTabs } from './buildMobileMovieDetailTabs';
 import type { MovieDetailTabType } from '@/hooks/trackers/useMovieUrlParams';
 import type { MobileWatchActionTarget } from '../../series/detail/MobileWatchActionDrawer';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobileMovieDetailModalProps {
   isOpen: boolean;
@@ -174,11 +174,14 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
 
   if (!isOpen) return null;
 
-  const content = (
-    <div
-      className={`fixed inset-0 ${
-        zIndexClass || 'z-[10030]'
-      } bg-gray-50 flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn select-none`}
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass={zIndexClass || 'z-[10030]'}
+      backgroundClassName="bg-gray-50"
+      topSafeArea="child"
+      bottomSafeArea="child"
+      horizontalSafeArea="child"
+      className="select-none"
     >
       {/* 1. BANNER FOTOGRAFICO SUPERIORE */}
       <MobileTrackerDetailBanner
@@ -204,8 +207,8 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
         ref={scrollContainerRef}
         className={`flex-1 min-h-0 flex flex-col relative ${
           isWritingReview
-            ? 'overflow-visible z-40'
-            : 'overflow-y-auto p-4 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'
+            ? 'overflow-visible z-40 px-safe-x'
+            : 'overflow-y-auto py-4 pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'
         }`}
       >
         {activeTab === 'overview' && (
@@ -318,10 +321,8 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
         selectedProvinceSlug={selectedProvinceSlug}
         onSelectProvince={handleSelectCinemaProvince}
       />
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return createPortal(content, document.body);
 };
 
 export default MobileMovieDetailModal;

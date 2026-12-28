@@ -23,7 +23,7 @@ export const MobileCountdownDetailHeader: React.FC<MobileCountdownDetailHeaderPr
   onClose,
 }) => {
   return (
-    <div className="relative z-20 px-4 py-3.5 flex justify-between items-center shrink-0 pt-[max(env(safe-area-inset-top,0px),14px)] select-none">
+    <div className="relative z-20 pb-3.5 pt-[calc(var(--vita-safe-top)+14px)] pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] flex justify-between items-center shrink-0 select-none">
       {/* Azioni a Sinistra: Rinnova, Modifica, Elimina */}
       <div className="flex items-center gap-2 shrink-0">
         {canRenew && (

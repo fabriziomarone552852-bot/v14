@@ -1,7 +1,7 @@
 // src/mobile/components/modals/MobileYearReviewModal.tsx
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import type { YearReviewData } from '@/components/year/review/YearReviewModal';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 import type { TrackerItem } from '@/types/monthlyentries';
 import type { YearlyType } from '@/types/yearlyentries';
 import type { Category } from '@/types/categories';
@@ -95,8 +95,15 @@ export const MobileYearReviewModal: React.FC<MobileYearReviewModalProps> = ({
     activeRecap === 'pixels' ? 'Anno in Pixel' :
     activeRecap === 'charts' ? 'Grafici Umore & Sfere' : null;
 
-  const modalElement = (
-    <div className="fixed inset-0 z-[9999] bg-white flex flex-col h-[100dvh] w-full overflow-hidden select-none animate-fadeIn">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[9999]"
+      backgroundClassName="bg-white"
+      topSafeArea="child"
+      bottomSafeArea="child"
+      horizontalSafeArea="child"
+      className="select-none"
+    >
       <ReviewModalHeader
         title={`Analisi del ${year}`}
         activeRecapTitle={recapTitle}
@@ -155,10 +162,8 @@ export const MobileYearReviewModal: React.FC<MobileYearReviewModalProps> = ({
           onUpdateSphere={onUpdateSphere}
         />
       )}
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return createPortal(modalElement, document.body);
 };
 
 export default MobileYearReviewModal;

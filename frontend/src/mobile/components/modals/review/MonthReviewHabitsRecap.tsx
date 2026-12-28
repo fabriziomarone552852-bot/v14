@@ -36,7 +36,7 @@ export const MonthReviewHabitsRecap: React.FC<MonthReviewHabitsRecapProps> = ({
   return (
     <div
       onScroll={handleScroll}
-      className={`flex-1 min-h-0 overflow-y-auto p-3 pb-[max(env(safe-area-inset-bottom,0px),20px)] space-y-2.5 ${scrollbarClass}`}
+      className={`flex-1 min-h-0 overflow-y-auto pt-3 pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] pb-[calc(var(--vita-safe-bottom)+20px)] space-y-2.5 ${scrollbarClass}`}
     >
       {activeHabitsInMonth.map(({ habit, activeDays, activeDayNumbers, completedDays, dayProgressMap }) => {
         const isExpanded = Boolean(expandedHabits[habit.id]);

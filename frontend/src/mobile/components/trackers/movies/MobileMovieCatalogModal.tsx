@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/movies/MobileMovieCatalogModal.tsx
 import React, { useState, useMemo, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import type { Movie, MovieFilters, MovieDetailTarget } from '@/types/movies';
 import type { MediaList } from '@/types/trackers';
 import { useBackHandler } from '@/utils/backButtonManager';
@@ -16,6 +15,7 @@ import {
 } from '../shared/catalog';
 import { MobileMovieCatalogGrid } from './MobileMovieCatalogGrid';
 import { MobileMovieCatalogSearchModal } from './MobileMovieCatalogSearchModal';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobileMovieCatalogModalProps {
   isOpen: boolean;
@@ -79,8 +79,15 @@ export const MobileMovieCatalogModal: React.FC<MobileMovieCatalogModalProps> = (
 
   if (!isOpen) return null;
 
-  return createPortal(
-    <div className="fixed inset-0 z-[10025] bg-gray-50 flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn select-none">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[10025]"
+      backgroundClassName="bg-gray-50"
+      topSafeArea="child"
+      bottomSafeArea="shell"
+      horizontalSafeArea="child"
+      className="select-none"
+    >
       {/* 1. HEADER: TITOLO "I tuoi film", TASTO PIATTAFORME AL CENTRO, LENTE E OCCHIO */}
       <MobileTrackerCatalogHeader
         title="I tuoi film"
@@ -104,12 +111,14 @@ export const MobileMovieCatalogModal: React.FC<MobileMovieCatalogModalProps> = (
       />
 
       {/* 3. GRIGLIA A 3 COLONNE (IN LISTA / GUARDATI) */}
-      <MobileMovieCatalogGrid
-        movies={filteredMovies}
-        onSelectMovie={handleSelectMovie}
-        hasActiveFilters={hasActiveFilters || activeTab !== 'all'}
-        onResetFilters={handleResetFilters}
-      />
+      <div className="flex-1 min-h-0 flex flex-col px-safe-x overflow-hidden">
+        <MobileMovieCatalogGrid
+          movies={filteredMovies}
+          onSelectMovie={handleSelectMovie}
+          hasActiveFilters={hasActiveFilters || activeTab !== 'all'}
+          onResetFilters={handleResetFilters}
+        />
+      </div>
 
       {/* 4. MODALE FILTRI CATALOGO PERSONALE FILM */}
       <MobileMovieCatalogSearchModal
@@ -122,8 +131,7 @@ export const MobileMovieCatalogModal: React.FC<MobileMovieCatalogModalProps> = (
         movies={movies}
         myLists={myLists}
       />
-    </div>,
-    document.body
+    </MobileFullscreenModalShell>
   );
 };
 

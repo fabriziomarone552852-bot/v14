@@ -43,7 +43,7 @@ export const MobileTrackerDetailBanner: React.FC<MobileTrackerDetailBannerProps>
   const activeLists = lists || listsWithSeries || [];
 
   return (
-    <div className="relative w-full h-56 shrink-0 bg-gray-900 select-none overflow-hidden">
+    <div className="relative w-full h-[calc(14rem+var(--vita-safe-top))] shrink-0 bg-gray-900 select-none overflow-hidden">
       {/* 1. IMMAGINE BACKDROP NITIDA */}
       {backdropUrl ? (
         <img
@@ -60,7 +60,7 @@ export const MobileTrackerDetailBanner: React.FC<MobileTrackerDetailBannerProps>
 
       {/* 2. PILLS DEI GENERI IN ALTO A SINISTRA (lascia spazio ai pulsanti top-right e va a capo sotto) */}
       {genres.length > 0 && (
-        <div className="absolute top-3 left-3 max-w-[calc(100%-6.75rem)] z-20 flex flex-wrap gap-1.5 items-center">
+        <div className="absolute top-[calc(var(--vita-safe-top)+12px)] left-[calc(var(--vita-safe-left)+12px)] max-w-[calc(100%-var(--vita-safe-left)-var(--vita-safe-right)-6.75rem)] z-20 flex flex-wrap gap-1.5 items-center">
           {genres.map((g) => (
             <span
               key={g}
@@ -76,7 +76,7 @@ export const MobileTrackerDetailBanner: React.FC<MobileTrackerDetailBannerProps>
       )}
 
       {/* 3. PULSANTI IN ALTO A DESTRA: TRE PUNTINI (...) E "X" PER CHIUDERE */}
-      <div className="absolute top-3 right-3 flex items-center gap-2 z-30">
+      <div className="absolute top-[calc(var(--vita-safe-top)+12px)] right-[calc(var(--vita-safe-right)+12px)] flex items-center gap-2 z-30">
         {onOpenOptions && (
           <button
             type="button"
@@ -103,7 +103,7 @@ export const MobileTrackerDetailBanner: React.FC<MobileTrackerDetailBannerProps>
       </div>
 
       {/* 4. COLONNA VERTICALE SOTTO LA "X": LISTE E AMICI */}
-      <div className="absolute top-13 right-3 flex flex-col items-center gap-2 z-30">
+      <div className="absolute top-[calc(var(--vita-safe-top)+52px)] right-[calc(var(--vita-safe-right)+12px)] flex flex-col items-center gap-2 z-30">
         {/* Pallino Liste: sempre riassunto, stile webpage */}
         {onOpenListsDrawer && (
           <button
@@ -136,7 +136,7 @@ export const MobileTrackerDetailBanner: React.FC<MobileTrackerDetailBannerProps>
       </div>
 
       {/* 5. TITOLO CON ICONA DI STATO ANTECEDENTE NEL MARGINE INFERIORE */}
-      <div className="absolute bottom-3 left-3.5 right-14 z-20 flex items-center gap-2.5">
+      <div className="absolute bottom-3 left-[calc(var(--vita-safe-left)+14px)] right-[calc(var(--vita-safe-right)+56px)] z-20 flex items-center gap-2.5">
         {onStatusClick ? (
           <button
             type="button"

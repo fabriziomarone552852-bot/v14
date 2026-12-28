@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/series/detail/MobileTVSeriesDetailModal.tsx
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import type {
   TMDBEpisode,
   SeriesDetailTarget,
@@ -26,6 +25,7 @@ import { MobileTrackerDetailBottomBar } from '../../shared/detail/MobileTrackerD
 import { MobileSeriesDetailDrawers } from './MobileSeriesDetailDrawers';
 import { useTrackerPersonNavigation } from '@/hooks/trackers/useTrackerPersonNavigation';
 import { useMobileTVSeriesDetailViewState } from './hooks/useMobileTVSeriesDetailViewState';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobileTVSeriesDetailModalProps {
   isOpen: boolean;
@@ -149,25 +149,30 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
   if (!isOpen) return null;
 
   if (initialReviewLogId && currentEpisode && !currentEpisode.title) {
-    return createPortal(
-      <div
-        className={`fixed inset-0 ${
-          zIndexClass || 'z-[10020]'
-        } bg-gray-50 flex flex-col items-center justify-center gap-3.5 p-6 select-none animate-fadeIn`}
+    return (
+      <MobileFullscreenModalShell
+        zIndexClass={zIndexClass || 'z-[10020]'}
+        backgroundClassName="bg-gray-50"
+        topSafeArea="shell"
+        bottomSafeArea="shell"
+        horizontalSafeArea="shell"
+        className="items-center justify-center gap-3.5 p-6 select-none"
       >
         <LoadingIcon className="w-10 h-10 text-blue-600 animate-spin -ml-0 mr-0" />
         <p className="text-sm font-bold text-gray-800 tracking-tight">Apertura recensione...</p>
         <p className="text-xs text-gray-500 font-medium">Caricamento commenti in corso...</p>
-      </div>,
-      document.body
+      </MobileFullscreenModalShell>
     );
   }
 
-  const content = (
-    <div
-      className={`fixed inset-0 ${
-        zIndexClass || 'z-[10020]'
-      } bg-gray-50 flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn select-none`}
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass={zIndexClass || 'z-[10020]'}
+      backgroundClassName="bg-gray-50"
+      topSafeArea="child"
+      bottomSafeArea={isStandaloneEpisode ? 'shell' : 'child'}
+      horizontalSafeArea="child"
+      className="select-none"
     >
       {/* 1. BANNER FOTOGRAFICO SUPERIORE (Episodio, Stagione o Serie) */}
       {currentEpisode ? (
@@ -212,8 +217,8 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
       <div
         className={`flex-1 min-h-0 flex flex-col relative ${
           isWritingReview
-            ? 'overflow-visible z-40'
-            : 'overflow-y-auto p-4 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'
+            ? 'overflow-visible z-40 px-safe-x'
+            : 'overflow-y-auto py-4 pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'
         }`}
       >
         {currentEpisode ? (
@@ -372,10 +377,8 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
         onTabChange={setActiveTab}
         onClearEpisode={() => setInternalEpisode(null)}
       />
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return createPortal(content, document.body);
 };
 
 export default MobileTVSeriesDetailModal;

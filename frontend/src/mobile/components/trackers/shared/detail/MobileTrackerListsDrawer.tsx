@@ -50,7 +50,7 @@ export const MobileTrackerListsDrawer: React.FC<MobileTrackerListsDrawerProps> =
       />
 
       {/* 2. Cassetto scorrevole dal basso (Slide Up) */}
-      <div className="relative w-full max-w-lg mx-auto bg-white rounded-t-3xl shadow-2xl border-t border-gray-200 flex flex-col max-h-[82dvh] z-10 animate-slideUp select-none overflow-hidden">
+      <div className="relative w-full max-w-lg mx-auto bg-white rounded-t-3xl shadow-2xl border-t border-gray-200 flex flex-col safe-sheet-max-h z-10 animate-slideUp select-none overflow-hidden px-safe-x">
         {/* Pull bar superiore */}
         <div className="pt-2.5 pb-1 flex justify-center bg-gray-50/95 shrink-0">
           <div className="w-12 h-1 bg-gray-300 rounded-full cursor-pointer" onClick={onClose} />
@@ -111,7 +111,7 @@ export const MobileTrackerListsDrawer: React.FC<MobileTrackerListsDrawerProps> =
         </div>
 
         {/* Tasto AddButton in calce per nuova lista / aggiunta */}
-        <div className="p-4 border-t border-gray-100 bg-gray-50/95 shrink-0 pb-[max(env(safe-area-inset-bottom,0px),16px)]">
+        <div className="pt-4 px-4 border-t border-gray-100 bg-gray-50/95 shrink-0 pb-[calc(var(--vita-safe-bottom)+16px)]">
           <AddButton
             onClick={onOpenManager}
             label="Aggiungi ad una lista"

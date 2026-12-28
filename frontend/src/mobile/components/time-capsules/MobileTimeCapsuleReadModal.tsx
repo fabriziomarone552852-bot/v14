@@ -66,7 +66,7 @@ export const MobileTimeCapsuleReadModal: React.FC<MobileTimeCapsuleReadModalProp
       zIndexClass={zIndexClass}
       backPriority={30}
     >
-      <div className="flex flex-col pb-[max(env(safe-area-inset-bottom,0px),16px)]">
+      <div className="flex flex-col pb-4">
         <h2 className="text-xl font-extrabold text-slate-900 leading-snug break-words">
           {displayTitle}
         </h2>

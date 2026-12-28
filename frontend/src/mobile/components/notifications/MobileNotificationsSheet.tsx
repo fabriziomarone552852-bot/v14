@@ -90,7 +90,7 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
       />
 
       {/* 2. Pannello Bottom Sheet a scorrimento dal basso verso l'alto */}
-      <div className="relative w-full max-w-lg mx-auto bg-white rounded-t-3xl shadow-2xl border-t border-gray-200 flex flex-col h-[88dvh] max-h-[92dvh] z-10 animate-slideUp overflow-hidden">
+      <div className="relative w-full max-w-lg mx-auto bg-white rounded-t-3xl shadow-2xl border-t border-gray-200 flex flex-col h-[88dvh] safe-sheet-max-h z-10 animate-slideUp overflow-hidden px-safe-x">
         {/* Pull bar / drag handle touch */}
         <div className="w-12 h-1.5 bg-gray-300 rounded-full mx-auto my-2.5 shrink-0" />
 
@@ -154,7 +154,7 @@ export const MobileNotificationsSheet: React.FC<MobileNotificationsSheetProps> =
         {/* Contenuto Notifiche & Messaggi a Scorrimento */}
         <div
           onScroll={handleScroll}
-          className={`flex-1 min-h-0 p-4 overflow-y-auto flex flex-col pb-[max(env(safe-area-inset-bottom,0px),16px)] ${scrollbarClass}`}
+          className={`flex-1 min-h-0 pt-4 px-4 overflow-y-auto flex flex-col pb-[calc(var(--vita-safe-bottom)+16px)] ${scrollbarClass}`}
         >
           {activeTab === 'notifiche' && (
             <NotificationsTab

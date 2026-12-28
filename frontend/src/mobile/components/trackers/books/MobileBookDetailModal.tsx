@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/books/MobileBookDetailModal.tsx
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import { BookOpen, Plus } from 'lucide-react';
 import { EyeIcon, EyePlayIcon, EyeClosedIcon } from '@/components/shared/utils/Icons';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
@@ -17,6 +16,7 @@ import { BookRecommendationPreviewModal } from '@/components/trackers/books/deta
 import { MobileBookOverviewTab } from './detail/MobileBookOverviewTab';
 import { MobileBookReviewTab } from './detail/MobileBookReviewTab';
 import { MobileBookDetailDrawers } from './detail/MobileBookDetailDrawers';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 import type {
   Book,
   BookDetailTarget,
@@ -192,8 +192,15 @@ export const MobileBookDetailModal: React.FC<MobileBookDetailModalProps> = ({
     </div>
   );
 
-  return createPortal(
-    <div className="fixed inset-0 z-[10030] bg-gray-50 flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn select-none">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[10030]"
+      backgroundClassName="bg-gray-50"
+      topSafeArea="child"
+      bottomSafeArea="child"
+      horizontalSafeArea="child"
+      className="select-none"
+    >
       {/* 1. BANNER SUPERIORE CONDIVISO */}
       <MobileTrackerDetailBanner
         backdropUrl={backdropUrl}
@@ -219,8 +226,8 @@ export const MobileBookDetailModal: React.FC<MobileBookDetailModalProps> = ({
       <div
         className={`flex-1 min-h-0 flex flex-col relative ${
           isWritingReview
-            ? 'overflow-visible z-40'
-            : 'overflow-y-auto p-4 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'
+            ? 'overflow-visible z-40 px-safe-x'
+            : 'overflow-y-auto py-4 pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'
         }`}
       >
         {activeTab === 'overview' && (
@@ -313,7 +320,6 @@ export const MobileBookDetailModal: React.FC<MobileBookDetailModalProps> = ({
           zIndexClass="z-[10060]"
         />
       )}
-    </div>,
-    document.body
+    </MobileFullscreenModalShell>
   );
 };

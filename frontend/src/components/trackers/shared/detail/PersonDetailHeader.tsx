@@ -33,7 +33,7 @@ export const PersonDetailHeader: React.FC<PersonDetailHeaderProps> = ({
 }) => (
   <div
     className={`shrink-0 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 text-white relative z-10 ${
-      respectSafeAreaTop ? 'pt-[env(safe-area-inset-top,0px)]' : ''
+      respectSafeAreaTop ? 'pt-safe-top px-safe-x' : ''
     }`}
   >
     <div className="p-4 sm:p-5 flex items-start gap-4 relative">

@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/movies/cinema/MobileMovieCinemaDetailModal.tsx
 import React, { useState, useMemo, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { useIsRestoring } from '@tanstack/react-query';
 import { extractMovieTmdbId, type Movie, type MovieDetailTarget } from '@/types/movies';
 import type { MovieInCinemaSummary } from '@/types/cinema';
@@ -26,6 +25,7 @@ import {
   buildCinemaModalTabs,
   type CinemaModalTab,
 } from './MobileCinemaDetailBanner';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export type { CinemaModalTab };
 
@@ -195,11 +195,14 @@ export const MobileMovieCinemaDetailModal: React.FC<MobileMovieCinemaDetailModal
 
   if (!isOpen || !movie) return null;
 
-  const content = (
-    <div
-      className={`fixed inset-0 ${
-        zIndexClass || 'z-[10030]'
-      } bg-gray-50 flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn select-none`}
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass={zIndexClass || 'z-[10030]'}
+      backgroundClassName="bg-gray-50"
+      topSafeArea="child"
+      bottomSafeArea="child"
+      horizontalSafeArea="child"
+      className="select-none"
     >
       <MobileCinemaDetailBanner
         title={title}
@@ -209,7 +212,7 @@ export const MobileMovieCinemaDetailModal: React.FC<MobileMovieCinemaDetailModal
         onClose={onClose}
       />
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] flex flex-col relative">
+      <div className="flex-1 min-h-0 overflow-y-auto py-4 pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] flex flex-col relative">
         {activeTab === 'overview' && (
           <MobileCinemaOverviewView
             title={title}
@@ -286,10 +289,8 @@ export const MobileMovieCinemaDetailModal: React.FC<MobileMovieCinemaDetailModal
           }}
         />
       )}
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return createPortal(content, document.body);
 };
 
 export default MobileMovieCinemaDetailModal;

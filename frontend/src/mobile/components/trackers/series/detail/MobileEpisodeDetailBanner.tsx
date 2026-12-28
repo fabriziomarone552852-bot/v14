@@ -18,7 +18,7 @@ export const MobileEpisodeDetailBanner: React.FC<MobileEpisodeDetailBannerProps>
   imageClassName = 'object-cover',
 }) => {
   return (
-    <div className="relative w-full h-56 shrink-0 bg-gray-900 select-none overflow-hidden">
+    <div className="relative w-full h-[calc(14rem+var(--vita-safe-top))] shrink-0 bg-gray-900 select-none overflow-hidden">
       {/* 1. IMMAGINE STILL / BACKDROP / LOCANDINA */}
       {backdropUrl ? (
         <img
@@ -36,7 +36,7 @@ export const MobileEpisodeDetailBanner: React.FC<MobileEpisodeDetailBannerProps>
       <div className="absolute inset-0 bg-gradient-to-t from-gray-950/95 via-gray-950/30 to-black/40 pointer-events-none" />
 
       {/* 2. PULSANTE IN ALTO A DESTRA: "X" PER CHIUDERE */}
-      <div className="absolute top-3 right-3 flex items-center z-30">
+      <div className="absolute top-[calc(var(--vita-safe-top)+12px)] right-[calc(var(--vita-safe-right)+12px)] flex items-center z-30">
         <button
           type="button"
           onClick={onClose}
@@ -49,7 +49,7 @@ export const MobileEpisodeDetailBanner: React.FC<MobileEpisodeDetailBannerProps>
       </div>
 
       {/* 3. TITOLO DELL'EPISODIO NEL MARGINE INFERIORE */}
-      <div className="absolute bottom-3 left-3.5 right-3.5 z-20">
+      <div className="absolute bottom-3 left-[calc(var(--vita-safe-left)+14px)] right-[calc(var(--vita-safe-right)+14px)] z-20">
         <h1 className="font-black text-white text-lg sm:text-xl drop-shadow-md leading-tight line-clamp-2">
           {title}
         </h1>

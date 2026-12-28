@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/movies/MobileMovieSearchModal.tsx
 import React from 'react';
-import { createPortal } from 'react-dom';
 import type {
   Movie,
   MovieFilters,
@@ -13,6 +12,7 @@ import { MobileMovieFilterOptions } from './MobileMovieFilterOptions';
 import { MobileTrackerSearchHeader } from '../shared/MobileTrackerSearchHeader';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { useMobileMovieSearchModalLogic } from './useMobileMovieSearchModalLogic';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobileMovieSearchModalProps {
   isOpen: boolean;
@@ -103,8 +103,15 @@ export const MobileMovieSearchModal: React.FC<MobileMovieSearchModalProps> = ({
 
   if (!isOpen) return null;
 
-  const content = (
-    <div className="fixed inset-0 z-[9990] bg-gray-50 flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn select-none">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[9990]"
+      backgroundClassName="bg-gray-50"
+      topSafeArea="child"
+      bottomSafeArea={viewMode === 'results' ? 'shell' : 'child'}
+      horizontalSafeArea="child"
+      className="select-none"
+    >
       <MobileTrackerSearchHeader
         inputRef={inputRef}
         keyword={draftFilters.keyword || ''}
@@ -130,7 +137,7 @@ export const MobileMovieSearchModal: React.FC<MobileMovieSearchModalProps> = ({
         autoFocus={viewMode === 'filters'}
       />
 
-      <div className="flex-1 min-h-0 flex flex-col max-w-lg mx-auto w-full overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col max-w-lg mx-auto w-full px-safe-x overflow-hidden">
         {viewMode === 'results' ? (
           <div
             onScroll={handleScroll}
@@ -168,10 +175,8 @@ export const MobileMovieSearchModal: React.FC<MobileMovieSearchModalProps> = ({
           />
         )}
       </div>
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return createPortal(content, document.body);
 };
 
 export default MobileMovieSearchModal;

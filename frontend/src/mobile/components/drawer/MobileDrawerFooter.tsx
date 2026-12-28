@@ -16,7 +16,7 @@ export const MobileDrawerFooter: React.FC<MobileDrawerFooterProps> = ({
   onOpenNotifications,
 }) => {
   return (
-    <div className="p-3 border-t border-gray-800 bg-gray-900/90 grid grid-cols-5 gap-2 items-center">
+    <div className="pt-3 pr-3 pl-[calc(var(--vita-safe-left)+12px)] pb-[calc(var(--vita-safe-bottom)+12px)] border-t border-gray-800 bg-gray-900/90 grid grid-cols-5 gap-2 items-center">
       {/* 1. 4 Colonne per Impostazioni */}
       <Link
         to="/settings"

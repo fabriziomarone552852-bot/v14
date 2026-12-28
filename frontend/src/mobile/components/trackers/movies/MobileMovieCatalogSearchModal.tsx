@@ -1,12 +1,12 @@
 // src/mobile/components/trackers/movies/MobileMovieCatalogSearchModal.tsx
 import React, { useRef, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import type { Movie, MovieFilters } from '@/types/movies';
 import type { MediaList } from '@/types/trackers';
 import { useMovieFilterOptions } from '@/hooks/trackers/useMovieFilterOptions';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { MobileMovieFilterOptions } from './MobileMovieFilterOptions';
 import { MobileTrackerSearchHeader } from '../shared/MobileTrackerSearchHeader';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobileMovieCatalogSearchModalProps {
   isOpen: boolean;
@@ -72,8 +72,15 @@ export const MobileMovieCatalogSearchModal: React.FC<MobileMovieCatalogSearchMod
 
   if (!isOpen) return null;
 
-  return createPortal(
-    <div className="fixed inset-0 z-[10035] bg-gray-50 flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn select-none">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[10035]"
+      backgroundClassName="bg-gray-50"
+      topSafeArea="child"
+      bottomSafeArea="child"
+      horizontalSafeArea="child"
+      className="select-none"
+    >
       <MobileTrackerSearchHeader
         inputRef={inputRef}
         keyword={filters.keyword || ''}
@@ -93,7 +100,7 @@ export const MobileMovieCatalogSearchModal: React.FC<MobileMovieCatalogSearchMod
         autoFocus={true}
       />
 
-      <div className="flex-1 min-h-0 flex flex-col max-w-lg mx-auto w-full overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col max-w-lg mx-auto w-full px-safe-x overflow-hidden">
         <MobileMovieFilterOptions
           filters={filters}
           hasActiveFilters={hasActiveFilters}
@@ -113,8 +120,7 @@ export const MobileMovieCatalogSearchModal: React.FC<MobileMovieCatalogSearchMod
           isGlobalSearch={false}
         />
       </div>
-    </div>,
-    document.body
+    </MobileFullscreenModalShell>
   );
 };
 

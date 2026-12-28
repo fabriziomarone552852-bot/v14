@@ -60,7 +60,7 @@ export const MobileDrawerNavLinks: React.FC<MobileDrawerNavLinksProps> = ({
   return (
     <nav
       onScroll={handleScroll}
-      className={`flex-1 overflow-y-auto px-1 py-4 space-y-1 ${scrollbarClass}`}
+      className={`flex-1 overflow-y-auto pr-1 pl-[calc(var(--vita-safe-left)+4px)] py-4 space-y-1 ${scrollbarClass}`}
     >
       {/* Sezione: Agenda */}
       {showAgenda && (

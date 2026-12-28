@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/shared/lists/MobileTrackerCreateListModal.tsx
 import React from 'react';
-import { createPortal } from 'react-dom';
 import type { SeriesSummary, TVSeries, MediaList, TrackerMediaType } from '@/types/trackers';
 import type { Movie } from '@/types/movies';
 import {
@@ -15,6 +14,7 @@ import { resolveTrackerPosterUrl } from '@/utils/trackerListUtils';
 import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
 import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 import {
   useMobileTrackerCreateListLogic,
   type MediaListPrivacy,
@@ -113,10 +113,17 @@ export const MobileTrackerCreateListModal: React.FC<MobileTrackerCreateListModal
     : 'Cerca serie nel catalogo o su TMDB...';
   const emptyText = isMovie ? 'Nessun film trovato' : 'Nessuna serie trovata';
 
-  return createPortal(
-    <div className="fixed inset-0 z-[10040] bg-white flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn select-none">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[10040]"
+      backgroundClassName="bg-white"
+      topSafeArea="child"
+      bottomSafeArea="child"
+      horizontalSafeArea="child"
+      className="select-none"
+    >
       {/* 1. HEADER */}
-      <div className="px-4 py-3.5 border-b border-gray-200 flex justify-between items-center bg-gray-50/95 shrink-0 pt-[max(env(safe-area-inset-top,0px),14px)] select-none">
+      <div className="pb-3.5 pt-[calc(var(--vita-safe-top)+14px)] pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] border-b border-gray-200 flex justify-between items-center bg-gray-50/95 shrink-0 select-none">
         <div className="text-base font-extrabold text-gray-900 uppercase tracking-wider truncate flex-1 min-w-0 pr-2">
           {listToEdit ? 'Modifica Lista' : 'Nuova Lista'}
         </div>
@@ -133,7 +140,7 @@ export const MobileTrackerCreateListModal: React.FC<MobileTrackerCreateListModal
       </div>
 
       {/* 2. AREA SUPERIORE FISSA: NOME LISTA + BARRA DI RICERCA */}
-      <div className="shrink-0 p-3 sm:p-4 space-y-2.5 bg-white border-b border-gray-100 shadow-2xs">
+      <div className="shrink-0 py-3 sm:py-4 pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] space-y-2.5 bg-white border-b border-gray-100 shadow-2xs">
         <div>
           <input
             type="text"
@@ -172,7 +179,7 @@ export const MobileTrackerCreateListModal: React.FC<MobileTrackerCreateListModal
       {/* 3. GRIGLIA UNICA DELLE LOCANDINE */}
       <div
         onScroll={handleScroll}
-        className={`flex-1 min-h-0 overflow-y-auto p-3 ${scrollbarClass}`}
+        className={`flex-1 min-h-0 overflow-y-auto py-3 pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] ${scrollbarClass}`}
       >
         {displayItems.length === 0 ? (
           isSearchPending ? (
@@ -254,7 +261,7 @@ export const MobileTrackerCreateListModal: React.FC<MobileTrackerCreateListModal
       </div>
 
       {/* 4. FOOTER: DUE COLONNE (PRIVACY & SALVA) */}
-      <div className="shrink-0 px-4 py-3 bg-gray-50 border-t border-gray-200 shadow-lg select-none pb-[max(env(safe-area-inset-bottom,0px),12px)]">
+      <div className="shrink-0 pt-3 pb-[calc(var(--vita-safe-bottom)+12px)] pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] bg-gray-50 border-t border-gray-200 shadow-lg select-none">
         <div className="grid grid-cols-2 gap-3 w-full">
           <button
             type="button"
@@ -319,8 +326,7 @@ export const MobileTrackerCreateListModal: React.FC<MobileTrackerCreateListModal
           );
         })}
       </SelectModalDialog>
-    </div>,
-    document.body
+    </MobileFullscreenModalShell>
   );
 };
 

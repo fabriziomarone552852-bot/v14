@@ -31,7 +31,7 @@ export const MobileTrackerSearchHeader: React.FC<MobileTrackerSearchHeaderProps>
   autoFocus = false,
 }) => {
   return (
-    <div className="border-b border-gray-200 bg-white shrink-0 pt-[env(safe-area-inset-top,0px)] shadow-2xs z-20">
+    <div className="border-b border-gray-200 bg-white shrink-0 pt-safe-top px-safe-x shadow-2xs z-20">
       <div className="px-3 h-14 flex items-center gap-2 max-w-lg mx-auto relative">
         <button
           type="button"

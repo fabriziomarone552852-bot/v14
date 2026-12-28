@@ -68,9 +68,9 @@ export const SystemBroadcastModal: React.FC = () => {
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs animate-fadeIn"
+      className="fixed inset-0 z-[150] flex items-center justify-center safe-dialog-viewport bg-slate-900/70 backdrop-blur-xs animate-fadeIn"
     >
-      <div className="relative w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl border border-slate-200 animate-scaleUp">
+      <div className="relative w-full max-w-md safe-dialog-card-max-h flex flex-col overflow-hidden rounded-3xl bg-white shadow-2xl border border-slate-200 animate-scaleUp">
         {/* Intestazione tematica */}
         <div className={`p-5 border-b ${headerBg} flex items-center justify-between`}>
           <div className="flex items-center gap-3">

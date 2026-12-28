@@ -63,7 +63,7 @@ export const MobileWatchActionDrawer: React.FC<MobileWatchActionDrawerProps> = (
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-t-3xl px-5 pt-3 pb-[max(env(safe-area-inset-bottom,0px),20px)] shadow-2xl flex flex-col gap-4 animate-slideUp"
+        className="bg-white rounded-t-3xl pl-[calc(var(--vita-safe-left)+20px)] pr-[calc(var(--vita-safe-right)+20px)] pt-3 pb-[calc(var(--vita-safe-bottom)+20px)] safe-sheet-max-h overflow-y-auto shadow-2xl flex flex-col gap-4 animate-slideUp"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Pillola di trascinamento */}

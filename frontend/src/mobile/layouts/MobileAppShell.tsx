@@ -78,10 +78,10 @@ export const MobileAppShell: React.FC = () => {
             onOpenNotifications={() => handleOpenNotificationsSheet('notifiche')}
           />
 
-          {/* 3. MAIN CONTENT AREA (Occupa tutto lo spazio residuo con scrollbar a scomparsa) */}
+          {/* 3. MAIN CONTENT AREA (Occupa tutto lo spazio residuo con scrollbar a scomparsa e margini safe-area) */}
           <main
             onScroll={handleMainScroll}
-            className={`flex-1 min-h-0 w-full max-w-lg mx-auto px-2 py-1.5 overflow-y-auto flex flex-col ${mainScrollbarClass}`}
+            className={`flex-1 min-h-0 w-full max-w-lg mx-auto pt-1.5 pb-[calc(var(--vita-safe-bottom)+6px)] pl-[calc(var(--vita-safe-left)+8px)] pr-[calc(var(--vita-safe-right)+8px)] overflow-y-auto flex flex-col ${mainScrollbarClass}`}
           >
             <Suspense
               fallback={

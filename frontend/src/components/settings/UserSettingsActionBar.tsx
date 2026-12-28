@@ -16,7 +16,7 @@ export const UserSettingsActionBar: React.FC<UserSettingsActionBarProps> = ({
   onSubmit,
 }) => {
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/90 backdrop-blur border-t border-slate-200/80 p-4 shadow-lg flex items-center justify-end gap-3 px-6 sm:px-12">
+    <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/90 backdrop-blur border-t border-slate-200/80 pt-4 pb-[calc(var(--vita-safe-bottom)+16px)] shadow-lg flex items-center justify-end gap-3 pl-[calc(var(--vita-safe-left)+24px)] pr-[calc(var(--vita-safe-right)+24px)] sm:px-12">
       <button
         type="button"
         onClick={onReset}

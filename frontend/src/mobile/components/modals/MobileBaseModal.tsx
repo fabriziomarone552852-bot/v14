@@ -1,8 +1,8 @@
 import React, { type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { CloseIcon, LoadingIcon } from '@/components/shared/utils/Icons';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 interface MobileBaseModalProps {
   isOpen: boolean;
@@ -80,10 +80,16 @@ export const MobileBaseModal: React.FC<MobileBaseModalProps> = ({
 
   const activeFooter = renderFooter();
 
-  const modalContent = (
-    <div className={`fixed inset-0 ${zIndexClass} bg-white flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn`}>
-      {/* 1. HEADER MODALE (Occupa l'intera barra superiore) */}
-      <div className="px-4 py-3.5 border-b border-gray-200 flex justify-between items-center bg-gray-50/95 shrink-0 pt-[max(env(safe-area-inset-top,0px),14px)] select-none">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass={zIndexClass}
+      backgroundClassName="bg-white"
+      topSafeArea="child"
+      bottomSafeArea={activeFooter ? 'child' : 'shell'}
+      horizontalSafeArea="child"
+    >
+      {/* 1. HEADER MODALE (Sfondo esteso dietro status bar, controlli sempre nell'area sicura) */}
+      <div className="pb-3.5 pt-[calc(var(--vita-safe-top)+14px)] pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] border-b border-gray-200 flex justify-between items-center bg-gray-50/95 shrink-0 select-none">
         <div className="text-base font-extrabold text-gray-900 uppercase tracking-wider truncate flex-1 min-w-0 pr-2">
           {title}
         </div>
@@ -112,14 +118,14 @@ export const MobileBaseModal: React.FC<MobileBaseModalProps> = ({
       {/* 2. CORPO MODALE (Interamente scorrevole con scrollbar a scomparsa) */}
       <div
         onScroll={handleScroll}
-        className={`p-4 flex-1 min-h-0 overflow-y-auto ${scrollbarClass}`}
+        className={`py-4 pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] flex-1 min-h-0 overflow-y-auto ${scrollbarClass}`}
       >
         {children}
       </div>
 
-      {/* 3. FOOTER MODALE (Fisso in basso) */}
+      {/* 3. FOOTER MODALE (Fisso in basso, sfondo esteso fino al bordo inferiore) */}
       {activeFooter && (
-        <div className="px-4 py-3.5 border-t border-gray-200 bg-gray-50/95 shrink-0 pb-[max(env(safe-area-inset-bottom,0px),14px)]">
+        <div className="pt-3.5 pb-[calc(var(--vita-safe-bottom)+14px)] pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] border-t border-gray-200 bg-gray-50/95 shrink-0">
           {activeFooter}
         </div>
       )}
@@ -135,10 +141,8 @@ export const MobileBaseModal: React.FC<MobileBaseModalProps> = ({
           </span>
         </div>
       )}
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return createPortal(modalContent, document.body);
 };
 
 export default MobileBaseModal;

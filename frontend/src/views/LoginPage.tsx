@@ -87,7 +87,7 @@ const LoginPage: React.FC = () => {
   const passwordInputType = showPassword ? 'text' : 'password';
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-900 text-white font-sans p-4">
+    <div className="min-h-[100dvh] flex items-center justify-center bg-gray-900 text-white font-sans safe-dialog-viewport">
       <div className="max-w-md w-full bg-gray-800 rounded-2xl shadow-2xl p-6 sm:p-8 border border-gray-700/80">
         
         {/* Intestazione */}

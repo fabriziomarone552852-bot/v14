@@ -12,7 +12,7 @@ export const MobileBingoHeader: React.FC<MobileBingoHeaderProps> = ({
   onClose,
 }) => {
   return (
-    <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 bg-gray-50/95 shrink-0 pt-[max(env(safe-area-inset-top,0px),12px)]">
+    <div className="flex items-center justify-between pb-3 pt-[calc(var(--vita-safe-top)+12px)] pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] border-b border-gray-200 bg-gray-50/95 shrink-0">
       <div className="flex items-center gap-2.5">
         <h2 className="text-sm font-black text-gray-900 uppercase tracking-wider truncate">
           Bingo Card

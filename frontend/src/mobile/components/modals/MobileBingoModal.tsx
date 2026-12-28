@@ -1,10 +1,10 @@
 // src/mobile/components/modals/MobileBingoModal.tsx
 import React from 'react';
-import { createPortal } from 'react-dom';
 import type { DbBingoEntry } from '@/types/yearlyentries';
 import { useMobileBingoLogic } from '@/mobile/hooks/useMobileBingoLogic';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 import { MobileBingoHeader } from './bingo/MobileBingoHeader';
 import { MobileBingoGridSlot } from './bingo/MobileBingoGridSlot';
 import { MobileBingoExpandedCard } from './bingo/MobileBingoExpandedCard';
@@ -65,8 +65,15 @@ export const MobileBingoModal: React.FC<MobileBingoModalProps> = ({
 
   if (!isOpen) return null;
 
-  const modalContent = (
-    <div className="fixed inset-0 z-[9999] bg-white flex flex-col h-[100dvh] w-full overflow-hidden select-none animate-fadeIn">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[9999]"
+      backgroundClassName="bg-white"
+      topSafeArea="child"
+      bottomSafeArea="shell"
+      horizontalSafeArea="child"
+      className="select-none"
+    >
       {/* 1. HEADER MODALE FULLSCREEN */}
       <MobileBingoHeader
         completedCount={completedCount}
@@ -76,7 +83,7 @@ export const MobileBingoModal: React.FC<MobileBingoModalProps> = ({
       {/* 2. CORPO MODALE FULLSCREEN (Griglia 5x5 con Card Allargata su Tutta la Griglia) */}
       <div
         onScroll={handleScroll}
-        className={`flex-1 min-h-0 overflow-y-auto p-3 flex flex-col items-center justify-center ${scrollbarClass}`}
+        className={`flex-1 min-h-0 overflow-y-auto py-3 pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] flex flex-col items-center justify-center ${scrollbarClass}`}
       >
         <div className="relative w-full max-w-md aspect-square flex flex-col items-center justify-center">
           {/* Griglia 5x5 */}
@@ -112,10 +119,8 @@ export const MobileBingoModal: React.FC<MobileBingoModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return createPortal(modalContent, document.body);
 };
 
 export default MobileBingoModal;

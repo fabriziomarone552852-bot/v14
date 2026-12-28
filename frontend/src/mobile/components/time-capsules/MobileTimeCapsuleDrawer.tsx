@@ -67,7 +67,7 @@ export const MobileTimeCapsuleDrawer: React.FC<MobileTimeCapsuleDrawerProps> = (
       />
 
       {/* Pannello Bottom Sheet */}
-      <div className="relative w-full max-w-lg mx-auto bg-white rounded-t-3xl shadow-2xl border-t border-gray-200 flex flex-col h-[82dvh] max-h-[88dvh] z-10 animate-slideUp overflow-hidden">
+      <div className="relative w-full max-w-lg mx-auto bg-white rounded-t-3xl shadow-2xl border-t border-gray-200 flex flex-col h-[82dvh] safe-sheet-max-h z-10 animate-slideUp overflow-hidden px-safe-x">
         {/* Pull bar touch */}
         <div className="pt-2.5 pb-1 flex justify-center bg-gray-50/95 shrink-0">
           <button
@@ -102,7 +102,7 @@ export const MobileTimeCapsuleDrawer: React.FC<MobileTimeCapsuleDrawerProps> = (
         {/* Elenco lettere consegnate */}
         <div
           onScroll={handleScroll}
-          className={`flex-1 min-h-0 overflow-y-auto p-4 pb-[max(env(safe-area-inset-bottom,0px),16px)] ${scrollbarClass}`}
+          className={`flex-1 min-h-0 overflow-y-auto pt-4 px-4 pb-[calc(var(--vita-safe-bottom)+16px)] ${scrollbarClass}`}
         >
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">
             Lettere consegnate ({capsules.length})

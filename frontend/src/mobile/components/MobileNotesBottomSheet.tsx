@@ -56,14 +56,14 @@ export const MobileNotesBottomSheet: React.FC<MobileNotesBottomSheetProps> = ({
       />
 
       {/* 2. Cassetto scorrevole animato dal basso (Slide Up) */}
-      <div className="relative w-full max-w-lg mx-auto bg-white rounded-t-3xl shadow-2xl border-t border-gray-200 flex flex-col h-[88dvh] max-h-[92dvh] z-10 animate-slideUp select-none overflow-hidden">
+      <div className="relative w-full max-w-lg mx-auto bg-white rounded-t-3xl shadow-2xl border-t border-gray-200 flex flex-col h-[88dvh] safe-sheet-max-h z-10 animate-slideUp select-none overflow-hidden px-safe-x">
         {/* Header Drawer con Pull Bar */}
         <MobileNotesHeader notesCount={notes.length} onClose={onClose} />
 
         {/* Body Note con tasto "+ Nuova Nota" */}
         <div
           onScroll={handleScroll}
-          className={`flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-gray-50/40 pb-[max(env(safe-area-inset-bottom,0px),16px)] ${scrollbarClass}`}
+          className={`flex-1 min-h-0 overflow-y-auto pt-4 px-4 space-y-3 bg-gray-50/40 pb-[calc(var(--vita-safe-bottom)+16px)] ${scrollbarClass}`}
         >
           <button
             type="button"

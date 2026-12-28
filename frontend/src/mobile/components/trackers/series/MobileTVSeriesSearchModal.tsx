@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/series/MobileTVSeriesSearchModal.tsx
 import React from 'react';
-import { createPortal } from 'react-dom';
 import type {
   SeriesDetailTarget,
   SeriesSummary,
@@ -13,6 +12,7 @@ import { MobileTVSeriesFilterOptions } from './MobileTVSeriesFilterOptions';
 import { MobileTrackerSearchHeader } from '../shared/MobileTrackerSearchHeader';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { useMobileTVSeriesSearchModalLogic } from './useMobileTVSeriesSearchModalLogic';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobileTVSeriesSearchModalProps {
   isOpen: boolean;
@@ -102,8 +102,15 @@ export const MobileTVSeriesSearchModal: React.FC<MobileTVSeriesSearchModalProps>
 
   if (!isOpen) return null;
 
-  const content = (
-    <div className="fixed inset-0 z-[9990] bg-gray-50 flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn select-none">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[9990]"
+      backgroundClassName="bg-gray-50"
+      topSafeArea="child"
+      bottomSafeArea={viewMode === 'results' ? 'shell' : 'child'}
+      horizontalSafeArea="child"
+      className="select-none"
+    >
       <MobileTrackerSearchHeader
         inputRef={inputRef}
         keyword={draftFilters.keyword || ''}
@@ -129,7 +136,7 @@ export const MobileTVSeriesSearchModal: React.FC<MobileTVSeriesSearchModalProps>
         autoFocus={viewMode === 'filters'}
       />
 
-      <div className="flex-1 min-h-0 flex flex-col max-w-lg mx-auto w-full overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col max-w-lg mx-auto w-full px-safe-x overflow-hidden">
         {viewMode === 'results' ? (
           <div
             onScroll={handleScroll}
@@ -166,10 +173,8 @@ export const MobileTVSeriesSearchModal: React.FC<MobileTVSeriesSearchModalProps>
           />
         )}
       </div>
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return createPortal(content, document.body);
 };
 
 export default MobileTVSeriesSearchModal;

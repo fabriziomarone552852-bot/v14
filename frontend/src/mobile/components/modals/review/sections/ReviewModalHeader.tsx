@@ -17,7 +17,7 @@ export const ReviewModalHeader: React.FC<ReviewModalHeaderProps> = ({
 }) => {
   if (!activeRecapTitle) {
     return (
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 bg-gray-50/95 shrink-0 pt-[max(env(safe-area-inset-top,0px),12px)]">
+      <div className="flex items-center justify-between pb-3 pt-[calc(var(--vita-safe-top)+12px)] pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] border-b border-gray-200 bg-gray-50/95 shrink-0">
         <h2 className="text-sm font-black text-gray-900 uppercase tracking-wider truncate">
           {title}
         </h2>
@@ -36,7 +36,7 @@ export const ReviewModalHeader: React.FC<ReviewModalHeaderProps> = ({
   }
 
   return (
-    <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-gray-100 bg-white shrink-0 pt-[max(env(safe-area-inset-top,0px),10px)]">
+    <div className="flex items-center justify-between pb-2.5 pt-[calc(var(--vita-safe-top)+10px)] pl-[calc(var(--vita-safe-left)+14px)] pr-[calc(var(--vita-safe-right)+14px)] border-b border-gray-100 bg-white shrink-0">
       <span className="text-xs font-black uppercase tracking-wider text-gray-800">
         {activeRecapTitle}
       </span>

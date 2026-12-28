@@ -10,7 +10,7 @@ export const MonthReviewActionButtonsBar: React.FC<MonthReviewActionButtonsBarPr
   onSelectRecap,
 }) => {
   return (
-    <div className="grid grid-cols-4 gap-2.5 p-2.5 bg-white border-t border-gray-200 shrink-0 pb-[max(env(safe-area-inset-bottom,0px),10px)]">
+    <div className="grid grid-cols-4 gap-2.5 pt-2.5 pl-[calc(var(--vita-safe-left)+10px)] pr-[calc(var(--vita-safe-right)+10px)] pb-[calc(var(--vita-safe-bottom)+10px)] bg-white border-t border-gray-200 shrink-0">
       <button
         type="button"
         onClick={() => onSelectRecap('events')}

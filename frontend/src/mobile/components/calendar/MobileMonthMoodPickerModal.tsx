@@ -43,7 +43,7 @@ export const MobileMonthMoodPickerModal: React.FC<MobileMonthMoodPickerModalProp
     <>
       {/* Backdrop con Blur a Schermo Intero */}
       <div
-        className="fixed inset-0 z-[9999] bg-black/40 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
+        className="fixed inset-0 z-[9999] bg-black/40 backdrop-blur-md flex items-center justify-center safe-dialog-viewport animate-fadeIn"
         onClick={onClose}
       >
         {/* Contenitore Centrato */}

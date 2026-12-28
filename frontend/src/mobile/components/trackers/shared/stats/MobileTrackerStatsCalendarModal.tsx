@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/stats/MobileTrackerStatsCalendarModal.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { useBackHandlerRef } from '@/utils/backButtonManager';
 import {
   shouldAcceptSwipeEnd,
@@ -11,6 +10,7 @@ import { LoadingIcon, UndoIcon } from '@/components/shared/utils/Icons';
 import DatePicker from '@/components/shared/utils/DatePicker/DatePicker';
 import { DayCellPostersGrid } from '@/components/trackers/shared/stats/DayCellPostersGrid';
 import { MobileCalendarDayDetailDialog } from './MobileCalendarDayDetailDialog';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobileCalendarItemDetail {
   id: string | number;
@@ -156,12 +156,17 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
   const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
   const currentValueForPicker = `${year}-${String(month + 1).padStart(2, '0')}-01`;
 
-  const content = (
-    <div
-      className={`fixed inset-0 ${zIndexClass} bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden select-none animate-fadeIn`}
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass={zIndexClass}
+      backgroundClassName="bg-slate-50"
+      topSafeArea="child"
+      bottomSafeArea="shell"
+      horizontalSafeArea="child"
+      className="select-none"
     >
       {/* 1. Header Superiore con Titolo e Tasto "X" di Chiusura */}
-      <div className="flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 shrink-0 shadow-sm z-10">
+      <div className="flex items-center justify-between pb-3 pt-[calc(var(--vita-safe-top)+12px)] pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] bg-white border-b border-slate-200 shrink-0 shadow-sm z-10">
         <div>
           <h1 className="text-base font-black text-slate-800 uppercase tracking-wider leading-none">
             {title}
@@ -183,7 +188,7 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
       </div>
 
       {/* 2. Barra Mese in Stile Agenda Mobile (tap su mese/anno apre DatePicker mese/anno + Undo per oggi) */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200/80 shrink-0 shadow-xs">
+      <div className="flex items-center justify-between py-2.5 pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] bg-white border-b border-slate-200/80 shrink-0 shadow-xs">
         <div className="flex items-center gap-2 min-w-0">
           {onSelectDate ? (
             <div className="w-fit shrink-0">
@@ -244,7 +249,7 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
 
       {/* 3. Area Calendario con Supporto al Touch Swipe Verticale */}
       <div
-        className="flex-1 min-h-0 flex flex-col p-2.5 overflow-hidden"
+        className="flex-1 min-h-0 flex flex-col py-2.5 pl-[calc(var(--vita-safe-left)+10px)] pr-[calc(var(--vita-safe-right)+10px)] overflow-hidden"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchCancel}
@@ -389,10 +394,8 @@ export const MobileTrackerStatsCalendarModal: React.FC<MobileTrackerStatsCalenda
           onClose={() => setSelectedDay(null)}
         />
       )}
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };
 
 export default MobileTrackerStatsCalendarModal;

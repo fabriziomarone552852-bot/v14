@@ -90,7 +90,7 @@ export const MobileTrackerCatalogEyeMenu: React.FC<MobileTrackerCatalogEyeMenuPr
       />
 
       {/* 2. Menu Fluttuante Speed-Dial che si apre in basso a destra */}
-      <div className="fixed top-16 right-3 z-50 flex flex-col items-end gap-2.5 animate-fadeIn select-none">
+      <div className="fixed top-[calc(var(--vita-safe-top)+4rem)] right-[calc(var(--vita-safe-right)+0.75rem)] z-50 flex flex-col items-end gap-2.5 animate-fadeIn select-none">
         {menuOptions.map((opt) => {
           const isSelected = activeTab === opt.tab;
 

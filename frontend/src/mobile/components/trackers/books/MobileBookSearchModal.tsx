@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/books/MobileBookSearchModal.tsx
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Plus, Search } from 'lucide-react';
 import { BackIcon, BookIcon, LoadingIcon } from '@/components/shared/utils/Icons';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
@@ -16,6 +15,7 @@ import {
   type BookDetailTarget,
   type BookSearchResult,
 } from '@/types/books';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 interface MobileBookSearchModalProps {
   isOpen: boolean;
@@ -88,9 +88,15 @@ export const MobileBookSearchModal: React.FC<MobileBookSearchModalProps> = ({
     }
   };
 
-  return createPortal(
-    <div className="fixed inset-0 z-[10015] bg-gray-50 flex flex-col animate-fadeIn">
-      <div className="bg-white border-b border-gray-200 px-3 pt-safe-top pb-3 space-y-2.5 shrink-0">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[10015]"
+      backgroundClassName="bg-gray-50"
+      topSafeArea="child"
+      bottomSafeArea="shell"
+      horizontalSafeArea="child"
+    >
+      <div className="bg-white border-b border-gray-200 pt-safe-top pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] pb-3 space-y-2.5 shrink-0">
         <div className="flex items-center gap-2 pt-2">
           <button
             type="button"
@@ -148,7 +154,7 @@ export const MobileBookSearchModal: React.FC<MobileBookSearchModalProps> = ({
 
       <div
         onScroll={handleScroll}
-        className={`flex-1 overflow-y-auto p-3 pb-10 space-y-2.5 ${scrollbarClass}`}
+        className={`flex-1 overflow-y-auto pt-3 pb-10 pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] space-y-2.5 ${scrollbarClass}`}
       >
         {mode === 'online' ? (
           debounced.trim().length < 2 ? (
@@ -268,7 +274,6 @@ export const MobileBookSearchModal: React.FC<MobileBookSearchModalProps> = ({
           })
         )}
       </div>
-    </div>,
-    document.body
+    </MobileFullscreenModalShell>
   );
 };

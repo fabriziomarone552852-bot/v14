@@ -78,7 +78,7 @@ export const MobileSeriesOptionsModal: React.FC<MobileSeriesOptionsModalProps> =
   };
 
   const content = (
-    <div className="fixed inset-0 z-[10060] flex items-center justify-center p-4 animate-fadeIn select-none">
+    <div className="fixed inset-0 z-[10060] flex items-center justify-center safe-dialog-viewport animate-fadeIn select-none">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"

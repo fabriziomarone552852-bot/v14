@@ -152,7 +152,7 @@ export const WeatherDetailModal: React.FC<WeatherDetailModalProps> = ({
         onDoubleClick={(e) => e.stopPropagation()}
       >
         {/* Header Fisso: Solo Nome Città + Chiudi */}
-        <div className="flex items-center justify-between px-4 sm:px-6 pt-[max(env(safe-area-inset-top,0px),14px)] sm:pt-5 pb-3 border-b border-slate-100 sm:border-b-0 bg-gray-50/95 sm:bg-transparent sm:col-start-1 sm:row-start-1">
+        <div className="flex items-center justify-between pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] sm:px-6 pt-[calc(var(--vita-safe-top)+14px)] sm:pt-5 pb-3 border-b border-slate-100 sm:border-b-0 bg-gray-50/95 sm:bg-transparent sm:col-start-1 sm:row-start-1">
           <h3 className="text-xl font-extrabold text-slate-900 truncate pr-2">
             {cityName || 'Previsioni Meteo'}
           </h3>
@@ -174,7 +174,7 @@ export const WeatherDetailModal: React.FC<WeatherDetailModalProps> = ({
           <div
             ref={bodyScrollRef}
             onScroll={updateBodyFade}
-            className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 pt-3 sm:pt-0 pb-5 sm:pb-6 space-y-4 modal-scrollbar"
+            className="flex-1 min-h-0 overflow-y-auto pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] sm:px-6 pt-3 sm:pt-0 pb-5 sm:pb-6 space-y-4 modal-scrollbar"
           >
             {stale && !showUnavailableCard && (
               <StaleDataNotice
@@ -313,7 +313,7 @@ export const WeatherDetailModal: React.FC<WeatherDetailModalProps> = ({
         />
 
         {/* Footer Fisso (senza pulsante Chiudi) */}
-        <div className="px-4 sm:px-6 py-2.5 sm:py-3 pb-[max(env(safe-area-inset-bottom,0px),12px)] sm:pb-3 border-t border-slate-100 bg-gray-50/95 sm:bg-white/90 flex items-center justify-between text-[11px] text-slate-400 sm:col-start-1 sm:row-start-3">
+        <div className="pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] sm:px-6 pt-2.5 sm:py-3 pb-[calc(var(--vita-safe-bottom)+12px)] sm:pb-3 border-t border-slate-100 bg-gray-50/95 sm:bg-white/90 flex items-center justify-between text-[11px] text-slate-400 sm:col-start-1 sm:row-start-3">
           <span>
             Dati forniti da <strong>Open-Meteo</strong>
             {updatedLabel ? ` · Agg. ${updatedLabel}` : ''}

@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/MobileSeriesCatalogModal.tsx
 import React, { useState, useMemo, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import type { SeriesSummary, SeriesDetailTarget, MediaList } from '@/types/trackers';
 import { useBackHandler } from '@/utils/backButtonManager';
 import {
@@ -16,6 +15,7 @@ import {
 } from '../shared/catalog';
 import { MobileSeriesCatalogGrid } from './MobileSeriesCatalogGrid';
 import { MobileSeriesCatalogSearchModal } from './MobileSeriesCatalogSearchModal';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobileSeriesCatalogModalProps {
   isOpen: boolean;
@@ -72,8 +72,15 @@ export const MobileSeriesCatalogModal: React.FC<MobileSeriesCatalogModalProps> =
 
   if (!isOpen) return null;
 
-  return createPortal(
-    <div className="fixed inset-0 z-[10025] bg-gray-50 flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn select-none">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[10025]"
+      backgroundClassName="bg-gray-50"
+      topSafeArea="child"
+      bottomSafeArea="shell"
+      horizontalSafeArea="child"
+      className="select-none"
+    >
       {/* 1. HEADER: TITOLO "Le tue serie", TASTO LENTE E TASTO OCCHIO */}
       <MobileTrackerCatalogHeader
         onBack={onClose}
@@ -94,12 +101,14 @@ export const MobileSeriesCatalogModal: React.FC<MobileSeriesCatalogModalProps> =
       />
 
       {/* 3. GRIGLIA A 4 AREE (IN VISIONE, IN LISTA, IN ATTESA, COMPLETATE) */}
-      <MobileSeriesCatalogGrid
-        series={filteredSeries}
-        onSelectSeries={handleSelectSeries}
-        hasActiveFilters={hasActiveFilters || activeTab !== 'all'}
-        onResetFilters={handleResetFilters}
-      />
+      <div className="flex-1 min-h-0 flex flex-col px-safe-x overflow-hidden">
+        <MobileSeriesCatalogGrid
+          series={filteredSeries}
+          onSelectSeries={handleSelectSeries}
+          hasActiveFilters={hasActiveFilters || activeTab !== 'all'}
+          onResetFilters={handleResetFilters}
+        />
+      </div>
 
       {/* 4. MODALE DI RICERCA COMPLETO PER IL CATALOGO PERSONALE */}
       <MobileSeriesCatalogSearchModal
@@ -112,8 +121,7 @@ export const MobileSeriesCatalogModal: React.FC<MobileSeriesCatalogModalProps> =
         series={series}
         myLists={myLists}
       />
-    </div>,
-    document.body
+    </MobileFullscreenModalShell>
   );
 };
 

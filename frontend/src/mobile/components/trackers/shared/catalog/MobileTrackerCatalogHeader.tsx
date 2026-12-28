@@ -55,7 +55,7 @@ export const MobileTrackerCatalogHeader: React.FC<MobileTrackerCatalogHeaderProp
   };
 
   return (
-    <div className="shrink-0 bg-white border-b border-gray-200/90 pt-[env(safe-area-inset-top,0px)] shadow-2xs z-20">
+    <div className="shrink-0 bg-white border-b border-gray-200/90 pt-safe-top px-safe-x shadow-2xs z-20">
       <div className="px-3 h-14 flex items-center justify-between gap-1.5 max-w-lg mx-auto relative select-none">
         {/* 1. SINISTRA: FRECCIA INDIETRO + TITOLO */}
         <div

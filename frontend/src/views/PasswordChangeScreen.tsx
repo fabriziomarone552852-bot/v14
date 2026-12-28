@@ -70,7 +70,7 @@ const PasswordChangeScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-900 text-white font-sans">
+    <div className="min-h-[100dvh] flex items-center justify-center bg-gray-900 text-white font-sans safe-dialog-viewport">
       <div className="max-w-md w-full bg-gray-800 rounded-xl shadow-2xl p-8 border border-gray-700">
 
         <div className="text-center mb-8">

@@ -28,7 +28,7 @@ export function MobileTrackerDetailBottomBar<T extends string = string>({
 
   return (
     <div
-      className={`grid ${gridColsClass} gap-2.5 p-2.5 bg-white border-t border-gray-200 shrink-0 pb-[max(env(safe-area-inset-bottom,0px),10px)] select-none`}
+      className={`grid ${gridColsClass} gap-2.5 pt-2.5 pl-[calc(var(--vita-safe-left)+10px)] pr-[calc(var(--vita-safe-right)+10px)] pb-[calc(var(--vita-safe-bottom)+10px)] bg-white border-t border-gray-200 shrink-0 select-none`}
     >
       {tabs.map((tab) => {
         const isActive = activeTab === tab.id;

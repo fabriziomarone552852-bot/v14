@@ -62,7 +62,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md text-gray-900 shadow-xs pt-[env(safe-area-inset-top,0px)] border-b border-gray-200">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md text-gray-900 shadow-xs pt-safe-top px-safe-x border-b border-gray-200">
         {isSelectionActive ? (
           <MobileSelectionHeader
             selectedCount={selectedCount}

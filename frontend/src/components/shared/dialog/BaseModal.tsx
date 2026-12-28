@@ -76,7 +76,7 @@ const BaseModal: React.FC<BaseModalProps> = ({
   const activeFooter = renderFooter();
 
   const modalContent = (
-    <div className={`fixed inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center ${zIndexClass} p-4 pointer-events-auto animate-fadeIn`} onClick={!isLoading ? onClose : undefined}>
+    <div className={`fixed inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center ${zIndexClass} safe-dialog-viewport pointer-events-auto animate-fadeIn`} onClick={!isLoading ? onClose : undefined}>
       <div className="flex gap-4 items-start w-full max-w-5xl justify-center pointer-events-none">
         
         {sidePanel && (
@@ -89,7 +89,7 @@ const BaseModal: React.FC<BaseModalProps> = ({
         )}
 
 
-        <div className={`bg-white rounded-2xl shadow-2xl w-full ${maxWidthClass} transform transition-all animate-fadeIn relative flex flex-col max-h-[90vh] pointer-events-auto shrink-0`} onClick={(e) => e.stopPropagation()}>
+        <div className={`bg-white rounded-2xl shadow-2xl w-full ${maxWidthClass} transform transition-all animate-fadeIn relative flex flex-col safe-dialog-card-max-h pointer-events-auto shrink-0`} onClick={(e) => e.stopPropagation()}>
           
           {!hideHeader && (
             <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50 rounded-t-2xl shrink-0">

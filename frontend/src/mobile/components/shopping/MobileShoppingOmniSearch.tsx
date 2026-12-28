@@ -1,6 +1,5 @@
 // src/mobile/components/shopping/MobileShoppingOmniSearch.tsx
 import React from 'react';
-import { createPortal } from 'react-dom';
 import type {
   ShoppingGroupSummary,
   ShoppingListSummary,
@@ -21,6 +20,7 @@ import {
   useMobileShoppingOmniSearchLogic,
 } from './omni';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobileShoppingOmniSearchProps {
   isOpen: boolean;
@@ -72,10 +72,17 @@ export const MobileShoppingOmniSearch: React.FC<MobileShoppingOmniSearchProps> =
 
   if (!isOpen) return null;
 
-  const content = (
-    <div className="fixed inset-0 z-[9999] bg-white flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn select-none">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[9999]"
+      backgroundClassName="bg-white"
+      topSafeArea="child"
+      bottomSafeArea="shell"
+      horizontalSafeArea="child"
+      className="select-none"
+    >
       {/* 1. HEADER RICERCA A TUTTO SCHERMO */}
-      <div className="px-3 py-3 border-b border-gray-200 bg-gray-50/95 flex items-center gap-2.5 shrink-0 pt-[max(env(safe-area-inset-top,0px),12px)]">
+      <div className="pb-3 pt-[calc(var(--vita-safe-top)+12px)] pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] border-b border-gray-200 bg-gray-50/95 flex items-center gap-2.5 shrink-0">
         <button
           type="button"
           onClick={onClose}
@@ -111,7 +118,7 @@ export const MobileShoppingOmniSearch: React.FC<MobileShoppingOmniSearchProps> =
       {/* 2. CORPO RISULTATI CON SCROLL FLUIDO */}
       <div
         onScroll={handleScroll}
-        className={`flex-1 min-h-0 overflow-y-auto p-3 space-y-4 ${scrollbarClass}`}
+        className={`flex-1 min-h-0 overflow-y-auto py-3 pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] space-y-4 ${scrollbarClass}`}
       >
         {!cleanQuery ? (
           <div className="py-16 text-center text-gray-400 flex flex-col items-center justify-center">
@@ -175,10 +182,8 @@ export const MobileShoppingOmniSearch: React.FC<MobileShoppingOmniSearchProps> =
           </>
         )}
       </div>
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return createPortal(content, document.body);
 };
 
 export default MobileShoppingOmniSearch;

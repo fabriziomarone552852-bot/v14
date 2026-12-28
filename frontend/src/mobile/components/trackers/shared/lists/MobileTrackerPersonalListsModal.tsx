@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/shared/lists/MobileTrackerPersonalListsModal.tsx
 import React from 'react';
-import { createPortal } from 'react-dom';
 import type { MediaList, SeriesDetailTarget, SeriesSummary, TrackerMediaType } from '@/types/trackers';
 import type { Movie, MovieDetailTarget } from '@/types/movies';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
@@ -18,6 +17,7 @@ import {
 } from './MobileTrackerPersonalListsHeaderActions';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { useMobileTrackerPersonalListsLogic } from './hooks/useMobileTrackerPersonalListsLogic';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobileTrackerPersonalListsModalProps {
   isOpen: boolean;
@@ -106,8 +106,15 @@ export const MobileTrackerPersonalListsModal: React.FC<
     selectedListCount: selectedListIds.length,
   });
 
-  return createPortal(
-    <div className="fixed inset-0 z-[10025] bg-gray-50 flex flex-col h-[100dvh] w-full overflow-hidden pointer-events-auto animate-fadeIn select-none">
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass="z-[10025]"
+      backgroundClassName="bg-gray-50"
+      topSafeArea="child"
+      bottomSafeArea="shell"
+      horizontalSafeArea="child"
+      className="select-none"
+    >
       {/* 1. HEADER */}
       <MobileTrackerCatalogHeader
         title={headerTitle}
@@ -132,37 +139,39 @@ export const MobileTrackerPersonalListsModal: React.FC<
 
       {/* 2. CONTENUTO CENTRALE: DETTAGLIO LISTA OPPURE PANORAMICA DELLE LISTE */}
       {selectedList ? (
-        isMovie ? (
-          <MobileMovieCatalogGrid
-            movies={selectedListMovies}
-            onSelectMovie={(item) => {
-              onOpenMovieDetail?.(item);
-            }}
-            hasActiveFilters={statusFilter !== 'all'}
-            onResetFilters={() => setStatusFilter('all')}
-            emptyMessage="Nessun film presente in questa lista"
-            resetFiltersLabel="Mostra tutti i film"
-            selectedMovieTmdbIds={selectedItemTmdbIds}
-            onToggleSelectMovie={toggleItemSelection}
-          />
-        ) : (
-          <MobileSeriesCatalogGrid
-            series={selectedListSeries}
-            onSelectSeries={(item) => {
-              onOpenSeriesDetail?.(item);
-            }}
-            hasActiveFilters={statusFilter !== 'all'}
-            onResetFilters={() => setStatusFilter('all')}
-            emptyMessage="Nessuna serie presente in questa lista"
-            resetFiltersLabel="Mostra tutte le serie"
-            selectedSeriesTmdbIds={selectedItemTmdbIds}
-            onToggleSelectSeries={toggleItemSelection}
-          />
-        )
+        <div className="flex-1 min-h-0 flex flex-col px-safe-x overflow-hidden">
+          {isMovie ? (
+            <MobileMovieCatalogGrid
+              movies={selectedListMovies}
+              onSelectMovie={(item) => {
+                onOpenMovieDetail?.(item);
+              }}
+              hasActiveFilters={statusFilter !== 'all'}
+              onResetFilters={() => setStatusFilter('all')}
+              emptyMessage="Nessun film presente in questa lista"
+              resetFiltersLabel="Mostra tutti i film"
+              selectedMovieTmdbIds={selectedItemTmdbIds}
+              onToggleSelectMovie={toggleItemSelection}
+            />
+          ) : (
+            <MobileSeriesCatalogGrid
+              series={selectedListSeries}
+              onSelectSeries={(item) => {
+                onOpenSeriesDetail?.(item);
+              }}
+              hasActiveFilters={statusFilter !== 'all'}
+              onResetFilters={() => setStatusFilter('all')}
+              emptyMessage="Nessuna serie presente in questa lista"
+              resetFiltersLabel="Mostra tutte le serie"
+              selectedSeriesTmdbIds={selectedItemTmdbIds}
+              onToggleSelectSeries={toggleItemSelection}
+            />
+          )}
+        </div>
       ) : (
         <div
           onScroll={handleScroll}
-          className={`flex-1 min-h-0 overflow-y-auto p-3 sm:p-3.5 space-y-3 ${scrollbarClass}`}
+          className={`flex-1 min-h-0 overflow-y-auto py-3 sm:py-3.5 pl-[calc(var(--vita-safe-left)+12px)] pr-[calc(var(--vita-safe-right)+12px)] space-y-3 ${scrollbarClass}`}
         >
           {sortedLists.length === 0 ? (
             <div className="h-64 flex flex-col items-center justify-center text-center p-4">
@@ -291,8 +300,7 @@ export const MobileTrackerPersonalListsModal: React.FC<
         onConfirm={executeDelete}
         onCancel={closeDeleteConfirm}
       />
-    </div>,
-    document.body
+    </MobileFullscreenModalShell>
   );
 };
 

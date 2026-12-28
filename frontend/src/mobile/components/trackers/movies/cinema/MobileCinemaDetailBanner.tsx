@@ -22,7 +22,7 @@ export const MobileCinemaDetailBanner: React.FC<MobileCinemaDetailBannerProps> =
   onClose,
 }) => {
   return (
-    <div className="relative w-full h-56 shrink-0 bg-gray-900 select-none overflow-hidden">
+    <div className="relative w-full h-[calc(14rem+var(--vita-safe-top))] shrink-0 bg-gray-900 select-none overflow-hidden">
       {backdropUrl ? (
         <img
           src={backdropUrl}
@@ -36,7 +36,7 @@ export const MobileCinemaDetailBanner: React.FC<MobileCinemaDetailBannerProps> =
       <div className="absolute inset-0 bg-gradient-to-t from-gray-950/95 via-gray-950/30 to-black/40 pointer-events-none" />
 
       {genresList.length > 0 && (
-        <div className="absolute top-3 left-3 max-w-[calc(100%-84px)] z-20 flex flex-wrap gap-1.5 items-center">
+        <div className="absolute top-[calc(var(--vita-safe-top)+12px)] left-[calc(var(--vita-safe-left)+12px)] max-w-[calc(100%-var(--vita-safe-left)-var(--vita-safe-right)-84px)] z-20 flex flex-wrap gap-1.5 items-center">
           {genresList.map((g: string) => (
             <span
               key={g}
@@ -51,7 +51,7 @@ export const MobileCinemaDetailBanner: React.FC<MobileCinemaDetailBannerProps> =
         </div>
       )}
 
-      <div className="absolute top-3 right-3 flex items-center gap-2 z-30">
+      <div className="absolute top-[calc(var(--vita-safe-top)+12px)] right-[calc(var(--vita-safe-right)+12px)] flex items-center gap-2 z-30">
         <button
           type="button"
           onClick={onClose}
@@ -63,7 +63,7 @@ export const MobileCinemaDetailBanner: React.FC<MobileCinemaDetailBannerProps> =
         </button>
       </div>
 
-      <div className="absolute bottom-3 left-3.5 right-4 z-20 flex items-center gap-2.5">
+      <div className="absolute bottom-3 left-[calc(var(--vita-safe-left)+14px)] right-[calc(var(--vita-safe-right)+16px)] z-20 flex items-center gap-2.5">
         <h1 className="font-black text-white text-lg sm:text-xl drop-shadow-md leading-tight line-clamp-2">
           {title}
         </h1>

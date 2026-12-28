@@ -42,7 +42,7 @@ export const MobileStatsActionSpeedDial: React.FC<MobileStatsActionSpeedDialProp
         aria-hidden="true"
       />
 
-      <div className="fixed top-16 right-4 z-[10026] flex flex-col items-end gap-3 animate-fadeIn select-none">
+      <div className="fixed top-[calc(var(--vita-safe-top)+4rem)] right-[calc(var(--vita-safe-right)+1rem)] z-[10026] flex flex-col items-end gap-3 animate-fadeIn select-none">
         {onOpenCalendar && (
           <button
             type="button"

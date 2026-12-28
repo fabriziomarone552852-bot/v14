@@ -62,7 +62,7 @@ export const MobileQuickCatalogBrandModal: React.FC<MobileQuickCatalogBrandModal
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[10010] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn pointer-events-auto"
+      className="fixed inset-0 z-[10010] flex items-center justify-center safe-dialog-viewport bg-black/60 backdrop-blur-xs animate-fadeIn pointer-events-auto"
       onClick={onClose}
     >
       <div

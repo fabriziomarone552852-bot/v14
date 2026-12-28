@@ -1,6 +1,5 @@
 // src/mobile/components/trackers/stats/MobileTrackerStatsModalShell.tsx
 import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { LoadingIcon, BackIcon } from '@/components/shared/utils/Icons';
 import { CalendarIcon } from '@/components/shared/utils/CalendarTimeIcons';
@@ -11,6 +10,7 @@ import {
 } from '@/hooks/trackers/useStatsPeriodState';
 import { MobileStatsActionSpeedDial } from './MobileStatsActionSpeedDial';
 import { MobileTrackerStatsPeriodModal } from './MobileTrackerStatsPeriodModal';
+import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobileTrackerStatsModalShellProps {
   isOpen: boolean;
@@ -78,12 +78,17 @@ export const MobileTrackerStatsModalShell: React.FC<MobileTrackerStatsModalShell
     }
   };
 
-  const content = (
-    <div
-      className={`fixed inset-0 ${zIndexClass} bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden select-none animate-fadeIn`}
+  return (
+    <MobileFullscreenModalShell
+      zIndexClass={zIndexClass}
+      backgroundClassName="bg-slate-50"
+      topSafeArea="child"
+      bottomSafeArea="shell"
+      horizontalSafeArea="child"
+      className="select-none"
     >
-      {/* 1. Header Superiore Fisso */}
-      <div className="flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 shrink-0 shadow-sm z-10">
+      {/* 1. Header Superiore Fisso (sfondo esteso dietro status bar, controlli nell'area sicura) */}
+      <div className="flex items-center justify-between pb-3 pt-[calc(var(--vita-safe-top)+12px)] pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] bg-white border-b border-slate-200 shrink-0 shadow-sm z-10">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -162,7 +167,7 @@ export const MobileTrackerStatsModalShell: React.FC<MobileTrackerStatsModalShell
         </div>
       ) : (
         /* 3. Scorrimento Verticale Continuo */
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 space-y-8 scrollbar-none pb-16">
+        <div className="flex-1 min-h-0 overflow-y-auto pt-5 pb-16 pl-[calc(var(--vita-safe-left)+16px)] pr-[calc(var(--vita-safe-right)+16px)] space-y-8 scrollbar-none">
           {children}
         </div>
       )}
@@ -185,10 +190,8 @@ export const MobileTrackerStatsModalShell: React.FC<MobileTrackerStatsModalShell
           />
         </>
       )}
-    </div>
+    </MobileFullscreenModalShell>
   );
-
-  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };
 
 export default MobileTrackerStatsModalShell;

@@ -134,7 +134,7 @@ export const TailscaleGate: React.FC<TailscaleGateProps> = ({ children }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-[99999] bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6 select-none">
+    <div className="fixed inset-0 z-[99999] bg-slate-950 text-slate-100 flex flex-col items-center justify-center safe-dialog-viewport select-none">
       <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-7 shadow-2xl flex flex-col items-center text-center">
         
         {/* Top Icon */}

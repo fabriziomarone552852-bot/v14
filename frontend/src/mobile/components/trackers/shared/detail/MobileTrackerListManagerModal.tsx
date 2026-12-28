@@ -84,7 +84,7 @@ export const MobileTrackerListManagerModal: React.FC<MobileTrackerListManagerMod
   if (!isOpen) return null;
 
   const content = (
-    <div className="fixed inset-0 z-[10070] flex items-center justify-center p-3 animate-fadeIn select-none">
+    <div className="fixed inset-0 z-[10070] flex items-center justify-center safe-dialog-viewport animate-fadeIn select-none">
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
         onClick={isSaving ? undefined : onClose}

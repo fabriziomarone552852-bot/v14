@@ -24,7 +24,7 @@ export const YearReviewPixelsRecap: React.FC<YearReviewPixelsRecapProps> = ({
   onPixelClick,
 }) => {
   return (
-    <div className="flex-1 min-h-0 p-2 sm:p-3 pb-[max(env(safe-area-inset-bottom,0px),10px)] flex flex-col justify-center overflow-hidden">
+    <div className="flex-1 min-h-0 pt-2 sm:pt-3 pl-[calc(var(--vita-safe-left)+8px)] pr-[calc(var(--vita-safe-right)+8px)] pb-[calc(var(--vita-safe-bottom)+10px)] flex flex-col justify-center overflow-hidden">
       {/* Griglia Completa Anno in Pixel (12 Mesi x 31 Giorni) */}
       <div className="relative bg-white rounded-2xl p-2 sm:p-2.5 border border-gray-200/90 shadow-2xs flex flex-col h-full max-h-full justify-between overflow-hidden">
         {/* Header Mesi */}
