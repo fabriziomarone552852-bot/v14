@@ -1,6 +1,7 @@
 // src/components/admin/users/AdminUsersTable.tsx
 import React from 'react';
 import type { SystemUserItem } from '@/api/adminApi';
+import { useAuth } from '@/context/AuthContext';
 
 interface AdminUsersTableProps {
   users: SystemUserItem[];
@@ -17,6 +18,9 @@ export const AdminUsersTable: React.FC<AdminUsersTableProps> = ({
   onToggleActive,
   onPurgeUser,
 }) => {
+  const { user: currentUser } = useAuth();
+  const canManageBackups = Boolean(currentUser?.can_manage_backups);
+
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="overflow-x-auto">
@@ -109,49 +113,58 @@ export const AdminUsersTable: React.FC<AdminUsersTableProps> = ({
 
                     {/* Azioni */}
                     <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={() => onStartEdit(u)}
-                          className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:border-sky-300 hover:text-sky-600 transition cursor-pointer"
-                          title="Modifica impostazioni e dati utente"
+                      {u.is_protected_admin && !canManageBackups ? (
+                        <span
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-500 select-none"
+                          title="Account amministratore protetto: non modificabile da questo utente"
                         >
-                          ✏️ Modifica
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onStartResetPassword(u)}
-                          className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 transition cursor-pointer"
-                          title="Reimposta password di accesso"
-                        >
-                          🔑 Pwd
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onToggleActive(u)}
-                          className={`rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
-                            isActive
-                              ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                              : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                          }`}
-                          title={isActive ? 'Disattiva account utente' : 'Ripristina account utente'}
-                        >
-                          {isActive ? '🚫 Disabilita' : '✅ Ripristina'}
-                        </button>
-
-                        {!isActive && (
+                          🔒 Account protetto
+                        </span>
+                      ) : (
+                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
                           <button
                             type="button"
-                            onClick={() => onPurgeUser(u)}
-                            className="rounded-lg border border-red-300 bg-red-600 px-2 py-1 text-xs font-bold text-white hover:bg-red-700 transition cursor-pointer shadow-xs"
-                            title="Elimina definitivamente utente e dati dal database"
+                            onClick={() => onStartEdit(u)}
+                            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:border-sky-300 hover:text-sky-600 transition cursor-pointer"
+                            title="Modifica impostazioni e dati utente"
                           >
-                            🗑️ Purge
+                            ✏️ Modifica
                           </button>
-                        )}
-                      </div>
+
+                          <button
+                            type="button"
+                            onClick={() => onStartResetPassword(u)}
+                            className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 transition cursor-pointer"
+                            title="Reimposta password di accesso"
+                          >
+                            🔑 Pwd
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => onToggleActive(u)}
+                            className={`rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
+                              isActive
+                                ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                                : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                            }`}
+                            title={isActive ? 'Disattiva account utente' : 'Ripristina account utente'}
+                          >
+                            {isActive ? '🚫 Disabilita' : '✅ Ripristina'}
+                          </button>
+
+                          {!isActive && (
+                            <button
+                              type="button"
+                              onClick={() => onPurgeUser(u)}
+                              className="rounded-lg border border-red-300 bg-red-600 px-2 py-1 text-xs font-bold text-white hover:bg-red-700 transition cursor-pointer shadow-xs"
+                              title="Elimina definitivamente utente e dati dal database"
+                            >
+                              🗑️ Purge
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );

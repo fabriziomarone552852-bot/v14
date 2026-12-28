@@ -1,8 +1,12 @@
+import asyncio
 import io
+import ipaddress
 import os
 import re
+import socket
 import time
 import uuid
+from urllib.parse import urljoin, urlparse
 import httpx
 from PIL import Image, ImageOps
 from fastapi import HTTPException, status
@@ -12,9 +16,11 @@ from backend.core.settings import get_settings
 from backend.domains.media.schemas import MediaUploadResponse
 
 MAX_IMAGE_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB
+MAX_FETCH_REDIRECTS = 3
 MAX_IMAGE_DIMENSION = 960
 MAX_AVATAR_DIMENSION = 320
 ALLOWED_IMAGE_FORMATS = {"JPEG", "JPG", "PNG", "WEBP", "GIF", "BMP", "TIFF"}
+_BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa")
 
 
 def _sanitize_folder(folder: str) -> str:
@@ -112,16 +118,78 @@ def process_and_save_image(
         ) from exc
 
 
-async def fetch_and_save_image_from_url(
-    url: str,
-    folder: str = "general",
-) -> MediaUploadResponse:
-    clean_url = url.strip()
-    if not (clean_url.startswith("http://") or clean_url.startswith("https://")):
+def _is_disallowed_ip(raw_ip: str) -> bool:
+    """Rifiuta IP privati, loopback, link-local, multicast, riservati o IPv4-mapped non pubblici."""
+    ip = ipaddress.ip_address(raw_ip)
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return (
+        not ip.is_global
+        or ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
+def _validate_public_http_url_sync(raw_url: str) -> str:
+    """Valida che l'URL sia HTTP(S) pubblico e non risolva verso indirizzi locali/LAN (anti-SSRF)."""
+    clean_url = raw_url.strip()
+    parsed = urlparse(clean_url)
+    if parsed.scheme not in ("http", "https"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="L'URL fornito deve iniziare con http:// o https://",
         )
+    if parsed.username or parsed.password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Credenziali incorporate nell'URL non consentite.",
+        )
+    hostname = (parsed.hostname or "").strip().lower().rstrip(".")
+    if not hostname or hostname == "localhost" or any(hostname.endswith(sfx) for sfx in _BLOCKED_HOST_SUFFIXES):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Indirizzo di rete locale o interno non consentito.",
+        )
+
+    # Controllo diretto se hostname è un letterale IP
+    try:
+        if _is_disallowed_ip(hostname):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Indirizzo IP privato o locale non consentito.",
+            )
+        return clean_url
+    except ValueError:
+        pass
+
+    # Risoluzione DNS e verifica di tutti gli IP restituiti
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Impossibile risolvere l'host dell'URL fornito.",
+        ) from exc
+
+    resolved_ips = {info[4][0] for info in infos if info and info[4]}
+    if not resolved_ips or any(_is_disallowed_ip(ip_str) for ip_str in resolved_ips):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="L'URL fornito punta a un indirizzo di rete locale o non pubblico e non è consentito.",
+        )
+    return clean_url
+
+
+async def fetch_and_save_image_from_url(
+    url: str,
+    folder: str = "general",
+) -> MediaUploadResponse:
+    current_url = await asyncio.to_thread(_validate_public_http_url_sync, url)
 
     headers = {
         "User-Agent": (
@@ -132,29 +200,66 @@ async def fetch_and_save_image_from_url(
     }
 
     try:
-        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
-            response = await client.get(clean_url, headers=headers)
-            if response.status_code != 200:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Impossibile scaricare l'immagine dall'URL fornito (Status {response.status_code}).",
-                )
+        timeout = httpx.Timeout(connect=5.0, read=12.0, write=5.0, pool=5.0)
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+            for _hop in range(MAX_FETCH_REDIRECTS + 1):
+                async with client.stream("GET", current_url, headers=headers) as response:
+                    if response.status_code in (301, 302, 303, 307, 308):
+                        location = response.headers.get("location")
+                        if not location:
+                            raise HTTPException(
+                                status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Redirect non valido durante il recupero dell'immagine.",
+                            )
+                        next_url = urljoin(current_url, location)
+                        current_url = await asyncio.to_thread(_validate_public_http_url_sync, next_url)
+                        continue
 
-            content_type = response.headers.get("content-type", "")
-            if content_type and not (
-                "image" in content_type or "octet-stream" in content_type
-            ):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"L'URL non punta ad un'immagine valida (Content-Type: {content_type}).",
-                )
+                    if response.status_code != 200:
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"Impossibile scaricare l'immagine dall'URL fornito (Status {response.status_code}).",
+                        )
 
-            image_bytes = response.content
-            return await run_cpu_in_thread(
-                process_and_save_image,
-                file_bytes=image_bytes,
-                original_filename=clean_url.split("/")[-1].split("?")[0],
-                folder=folder,
+                    content_type = response.headers.get("content-type", "")
+                    if content_type and not (
+                        "image" in content_type or "octet-stream" in content_type
+                    ):
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"L'URL non punta ad un'immagine valida (Content-Type: {content_type}).",
+                        )
+
+                    content_length_hdr = response.headers.get("content-length")
+                    if content_length_hdr and content_length_hdr.isdigit():
+                        if int(content_length_hdr) > MAX_IMAGE_SIZE_BYTES:
+                            raise HTTPException(
+                                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                                detail=f"L'immagine supera la dimensione massima consentita di {MAX_IMAGE_SIZE_BYTES // (1024 * 1024)} MB.",
+                            )
+
+                    chunks: list[bytes] = []
+                    total_bytes = 0
+                    async for chunk in response.aiter_bytes(chunk_size=65536):
+                        total_bytes += len(chunk)
+                        if total_bytes > MAX_IMAGE_SIZE_BYTES:
+                            raise HTTPException(
+                                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                                detail=f"L'immagine supera la dimensione massima consentita di {MAX_IMAGE_SIZE_BYTES // (1024 * 1024)} MB.",
+                            )
+                        chunks.append(chunk)
+
+                    image_bytes = b"".join(chunks)
+                    return await run_cpu_in_thread(
+                        process_and_save_image,
+                        file_bytes=image_bytes,
+                        original_filename=current_url.split("/")[-1].split("?")[0],
+                        folder=folder,
+                    )
+
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Troppi reindirizzamenti durante il recupero dell'immagine.",
             )
     except HTTPException:
         raise

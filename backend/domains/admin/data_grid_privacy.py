@@ -126,6 +126,7 @@ def serialize_admin_event(
     *,
     shared_with_viewer: bool = False,
     force_mask: bool = False,
+    linked_tasks_count: int = 0,
 ) -> AdminEventItem:
     """Serializza un evento per l'Admin mascherando i testi altrui con `'***'`."""
     can_read = (not force_mask) and can_viewer_read_owner_text(
@@ -151,6 +152,7 @@ def serialize_admin_event(
         user_category_id=ev.user_category_id,
         category_name=ev.category.category_name if ev.category else None,
         rrule=ev.rrule,
+        linked_tasks_count=linked_tasks_count,
         is_text_masked=not can_read,
         has_anomaly=bool(anomalies),
         anomaly_types=anomalies,

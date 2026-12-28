@@ -27,6 +27,25 @@ export const MobileEventDetailModal: React.FC<MobileEventDetailModalProps> = ({
   isOpen, onClose, selectedEvent, onEditClick, onDuplicateClick, onDeleteClick 
 }) => {
   const {
+    quickTitle,
+    setQuickTitle,
+    isAdding,
+    rootUITask,
+    stats,
+    maxSubtaskDepth,
+    canAddTasks,
+    handleQuickAdd,
+    handleToggleTask,
+    handleSelectTask,
+    handleAddNestedSubtask,
+  } = useEventTasksLogic({
+    isOpen,
+    selectedEvent,
+  });
+
+  const linkedTasksCount = (rootUITask ? 1 : 0) + stats.total;
+
+  const {
     dataInizio,
     dataFine,
     haFine,
@@ -38,6 +57,7 @@ export const MobileEventDetailModal: React.FC<MobileEventDetailModalProps> = ({
     isOpen,
     selectedEvent,
     onDeleteClick,
+    linkedTasksCount,
   });
 
   useBackHandler(
@@ -48,22 +68,6 @@ export const MobileEventDetailModal: React.FC<MobileEventDetailModalProps> = ({
     },
     10
   );
-
-  const {
-    quickTitle,
-    setQuickTitle,
-    isAdding,
-    rootUITask,
-    maxSubtaskDepth,
-    canAddTasks,
-    handleQuickAdd,
-    handleToggleTask,
-    handleSelectTask,
-    handleAddNestedSubtask,
-  } = useEventTasksLogic({
-    isOpen,
-    selectedEvent,
-  });
 
   if (!isOpen || !selectedEvent) return null;
 

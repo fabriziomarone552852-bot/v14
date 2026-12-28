@@ -12,7 +12,22 @@ router = APIRouter(tags=["users"])
 @router.get("/me", response_model=schemas.UserResponse)
 def get_me(current_user: User = Depends(deps.get_current_app_user)):
     """Ritorna i dati principali dell'utente loggato."""
-    return current_user
+    return schemas.UserResponse(
+        id=current_user.id,
+        username=current_user.username,
+        email=current_user.email,
+        max_subtask_depth_user=current_user.max_subtask_depth_user,
+        is_superuser=current_user.is_superuser,
+        can_manage_backups=bool(
+            current_user.is_superuser and deps.is_privileged_backup_admin(current_user.id)
+        ),
+        must_change_password=current_user.must_change_password,
+        profile_picture_url=current_user.profile_picture_url,
+        default_startup_page=current_user.default_startup_page,
+        module_preferences=current_user.module_preferences,
+        streaming_providers=current_user.streaming_providers,
+        deleted_at=current_user.deleted_at,
+    )
 
 
 @router.get("/me/settings", response_model=schemas.UserSettingsResponse)

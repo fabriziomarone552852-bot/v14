@@ -17,6 +17,8 @@ import {
   type DatabaseBackupItem,
   type DatabaseRestoreResult,
 } from '@/api/adminApi';
+import { useAuth } from '@/context/AuthContext';
+import { useConfirm } from '@/context/ConfirmContext';
 import { extractErrorMessage } from '@/utils/errorUtils';
 
 interface UseAdminMaintenanceLogicProps {
@@ -28,6 +30,9 @@ export const useAdminMaintenanceLogic = ({
   users,
   onRefresh,
 }: UseAdminMaintenanceLogicProps) => {
+  const { user } = useAuth();
+  const { confirm } = useConfirm();
+  const canManageBackups = Boolean(user?.can_manage_backups);
   const [runningSync, setRunningSync] = useState(false);
   const [runningSeed, setRunningSeed] = useState(false);
   const [runningDump, setRunningDump] = useState(false);
@@ -68,8 +73,10 @@ export const useAdminMaintenanceLogic = ({
 
   useEffect(() => {
     loadOrphanedGroups();
-    loadBackups();
-  }, []);
+    if (canManageBackups) {
+      loadBackups();
+    }
+  }, [canManageBackups]);
 
   const loadBackups = async () => {
     setLoadingBackups(true);
@@ -104,20 +111,27 @@ export const useAdminMaintenanceLogic = ({
   };
 
   const handleDeleteBackup = async (filename: string) => {
-    if (!confirm(`Sei sicuro di voler eliminare definitivamente dal NAS il backup '${filename}'?`)) return;
-    setDeletingBackup(filename);
-    try {
-      await deleteDatabaseBackupAdmin(filename);
-      await loadBackups();
-      setMessage({ text: `Backup ${filename} eliminato con successo.`, type: 'success' });
-    } catch (err: unknown) {
-      setMessage({
-        text: extractErrorMessage(err, 'Errore durante l\'eliminazione del backup'),
-        type: 'error',
-      });
-    } finally {
-      setDeletingBackup(null);
-    }
+    confirm({
+      title: 'Elimina backup',
+      message: `Sei sicuro di voler eliminare definitivamente il backup '${filename}'?`,
+      confirmText: 'Elimina',
+      isDestructive: true,
+      onConfirm: async () => {
+        setDeletingBackup(filename);
+        try {
+          await deleteDatabaseBackupAdmin(filename);
+          await loadBackups();
+          setMessage({ text: `Backup ${filename} eliminato con successo.`, type: 'success' });
+        } catch (err: unknown) {
+          setMessage({
+            text: extractErrorMessage(err, "Errore durante l'eliminazione del backup"),
+            type: 'error',
+          });
+        } finally {
+          setDeletingBackup(null);
+        }
+      },
+    });
   };
 
   const handleDownloadBackup = async (filename: string) => {
@@ -134,7 +148,10 @@ export const useAdminMaintenanceLogic = ({
   const handleExecuteRestore = async () => {
     if (!targetRestoreFile) return;
     if (restoreConfirmText.trim().toUpperCase() !== 'RIPRISTINA') {
-      alert("Digita 'RIPRISTINA' per confermare l'operazione di sovrascrittura totale.");
+      setMessage({
+        text: "Digita 'RIPRISTINA' per confermare l'operazione di sovrascrittura totale.",
+        type: 'error',
+      });
       return;
     }
 
@@ -184,43 +201,56 @@ export const useAdminMaintenanceLogic = ({
   };
 
   const handleReseedShopping = async () => {
-    if (!confirm('Sei sicuro di voler rigenerare i prodotti, negozi e lotti di base per lo shopping?')) return;
-    setRunningSeed(true);
-    setMessage(null);
-    try {
-      const res = await seedShoppingDataAdmin();
-      setMessage({ text: res.message, type: 'success' });
-      await onRefresh();
-    } catch (err: unknown) {
-      setMessage({
-        text: extractErrorMessage(err, 'Errore durante il popolamento seed'),
-        type: 'error',
-      });
-    } finally {
-      setRunningSeed(false);
-    }
+    confirm({
+      title: 'Re-popola dati seed Spesa',
+      message: 'Sei sicuro di voler rigenerare i prodotti, negozi e lotti di base per lo shopping?',
+      confirmText: 'Procedi',
+      onConfirm: async () => {
+        setRunningSeed(true);
+        setMessage(null);
+        try {
+          const res = await seedShoppingDataAdmin();
+          setMessage({ text: res.message, type: 'success' });
+          await onRefresh();
+        } catch (err: unknown) {
+          setMessage({
+            text: extractErrorMessage(err, 'Errore durante il popolamento seed'),
+            type: 'error',
+          });
+        } finally {
+          setRunningSeed(false);
+        }
+      },
+    });
   };
 
   const handleDumpSeeds = async () => {
-    if (!confirm('Vuoi rigenerare tutti i file CSV di seed dai dati attuali del database? I file in backend/seeds verranno ricreati e archiviati sul NAS.')) return;
-    setRunningDump(true);
-    setMessage(null);
-    try {
-      const res = await dumpSeedsAdmin();
-      setDumpResult(res.data);
-      setMessage({
-        text: `Snapshot Seeds completato con successo! Generati ${Object.values(res.data.counts).reduce((a, b) => a + b, 0)} record totali su 7 file.`,
-        type: 'success',
-      });
-      await onRefresh();
-    } catch (err: unknown) {
-      setMessage({
-        text: extractErrorMessage(err, 'Errore durante la rigenerazione dei file di seed'),
-        type: 'error',
-      });
-    } finally {
-      setRunningDump(false);
-    }
+    confirm({
+      title: 'Rigenera file CSV di seed',
+      message:
+        'Vuoi rigenerare tutti i file CSV di seed dai dati attuali del database? I file in backend/seeds verranno ricreati e archiviati sul NAS.',
+      confirmText: 'Rigenera',
+      onConfirm: async () => {
+        setRunningDump(true);
+        setMessage(null);
+        try {
+          const res = await dumpSeedsAdmin();
+          setDumpResult(res.data);
+          setMessage({
+            text: `Snapshot Seeds completato con successo! Generati ${Object.values(res.data.counts).reduce((a, b) => a + b, 0)} record totali su 7 file.`,
+            type: 'success',
+          });
+          await onRefresh();
+        } catch (err: unknown) {
+          setMessage({
+            text: extractErrorMessage(err, 'Errore durante la rigenerazione dei file di seed'),
+            type: 'error',
+          });
+        } finally {
+          setRunningDump(false);
+        }
+      },
+    });
   };
 
   const handleDownloadSeedsZip = async () => {
@@ -240,7 +270,10 @@ export const useAdminMaintenanceLogic = ({
   const handleTransferOwnership = async (groupId: number) => {
     const newOwnerId = selectedNewOwner[groupId];
     if (!newOwnerId) {
-      alert('Seleziona un nuovo utente attivo a cui trasferire la proprietà del gruppo.');
+      setMessage({
+        text: 'Seleziona un nuovo utente attivo a cui trasferire la proprietà del gruppo.',
+        type: 'error',
+      });
       return;
     }
 
@@ -262,6 +295,7 @@ export const useAdminMaintenanceLogic = ({
   };
 
   return {
+    canManageBackups,
     runningSync,
     runningSeed,
     runningDump,

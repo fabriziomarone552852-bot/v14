@@ -7,6 +7,7 @@ import {
   toggleSystemUserActive,
   purgeDeletedUserAdmin,
 } from '@/api/adminApi';
+import { useConfirm } from '@/context/ConfirmContext';
 import { extractErrorMessage } from '@/utils/errorUtils';
 
 interface UseAdminUsersLogicProps {
@@ -14,6 +15,7 @@ interface UseAdminUsersLogicProps {
 }
 
 export const useAdminUsersLogic = ({ onRefresh }: UseAdminUsersLogicProps) => {
+  const { confirm } = useConfirm();
   // Modal State Edit User
   const [editingUser, setEditingUser] = useState<SystemUserItem | null>(null);
   const [editForm, setEditForm] = useState<{
@@ -128,34 +130,44 @@ export const useAdminUsersLogic = ({ onRefresh }: UseAdminUsersLogicProps) => {
   const handleToggleActive = async (user: SystemUserItem) => {
     const isCurrentlyActive = !user.deleted_at;
     const actionLabel = isCurrentlyActive ? 'disabilitare' : 'ripristinare';
-    if (!confirm(`Sei sicuro di voler ${actionLabel} l'utente "${user.username}"?`)) return;
-
-    setMessage(null);
-    try {
-      await toggleSystemUserActive(user.id);
-      setMessage({
-        text: `Stato dell'utente "${user.username}" aggiornato (${isCurrentlyActive ? 'Disabilitato' : 'Ripristinato'})!`,
-        type: 'success',
-      });
-      await onRefresh();
-    } catch (err: unknown) {
-      setMessage({ text: extractErrorMessage(err, "Errore durante l'aggiornamento stato utente"), type: 'error' });
-    }
+    confirm({
+      title: isCurrentlyActive ? 'Disabilita utente' : 'Ripristina utente',
+      message: `Sei sicuro di voler ${actionLabel} l'utente "${user.username}"?`,
+      confirmText: isCurrentlyActive ? 'Disabilita' : 'Ripristina',
+      isDestructive: isCurrentlyActive,
+      onConfirm: async () => {
+        setMessage(null);
+        try {
+          await toggleSystemUserActive(user.id);
+          setMessage({
+            text: `Stato dell'utente "${user.username}" aggiornato (${isCurrentlyActive ? 'Disabilitato' : 'Ripristinato'})!`,
+            type: 'success',
+          });
+          await onRefresh();
+        } catch (err: unknown) {
+          setMessage({ text: extractErrorMessage(err, "Errore durante l'aggiornamento stato utente"), type: 'error' });
+        }
+      },
+    });
   };
 
   const handlePurgeUser = async (user: SystemUserItem) => {
-    if (!confirm(`ATTENZIONE: Stai per eliminare DEFINITIVAMENTE l'account di "${user.username}" e tutti i suoi dati dal database. L'operazione è irreversibile. Vuoi procedere?`)) {
-      return;
-    }
-
-    setMessage(null);
-    try {
-      const res = await purgeDeletedUserAdmin(user.id);
-      setMessage({ text: res.message, type: 'success' });
-      await onRefresh();
-    } catch (err: unknown) {
-      setMessage({ text: extractErrorMessage(err, "Errore durante l'eliminazione definitiva dell'utente"), type: 'error' });
-    }
+    confirm({
+      title: 'Elimina definitivamente utente',
+      message: `ATTENZIONE: Stai per eliminare DEFINITIVAMENTE l'account di "${user.username}" e tutti i suoi dati dal database. L'operazione è irreversibile.`,
+      confirmText: 'Elimina definitivamente',
+      isDestructive: true,
+      onConfirm: async () => {
+        setMessage(null);
+        try {
+          const res = await purgeDeletedUserAdmin(user.id);
+          setMessage({ text: res.message, type: 'success' });
+          await onRefresh();
+        } catch (err: unknown) {
+          setMessage({ text: extractErrorMessage(err, "Errore durante l'eliminazione definitiva dell'utente"), type: 'error' });
+        }
+      },
+    });
   };
 
   return {

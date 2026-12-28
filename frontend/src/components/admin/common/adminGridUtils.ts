@@ -114,6 +114,13 @@ export function summarizeSelectedOtherUsers<
   return { otherUsersCount, otherUsersBreakdown };
 }
 
+export function formatAdminLinkedTasksWarning(linkedTasksCount?: number): string {
+  if (!linkedTasksCount || linkedTasksCount <= 0) return '';
+  return linkedTasksCount === 1
+    ? 'Verrà eliminata anche 1 attività collegata.'
+    : `Verranno eliminate anche ${linkedTasksCount} attività collegate.`;
+}
+
 export function formatAdminBulkDeleteMessage(params: {
   entityPlural: string;
   selectedCount: number;
@@ -121,6 +128,7 @@ export function formatAdminBulkDeleteMessage(params: {
   filteredCount: number;
   otherUsersCount?: number;
   otherUsersBreakdown?: AdminOwnerCountBreakdown[];
+  linkedTasksCount?: number;
 }): string {
   const {
     entityPlural,
@@ -129,29 +137,34 @@ export function formatAdminBulkDeleteMessage(params: {
     filteredCount,
     otherUsersCount,
     otherUsersBreakdown,
+    linkedTasksCount,
   } = params;
 
-  const base =
+  const parts: string[] = [
     `Stai per eliminare definitivamente ${selectedCount} ${entityPlural} selezionati ` +
-    `(tra i ${loadedCount} caricati nella pagina su ${filteredCount} totali filtrati). ` +
-    `Le righe non caricate non verranno toccate.`;
+      `(tra i ${loadedCount} caricati nella pagina su ${filteredCount} totali filtrati). ` +
+      `Le righe non caricate non verranno toccate.`,
+  ];
+
+  const linkedWarning = formatAdminLinkedTasksWarning(linkedTasksCount);
+  if (linkedWarning) {
+    parts.push(linkedWarning);
+  }
 
   if (otherUsersCount && otherUsersCount > 0) {
     const details = (otherUsersBreakdown ?? [])
       .map((entry) => `${entry.username}: ${entry.count}`)
       .join(', ');
-    const ownershipLine =
+    parts.push(
       otherUsersCount === 1
         ? `Attenzione: 1 elemento appartiene a un altro utente (${details}).`
-        : `Attenzione: ${otherUsersCount} elementi appartengono ad altri utenti (${details}).`;
-    return `${base} ${ownershipLine}`;
+        : `Attenzione: ${otherUsersCount} elementi appartengono ad altri utenti (${details}).`
+    );
+  } else if (otherUsersCount === 0) {
+    parts.push('Tutti gli elementi selezionati appartengono al tuo account.');
   }
 
-  if (otherUsersCount === 0) {
-    return `${base} Tutti gli elementi selezionati appartengono al tuo account.`;
-  }
-
-  return base;
+  return parts.join(' ');
 }
 
 export function formatAdminSingleDeleteLabel(params: {

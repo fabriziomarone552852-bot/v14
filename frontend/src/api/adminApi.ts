@@ -27,6 +27,7 @@ export interface SystemUserItem {
   username: string;
   email: string;
   is_superuser: boolean;
+  is_protected_admin?: boolean;
   must_change_password: boolean;
   max_subtask_depth_user?: number | null;
   tasks_count: number;

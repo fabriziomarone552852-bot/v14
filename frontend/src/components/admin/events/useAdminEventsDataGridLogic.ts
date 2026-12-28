@@ -19,6 +19,7 @@ import { useQueryLoadGuard } from '@/hooks/ui/useQueryLoadGuard';
 import { extractErrorMessage } from '@/utils/errorUtils';
 import {
   formatAdminBulkDeleteMessage,
+  formatAdminLinkedTasksWarning,
   formatAdminSingleDeleteLabel,
   sanitizeAdminEventUpdatePayload,
   summarizeSelectedOtherUsers,
@@ -205,9 +206,13 @@ export function useAdminEventsDataGridLogic() {
         username: event.username,
         isTextMasked: event.is_text_masked,
       });
+      const linkedWarning = formatAdminLinkedTasksWarning(event.linked_tasks_count);
+      const confirmMsg = linkedWarning
+        ? `Sei sicuro di voler eliminare definitivamente ${label}? ${linkedWarning}`
+        : `Sei sicuro di voler eliminare definitivamente ${label}?`;
       confirm({
         title: 'Elimina impegno',
-        message: `Sei sicuro di voler eliminare definitivamente ${label}?`,
+        message: confirmMsg,
         confirmText: 'Elimina',
         isDestructive: true,
         onConfirm: async () => {
@@ -235,6 +240,11 @@ export function useAdminEventsDataGridLogic() {
   const handleBulkDeleteSelected = useCallback(() => {
     if (selection.selectedCount === 0) return;
     const idsToDelete = [...selection.selectedIds];
+    const selectedSet = new Set(idsToDelete);
+    const linkedTasksCount = events.reduce(
+      (sum, ev) => (selectedSet.has(ev.id) ? sum + (ev.linked_tasks_count ?? 0) : sum),
+      0
+    );
     const { otherUsersCount, otherUsersBreakdown } = summarizeSelectedOtherUsers(events, idsToDelete);
     confirm({
       title: `Elimina ${idsToDelete.length} impegni selezionati`,
@@ -245,6 +255,7 @@ export function useAdminEventsDataGridLogic() {
         filteredCount: filteredSummary.count,
         otherUsersCount,
         otherUsersBreakdown,
+        linkedTasksCount,
       }),
       confirmText: `Elimina (${idsToDelete.length})`,
       isDestructive: true,

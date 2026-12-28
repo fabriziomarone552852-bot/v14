@@ -9,12 +9,14 @@ export interface UseEventDetailLogicProps {
   isOpen: boolean;
   selectedEvent: CalendarEvent | null;
   onDeleteClick: (payload: EventDeletePayload) => void;
+  linkedTasksCount?: number;
 }
 
 export const useEventDetailLogic = ({
   isOpen,
   selectedEvent,
   onDeleteClick,
+  linkedTasksCount = 0,
 }: UseEventDetailLogicProps) => {
   const { confirm } = useConfirm();
   const [showRecurringDeleteOptions, setShowRecurringDeleteOptions] =
@@ -40,10 +42,16 @@ export const useEventDetailLogic = ({
     if (selectedEvent.rrule) {
       setShowRecurringDeleteOptions(true);
     } else {
+      const linkedSuffix =
+        linkedTasksCount > 0
+          ? linkedTasksCount === 1
+            ? ' Verrà eliminata anche 1 attività collegata.'
+            : ` Verranno eliminate anche ${linkedTasksCount} attività collegate.`
+          : '';
       confirm({
         title: 'Elimina Evento',
         message:
-          'Sei sicuro di voler eliminare definitivamente questo evento dal calendario? L\'azione non è reversibile.',
+          `Sei sicuro di voler eliminare definitivamente questo evento dal calendario? L'azione non è reversibile.${linkedSuffix}`,
         confirmText: 'Elimina',
         isDestructive: true,
         onConfirm: () => {

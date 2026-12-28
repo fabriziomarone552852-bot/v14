@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.core.deps import get_password_hash, verify_password
+from backend.core.deps import get_password_hash, is_privileged_backup_admin, verify_password
 from backend.domains.users import repository as repo
 from backend.domains.users import schemas
 from backend.domains.users.models import User
@@ -21,6 +21,9 @@ def get_user_settings(db: Session, current_user: User) -> schemas.UserSettingsRe
         max_subtask_depth_user=current_user.max_subtask_depth_user,
         system_max_subtask_depth=admin_limit,
         is_superuser=current_user.is_superuser,
+        can_manage_backups=bool(
+            current_user.is_superuser and is_privileged_backup_admin(current_user.id)
+        ),
         must_change_password=current_user.must_change_password,
         profile_picture_url=current_user.profile_picture_url,
         default_startup_page=current_user.default_startup_page,

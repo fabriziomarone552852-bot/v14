@@ -19,6 +19,7 @@ export interface UserResponse {
   username: string;
   email: string;
   is_superuser?: boolean;
+  can_manage_backups?: boolean;
   max_subtask_depth_user?: number | null;
   profile_picture_url?: string | null;
   default_startup_page?: string | null;

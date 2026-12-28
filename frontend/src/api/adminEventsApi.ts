@@ -18,6 +18,7 @@ export interface AdminEventItem {
   user_category_id?: number | null;
   category_name?: string | null;
   rrule?: string | null;
+  linked_tasks_count?: number;
   is_text_masked?: boolean;
   has_anomaly?: boolean;
   anomaly_types?: string[];

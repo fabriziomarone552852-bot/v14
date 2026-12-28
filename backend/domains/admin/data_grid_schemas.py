@@ -22,6 +22,7 @@ class AdminEventItem(BaseModel):
     user_category_id: Optional[int] = None
     category_name: Optional[str] = None
     rrule: Optional[str] = None
+    linked_tasks_count: int = 0
     is_text_masked: bool = False
     has_anomaly: bool = False
     anomaly_types: List[str] = Field(default_factory=list)

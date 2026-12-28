@@ -82,6 +82,32 @@ class Settings(BaseSettings):
 
     firebase_credentials_path: str = "firebase-service-account.json"
     enable_api_docs: bool | None = None
+    privileged_backup_admin_ids: str = Field(default="1,2")
+
+    @field_validator("privileged_backup_admin_ids", mode="before")
+    @classmethod
+    def validate_privileged_backup_admin_ids(cls, value: object) -> str:
+        if value is None:
+            return "1,2"
+        if isinstance(value, (list, tuple, set, frozenset)):
+            parts = [str(v).strip() for v in value if str(v).strip()]
+        else:
+            parts = [p.strip() for p in str(value).strip().strip("\"'").split(",") if p.strip()]
+        if not parts:
+            return "1,2"
+        parsed: list[int] = []
+        for p in parts:
+            uid = int(p)
+            if uid <= 0:
+                raise ValueError("PRIVILEGED_BACKUP_ADMIN_IDS deve contenere solo ID interi positivi.")
+            parsed.append(uid)
+        return ",".join(str(uid) for uid in dict.fromkeys(parsed))
+
+    @property
+    def privileged_backup_admin_id_set(self) -> frozenset[int]:
+        raw = (self.privileged_backup_admin_ids or "1,2").strip()
+        ids = {int(p.strip()) for p in raw.split(",") if p.strip()}
+        return frozenset(ids) if ids else frozenset({1, 2})
 
     @property
     def docs_enabled(self) -> bool:

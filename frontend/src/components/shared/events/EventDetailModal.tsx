@@ -31,20 +31,6 @@ interface EventDetailModalProps {
 const EventDetailModal: React.FC<EventDetailModalProps> = ({ 
   isOpen, onClose, selectedEvent, onEditClick, onDuplicateClick, onDeleteClick 
 }) => {
-  const {
-    dataInizio,
-    dataFine,
-    haFine,
-    showRecurringDeleteOptions,
-    setShowRecurringDeleteOptions,
-    handleDeleteClick,
-    confirmRecurringDelete,
-  } = useEventDetailLogic({
-    isOpen,
-    selectedEvent,
-    onDeleteClick,
-  });
-
   const [isTasksPanelOpen, setIsTasksPanelOpen] = useState(false);
   const autoOpenedKeyRef = useRef<string | null>(null);
 
@@ -63,6 +49,23 @@ const EventDetailModal: React.FC<EventDetailModalProps> = ({
   } = useEventTasksLogic({
     isOpen,
     selectedEvent,
+  });
+
+  const linkedTasksCount = (rootUITask ? 1 : 0) + stats.total;
+
+  const {
+    dataInizio,
+    dataFine,
+    haFine,
+    showRecurringDeleteOptions,
+    setShowRecurringDeleteOptions,
+    handleDeleteClick,
+    confirmRecurringDelete,
+  } = useEventDetailLogic({
+    isOpen,
+    selectedEvent,
+    onDeleteClick,
+    linkedTasksCount,
   });
 
   useEffect(() => {

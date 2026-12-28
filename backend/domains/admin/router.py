@@ -86,6 +86,7 @@ class AdminUserItem(BaseModel):
     username: str
     email: str
     is_superuser: bool
+    is_protected_admin: bool = False
     must_change_password: bool = False
     max_subtask_depth_user: Optional[int] = 3
     tasks_count: int = 0
@@ -182,6 +183,7 @@ def list_system_users(
                 username=u.username,
                 email=u.email,
                 is_superuser=u.is_superuser,
+                is_protected_admin=deps.is_privileged_backup_admin(u.id),
                 must_change_password=u.must_change_password,
                 max_subtask_depth_user=u.max_subtask_depth_user,
                 tasks_count=tasks_c,
@@ -197,6 +199,18 @@ def list_system_users(
     return results
 
 
+def _assert_can_manage_target_user(current_user: User, target_user_id: int) -> None:
+    """Impedisce a un SuperUser non autorizzato ai backup di modificare, resettare o disattivare gli account protetti (1, 2)."""
+    if (
+        deps.is_privileged_backup_admin(target_user_id)
+        and not deps.is_privileged_backup_admin(current_user.id)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Non hai i permessi per modificare o gestire questo account amministratore protetto.",
+        )
+
+
 @router.patch("/users/{user_id}", response_model=user_schemas.UserResponse)
 def update_user_by_admin(
     user_id: int,
@@ -204,6 +218,7 @@ def update_user_by_admin(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
+    _assert_can_manage_target_user(current_user, user_id)
     db_user = db.query(User).filter(User.id == user_id).first()
     if not db_user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utente non trovato")
@@ -253,6 +268,7 @@ def reset_user_password_by_admin(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
+    _assert_can_manage_target_user(current_user, user_id)
     db_user = db.query(User).filter(User.id == user_id).first()
     if not db_user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utente non trovato")
@@ -272,6 +288,7 @@ def toggle_user_active_status(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
+    _assert_can_manage_target_user(current_user, user_id)
     db_user = db.query(User).filter(User.id == user_id).first()
     if not db_user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utente non trovato")
@@ -412,6 +429,7 @@ def purge_deleted_user(
     current_user: User = Depends(deps.require_superuser),
 ):
     """Elimina definitivamente un account già disattivato (soft-deleted)."""
+    _assert_can_manage_target_user(current_user, user_id)
     if user_id == current_user.id:
         raise HTTPException(status_code=400, detail="Non puoi eliminare definitivamente il tuo stesso account")
 
@@ -513,7 +531,7 @@ def reseed_shopping_data_by_admin(
 @router.post("/maintenance/dump-seeds")
 def dump_seeds_by_admin(
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.require_superuser),
+    current_user: User = Depends(deps.require_backup_admin),
 ):
     """Rigenera tutti i 7 file CSV di seed estraendo lo stato reale e attuale del DB."""
     from backend.core.seed_exporter import dump_all_seeds_from_db
@@ -535,7 +553,7 @@ def dump_seeds_by_admin(
 @router.get("/maintenance/download-seeds-zip")
 def download_seeds_zip_by_admin(
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.require_superuser),
+    current_user: User = Depends(deps.require_backup_admin),
 ):
     """Genera e scarica direttamente un archivio ZIP contenente tutti i file di seed attuali."""
     from fastapi.responses import StreamingResponse
@@ -575,7 +593,7 @@ class RestoreBackupPayload(BaseModel):
 def trigger_database_backup(
     payload: Optional[CreateBackupPayload] = None,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.require_superuser),
+    current_user: User = Depends(deps.require_backup_admin),
 ):
     """Crea un backup completo e compresso (.json.gz) dell'intero database."""
     from backend.core.backup_manager import create_full_database_backup
@@ -598,7 +616,7 @@ def trigger_database_backup(
 
 @router.get("/maintenance/database-backups")
 def get_database_backups(
-    current_user: User = Depends(deps.require_superuser),
+    current_user: User = Depends(deps.require_backup_admin),
 ):
     """Restituisce l'elenco cronologico di tutti i file di backup presenti (database, daily, weekly)."""
     from backend.core.backup_manager import list_database_backups
@@ -616,7 +634,7 @@ def get_database_backups(
 @router.get("/maintenance/database-backups/{filename}/download")
 def download_database_backup(
     filename: str,
-    current_user: User = Depends(deps.require_superuser),
+    current_user: User = Depends(deps.require_backup_admin),
 ):
     """Scarica sul PC un file di backup .json.gz cercandolo in tutte le cartelle di backup."""
     from fastapi.responses import FileResponse
@@ -636,7 +654,7 @@ def download_database_backup(
 @router.delete("/maintenance/database-backups/{filename}")
 def remove_database_backup(
     filename: str,
-    current_user: User = Depends(deps.require_superuser),
+    current_user: User = Depends(deps.require_backup_admin),
 ):
     """Elimina definitivamente un file di backup."""
     from backend.core.backup_manager import delete_database_backup
@@ -651,7 +669,7 @@ def remove_database_backup(
 def trigger_database_restore(
     payload: RestoreBackupPayload,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.require_superuser),
+    current_user: User = Depends(deps.require_backup_admin),
 ):
     """Ripristina integralmente il database dal file di backup selezionato."""
     from backend.core.backup_manager import restore_full_database_backup

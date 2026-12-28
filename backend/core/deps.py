@@ -224,6 +224,25 @@ def require_superuser(current_user: User = Depends(get_current_app_user)) -> Use
     return current_user
 
 
+def get_privileged_backup_admin_ids() -> frozenset[int]:
+    """Restituisce gli ID degli account SuperUser autorizzati a backup/export/restore (default: {1, 2})."""
+    return get_settings().privileged_backup_admin_id_set
+
+
+def is_privileged_backup_admin(user_id: int) -> bool:
+    """Verifica rigorosamente per ID (mai per username) se l'account è un admin backup autorizzato."""
+    return int(user_id) in get_privileged_backup_admin_ids()
+
+
+def require_backup_admin(current_user: User = Depends(require_superuser)) -> User:
+    """Dependency riutilizzabile: consente l'accesso ai soli SuperUser il cui ID è in PRIVILEGED_BACKUP_ADMIN_IDS."""
+    if not is_privileged_backup_admin(current_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Operazione riservata agli amministratori autorizzati ai backup.",
+        )
+    return current_user
+
 
 __all__ = [
     "oauth2_scheme",
@@ -241,4 +260,7 @@ __all__ = [
     "require_app_scope",
     "require_password_change_scope",
     "require_superuser",
+    "get_privileged_backup_admin_ids",
+    "is_privileged_backup_admin",
+    "require_backup_admin",
 ]
