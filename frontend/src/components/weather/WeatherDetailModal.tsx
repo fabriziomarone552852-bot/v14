@@ -10,12 +10,17 @@ import { WeatherIcon } from './WeatherIcon';
 import { WeatherMetricsSidebar } from './WeatherMetricsSidebar';
 import { WeatherHourlyStrip } from './WeatherHourlyStrip';
 import { WeatherDailyList } from './WeatherDailyList';
+import {
+  ExternalServiceUnavailableState,
+  StaleDataNotice,
+} from '@/components/shared/feedback/StaleDataNotice';
 import { useBackHandler } from '@/utils/backButtonManager';
 import {
   formatItalianDayHeader,
   formatUpdatedAtHHMM,
   getWeatherDescription,
 } from '@/utils/weatherUtils';
+import { formatItalianCacheTimestamp } from '@/utils/externalCacheUtils';
 
 export interface WeatherDetailModalProps {
   isOpen: boolean;
@@ -30,6 +35,10 @@ export interface WeatherDetailModalProps {
   daily: DailyForecast[];
   updatedAt?: string;
   isLoading?: boolean;
+  stale?: boolean;
+  cachedAt?: string | null;
+  isUnavailable?: boolean;
+  onRetry?: () => void;
 }
 
 export const WeatherDetailModal: React.FC<WeatherDetailModalProps> = ({
@@ -44,6 +53,11 @@ export const WeatherDetailModal: React.FC<WeatherDetailModalProps> = ({
   hourly,
   daily,
   updatedAt,
+  isLoading = false,
+  stale = false,
+  cachedAt = null,
+  isUnavailable = false,
+  onRetry,
 }) => {
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
   const [showBottomFade, setShowBottomFade] = useState(true);
@@ -95,7 +109,11 @@ export const WeatherDetailModal: React.FC<WeatherDetailModalProps> = ({
         ? `${Math.round(targetDailyForecast.temp_min)}° / ${Math.round(targetDailyForecast.temp_max)}°`
         : '--°');
 
-  const updatedLabel = formatUpdatedAtHHMM(updatedAt);
+  const effectiveUpdatedIso = cachedAt || updatedAt;
+  const updatedLabel = stale
+    ? formatItalianCacheTimestamp(effectiveUpdatedIso)
+    : formatUpdatedAtHHMM(effectiveUpdatedIso);
+  const showUnavailableCard = isToday && isUnavailable && !current;
 
   // Per Oggi parte dall'ora corrente in avanti; per qualsiasi altro giorno filtra le 24 ore di quella data
   const currentHourPrefix = current?.time ? current.time.substring(0, 13) : '';
@@ -158,6 +176,25 @@ export const WeatherDetailModal: React.FC<WeatherDetailModalProps> = ({
             onScroll={updateBodyFade}
             className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 pt-3 sm:pt-0 pb-5 sm:pb-6 space-y-4 modal-scrollbar"
           >
+            {stale && !showUnavailableCard && (
+              <StaleDataNotice
+                message="Servizio meteo temporaneamente non raggiungibile"
+                cachedAt={effectiveUpdatedIso}
+                onRetry={onRetry}
+                isRetrying={isLoading}
+                compact
+              />
+            )}
+
+            {showUnavailableCard ? (
+              <ExternalServiceUnavailableState
+                title="Previsioni non disponibili"
+                subtitle="Il servizio meteo non risponde o i dati salvati hanno superato le 24 ore."
+                onRetry={onRetry}
+                isRetrying={isLoading}
+              />
+            ) : (
+              <>
             {/* 1. Card Principale (Hero — senza vento) */}
             <div className="flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-br from-blue-50/80 to-indigo-50/50 p-4 border border-blue-100/60">
               <div className="flex items-center gap-3 min-w-0">
@@ -253,6 +290,8 @@ export const WeatherDetailModal: React.FC<WeatherDetailModalProps> = ({
                 daily={daily}
                 excludeToday={true}
               />
+            )}
+              </>
             )}
           </div>
 

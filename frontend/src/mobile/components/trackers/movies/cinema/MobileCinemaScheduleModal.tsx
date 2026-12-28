@@ -6,6 +6,10 @@ import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { CinemaSummary } from '@/types/cinema';
 import type { MovieDetailTarget } from '@/types/movies';
 import { FilmIcon } from '@/components/shared/utils/Icons';
+import {
+  ExternalServiceUnavailableState,
+  StaleDataNotice,
+} from '@/components/shared/feedback/StaleDataNotice';
 
 export interface MobileCinemaScheduleModalProps {
   isOpen: boolean;
@@ -22,13 +26,21 @@ export const MobileCinemaScheduleModal: React.FC<MobileCinemaScheduleModalProps>
   cinema,
   onOpenMovieDetail,
 }) => {
-  const { data: schedule, isLoading } = useCinemaSchedule(
+  const {
+    data: schedule,
+    isLoading,
+    isFetching,
+    isError,
+    fetchStatus,
+    refetch,
+  } = useCinemaSchedule(
     provinceSlug,
     cinema?.slug || '',
     cinema?.id || '',
     isOpen && Boolean(cinema?.slug && cinema?.id)
   );
   const { handleScroll, scrollbarClass } = useFadeScrollbar();
+  const isUnavailable = !isLoading && !schedule && (isError || fetchStatus === 'paused');
 
   if (!cinema) return null;
 
@@ -93,9 +105,21 @@ export const MobileCinemaScheduleModal: React.FC<MobileCinemaScheduleModalProps>
         {/* Intestazione Sezione Film Oggi */}
         <div className="flex items-center justify-between border-b border-gray-100 pb-1">
           <span className="text-xs font-extrabold text-gray-700 uppercase tracking-wide">
-            Film in Programmazione Oggi ({schedule?.movies.length || 0})
+            {isLoading || isUnavailable
+              ? 'Film in Programmazione Oggi'
+              : `Film in Programmazione Oggi (${schedule?.movies.length ?? 0})`}
           </span>
         </div>
+
+        {schedule?.stale && !isUnavailable && !isLoading && (
+          <StaleDataNotice
+            message="Programmazione di oggi dall'ultimo aggiornamento valido"
+            cachedAt={schedule.cached_at}
+            onRetry={() => void refetch()}
+            isRetrying={isFetching}
+            compact
+          />
+        )}
 
         {/* Elenco Film del Cinema */}
         <div
@@ -106,6 +130,14 @@ export const MobileCinemaScheduleModal: React.FC<MobileCinemaScheduleModalProps>
             <div className="text-center py-8 text-xs text-gray-400">
               Caricamento programmazione in corso...
             </div>
+          ) : isUnavailable ? (
+            <ExternalServiceUnavailableState
+              title="Orari di oggi non disponibili"
+              subtitle="Impossibile recuperare la programmazione odierna del cinema."
+              onRetry={() => void refetch()}
+              isRetrying={isFetching}
+              compact
+            />
           ) : !schedule || schedule.movies.length === 0 ? (
             <div className="text-center py-8 text-xs text-gray-400">
               Nessun film in programmazione trovato per oggi.

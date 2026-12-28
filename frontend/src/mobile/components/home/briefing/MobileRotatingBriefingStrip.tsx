@@ -3,6 +3,7 @@ import React, { useRef } from 'react';
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
 import { WeatherDetailModal } from '@/components/weather/WeatherDetailModal';
 import { getWeatherDescription } from '@/utils/weatherUtils';
+import { formatItalianCacheTimestamp } from '@/utils/externalCacheUtils';
 import { useMobileRotatingBriefing } from './useMobileRotatingBriefing';
 
 export const MobileRotatingBriefingStrip: React.FC = () => {
@@ -32,15 +33,22 @@ export const MobileRotatingBriefingStrip: React.FC = () => {
     hourly,
     cityName,
     isLoading: isWeatherLoading,
+    isStale: isWeatherStale,
+    cachedAt: weatherCachedAt,
+    isUnavailable: isWeatherUnavailable,
+    retryForecast,
   } = weatherData;
 
   const symbolCode = current?.symbol_code || todayForecast?.symbol_code || 'cloudy';
   const tempLabel =
     typeof current?.temperature === 'number' ? `${Math.round(current.temperature)}°` : '--°';
+  const staleTimeLabel = isWeatherStale ? formatItalianCacheTimestamp(weatherCachedAt) : '';
   const weatherDesc =
     isWeatherLoading && !current
       ? 'Caricamento meteo...'
-      : getWeatherDescription(symbolCode, current?.weather_code);
+      : isWeatherUnavailable && !current
+        ? 'Previsioni non disponibili'
+        : getWeatherDescription(symbolCode, current?.weather_code);
 
   const onContainerClick = () => {
     const el = quoteParagraphRef.current;
@@ -107,16 +115,24 @@ export const MobileRotatingBriefingStrip: React.FC = () => {
                 </span>
               </div>
               <p className="text-[10px] text-gray-400 font-semibold tracking-wide leading-tight mt-0.5 truncate max-w-full">
-                {typeof current?.apparent_temperature === 'number'
-                  ? `Percepita ${Math.round(current.apparent_temperature)}°`
-                  : 'Meteo locale'}
-                {todayForecast
-                  ? ` · Min ${Math.round(todayForecast.temp_min)}° / Max ${Math.round(todayForecast.temp_max)}°`
-                  : ''}
-                {typeof current?.precipitation_probability === 'number' &&
-                current.precipitation_probability > 0
-                  ? ` · 🌧️ ${current.precipitation_probability}%`
-                  : ''}
+                {isWeatherUnavailable && !current
+                  ? 'Tocca per riprovare'
+                  : staleTimeLabel
+                    ? `Ultimo dato valido: ${staleTimeLabel}`
+                    : (
+                      <>
+                        {typeof current?.apparent_temperature === 'number'
+                          ? `Percepita ${Math.round(current.apparent_temperature)}°`
+                          : 'Meteo locale'}
+                        {todayForecast
+                          ? ` · Min ${Math.round(todayForecast.temp_min)}° / Max ${Math.round(todayForecast.temp_max)}°`
+                          : ''}
+                        {typeof current?.precipitation_probability === 'number' &&
+                        current.precipitation_probability > 0
+                          ? ` · 🌧️ ${current.precipitation_probability}%`
+                          : ''}
+                      </>
+                    )}
               </p>
             </>
           )}
@@ -158,6 +174,10 @@ export const MobileRotatingBriefingStrip: React.FC = () => {
         daily={upcomingDaily}
         updatedAt={forecast?.updated_at}
         isLoading={isWeatherLoading}
+        stale={isWeatherStale}
+        cachedAt={weatherCachedAt}
+        isUnavailable={isWeatherUnavailable}
+        onRetry={retryForecast}
       />
     </>
   );

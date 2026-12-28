@@ -180,12 +180,17 @@ def get_status(
             sync_enabled=False,
         )
 
+    sync_meta = service.get_sync_cache_status(db, current_user.id) or {}
     return schemas.GoogleCalendarStatusResponse(
         is_connected=True,
         google_email=auth.google_email,
         sync_enabled=auth.sync_enabled,
         created_at=auth.created_at,
         updated_at=auth.updated_at,
+        last_synced_at=sync_meta.get("last_synced_at"),
+        cached_events_count=sync_meta.get("cached_events_count"),
+        stale=bool(sync_meta.get("last_sync_warning")),
+        last_sync_warning=sync_meta.get("last_sync_warning"),
     )
 
 
@@ -202,12 +207,17 @@ def toggle_sync(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Google Calendar non è collegato a questo account.",
         )
+    sync_meta = service.get_sync_cache_status(db, current_user.id) or {}
     return schemas.GoogleCalendarStatusResponse(
         is_connected=True,
         google_email=updated.google_email,
         sync_enabled=updated.sync_enabled,
         created_at=updated.created_at,
         updated_at=updated.updated_at,
+        last_synced_at=sync_meta.get("last_synced_at"),
+        cached_events_count=sync_meta.get("cached_events_count"),
+        stale=bool(sync_meta.get("last_sync_warning")),
+        last_sync_warning=sync_meta.get("last_sync_warning"),
     )
 
 

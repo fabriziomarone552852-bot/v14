@@ -47,6 +47,10 @@ export const WeatherBadge: React.FC<WeatherBadgeProps> = ({
     cityName,
     isWeatherEnabled,
     isLoading,
+    isStale,
+    cachedAt,
+    isUnavailable,
+    retryForecast,
   } = useWeather(undefined, undefined, undefined, !isToday ? targetDateStr : undefined);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -122,6 +126,8 @@ export const WeatherBadge: React.FC<WeatherBadgeProps> = ({
 
   const desc = isLoading && !current
     ? 'Caricamento meteo...'
+    : isUnavailable && !current
+    ? 'Previsioni non disponibili'
     : getWeatherDescription(symbolCode, weatherCode);
 
   const modalHourly = isToday
@@ -271,6 +277,10 @@ export const WeatherBadge: React.FC<WeatherBadgeProps> = ({
         daily={upcomingDaily}
         updatedAt={forecast?.updated_at}
         isLoading={isLoading}
+        stale={isStale}
+        cachedAt={cachedAt}
+        isUnavailable={isUnavailable}
+        onRetry={retryForecast}
       />
     </>
   );

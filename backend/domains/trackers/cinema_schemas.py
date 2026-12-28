@@ -39,6 +39,10 @@ class ProvinceCinemaData(BaseModel):
     province_slug: str
     movies: List[MovieInCinemaSummary] = Field(default_factory=list)
     cinemas: List[CinemaSummary] = Field(default_factory=list)
+    from_cache: bool = False
+    stale: bool = False
+    cached_at: Optional[str] = None
+    valid_for_date: Optional[str] = None
 
 
 class CinemaRoomShowtime(BaseModel):
@@ -79,3 +83,7 @@ class CinemaSchedule(BaseModel):
     phone: Optional[str] = None
     email: Optional[str] = None
     movies: List[CinemaScheduleMovie] = Field(default_factory=list)
+    from_cache: bool = False
+    stale: bool = False
+    cached_at: Optional[str] = None
+    valid_for_date: Optional[str] = None

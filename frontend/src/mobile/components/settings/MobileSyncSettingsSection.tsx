@@ -1,7 +1,9 @@
 // src/mobile/components/settings/MobileSyncSettingsSection.tsx
 import React from 'react';
-import { Calendar, RefreshCw, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { Calendar, RefreshCw, CheckCircle2, AlertCircle, Loader2, Clock } from 'lucide-react';
 import type { useGoogleCalendarIntegration } from '@/hooks/useGoogleCalendarIntegration';
+import { StaleDataNotice } from '@/components/shared/feedback/StaleDataNotice';
+import { formatItalianCacheTimestamp } from '@/utils/externalCacheUtils';
 import { MobileBingersSyncCard } from './MobileBingersSyncCard';
 import { MobileLetterboxdSyncCard } from './MobileLetterboxdSyncCard';
 import { MobileWeatherSettingsCard } from './MobileWeatherSettingsCard';
@@ -24,13 +26,17 @@ export const MobileSyncSettingsSection: React.FC<MobileSyncSettingsSectionProps>
           className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 animate-fadeIn ${
             googleSync.message.type === 'success'
               ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border border-rose-200'
+              : googleSync.message.type === 'warning'
+                ? 'bg-amber-50 text-amber-900 border border-amber-200'
+                : 'bg-rose-50 text-rose-800 border border-rose-200'
           }`}
         >
           {googleSync.message.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          ) : googleSync.message.type === 'warning' ? (
+            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
           ) : (
-            <AlertCircle className="w-4 h-4 text-rose-600" />
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
           )}
           <span>{googleSync.message.text}</span>
         </div>
@@ -87,10 +93,36 @@ export const MobileSyncSettingsSection: React.FC<MobileSyncSettingsSectionProps>
         </p>
 
         {googleSync.status?.is_connected && googleSync.status.google_email && (
-          <div className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-100 text-xs font-semibold text-blue-900">
-            Account collegato: <span className="font-bold">{googleSync.status.google_email}</span>
+          <div className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-100 text-xs font-semibold text-blue-900 space-y-1">
+            <div>
+              Account collegato: <span className="font-bold">{googleSync.status.google_email}</span>
+            </div>
+            {googleSync.status.last_synced_at && (
+              <div className="text-[11px] font-medium text-blue-800/80">
+                Ultima sincronizzazione valida:{' '}
+                <strong className="font-bold">
+                  {formatItalianCacheTimestamp(googleSync.status.last_synced_at, true)}
+                </strong>
+                {typeof googleSync.status.cached_events_count === 'number'
+                  ? ` · ${googleSync.status.cached_events_count} eventi`
+                  : ''}
+              </div>
+            )}
           </div>
         )}
+
+        {googleSync.status?.is_connected &&
+          googleSync.status.stale &&
+          googleSync.status.last_sync_warning && (
+            <StaleDataNotice
+              message={googleSync.status.last_sync_warning}
+              cachedAt={googleSync.status.last_synced_at}
+              includeYear
+              onRetry={googleSync.handleSyncAll}
+              isRetrying={googleSync.syncingAll}
+              compact
+            />
+          )}
 
         {/* Opzioni avanzate se connesso */}
         {googleSync.status?.is_connected && (

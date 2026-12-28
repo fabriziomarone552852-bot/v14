@@ -63,7 +63,7 @@ export const useWeather = (
   // 1. Dati "Caldi": Oggi + ultimi 7 giorni + prossimi 16 giorni
   const query = useQuery<WeatherForecastResponse>({
     queryKey: ['weather', 'open-meteo', 'v3', latKey, lonKey, cityName],
-    queryFn: () => weatherApi.getForecast(lat, lon, cityName, 16),
+    queryFn: ({ signal }) => weatherApi.getForecast(lat, lon, cityName, 16, signal),
     enabled: isEnabled,
     staleTime: 30 * 60 * 1000, // 30 minuti in RAM (mazzo di carte)
     gcTime: 60 * 60 * 1000,
@@ -95,8 +95,8 @@ export const useWeather = (
       historyBounds?.monthKey ?? '',
       historyBounds?.endDate ?? '',
     ],
-    queryFn: () =>
-      weatherApi.getHistory(lat, lon, historyBounds!.startDate, historyBounds!.endDate),
+    queryFn: ({ signal }) =>
+      weatherApi.getHistory(lat, lon, historyBounds!.startDate, historyBounds!.endDate, signal),
     enabled: isEnabled && !query.isLoading && Boolean(historyBounds),
     staleTime: 12 * 60 * 60 * 1000, // 12 ore in RAM: il meteo passato non cambia
     gcTime: 24 * 60 * 60 * 1000,
@@ -136,6 +136,18 @@ export const useWeather = (
     [hourlyData, historyHourly]
   );
 
+  const isStale = Boolean(query.data?.stale);
+  const cachedAt = query.data?.cached_at ?? query.data?.updated_at ?? null;
+  const isUnavailable =
+    isEnabled &&
+    !query.isLoading &&
+    !query.data &&
+    (query.isError || query.fetchStatus === 'paused');
+
+  const retryForecast = useCallback(() => {
+    void query.refetch();
+  }, [query]);
+
   return {
     ...query,
     isLoading: query.isLoading || (Boolean(historyBounds) && historyQuery.isLoading),
@@ -150,5 +162,9 @@ export const useWeather = (
     getDailyForecastForDate,
     getHourlyForecastForDate,
     isWeatherEnabled: preference.enabled,
+    isStale,
+    cachedAt,
+    isUnavailable,
+    retryForecast,
   };
 };

@@ -70,6 +70,9 @@ class WeatherForecastResponse(BaseModel):
     timezone_abbreviation: Optional[str] = None
     elevation: Optional[float] = None
     updated_at: str
+    from_cache: bool = False
+    stale: bool = False
+    cached_at: Optional[str] = None
     current: CurrentWeather
     daily: List[DailyForecast]
     hourly: List[HourlyForecast]
@@ -81,6 +84,9 @@ class WeatherHistoryResponse(BaseModel):
     longitude: float
     start_date: str
     end_date: str
+    from_cache: bool = False
+    stale: bool = False
+    cached_at: Optional[str] = None
     daily: List[DailyForecast]
     hourly: List[HourlyForecast]
 

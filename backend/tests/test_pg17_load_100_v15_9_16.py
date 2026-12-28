@@ -12,12 +12,13 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
+import statistics
 import time
 from typing import Any
 from unittest.mock import patch
 
 import httpx
-from sqlalchemy import event, select
+from sqlalchemy import event, select, text
 
 import backend.core.database as core_db
 from backend.core.deps import create_access_token
@@ -88,6 +89,21 @@ def test_pg17_100_concurrent_mixed_requests_with_slow_series_tmdb_and_fast_healt
             return _FakeSlowExternalResponse(u_str)
         return await real_async_get(self, url, *args, **kwargs)
 
+    # Misura la latenza di rete base verso PostgreSQL (`SELECT 1` su connessione calda)
+    # per rendere il budget di wall-time e `/health` indipendente dalla rete (LAN vs VPN/remota)
+    # senza allentare la soglia in LAN (con RTT ~2ms -> budget 18.6s, piu' severo dei 20s fissi).
+    with core_db.engine.connect() as ping_conn:
+        ping_conn.execute(text("SELECT 1")).scalar()
+        rtt_samples_s: list[float] = []
+        for _ in range(5):
+            t_ping = time.perf_counter()
+            ping_conn.execute(text("SELECT 1")).scalar()
+            rtt_samples_s.append(time.perf_counter() - t_ping)
+    baseline_rtt_s = statistics.median(rtt_samples_s)
+    baseline_rtt_ms = baseline_rtt_s * 1000.0
+    wall_budget_s = 18.0 + min(30.0, baseline_rtt_s * 300.0)
+    health_budget_ms = max(500.0, baseline_rtt_ms * 10.0)
+
     try:
         async def _execute_burst() -> tuple[float, list[tuple[str, int, float]]]:
             nonlocal peak_checked_out
@@ -98,7 +114,9 @@ def test_pg17_100_concurrent_mixed_requests_with_slow_series_tmdb_and_fast_healt
             )
             transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
             async with httpx.AsyncClient(
-                transport=transport, base_url="http://testserver", timeout=20.0
+                transport=transport,
+                base_url="http://testserver",
+                timeout=max(25.0, wall_budget_s + 10.0),
             ) as client:
                 await client.get("/health")
                 await client.get(
@@ -156,7 +174,8 @@ def test_pg17_100_concurrent_mixed_requests_with_slow_series_tmdb_and_fast_healt
         wall_s, outcomes = asyncio.run(_execute_burst())
 
         print(
-            f"\n[LOAD_TEST_AFTER] wall={wall_s:.2f}s | peak_checked_out={peak_checked_out}/"
+            f"\n[LOAD_TEST_AFTER] wall={wall_s:.2f}s (budget={wall_budget_s:.2f}s, "
+            f"baseline_rtt={baseline_rtt_ms:.1f}ms) | peak_checked_out={peak_checked_out}/"
             f"{core_db.settings.db_pool_size + core_db.settings.db_max_overflow} | active_after={active_checked_out}"
         )
         for cat in ("serie_tv_async", "movie_async", "book_async", "sync_db", "health"):
@@ -175,12 +194,18 @@ def test_pg17_100_concurrent_mixed_requests_with_slow_series_tmdb_and_fast_healt
 
         health_lats = [dt for kind, _, dt in outcomes if kind == "health"]
         assert len(health_lats) == 10
-        assert max(health_lats) < 500.0, f"/health rallentato sotto carico: {health_lats}"
+        assert max(health_lats) < health_budget_ms, (
+            f"/health rallentato sotto carico: {health_lats} "
+            f"(budget={health_budget_ms:.1f}ms, rtt={baseline_rtt_ms:.1f}ms)"
+        )
 
         max_pool_cap = core_db.settings.db_pool_size + core_db.settings.db_max_overflow
         assert peak_checked_out <= max_pool_cap
         assert active_checked_out == 0
-        assert wall_s < 20.0, f"Raffica troppo lenta ({wall_s:.2f}s)"
+        assert wall_s < wall_budget_s, (
+            f"Raffica troppo lenta ({wall_s:.2f}s > budget {wall_budget_s:.2f}s, "
+            f"baseline_rtt={baseline_rtt_ms:.1f}ms)"
+        )
     finally:
         event.remove(core_db.engine, "checkout", _on_checkout)
         event.remove(core_db.engine, "checkin", _on_checkin)

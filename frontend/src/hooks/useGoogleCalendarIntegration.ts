@@ -3,15 +3,31 @@ import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App, type URLOpenListenerEvent } from '@capacitor/app';
 import { api } from '@/api/apiService';
+import { useConfirm } from '@/context/ConfirmContext';
 import { GoogleAuthNative } from '@/utils/googleAuthNative';
 import type { GoogleCalendarStatus } from '@/types/settings';
 
 export interface IntegrationMessage {
-  type: 'success' | 'error';
+  type: 'success' | 'warning' | 'error';
   text: string;
 }
 
+interface GoogleBidirectionalSyncApiResponse {
+  success: boolean;
+  imported_count: number;
+  updated_count: number;
+  deleted_count: number;
+  pushed_count: number;
+  message: string;
+  from_cache?: boolean;
+  stale?: boolean;
+  last_synced_at?: string | null;
+  cached_events_count?: number | null;
+  warning?: string | null;
+}
+
 export const useGoogleCalendarIntegration = () => {
+  const { confirm } = useConfirm();
   const [status, setStatus] = useState<GoogleCalendarStatus | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [connecting, setConnecting] = useState<boolean>(false);
@@ -209,11 +225,29 @@ export const useGoogleCalendarIntegration = () => {
     try {
       setSyncingAll(true);
       setMessage(null);
-      const res = await api.post<{ message: string }>(
+      const res = await api.post<GoogleBidirectionalSyncApiResponse>(
         '/google-calendar/sync'
       );
       if (res) {
-        setMessage({ type: 'success', text: res.message });
+        const isStaleFallback = Boolean(res.stale || !res.success);
+        setStatus((prev) =>
+          prev
+            ? {
+                ...prev,
+                last_synced_at: res.last_synced_at ?? prev.last_synced_at ?? null,
+                cached_events_count:
+                  typeof res.cached_events_count === 'number'
+                    ? res.cached_events_count
+                    : prev.cached_events_count,
+                stale: isStaleFallback,
+                last_sync_warning: isStaleFallback ? (res.warning || res.message) : null,
+              }
+            : prev
+        );
+        setMessage({
+          type: isStaleFallback ? 'warning' : 'success',
+          text: res.message,
+        });
       }
     } catch {
       setMessage({ type: 'error', text: 'Errore durante la sincronizzazione.' });
@@ -222,11 +256,7 @@ export const useGoogleCalendarIntegration = () => {
     }
   };
 
-  const handleDisconnect = async () => {
-    if (!window.confirm('Sei sicuro di voler scollegare Google Calendar? I nuovi eventi non verranno più sincronizzati.')) {
-      return;
-    }
-
+  const executeDisconnect = async () => {
     try {
       setDisconnecting(true);
       setMessage(null);
@@ -240,13 +270,33 @@ export const useGoogleCalendarIntegration = () => {
       }
 
       await api.post('/google-calendar/disconnect');
-      setStatus({ is_connected: false, google_email: null, sync_enabled: false });
+      setStatus({
+        is_connected: false,
+        google_email: null,
+        sync_enabled: false,
+        last_synced_at: null,
+        cached_events_count: null,
+        stale: false,
+        last_sync_warning: null,
+      });
       setMessage({ type: 'success', text: 'Google Calendar scollegato con successo.' });
     } catch {
       setMessage({ type: 'error', text: 'Errore durante la disconnessione di Google Calendar.' });
     } finally {
       setDisconnecting(false);
     }
+  };
+
+  const handleDisconnect = () => {
+    confirm({
+      title: 'Scollega Google Calendar',
+      message:
+        'Sei sicuro di voler scollegare Google Calendar? I nuovi eventi non verranno più sincronizzati.',
+      confirmText: 'Scollega',
+      cancelText: 'Annulla',
+      isDestructive: true,
+      onConfirm: executeDisconnect,
+    });
   };
 
   return {

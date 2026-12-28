@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { useWeather } from '@/hooks/useWeather';
 import { getWeatherDescription } from '@/utils/weatherUtils';
+import { formatItalianCacheTimestamp } from '@/utils/externalCacheUtils';
 import { getMoonPhaseInfo } from '@/utils/moonPhaseUtils';
 import { WeatherDetailModal } from '@/components/weather/WeatherDetailModal';
 import fairytaleHill from '@/assets/fairytale-hill.svg';
@@ -22,14 +23,21 @@ export const WeatherAtmosphereCard: React.FC = () => {
     cityName,
     isWeatherEnabled,
     isLoading,
+    isStale,
+    cachedAt,
+    isUnavailable,
+    retryForecast,
   } = useWeather();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const symbolCode = current?.symbol_code;
   const temp = typeof current?.temperature === 'number' ? Math.round(current.temperature) : null;
+  const staleDateLabel = isStale ? formatItalianCacheTimestamp(cachedAt) : '';
   const weatherDesc = isLoading && !current
     ? 'Caricamento...'
+    : isUnavailable && !current
+    ? 'Previsioni non disponibili'
     : getWeatherDescription(symbolCode, current?.weather_code);
 
   const atmosphereType = useMemo(
@@ -98,6 +106,12 @@ export const WeatherAtmosphereCard: React.FC = () => {
             </span>
           </div>
 
+          {staleDateLabel && (
+            <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg border border-amber-300/80 bg-amber-50/95 text-amber-900 text-[10px] font-bold shadow-xs">
+              <span>⏱ Agg. {staleDateLabel}</span>
+            </div>
+          )}
+
           {isNightScene && (
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-indigo-700/70 bg-slate-900/90 text-amber-100 text-[11px] font-bold shadow-xs">
               <span className="text-xs leading-none">{moonPhase.icon}</span>
@@ -124,6 +138,10 @@ export const WeatherAtmosphereCard: React.FC = () => {
         daily={upcomingDaily}
         updatedAt={forecast?.updated_at}
         isLoading={isLoading}
+        stale={isStale}
+        cachedAt={cachedAt}
+        isUnavailable={isUnavailable}
+        onRetry={retryForecast}
       />
     </>
   );

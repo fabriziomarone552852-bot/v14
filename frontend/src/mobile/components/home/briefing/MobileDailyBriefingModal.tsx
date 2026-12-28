@@ -41,6 +41,10 @@ export interface MobileDailyBriefingModalProps {
   currentWeather?: CurrentWeather;
   todayForecast?: DailyForecast;
   hourlyWeather: HourlyForecast[];
+  weatherStale?: boolean;
+  weatherCachedAt?: string | null;
+  isWeatherUnavailable?: boolean;
+  onRetryWeather?: () => void;
   onOpenFullWeather: () => void;
   // Horoscope
   isHoroscopeEnabled: boolean;
@@ -66,6 +70,10 @@ export const MobileDailyBriefingModal: React.FC<MobileDailyBriefingModalProps> =
   currentWeather,
   todayForecast,
   hourlyWeather,
+  weatherStale = false,
+  weatherCachedAt = null,
+  isWeatherUnavailable = false,
+  onRetryWeather,
   onOpenFullWeather,
   isHoroscopeEnabled,
   isHoroscopeLoading,
@@ -160,6 +168,10 @@ export const MobileDailyBriefingModal: React.FC<MobileDailyBriefingModalProps> =
             current={currentWeather}
             todayForecast={todayForecast}
             hourly={hourlyWeather}
+            stale={weatherStale}
+            cachedAt={weatherCachedAt}
+            isUnavailable={isWeatherUnavailable}
+            onRetry={onRetryWeather}
             onOpenFullWeather={onOpenFullWeather}
             onCloseBriefing={onClose}
           />

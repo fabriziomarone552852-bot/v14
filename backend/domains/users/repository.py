@@ -103,9 +103,12 @@ def soft_delete_user(
     user: User,
     deleted_by_user_id: int | None = None,
 ) -> User:
+    from backend.domains.google_calendar.sync_service import clear_sync_cache_for_user
+
     managed = user if user in db else db.merge(user)
     managed.deleted_at = datetime.now(timezone.utc)
     managed.deleted_by_user_id = deleted_by_user_id
+    clear_sync_cache_for_user(db, managed.id, commit=False)
     db.add(managed)
     db.commit()
     db.refresh(managed)

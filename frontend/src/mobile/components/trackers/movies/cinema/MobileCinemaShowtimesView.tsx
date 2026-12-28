@@ -5,6 +5,10 @@ import {
   useProvinceCinemaData,
 } from '@/hooks/queries/useCinemaQueries';
 import { FilmIcon, LoadingIcon } from '@/components/shared/utils/Icons';
+import {
+  ExternalServiceUnavailableState,
+  StaleDataNotice,
+} from '@/components/shared/feedback/StaleDataNotice';
 import { findMatchingCinemaMovie } from '@/utils/cinemaUtils';
 
 export interface MobileCinemaShowtimesViewProps {
@@ -25,20 +29,45 @@ export const MobileCinemaShowtimesView: React.FC<MobileCinemaShowtimesViewProps>
   onChangeProvinceClick,
 }) => {
   // Se non abbiamo l'IDF diretto (es. cambio provincia al volo), lo ricerchiamo nei film della provincia
-  const { data: provinceData, isLoading: isLoadingProvince } = useProvinceCinemaData(provinceSlug);
+  const {
+    data: provinceData,
+    isLoading: isLoadingProvince,
+    isError: isProvinceError,
+    fetchStatus: provinceFetchStatus,
+    refetch: refetchProvince,
+  } = useProvinceCinemaData(provinceSlug);
 
   const effectiveIdf = useMemo(() => {
     if (idf) return idf;
     return findMatchingCinemaMovie(provinceData?.movies, tmdbId, movieTitle)?.idf || '';
   }, [idf, provinceData?.movies, tmdbId, movieTitle]);
 
-  const { data: showtimes = [], isLoading: isLoadingShowtimes } = useMovieShowtimes(
-    provinceSlug,
-    effectiveIdf,
-    Boolean(effectiveIdf)
-  );
+  const {
+    data: showtimes = [],
+    showtimesMeta,
+    isLoading: isLoadingShowtimes,
+    isFetching: isFetchingShowtimes,
+    isError: isShowtimesError,
+    fetchStatus: showtimesFetchStatus,
+    refetch: refetchShowtimes,
+  } = useMovieShowtimes(provinceSlug, effectiveIdf, Boolean(effectiveIdf));
 
   const isLoading = isLoadingShowtimes || (Boolean(!idf) && isLoadingProvince);
+  const isShowtimesUnavailable =
+    !isLoading &&
+    ((Boolean(effectiveIdf) &&
+      (isShowtimesError || (showtimesFetchStatus === 'paused' && !showtimesMeta))) ||
+      (!effectiveIdf && (isProvinceError || (provinceFetchStatus === 'paused' && !provinceData))));
+  const isStale = Boolean(showtimesMeta?.stale || provinceData?.stale);
+  const staleCachedAt = showtimesMeta?.cachedAt ?? provinceData?.cached_at ?? null;
+
+  const handleRetry = () => {
+    if (!effectiveIdf) {
+      void refetchProvince();
+    } else {
+      void refetchShowtimes();
+    }
+  };
 
   const handleOpenMaps = (cinemaName: string, address?: string | null) => {
     const query = encodeURIComponent(`${cinemaName} ${address || ''}`.trim());
@@ -46,8 +75,13 @@ export const MobileCinemaShowtimesView: React.FC<MobileCinemaShowtimesViewProps>
   };
 
   const saleCount = showtimes.length;
-  const saleTitle =
-    saleCount === 1 ? '1 SALA DISPONIBILE' : `${saleCount} SALE DISPONIBILI`;
+  const saleTitle = isLoading
+    ? 'RICERCA SALE...'
+    : isShowtimesUnavailable
+      ? 'ORARI NON DISPONIBILI'
+      : saleCount === 1
+        ? '1 SALA DISPONIBILE'
+        : `${saleCount} SALE DISPONIBILI`;
 
   return (
     <div className="flex flex-col gap-3 pb-6 animate-fadeIn select-none">
@@ -67,7 +101,17 @@ export const MobileCinemaShowtimesView: React.FC<MobileCinemaShowtimesViewProps>
         </button>
       </div>
 
-      {/* 2. STATO DI CARICAMENTO */}
+      {isStale && !isShowtimesUnavailable && !isLoading && (
+        <StaleDataNotice
+          message="Orari di oggi dall'ultimo aggiornamento valido"
+          cachedAt={staleCachedAt}
+          onRetry={handleRetry}
+          isRetrying={isFetchingShowtimes}
+          compact
+        />
+      )}
+
+      {/* 2. STATO DI CARICAMENTO O INDISPONIBILITÀ */}
       {isLoading ? (
         <div className="flex flex-col items-center justify-center py-12 gap-3 text-gray-500">
           <LoadingIcon className="w-7 h-7 text-blue-600 animate-spin" />
@@ -75,6 +119,14 @@ export const MobileCinemaShowtimesView: React.FC<MobileCinemaShowtimesViewProps>
             Ricerca sale e orari in corso per {provinceName}...
           </span>
         </div>
+      ) : isShowtimesUnavailable ? (
+        <ExternalServiceUnavailableState
+          title="Orari di oggi non disponibili"
+          subtitle={`Il servizio orari non risponde per la provincia di ${provinceName}.`}
+          onRetry={handleRetry}
+          isRetrying={isFetchingShowtimes}
+          compact
+        />
       ) : showtimes.length === 0 ? (
         /* 3. NESSUNO SPETTACOLO IN PROGRAMMAZIONE (EMPTY STATE PULITO) */
         <div className="bg-white rounded-2xl p-6 border border-gray-200/80 shadow-2xs text-center flex flex-col items-center gap-3">

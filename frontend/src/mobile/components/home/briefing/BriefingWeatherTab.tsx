@@ -16,6 +16,10 @@ import { WEATHER_KEYFRAMES_CSS } from '@/components/dashboard/weather/WeatherSce
 import { WeatherAtmosphereScene } from '@/components/dashboard/weather/WeatherAtmosphereScenes';
 import { getMoonPhaseInfo } from '@/utils/moonPhaseUtils';
 import { extractTimeHHMM, getWeatherDescription } from '@/utils/weatherUtils';
+import {
+  ExternalServiceUnavailableState,
+  StaleDataNotice,
+} from '@/components/shared/feedback/StaleDataNotice';
 
 export interface BriefingWeatherTabProps {
   isWeatherEnabled: boolean;
@@ -24,6 +28,10 @@ export interface BriefingWeatherTabProps {
   current?: CurrentWeather;
   todayForecast?: DailyForecast;
   hourly: HourlyForecast[];
+  stale?: boolean;
+  cachedAt?: string | null;
+  isUnavailable?: boolean;
+  onRetry?: () => void;
   onOpenFullWeather: () => void;
   onCloseBriefing: () => void;
 }
@@ -35,6 +43,10 @@ export const BriefingWeatherTab: React.FC<BriefingWeatherTabProps> = ({
   current,
   todayForecast,
   hourly,
+  stale = false,
+  cachedAt = null,
+  isUnavailable = false,
+  onRetry,
   onOpenFullWeather,
   onCloseBriefing,
 }) => {
@@ -73,6 +85,18 @@ export const BriefingWeatherTab: React.FC<BriefingWeatherTabProps> = ({
     );
   }
 
+  if (isUnavailable && !current) {
+    return (
+      <ExternalServiceUnavailableState
+        title="Previsioni non disponibili"
+        subtitle="Il servizio meteo non risponde o i dati salvati hanno superato le 24 ore."
+        onRetry={onRetry}
+        isRetrying={isLoading}
+        compact
+      />
+    );
+  }
+
   const atmosphere = ATMOSPHERE_PRESETS[atmosphereType];
   const isNightScene =
     atmosphere.type === 'clear_night' || atmosphere.type === 'partly_cloudy_night';
@@ -83,6 +107,16 @@ export const BriefingWeatherTab: React.FC<BriefingWeatherTabProps> = ({
 
   return (
     <div className="space-y-3 animate-fadeIn">
+      {stale && (
+        <StaleDataNotice
+          message="Servizio meteo temporaneamente non raggiungibile"
+          cachedAt={cachedAt}
+          onRetry={onRetry}
+          isRetrying={isLoading}
+          compact
+        />
+      )}
+
       {/* 1. Finestra Paesaggistica Atmosferica Mobile */}
       <div
         onClick={onOpenFullWeather}

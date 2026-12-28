@@ -6,6 +6,10 @@ import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import type { MovieInCinemaSummary } from '@/types/cinema';
 import type { MovieDetailTarget } from '@/types/movies';
 import { FilmIcon } from '@/components/shared/utils/Icons';
+import {
+  ExternalServiceUnavailableState,
+  StaleDataNotice,
+} from '@/components/shared/feedback/StaleDataNotice';
 
 export interface MobileMovieShowtimesModalProps {
   isOpen: boolean;
@@ -24,12 +28,17 @@ export const MobileMovieShowtimesModal: React.FC<MobileMovieShowtimesModalProps>
   movie,
   onOpenMovieDetail,
 }) => {
-  const { data: showtimes = [], isLoading } = useMovieShowtimes(
-    provinceSlug,
-    movie?.idf || '',
-    isOpen && Boolean(movie?.idf)
-  );
+  const {
+    data: showtimes = [],
+    showtimesMeta,
+    isLoading,
+    isFetching,
+    isError,
+    fetchStatus,
+    refetch,
+  } = useMovieShowtimes(provinceSlug, movie?.idf || '', isOpen && Boolean(movie?.idf));
   const { handleScroll, scrollbarClass } = useFadeScrollbar();
+  const isUnavailable = !isLoading && (isError || (fetchStatus === 'paused' && !showtimesMeta));
 
   if (!movie) return null;
 
@@ -111,9 +120,23 @@ export const MobileMovieShowtimesModal: React.FC<MobileMovieShowtimesModalProps>
         {/* Titolo Sezione */}
         <div className="flex items-center justify-between border-b border-gray-100 pb-1">
           <span className="text-xs font-extrabold text-gray-700 uppercase tracking-wide">
-            Sale a {provinceName} ({showtimes.length})
+            {isLoading
+              ? `Sale a ${provinceName}`
+              : isUnavailable
+                ? `Sale a ${provinceName}`
+                : `Sale a ${provinceName} (${showtimes.length})`}
           </span>
         </div>
+
+        {showtimesMeta?.stale && !isUnavailable && !isLoading && (
+          <StaleDataNotice
+            message="Orari di oggi dall'ultimo aggiornamento valido"
+            cachedAt={showtimesMeta.cachedAt}
+            onRetry={() => void refetch()}
+            isRetrying={isFetching}
+            compact
+          />
+        )}
 
         {/* Lista Sale e Orari */}
         <div
@@ -124,6 +147,14 @@ export const MobileMovieShowtimesModal: React.FC<MobileMovieShowtimesModalProps>
             <div className="text-center py-8 text-xs text-gray-400">
               Ricerca sale e orari in corso...
             </div>
+          ) : isUnavailable ? (
+            <ExternalServiceUnavailableState
+              title="Orari di oggi non disponibili"
+              subtitle={`Il servizio orari non risponde per ${provinceName}.`}
+              onRetry={() => void refetch()}
+              isRetrying={isFetching}
+              compact
+            />
           ) : showtimes.length === 0 ? (
             <div className="text-center py-8 text-xs text-gray-400">
               Nessuno spettacolo programmato per oggi in questa provincia.

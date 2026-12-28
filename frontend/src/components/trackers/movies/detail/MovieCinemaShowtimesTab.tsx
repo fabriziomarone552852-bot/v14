@@ -4,6 +4,10 @@ import { useMovieShowtimes } from '@/hooks/queries/useCinemaQueries';
 import { useCinemaProvinceSelection } from '@/hooks/trackers/useCinemaProvinceSelection';
 import { MobileCinemaProvinceModal } from '@/mobile/components/trackers/movies/cinema/MobileCinemaProvinceModal';
 import { FilmIcon, LoadingIcon } from '@/components/shared/utils/Icons';
+import {
+  ExternalServiceUnavailableState,
+  StaleDataNotice,
+} from '@/components/shared/feedback/StaleDataNotice';
 import { findMatchingCinemaMovie } from '@/utils/cinemaUtils';
 
 export interface MovieCinemaShowtimesTabProps {
@@ -20,6 +24,8 @@ export const MovieCinemaShowtimesTab: React.FC<MovieCinemaShowtimesTabProps> = (
     selectedProvinceSlug,
     provinceData,
     isLoadingCinema: isLoadingProvince,
+    isProvinceError,
+    refetchProvinceCinema,
     currentProvince,
     isProvinceModalOpen,
     setIsProvinceModalOpen,
@@ -31,13 +37,31 @@ export const MovieCinemaShowtimesTab: React.FC<MovieCinemaShowtimesTabProps> = (
     return findMatchingCinemaMovie(provinceData?.movies, tmdbId, movieTitle)?.idf || '';
   }, [provinceData?.movies, tmdbId, movieTitle]);
 
-  const { data: showtimes = [], isLoading: isLoadingShowtimes } = useMovieShowtimes(
-    selectedProvinceSlug,
-    effectiveIdf,
-    Boolean(effectiveIdf)
-  );
+  const {
+    data: showtimes = [],
+    showtimesMeta,
+    isLoading: isLoadingShowtimes,
+    isFetching: isFetchingShowtimes,
+    isError: isShowtimesError,
+    fetchStatus: showtimesFetchStatus,
+    refetch: refetchShowtimes,
+  } = useMovieShowtimes(selectedProvinceSlug, effectiveIdf, Boolean(effectiveIdf));
 
   const isLoading = isLoadingShowtimes || (Boolean(!effectiveIdf) && isLoadingProvince);
+  const isShowtimesUnavailable =
+    !isLoading &&
+    ((Boolean(effectiveIdf) && (isShowtimesError || (showtimesFetchStatus === 'paused' && !showtimesMeta))) ||
+      (!effectiveIdf && isProvinceError));
+  const isStale = Boolean(showtimesMeta?.stale || provinceData?.stale);
+  const staleCachedAt = showtimesMeta?.cachedAt ?? provinceData?.cached_at ?? null;
+
+  const handleRetry = () => {
+    if (!effectiveIdf) {
+      void refetchProvinceCinema();
+    } else {
+      void refetchShowtimes();
+    }
+  };
 
   const handleOpenMaps = (cinemaName: string, address?: string | null) => {
     const query = encodeURIComponent(`${cinemaName} ${address || ''}`.trim());
@@ -53,9 +77,11 @@ export const MovieCinemaShowtimesTab: React.FC<MovieCinemaShowtimesTabProps> = (
         <h3 className="text-lg font-extrabold text-gray-900">
           {isLoading
             ? 'Ricerca sale...'
-            : saleCount > 0
-              ? `${saleCount} sal${saleCount === 1 ? 'a disponibile' : 'e disponibili'}`
-              : 'Nessuna sala disponibile'}
+            : isShowtimesUnavailable
+              ? 'Orari di oggi non disponibili'
+              : saleCount > 0
+                ? `${saleCount} sal${saleCount === 1 ? 'a disponibile' : 'e disponibili'}`
+                : 'Nessuna sala disponibile'}
         </h3>
 
         <button
@@ -68,7 +94,18 @@ export const MovieCinemaShowtimesTab: React.FC<MovieCinemaShowtimesTabProps> = (
         </button>
       </div>
 
-      {/* Contenuto principale: caricamento, sale o empty state */}
+      {/* Avviso dati di oggi da cache persistente */}
+      {isStale && !isShowtimesUnavailable && !isLoading && (
+        <StaleDataNotice
+          message="Servizio orari temporaneamente non raggiungibile: mostrati gli orari di oggi salvati"
+          cachedAt={staleCachedAt}
+          onRetry={handleRetry}
+          isRetrying={isFetchingShowtimes}
+          compact
+        />
+      )}
+
+      {/* Contenuto principale: caricamento, indisponibile, sale o empty state */}
       {isLoading ? (
         <div className="flex flex-col items-center justify-center py-16 gap-3 text-gray-500">
           <LoadingIcon className="w-8 h-8 text-blue-600 animate-spin" />
@@ -76,6 +113,13 @@ export const MovieCinemaShowtimesTab: React.FC<MovieCinemaShowtimesTabProps> = (
             Ricerca sale e orari in corso per la provincia di {currentProvince.name}...
           </span>
         </div>
+      ) : isShowtimesUnavailable ? (
+        <ExternalServiceUnavailableState
+          title="Orari di oggi non disponibili"
+          subtitle={`Impossibile recuperare la programmazione odierna per la provincia di ${currentProvince.name}.`}
+          onRetry={handleRetry}
+          isRetrying={isFetchingShowtimes}
+        />
       ) : showtimes.length === 0 ? (
         <div className="bg-white rounded-2xl p-8 border border-gray-200 shadow-xs text-center flex flex-col items-center gap-3">
           <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">

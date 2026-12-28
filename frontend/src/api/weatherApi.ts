@@ -12,7 +12,8 @@ export const weatherApi = {
     lat: number,
     lon: number,
     cityName?: string,
-    days = 16
+    days = 16,
+    signal?: AbortSignal
   ): Promise<WeatherForecastResponse> => {
     const params: Record<string, string | number> = {
       lat: Number(lat.toFixed(4)),
@@ -24,6 +25,7 @@ export const weatherApi = {
     }
     const response = await apiClient.get<WeatherForecastResponse>('/weather/forecast', {
       params,
+      signal,
     });
     return response.data;
   },
@@ -32,7 +34,8 @@ export const weatherApi = {
     lat: number,
     lon: number,
     startDate: string,
-    endDate: string
+    endDate: string,
+    signal?: AbortSignal
   ): Promise<WeatherHistoryResponse> => {
     const response = await apiClient.get<WeatherHistoryResponse>('/weather/history', {
       params: {
@@ -41,6 +44,7 @@ export const weatherApi = {
         start_date: startDate,
         end_date: endDate,
       },
+      signal,
     });
     return response.data;
   },

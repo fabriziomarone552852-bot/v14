@@ -38,6 +38,10 @@ class GoogleCalendarStatusResponse(ORMBaseModel):
     sync_enabled: bool = False
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    last_synced_at: Optional[str] = None
+    cached_events_count: Optional[int] = None
+    stale: bool = False
+    last_sync_warning: Optional[str] = None
 
 
 class GoogleSyncToggleRequest(StrictBaseModel):
@@ -60,3 +64,8 @@ class GoogleBidirectionalSyncResponse(StrictBaseModel):
     deleted_count: int
     pushed_count: int
     message: str
+    from_cache: bool = False
+    stale: bool = False
+    last_synced_at: Optional[str] = None
+    cached_events_count: Optional[int] = None
+    warning: Optional[str] = None

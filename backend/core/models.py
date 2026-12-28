@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 def import_all_models() -> None:
+    import backend.core.external_cache_models  # noqa: F401
     import backend.domains.audit.models  # noqa: F401
     import backend.domains.bingo.models  # noqa: F401
     import backend.domains.categories.models  # noqa: F401

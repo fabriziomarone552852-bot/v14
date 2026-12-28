@@ -64,6 +64,9 @@ export interface WeatherForecastResponse {
   timezone_abbreviation?: string | null;
   elevation?: number | null;
   updated_at: string;
+  from_cache?: boolean;
+  stale?: boolean;
+  cached_at?: string | null;
   current: CurrentWeather;
   daily: DailyForecast[];
   hourly: HourlyForecast[];
@@ -75,6 +78,9 @@ export interface WeatherHistoryResponse {
   longitude: number;
   start_date: string;
   end_date: string;
+  from_cache?: boolean;
+  stale?: boolean;
+  cached_at?: string | null;
   daily: DailyForecast[];
   hourly: HourlyForecast[];
 }

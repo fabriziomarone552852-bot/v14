@@ -8,6 +8,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
+from backend.core.external_cache import EXTERNAL_HTTP_TIMEOUT
 from backend.domains.weather.schemas import LocationSearchResult, ReverseLocationResult
 
 OPEN_METEO_GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
@@ -58,7 +59,7 @@ async def search_locations(query: str) -> List[LocationSearchResult]:
     }
 
     try:
-        async with httpx.AsyncClient(timeout=10.0, headers=HEADERS) as client:
+        async with httpx.AsyncClient(timeout=EXTERNAL_HTTP_TIMEOUT, headers=HEADERS) as client:
             resp = await client.get(OPEN_METEO_GEOCODING_URL, params=params)
             if resp.status_code != 200:
                 return []
@@ -132,7 +133,7 @@ async def reverse_geocode(lat: float, lon: float) -> ReverseLocationResult:
     }
 
     try:
-        async with httpx.AsyncClient(timeout=8.0, headers=HEADERS) as client:
+        async with httpx.AsyncClient(timeout=EXTERNAL_HTTP_TIMEOUT, headers=HEADERS) as client:
             resp = await client.get(NOMINATIM_REVERSE_URL, params=params)
             if resp.status_code != 200:
                 return fallback

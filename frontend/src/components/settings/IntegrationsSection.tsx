@@ -1,6 +1,8 @@
 // src/components/settings/IntegrationsSection.tsx
 import React from 'react';
 import { CalendarIcon, CheckCircleIcon, LoadingIcon } from '@/components/shared/utils/Icons';
+import { StaleDataNotice } from '@/components/shared/feedback/StaleDataNotice';
+import { formatItalianCacheTimestamp } from '@/utils/externalCacheUtils';
 import { useGoogleCalendarIntegration } from '@/hooks/useGoogleCalendarIntegration';
 import { BingersSyncCard } from './BingersSyncCard';
 import { LetterboxdSyncCard } from './LetterboxdSyncCard';
@@ -44,7 +46,9 @@ export const IntegrationsSection: React.FC = () => {
           className={`rounded-2xl p-4 text-xs font-medium ${
             message.type === 'success'
               ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border border-rose-200 text-rose-800'
+              : message.type === 'warning'
+                ? 'bg-amber-50 border border-amber-200 text-amber-900'
+                : 'bg-rose-50 border border-rose-200 text-rose-800'
           }`}
         >
           {message.text}
@@ -80,6 +84,17 @@ export const IntegrationsSection: React.FC = () => {
                   Account collegato: <span className="text-blue-600">{status.google_email}</span>
                 </div>
               )}
+              {status?.is_connected && status.last_synced_at && (
+                <div className="mt-1 text-[11px] font-medium text-slate-500">
+                  Ultima sincronizzazione valida:{' '}
+                  <strong className="text-slate-700">
+                    {formatItalianCacheTimestamp(status.last_synced_at, true)}
+                  </strong>
+                  {typeof status.cached_events_count === 'number'
+                    ? ` · ${status.cached_events_count} eventi collegati`
+                    : ''}
+                </div>
+              )}
             </div>
           </div>
 
@@ -112,6 +127,20 @@ export const IntegrationsSection: React.FC = () => {
             )}
           </div>
         </div>
+
+        {/* Avviso fallback ultima sincronizzazione valida se Google non risponde */}
+        {status?.is_connected && status.stale && status.last_sync_warning && (
+          <div className="mt-4">
+            <StaleDataNotice
+              message={status.last_sync_warning}
+              cachedAt={status.last_synced_at}
+              includeYear
+              onRetry={handleSyncAll}
+              isRetrying={syncingAll}
+              compact
+            />
+          </div>
+        )}
 
         {/* Opzioni avanzate se connesso */}
         {status?.is_connected && (

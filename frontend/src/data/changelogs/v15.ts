@@ -12,11 +12,13 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     highlights: [
       'Spunte Serie TV stabili anche in raffica o toccando più volte lo stesso episodio: nessun lampeggio, rollback della sola spunta fallita e un solo riallineamento finale.',
       'Home Serie TV sempre ancorata su "I prossimi da guardare", gesti "Indietro" Android dinamici senza cambi slide indesiderati e confronto shadow DB su snapshot unico REPEATABLE READ.',
+      'Meteo, Cinema e Google Calendar resilienti anche con servizi esterni irraggiungibili: ultima copia valida in cache persistente con data/ora italiana, zero dati scaduti e sincronizzazione Google atomica anti-duplicati.',
     ],
     features: [],
     improvements: [
       'Confronto Shadow Serie TV su Snapshot Unico (`REPEATABLE READ READ ONLY`): letture `legacy`, tabella progressi e righe `dirty` eseguite dallo stesso istante MVCC con rilascio immediato della connessione del pool, rilevazione garantita delle righe `dirty` anteriori alla riconciliazione e contatore dei confronti saltati per concorrenza visibile nella card Admin.',
       'Gesti "Indietro" Android & Aree Scorrevoli: rilevazione dinamica degli inset di sistema Android (`WindowInsetsCompat.Type.systemGestures()`, compatibile anche con la navigazione a 3 pulsanti), blocco dei tocchi annullati dal sistema, dei portal e dei modali sovrapposti su tutte le 11 aree scorrevoli mobile.',
+      'Resilienza Servizi Esterni (`PERF-005`, Meteo, Cinema & Google Calendar): cache persistente a 2 livelli (`external_service_cache`) con timeout HTTP controllati e data/ora italiana dell\'ultimo dato valido in UI; rimozione ore/giorni passati `Europe/Rome` e limite `24h` sul Meteo (`"Previsioni non disponibili"` + `"Riprova"`); validità stretta sul giorno italiano per gli orari Cinema (`"Orari di oggi non disponibili"` + `"Riprova"`, mai orari di ieri); Google Calendar migrato a `httpx.Client` con sincronizzazione atomica/idempotente anti-duplicati, pulizia cache su scollegamento o eliminazione account e conferma tramite `ConfirmDialog`.',
     ],
     fixes: [
       'Risolto il lampeggio delle spunte Serie TV su raffiche rapide, azioni batch/tutta la serie e tocchi ripetuti sullo stesso episodio, con rollback chirurgico della sola spunta fallita, riallineamento unico allo svuotamento della coda offline e recupero automatico dopo chiusura forzata.',

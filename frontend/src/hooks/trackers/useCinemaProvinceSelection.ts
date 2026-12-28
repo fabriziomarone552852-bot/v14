@@ -18,10 +18,13 @@ export const useCinemaProvinceSelection = (
   const [isProvinceModalOpen, setIsProvinceModalOpen] = useState(false);
 
   const { data: provinces = [] } = useCinemaProvinces(enabled);
-  const { data: provinceData, isLoading: isLoadingCinema } = useProvinceCinemaData(
-    selectedProvinceSlug,
-    enabled
-  );
+  const {
+    data: provinceData,
+    isLoading: isLoadingCinema,
+    isError: isProvinceError,
+    fetchStatus: provinceFetchStatus,
+    refetch: refetchProvinceCinema,
+  } = useProvinceCinemaData(selectedProvinceSlug, enabled);
 
   const currentProvince = useMemo(() => {
     return (
@@ -62,6 +65,8 @@ export const useCinemaProvinceSelection = (
     selectedProvinceSlug,
     provinceData,
     isLoadingCinema,
+    isProvinceError: isProvinceError || (provinceFetchStatus === 'paused' && !provinceData),
+    refetchProvinceCinema,
     currentProvince,
     isProvinceModalOpen,
     setIsProvinceModalOpen,

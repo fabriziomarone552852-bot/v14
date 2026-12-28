@@ -276,10 +276,20 @@ async def get_province_cinemas(
 async def get_movie_showtimes(
     province_slug: str,
     idf: str,
+    response: Response,
     current_user: User = Depends(get_current_app_user),
 ):
     """Restituisce le sale e gli orari di proiezione nei cinema della provincia per uno specifico film."""
-    return await cinema_service.fetch_movie_showtimes(province_slug=province_slug, idf=idf)
+    items, meta = await cinema_service.fetch_movie_showtimes_with_meta(
+        province_slug=province_slug,
+        idf=idf,
+    )
+    response.headers["X-Vita-From-Cache"] = "true" if meta.from_cache else "false"
+    response.headers["X-Vita-Cache-Stale"] = "true" if meta.stale else "false"
+    response.headers["X-Vita-Cached-At"] = meta.cached_at.isoformat()
+    if meta.valid_for_date is not None:
+        response.headers["X-Vita-Valid-Date"] = meta.valid_for_date.isoformat()
+    return items
 
 
 @router.get("/cinema/province/{province_slug}/theater/{cinema_slug}/{cinema_id}", response_model=CinemaSchedule)

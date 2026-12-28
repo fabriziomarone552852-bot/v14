@@ -242,8 +242,11 @@ def toggle_user_active_status(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Non puoi disabilitare il tuo stesso account SuperUser")
 
     if db_user.deleted_at is None:
+        from backend.domains.google_calendar.sync_service import clear_sync_cache_for_user
+
         db_user.deleted_at = datetime.now(timezone.utc)
         db_user.deleted_by_user_id = current_user.id
+        clear_sync_cache_for_user(db, db_user.id, commit=False)
     else:
         db_user.deleted_at = None
         db_user.deleted_by_user_id = None
@@ -373,7 +376,10 @@ def purge_deleted_user(
             detail="L'utente deve prima essere disattivato (soft delete) prima di poter essere rimosso definitivamente.",
         )
 
+    from backend.domains.google_calendar.sync_service import clear_sync_cache_for_user
+
     username = db_user.username
+    clear_sync_cache_for_user(db, db_user.id, commit=False)
     db.delete(db_user)
     db.commit()
     return {"message": f"Utente '{username}' e dati associati eliminati definitivamente dal sistema."}

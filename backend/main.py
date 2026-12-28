@@ -139,6 +139,12 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=[
+        "X-Vita-Cache-Stale",
+        "X-Vita-From-Cache",
+        "X-Vita-Cached-At",
+        "X-Vita-Valid-Date",
+    ],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 

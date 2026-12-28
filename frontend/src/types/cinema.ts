@@ -33,6 +33,10 @@ export interface ProvinceCinemaData {
   province_slug: string;
   movies: MovieInCinemaSummary[];
   cinemas: CinemaSummary[];
+  from_cache?: boolean;
+  stale?: boolean;
+  cached_at?: string | null;
+  valid_for_date?: string | null;
 }
 
 export interface CinemaRoomShowtime {
@@ -73,4 +77,16 @@ export interface CinemaSchedule {
   phone?: string | null;
   email?: string | null;
   movies: CinemaScheduleMovie[];
+  from_cache?: boolean;
+  stale?: boolean;
+  cached_at?: string | null;
+  valid_for_date?: string | null;
+}
+
+export interface MovieShowtimesWithMeta {
+  items: MovieCinemaShowtimes[];
+  fromCache: boolean;
+  stale: boolean;
+  cachedAt: string | null;
+  validForDate: string | null;
 }

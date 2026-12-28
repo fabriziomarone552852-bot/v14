@@ -76,8 +76,20 @@ export const useMobileMovieUpcomingLogic = (movies: Movie[]) => {
   // Queries Cinema & Prossime uscite
   const { data: upcomingFromApi = [] } = useUpcomingMovies();
   const { data: provinces = [] } = useCinemaProvinces();
-  const { data: provinceData, isLoading: isLoadingCinema } =
-    useProvinceCinemaData(selectedProvinceSlug);
+  const {
+    data: provinceData,
+    isLoading: isLoadingCinema,
+    isFetching: isFetchingCinema,
+    isError: isCinemaQueryError,
+    fetchStatus: cinemaFetchStatus,
+    refetch: refetchCinema,
+  } = useProvinceCinemaData(selectedProvinceSlug);
+  const isCinemaUnavailable =
+    !isLoadingCinema &&
+    !provinceData &&
+    (isCinemaQueryError || cinemaFetchStatus === 'paused');
+  const cinemaStale = Boolean(provinceData?.stale);
+  const cinemaCachedAt = provinceData?.cached_at ?? null;
 
   // Piattaforme streaming disponibili all'utente
   const streamingProvidersState = useUserStreamingProviders();
@@ -314,6 +326,11 @@ export const useMobileMovieUpcomingLogic = (movies: Movie[]) => {
     selectedProvinceSlug,
     currentProvince,
     isLoadingCinema,
+    isFetchingCinema,
+    isCinemaUnavailable,
+    cinemaStale,
+    cinemaCachedAt,
+    refetchCinema,
     isProvinceModalOpen,
     setIsProvinceModalOpen,
     handleSelectProvince,

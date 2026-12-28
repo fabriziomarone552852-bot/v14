@@ -21,6 +21,10 @@ export interface GoogleCalendarStatus {
   sync_enabled: boolean;
   created_at?: string;
   updated_at?: string;
+  last_synced_at?: string | null;
+  cached_events_count?: number | null;
+  stale?: boolean;
+  last_sync_warning?: string | null;
 }
 
 export interface UserServerSettings {
