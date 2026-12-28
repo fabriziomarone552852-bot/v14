@@ -3,6 +3,7 @@ import React from 'react';
 import { Clock, Info, Layers, Star } from 'lucide-react';
 import { CloseIcon } from '@/components/shared/utils/Icons';
 import type { MobileTrackerBottomBarTab } from '@/mobile/components/trackers/shared/detail/MobileTrackerDetailBottomBar';
+import { StatusBarPhotoScrim } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export type CinemaModalTab = 'overview' | 'showtimes' | 'saga' | 'review';
 
@@ -21,19 +22,28 @@ export const MobileCinemaDetailBanner: React.FC<MobileCinemaDetailBannerProps> =
   onGenreClick,
   onClose,
 }) => {
+  const hasBackdrop = Boolean(backdropUrl);
+
   return (
-    <div className="relative w-full h-[calc(14rem+var(--vita-safe-top))] shrink-0 bg-gray-900 select-none overflow-hidden">
-      {backdropUrl ? (
-        <img
-          src={backdropUrl}
-          alt={title}
-          className="w-full h-full object-cover"
-        />
+    <div
+      className={`relative w-full h-[calc(14rem+var(--vita-safe-top))] shrink-0 select-none overflow-hidden ${
+        hasBackdrop ? 'bg-gray-900' : 'bg-slate-100'
+      }`}
+    >
+      {hasBackdrop ? (
+        <>
+          <img
+            src={backdropUrl!}
+            alt={title}
+            className="w-full h-full object-cover"
+          />
+          <StatusBarPhotoScrim />
+        </>
       ) : (
-        <div className="w-full h-full bg-gradient-to-br from-gray-900 via-gray-800 to-gray-950" />
+        <div className="w-full h-full bg-gradient-to-b from-slate-100 via-slate-200 to-slate-700" />
       )}
 
-      <div className="absolute inset-0 bg-gradient-to-t from-gray-950/95 via-gray-950/30 to-black/40 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-t from-gray-950/95 via-gray-950/30 to-transparent pointer-events-none" />
 
       {genresList.length > 0 && (
         <div className="absolute top-[calc(var(--vita-safe-top)+12px)] left-[calc(var(--vita-safe-left)+12px)] max-w-[calc(100%-var(--vita-safe-left)-var(--vita-safe-right)-84px)] z-20 flex flex-wrap gap-1.5 items-center">

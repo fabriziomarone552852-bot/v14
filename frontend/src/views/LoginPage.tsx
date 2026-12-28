@@ -4,8 +4,10 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { AuthErrorAlert } from '@/components/auth/AuthErrorAlert';
 import { formatAuthErrorMessage } from '@/utils/authErrorUtils';
+import { useStatusBarStyle } from '@/utils/statusBarManager';
 
 const LoginPage: React.FC = () => {
+  useStatusBarStyle('light', true, 10);
   const auth = useAuth();
   const { login, register, loading, error: contextError, isAuthenticated } = auth;
   const navigate = useNavigate();

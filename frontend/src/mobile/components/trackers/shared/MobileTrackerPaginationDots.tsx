@@ -12,7 +12,10 @@ export const MobileTrackerPaginationDots = <TPage extends number = number>({
   labels = ['Uscite', 'Diario', 'Dashboard'],
 }: MobileTrackerPaginationDotsProps<TPage>) => {
   return (
-    <div className="shrink-0 flex items-center justify-center gap-2 py-1.5 select-none bg-white/80 backdrop-blur-xs border-t border-gray-100 rounded-b-2xl">
+    <div
+      data-testid="mobile-tracker-pagination-dots"
+      className="shrink-0 w-full flex items-center justify-center gap-2 pt-1.5 pb-[calc(var(--vita-safe-bottom)+6px)] pl-[calc(var(--vita-safe-left)+8px)] pr-[calc(var(--vita-safe-right)+8px)] select-none bg-white/95 backdrop-blur-xs border-t border-gray-100"
+    >
       {labels.map((label, idx) => {
         const isActive = activePageIndex === idx;
         return (

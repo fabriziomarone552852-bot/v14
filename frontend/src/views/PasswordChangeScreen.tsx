@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { useStatusBarStyle } from '@/utils/statusBarManager';
 
 const EyeOpen: React.FC = () => (
   <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -24,6 +25,7 @@ const LockIcon: React.FC = () => (
 );
 
 const PasswordChangeScreen: React.FC = () => {
+  useStatusBarStyle('light', true, 10);
   const { changePassword, loading, error, isAuthenticated, mustChangePassword, logout } = useAuth();
   const navigate = useNavigate();
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Calendar, ChevronDown, MapPin, User, X } from 'lucide-react';
+import { StatusBarPhotoScrim } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface PersonDetailHeaderProps {
   displayName: string;
@@ -32,11 +33,12 @@ export const PersonDetailHeader: React.FC<PersonDetailHeaderProps> = ({
   respectSafeAreaTop = false,
 }) => (
   <div
-    className={`shrink-0 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 text-white relative z-10 ${
+    className={`shrink-0 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 text-white relative z-10 overflow-hidden ${
       respectSafeAreaTop ? 'pt-safe-top px-safe-x' : ''
     }`}
   >
-    <div className="p-4 sm:p-5 flex items-start gap-4 relative">
+    {respectSafeAreaTop && <StatusBarPhotoScrim />}
+    <div className="p-4 sm:p-5 flex items-start gap-4 relative z-20">
       <div className="w-20 h-24 sm:w-24 sm:h-32 rounded-2xl overflow-hidden bg-slate-700/70 border border-white/15 shadow-lg shrink-0 flex items-center justify-center">
         {profilePath ? (
           <img

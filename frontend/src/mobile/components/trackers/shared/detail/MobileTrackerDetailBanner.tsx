@@ -2,6 +2,7 @@
 import React from 'react';
 import type { MediaList, SeriesFriendDisplayItem } from '@/types/trackers';
 import { CloseIcon } from '@/components/shared/utils/Icons';
+import { StatusBarPhotoScrim } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobileTrackerDetailBannerProps {
   backdropUrl?: string | null;
@@ -41,22 +42,30 @@ export const MobileTrackerDetailBanner: React.FC<MobileTrackerDetailBannerProps>
   closeAriaLabel = 'Chiudi dettaglio',
 }) => {
   const activeLists = lists || listsWithSeries || [];
+  const hasBackdrop = Boolean(backdropUrl);
 
   return (
-    <div className="relative w-full h-[calc(14rem+var(--vita-safe-top))] shrink-0 bg-gray-900 select-none overflow-hidden">
-      {/* 1. IMMAGINE BACKDROP NITIDA */}
-      {backdropUrl ? (
-        <img
-          src={backdropUrl}
-          alt={title}
-          className="w-full h-full object-cover"
-        />
+    <div
+      className={`relative w-full h-[calc(14rem+var(--vita-safe-top))] shrink-0 select-none overflow-hidden ${
+        hasBackdrop ? 'bg-gray-900' : 'bg-slate-100'
+      }`}
+    >
+      {/* 1. IMMAGINE BACKDROP NITIDA (oppure fallback chiaro in alto se la foto manca, per icone status bar scure) */}
+      {hasBackdrop ? (
+        <>
+          <img
+            src={backdropUrl!}
+            alt={title}
+            className="w-full h-full object-cover"
+          />
+          <StatusBarPhotoScrim />
+        </>
       ) : (
-        <div className="w-full h-full bg-gradient-to-br from-gray-900 via-gray-800 to-gray-950" />
+        <div className="w-full h-full bg-gradient-to-b from-slate-100 via-slate-200 to-slate-700" />
       )}
 
-      {/* Sfumatura di contrasto per garantire massima leggibilità di testi e icone */}
-      <div className="absolute inset-0 bg-gradient-to-t from-gray-950/95 via-gray-950/30 to-black/40 pointer-events-none" />
+      {/* Sfumatura di contrasto inferiore per garantire massima leggibilità del titolo bianco */}
+      <div className="absolute inset-0 bg-gradient-to-t from-gray-950/95 via-gray-950/30 to-transparent pointer-events-none" />
 
       {/* 2. PILLS DEI GENERI IN ALTO A SINISTRA (lascia spazio ai pulsanti top-right e va a capo sotto) */}
       {genres.length > 0 && (

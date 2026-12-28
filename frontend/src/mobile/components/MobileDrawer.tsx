@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useStatusBarStyle } from '@/utils/statusBarManager';
 import {
   MobileDrawerHeader,
   MobileDrawerNavLinks,
@@ -22,6 +23,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
   onOpenNotifications,
 }) => {
   useBackHandler(isOpen, onClose, 10);
+  useStatusBarStyle('light', isOpen, 50);
   const location = useLocation();
   const { user } = useAuth();
 

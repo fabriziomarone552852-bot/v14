@@ -1,6 +1,7 @@
 import React from 'react';
 import { Calendar, ChevronUp, MapPin, User, X } from 'lucide-react';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
+import { StatusBarPhotoScrim } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface PersonBioCurtainOverlayProps {
   displayName: string;
@@ -40,12 +41,13 @@ export const PersonBioCurtainOverlay: React.FC<PersonBioCurtainOverlayProps> = (
         onClick={onReduce}
       />
       <div
-        className={`absolute inset-x-0 top-0 z-30 max-h-[88%] bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 text-white shadow-2xl border-b border-white/15 sm:rounded-t-2xl rounded-b-2xl flex flex-col animate-fadeIn ${
+        className={`absolute inset-x-0 top-0 z-30 max-h-[88%] bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 text-white shadow-2xl border-b border-white/15 sm:rounded-t-2xl rounded-b-2xl flex flex-col overflow-hidden animate-fadeIn ${
           respectSafeAreaTop ? 'pt-safe-top px-safe-x' : ''
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-4 sm:p-5 flex items-stretch gap-4 flex-1 min-h-0 relative">
+        {respectSafeAreaTop && <StatusBarPhotoScrim />}
+        <div className="p-4 sm:p-5 flex items-stretch gap-4 flex-1 min-h-0 relative z-20">
           <div className="self-start w-20 h-24 sm:w-24 sm:h-32 rounded-2xl overflow-hidden bg-slate-700/70 border border-white/15 shadow-lg shrink-0 flex items-center justify-center">
             {profilePath ? (
               <img

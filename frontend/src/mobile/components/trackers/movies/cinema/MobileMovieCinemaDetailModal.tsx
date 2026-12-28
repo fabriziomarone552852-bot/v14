@@ -202,6 +202,7 @@ export const MobileMovieCinemaDetailModal: React.FC<MobileMovieCinemaDetailModal
       topSafeArea="child"
       bottomSafeArea="child"
       horizontalSafeArea="child"
+      statusBarIcons={backdropUrl ? 'light' : 'dark'}
       className="select-none"
     >
       <MobileCinemaDetailBanner

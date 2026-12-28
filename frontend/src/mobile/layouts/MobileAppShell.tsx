@@ -22,6 +22,7 @@ export const MobileAppShell: React.FC = () => {
   const { handleScroll: handleMainScroll, scrollbarClass: mainScrollbarClass } = useFadeScrollbar();
   const location = useLocation();
   const navigate = useNavigate();
+  const isTrackerPage = location.pathname.startsWith('/trackers');
 
   const handleOpenNotificationsSheet = useCallback((tab: 'notifiche' | 'messaggi' = 'notifiche') => {
     setNotificationsInitialTab(tab);
@@ -78,10 +79,14 @@ export const MobileAppShell: React.FC = () => {
             onOpenNotifications={() => handleOpenNotificationsSheet('notifiche')}
           />
 
-          {/* 3. MAIN CONTENT AREA (Occupa tutto lo spazio residuo con scrollbar a scomparsa e margini safe-area) */}
+          {/* 3. MAIN CONTENT AREA (Sui Trackers la barra bianca dei puntini estende lo sfondo fino al bordo inferiore e laterale) */}
           <main
             onScroll={handleMainScroll}
-            className={`flex-1 min-h-0 w-full max-w-lg mx-auto pt-1.5 pb-[calc(var(--vita-safe-bottom)+6px)] pl-[calc(var(--vita-safe-left)+8px)] pr-[calc(var(--vita-safe-right)+8px)] overflow-y-auto flex flex-col ${mainScrollbarClass}`}
+            className={`flex-1 min-h-0 w-full pt-1.5 ${
+              isTrackerPage
+                ? 'pb-0 px-0'
+                : 'max-w-lg mx-auto pb-[calc(var(--vita-safe-bottom)+6px)] pl-[calc(var(--vita-safe-left)+8px)] pr-[calc(var(--vita-safe-right)+8px)]'
+            } overflow-y-auto flex flex-col ${mainScrollbarClass}`}
           >
             <Suspense
               fallback={

@@ -2,6 +2,7 @@
 import React from 'react';
 import { CloseIcon } from '@/components/shared/utils/Icons';
 import { Tv } from 'lucide-react';
+import { StatusBarPhotoScrim } from '@/mobile/components/common/MobileFullscreenModalShell';
 
 export interface MobileEpisodeDetailBannerProps {
   backdropUrl?: string | null;
@@ -17,23 +18,32 @@ export const MobileEpisodeDetailBanner: React.FC<MobileEpisodeDetailBannerProps>
   onClose,
   imageClassName = 'object-cover',
 }) => {
+  const hasBackdrop = Boolean(backdropUrl);
+
   return (
-    <div className="relative w-full h-[calc(14rem+var(--vita-safe-top))] shrink-0 bg-gray-900 select-none overflow-hidden">
-      {/* 1. IMMAGINE STILL / BACKDROP / LOCANDINA */}
-      {backdropUrl ? (
-        <img
-          src={backdropUrl}
-          alt={title}
-          className={`w-full h-full ${imageClassName}`}
-        />
+    <div
+      className={`relative w-full h-[calc(14rem+var(--vita-safe-top))] shrink-0 select-none overflow-hidden ${
+        hasBackdrop ? 'bg-gray-900' : 'bg-slate-100'
+      }`}
+    >
+      {/* 1. IMMAGINE STILL / BACKDROP / LOCANDINA (oppure fallback chiaro in alto se manca la foto) */}
+      {hasBackdrop ? (
+        <>
+          <img
+            src={backdropUrl!}
+            alt={title}
+            className={`w-full h-full ${imageClassName}`}
+          />
+          <StatusBarPhotoScrim />
+        </>
       ) : (
-        <div className="w-full h-full flex items-center justify-center text-gray-600 bg-gray-950">
-          <Tv className="w-12 h-12 opacity-30" />
+        <div className="w-full h-full flex items-center justify-center text-slate-400 bg-gradient-to-b from-slate-100 via-slate-200 to-slate-700">
+          <Tv className="w-12 h-12 opacity-45" />
         </div>
       )}
 
-      {/* Sfumatura di contrasto per garantire massima leggibilità */}
-      <div className="absolute inset-0 bg-gradient-to-t from-gray-950/95 via-gray-950/30 to-black/40 pointer-events-none" />
+      {/* Sfumatura di contrasto inferiore per garantire massima leggibilità del titolo bianco */}
+      <div className="absolute inset-0 bg-gradient-to-t from-gray-950/95 via-gray-950/30 to-transparent pointer-events-none" />
 
       {/* 2. PULSANTE IN ALTO A DESTRA: "X" PER CHIUDERE */}
       <div className="absolute top-[calc(var(--vita-safe-top)+12px)] right-[calc(var(--vita-safe-right)+12px)] flex items-center z-30">

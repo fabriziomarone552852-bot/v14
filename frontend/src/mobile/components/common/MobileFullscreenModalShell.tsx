@@ -1,8 +1,25 @@
 // src/mobile/components/common/MobileFullscreenModalShell.tsx
 import React, { type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  parseZIndexPriority,
+  useStatusBarStyle,
+  type StatusBarIconTone,
+} from '@/utils/statusBarManager';
 
 export type SafeAreaOwner = 'shell' | 'child';
+
+/**
+ * Sfumatura scura leggera posizionata dietro la barra di stato nelle schermate con foto o testata scura.
+ * Garantisce leggibilità delle icone bianche sia su foto chiare sia su foto scure senza mai bloccare i tocchi.
+ */
+export const StatusBarPhotoScrim: React.FC = () => (
+  <div
+    data-testid="status-bar-photo-scrim"
+    aria-hidden="true"
+    className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[calc(var(--vita-safe-top)+28px)] bg-gradient-to-b from-black/55 via-black/25 to-transparent"
+  />
+);
 
 export interface MobileFullscreenModalShellProps {
   children: ReactNode;
@@ -30,6 +47,12 @@ export interface MobileFullscreenModalShellProps {
    * - 'child': i figli gestiscono --vita-safe-left/right così gli sfondi fotografici arrivano ai bordi.
    */
   horizontalSafeArea?: SafeAreaOwner;
+  /**
+   * Colore delle icone nella barra di stato mentre questo modale è in cima allo stack:
+   * - 'dark' (default): icone scure (schermate chiare o foto mancante).
+   * - 'light': icone bianche (schermate con foto in alto o testata scura).
+   */
+  statusBarIcons?: StatusBarIconTone;
   /** Classi aggiuntive opzionali sul contenitore radice. */
   className?: string;
   /** Monta in document.body tramite createPortal (default: true). */
@@ -42,7 +65,8 @@ export interface MobileFullscreenModalShellProps {
 /**
  * Contenitore radice condiviso per TUTTI i modali mobile a tutto schermo.
  * Garantisce layout edge-to-edge con rispetto coerente delle aree di sicurezza Android/iOS
- * (barra di stato, foro fotocamera, barra di navigazione e rotazione orizzontale) e zero doppio margine.
+ * (barra di stato, foro fotocamera, barra di navigazione e rotazione orizzontale), zero doppio margine
+ * e sincronizzazione centralizzata del colore delle icone della barra di stato.
  */
 export const MobileFullscreenModalShell: React.FC<MobileFullscreenModalShellProps> = ({
   children,
@@ -51,12 +75,16 @@ export const MobileFullscreenModalShell: React.FC<MobileFullscreenModalShellProp
   topSafeArea = 'child',
   bottomSafeArea = 'shell',
   horizontalSafeArea = 'shell',
+  statusBarIcons = 'dark',
   className = '',
   usePortal = true,
   role,
   ariaModal,
   dataTestId,
 }) => {
+  const statusBarPriority = parseZIndexPriority(zIndexClass, 9999);
+  useStatusBarStyle(statusBarIcons, true, statusBarPriority);
+
   const safeAreaClasses = [
     topSafeArea === 'shell' ? 'pt-safe-top' : '',
     bottomSafeArea === 'shell' ? 'pb-safe-bottom' : '',
@@ -71,6 +99,7 @@ export const MobileFullscreenModalShell: React.FC<MobileFullscreenModalShellProp
       data-safe-top-owner={topSafeArea}
       data-safe-bottom-owner={bottomSafeArea}
       data-safe-x-owner={horizontalSafeArea}
+      data-status-bar-icons={statusBarIcons}
       data-testid={dataTestId}
       role={role}
       aria-modal={ariaModal}

@@ -261,6 +261,7 @@ export const MobileTVSeriesView: React.FC = () => {
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
     >
+      <div className="flex-1 min-h-0 w-full max-w-lg mx-auto flex flex-col pl-[calc(var(--vita-safe-left)+8px)] pr-[calc(var(--vita-safe-right)+8px)]">
       <div className="flex-1 min-h-0 relative overflow-hidden">
         {/* PAGINA 0: TIMELINE USCITE EPISODI */}
         <div
@@ -305,6 +306,7 @@ export const MobileTVSeriesView: React.FC = () => {
           onOpenCatalog={handleOpenCatalog}
           onOpenPersonalLists={handleOpenPersonalLists}
         />
+      </div>
       </div>
 
       <MobileTrackerPaginationDots

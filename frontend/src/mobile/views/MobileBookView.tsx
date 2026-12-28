@@ -92,6 +92,7 @@ export const MobileBookView: React.FC = () => {
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
     >
+      <div className="flex-1 min-h-0 w-full max-w-lg mx-auto flex flex-col pl-[calc(var(--vita-safe-left)+8px)] pr-[calc(var(--vita-safe-right)+8px)]">
       <div className="flex-1 min-h-0 relative overflow-hidden">
         {/* SLIDE 0 (SINISTRA): PROSSIME USCITE IT & TIMELINE LETTURE */}
         <MobileBookUpcomingSlide
@@ -126,6 +127,7 @@ export const MobileBookView: React.FC = () => {
           onOpenPersonalLists={() => setIsListsModalOpen(true)}
           onOpenManualCreate={() => setIsManualCreateOpen(true)}
         />
+      </div>
       </div>
 
       <MobileTrackerPaginationDots

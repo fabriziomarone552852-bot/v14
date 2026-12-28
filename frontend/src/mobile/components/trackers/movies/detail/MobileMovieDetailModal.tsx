@@ -181,6 +181,7 @@ export const MobileMovieDetailModal: React.FC<MobileMovieDetailModalProps> = ({
       topSafeArea="child"
       bottomSafeArea="child"
       horizontalSafeArea="child"
+      statusBarIcons={backdropUrl ? 'light' : 'dark'}
       className="select-none"
     >
       {/* 1. BANNER FOTOGRAFICO SUPERIORE */}

@@ -3,6 +3,7 @@ import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { TailscaleNative, openTailscaleAuthUrl, type TailscaleAuthUrlEvent, type TailscaleReadyEvent, type TailscaleErrorEvent, type TailscaleStatusEvent } from '@/utils/tailscale';
 import { extractErrorMessage } from '@/utils/errorUtils';
 import { logger } from '@/utils/logger';
+import { useStatusBarStyle } from '@/utils/statusBarManager';
 import { Shield, ExternalLink, RefreshCw, AlertCircle, Copy, Check } from 'lucide-react';
 
 interface TailscaleGateProps {
@@ -18,6 +19,7 @@ export const TailscaleGate: React.FC<TailscaleGateProps> = ({ children }) => {
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
+  useStatusBarStyle('light', isNative && !isReady, 99999);
 
   const checkStatus = useCallback(async () => {
     if (!isNative) {

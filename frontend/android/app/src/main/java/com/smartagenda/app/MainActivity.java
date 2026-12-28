@@ -20,22 +20,29 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        // Abilita edge-to-edge coerente su Android 10-16 con barre trasparenti e icone scure leggibili su tema chiaro.
-        // Su WebView < 140 Capacitor SystemBars fa automaticamente fallback al padding nativo (0 doppio margine).
+        // IMPORTANTE: chiamare SEMPRE super.onCreate(savedInstanceState) PRIMA di EdgeToEdge.enable(...).
+        // BridgeActivity.onCreate() sostituisce il tema di lancio (AppTheme.NoActionBarLaunch con splash)
+        // con AppTheme.NoActionBar prima di creare il DecorView. Toccare window.getDecorView() prima di
+        // super.onCreate() gonfierebbe il DecorView con ActionBar nativa e sfondo @drawable/splash!
+        registerPlugin(TailscalePlugin.class);
+        registerPlugin(GoogleAuthNativePlugin.class);
+        super.onCreate(savedInstanceState);
+
+        // Abilita edge-to-edge coerente su Android 10-16 con barre trasparenti e icone scure iniziali
+        // (il gestore centrale JS statusBarManager aggiorna poi le icone in base alla schermata visibile).
+        // Non sovrascrive il listener WindowInsets del plugin built-in SystemBars di Capacitor 8.
         EdgeToEdge.enable(
             this,
             SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         );
-        registerPlugin(TailscalePlugin.class);
-        registerPlugin(GoogleAuthNativePlugin.class);
-        super.onCreate(savedInstanceState);
 
         // IMPORTANTE: NON registrare mai ViewCompat.setOnApplyWindowInsetsListener sul decorView,
         // altrimenti si sovrascrive il listener del plugin built-in SystemBars di Capacitor 8.
         // Usiamo invece una vista sentinella 0x0 dentro android.R.id.content per leggere gli inset
         // dei gesti laterali (systemGestures) senza toccare né consumare gli inset delle barre di sistema/IME.
         attachGestureInsetObserver();
+        ViewCompat.requestApplyInsets(getWindow().getDecorView());
     }
 
     private void attachGestureInsetObserver() {

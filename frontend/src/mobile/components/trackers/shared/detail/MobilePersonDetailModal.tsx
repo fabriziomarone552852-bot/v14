@@ -185,6 +185,7 @@ const MobilePersonDetailModalContent: React.FC<MobilePersonDetailModalContentPro
       topSafeArea="child"
       bottomSafeArea="shell"
       horizontalSafeArea="child"
+      statusBarIcons="light"
       usePortal={false}
       className="select-none"
     >

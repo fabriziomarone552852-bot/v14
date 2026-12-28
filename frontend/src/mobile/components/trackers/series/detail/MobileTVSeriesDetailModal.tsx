@@ -165,6 +165,12 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
     );
   }
 
+  const activeBannerUrl = currentEpisode
+    ? episodeBackdropUrl
+    : currentSeasonNumber !== null
+    ? seasonBannerUrl
+    : backdropUrl;
+
   return (
     <MobileFullscreenModalShell
       zIndexClass={zIndexClass || 'z-[10020]'}
@@ -172,6 +178,7 @@ export const MobileTVSeriesDetailModal: React.FC<MobileTVSeriesDetailModalProps>
       topSafeArea="child"
       bottomSafeArea={isStandaloneEpisode ? 'shell' : 'child'}
       horizontalSafeArea="child"
+      statusBarIcons={activeBannerUrl ? 'light' : 'dark'}
       className="select-none"
     >
       {/* 1. BANNER FOTOGRAFICO SUPERIORE (Episodio, Stagione o Serie) */}

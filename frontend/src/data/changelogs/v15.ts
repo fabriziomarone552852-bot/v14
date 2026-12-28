@@ -3,11 +3,32 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.19.2',
+    version: '15.9.19.2',
+    date: 'Dicembre 2026',
+    title: 'Fix Barra Alta Android, Bordo Inferiore Trackers & Icone Barra di Stato',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Eliminata la fascia bianca con titolo "Vita" e logo splash deformato in alto sull\'APK Android, mantenendo intatto lo splash all\'avvio.',
+      'Barra bianca dei puntini nei Trackers estesa fino al bordo inferiore dello schermo (con i puntini sopra la barra dei gesti) e gestione automatica del colore delle icone nella barra di stato.',
+    ],
+    features: [],
+    improvements: [
+      'Gestore centrale della barra di stato (`statusBarManager.ts` + `StatusBarPhotoScrim` non bloccante): icone bianche con sfumatura leggera sulle schermate con foto o testata scura (Serie, Stagione, Episodio, Film, Cinema, Persona), icone scure sulle schermate chiare o se la foto manca, sempre sincronizzate anche aprendo finestre impilate.',
+      'Estesi i test automatici anti-regressione (`mobileSafeAreaGuard.test.tsx`) per bloccare il ritorno dell\'ActionBar nativa, l\'ordine errato di `EdgeToEdge.enable()` in `MainActivity.java` e le regressioni sullo stack delle icone barra di stato.',
+    ],
+    fixes: [
+      'Spostato `EdgeToEdge.enable(...)` dopo `super.onCreate(savedInstanceState)` in `MainActivity.java` e blindato `AppTheme.NoActionBarLaunch` in `styles.xml` (`windowActionBar=false`, `windowNoTitle=true`, `postSplashScreenTheme`): il `DecorView` nasce ora col tema `NoActionBar` senza creare la barra nativa con lo sfondo dello splash.',
+      'Corretto il bordo inferiore nella Home Serie TV, Film e Libri: rimossa la fascia vuota sotto `MobileTrackerPaginationDots` estendendo lo sfondo bianco fino in fondo con i puntini protetti da `--vita-safe-bottom`.',
+    ],
+  },
+  {
     id: 'v15.9.19.1',
     version: '15.9.19.1',
     date: 'Dicembre 2026',
     title: 'Fix Margini Barre di Sistema Android (Edge-to-Edge)',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Corretta la sovrapposizione con barra di stato, fotocamera e barra di navigazione Android nei modali a tutto schermo (Trackers, Statistiche, Calendari e resto dell\'app).',

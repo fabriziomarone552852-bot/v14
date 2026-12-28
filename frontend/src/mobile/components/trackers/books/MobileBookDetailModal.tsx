@@ -199,6 +199,7 @@ export const MobileBookDetailModal: React.FC<MobileBookDetailModalProps> = ({
       topSafeArea="child"
       bottomSafeArea="child"
       horizontalSafeArea="child"
+      statusBarIcons={backdropUrl ? 'light' : 'dark'}
       className="select-none"
     >
       {/* 1. BANNER SUPERIORE CONDIVISO */}

@@ -15,6 +15,7 @@ import {
   StaleDataNotice,
 } from '@/components/shared/feedback/StaleDataNotice';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { useStatusBarStyle } from '@/utils/statusBarManager';
 import {
   formatItalianDayHeader,
   formatUpdatedAtHHMM,
@@ -63,6 +64,7 @@ export const WeatherDetailModal: React.FC<WeatherDetailModalProps> = ({
   const [showBottomFade, setShowBottomFade] = useState(true);
 
   useBackHandler(isOpen, onClose, 10);
+  useStatusBarStyle('dark', isOpen, 10000);
 
   const updateBodyFade = useCallback(() => {
     const el = bodyScrollRef.current;

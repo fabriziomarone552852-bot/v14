@@ -7,7 +7,10 @@ import TickDisplay from '@/components/day/utils/TickDisplay';
 import starsGif from '@/assets/stars.gif';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
-import { MobileFullscreenModalShell } from '@/mobile/components/common/MobileFullscreenModalShell';
+import {
+  MobileFullscreenModalShell,
+  StatusBarPhotoScrim,
+} from '@/mobile/components/common/MobileFullscreenModalShell';
 import { MobileCountdownDetailHeader } from './countdown/MobileCountdownDetailHeader';
 
 interface MobileCountdownDetailModalProps {
@@ -59,6 +62,7 @@ export const MobileCountdownDetailModal: React.FC<MobileCountdownDetailModalProp
       topSafeArea="child"
       bottomSafeArea="child"
       horizontalSafeArea="child"
+      statusBarIcons="light"
       className="select-none"
     >
       {/* Dialogo di Eliminazione */}
@@ -95,6 +99,7 @@ export const MobileCountdownDetailModal: React.FC<MobileCountdownDetailModalProp
 
       {/* Overlay Gradiente Scuro a Pieno Schermo */}
       <div className="absolute inset-0 bg-gradient-to-b from-black/85 via-black/55 to-black/85 z-10" />
+      <StatusBarPhotoScrim />
 
       {/* 1. Header Modale con Azioni Rapide */}
       <MobileCountdownDetailHeader
