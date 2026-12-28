@@ -49,6 +49,9 @@ export const ShoppingArchivePricesTab: React.FC<ShoppingArchivePricesTabProps> =
     containerRef,
     paginatedProducts,
     summariesLoading,
+    summariesError,
+    summariesErrorMessage,
+    refetchSummaries,
     hasActiveFilters,
     setSelectedProductForModal,
     activeProductSummary,
@@ -70,6 +73,9 @@ export const ShoppingArchivePricesTab: React.FC<ShoppingArchivePricesTabProps> =
         }
         loading={loading || summariesLoading}
         loadingMessage="Caricamento prezzi prodotti in corso..."
+        isError={summariesError}
+        errorMessage={summariesErrorMessage ?? 'Errore nel caricamento dei prezzi prodotti.'}
+        onRetry={() => void refetchSummaries()}
         isEmpty={paginatedProducts.length === 0}
         emptyIcon={<TagIcon className="w-8 h-8 text-slate-400" />}
         emptyTitle="Nessun prodotto trovato"

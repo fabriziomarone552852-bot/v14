@@ -11,6 +11,7 @@ import type {
   ShoppingProductOption,
 } from '@/types/shopping';
 import { useDynamicPageSize } from '@/hooks/useDynamicPageSize';
+import { useQueryLoadGuard } from '@/hooks/ui/useQueryLoadGuard';
 import { formatDateString } from '@/utils/dateUtils';
 import type {
   ShoppingProductSortField,
@@ -52,19 +53,42 @@ export const useShoppingArchivePricesLogic = ({
     return formatDateString(cutoff);
   }, [filterState.lookbackValue, filterState.lookbackUnit]);
 
+  const summariesQueryKey = useMemo(
+    () => shoppingQueryKeys.priceSummaries(minDateStr),
+    [minDateStr]
+  );
+
   const {
-    data: serverSummaries = [],
-    isLoading: summariesLoading,
+    data: serverSummaries,
+    isPending: summariesPending,
+    isFetching: summariesFetching,
     isError: summariesError,
-    refetch: refetchSummaries,
+    fetchStatus: summariesFetchStatus,
+    refetch: refetchSummariesRaw,
   } = useQuery<ProductPriceSummaryRecord[]>({
-    queryKey: shoppingQueryKeys.priceSummaries(minDateStr),
+    queryKey: summariesQueryKey,
     queryFn: ({ signal }) => fetchProductPriceSummaries(minDateStr, signal),
     staleTime: 30_000,
   });
 
+  const summariesGuard = useQueryLoadGuard({
+    enabled: true,
+    queryKey: summariesQueryKey,
+    isPending: summariesPending,
+    isFetching: summariesFetching,
+    isPlaceholderData: false,
+    isError: summariesError && !serverSummaries,
+    isPaused: summariesFetchStatus === 'paused',
+    refetch: refetchSummariesRaw,
+    messages: {
+      error: 'Impossibile caricare lo storico prezzi dei prodotti.',
+      paused: 'Connessione in attesa. Tocca Riprova per caricare i prezzi.',
+      timeout: 'Il caricamento dello storico prezzi sta impiegando più del previsto.',
+    },
+  });
+
   const productSummaries = useMemo<ProductPriceSummary[]>(() => {
-    return serverSummaries.map((s) => ({
+    return (serverSummaries ?? []).map((s) => ({
       productId: s.productId,
       productName: s.productName,
       batchCount: s.batchCount,
@@ -157,9 +181,10 @@ export const useShoppingArchivePricesLogic = ({
     containerRef,
     productSummaries,
     paginatedProducts,
-    summariesLoading,
-    summariesError,
-    refetchSummaries,
+    summariesLoading: summariesGuard.isLoading,
+    summariesError: summariesGuard.hasLoadIssue,
+    summariesErrorMessage: summariesGuard.loadIssueMessage,
+    refetchSummaries: summariesGuard.retry,
     hasActiveFilters,
     selectedProductForModal,
     setSelectedProductForModal,

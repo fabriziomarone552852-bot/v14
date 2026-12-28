@@ -233,8 +233,8 @@ export const useUpcomingMovies = (startDate?: string, endDate?: string) => {
 export const useMovieDashboardStats = () => {
   return useQuery<MovieDashboardStats>({
     queryKey: movieKeys.stats(),
-    queryFn: async () => {
-      const data = await api.get<MovieDashboardStats>('/trackers/movies/stats');
+    queryFn: async ({ signal }) => {
+      const data = await api.get<MovieDashboardStats>('/trackers/movies/stats', { signal });
       return data as MovieDashboardStats;
     },
     staleTime: FIFTEEN_MINUTES_MS,
@@ -250,11 +250,14 @@ export const getMovieFullStatsQueryOptions = (period?: {
   const endDate = period?.endDate ?? null;
   return {
     queryKey: movieKeys.fullStats(startDate, endDate),
-    queryFn: async (): Promise<MovieFullStats> => {
+    queryFn: async ({ signal }: { signal?: AbortSignal } = {}): Promise<MovieFullStats> => {
       const params: Record<string, string> = {};
       if (startDate) params.start_date = startDate;
       if (endDate) params.end_date = endDate;
-      const data = await api.get<MovieFullStats>('/trackers/movies/full-stats', { params });
+      const data = await api.get<MovieFullStats>('/trackers/movies/full-stats', {
+        params,
+        signal,
+      });
       return data as MovieFullStats;
     },
     staleTime: FIFTEEN_MINUTES_MS,
@@ -362,9 +365,9 @@ export const useMovieExtras = (tmdbId?: number, enabled: boolean = true) => {
 export const useMovieDetail = (tmdbId?: number, enabled: boolean = true) => {
   return useQuery<MovieDetail | null>({
     queryKey: movieKeys.detail(tmdbId),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!tmdbId) return null;
-      const data = await api.get<MovieDetail>(`/trackers/movies/${tmdbId}`);
+      const data = await api.get<MovieDetail>(`/trackers/movies/${tmdbId}`, { signal });
       return data || null;
     },
     enabled: enabled && !!tmdbId && tmdbId > 0,
@@ -378,9 +381,11 @@ export const useMovieDetail = (tmdbId?: number, enabled: boolean = true) => {
 export const useFriendsMovieReviews = (tmdbId?: number, enabled: boolean = true) => {
   return useQuery<FriendMovieLog[]>({
     queryKey: movieKeys.friendsReviews(tmdbId),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!tmdbId) return [];
-      const data = await api.get<FriendMovieLog[]>(`/trackers/movies/${tmdbId}/friends-reviews`);
+      const data = await api.get<FriendMovieLog[]>(`/trackers/movies/${tmdbId}/friends-reviews`, {
+        signal,
+      });
       return (data || []) as FriendMovieLog[];
     },
     enabled: enabled && !!tmdbId,
@@ -391,8 +396,8 @@ export const useFriendsMovieReviews = (tmdbId?: number, enabled: boolean = true)
 export const useMovieQuotes = () => {
   return useQuery<MovieQuote[]>({
     queryKey: movieKeys.quotes(),
-    queryFn: async () => {
-      const data = await api.get<MovieQuote[]>('/trackers/movies/quotes');
+    queryFn: async ({ signal }) => {
+      const data = await api.get<MovieQuote[]>('/trackers/movies/quotes', { signal });
       return data || [];
     },
     staleTime: FIFTEEN_MINUTES_MS,
@@ -403,8 +408,10 @@ export const useMovieQuotes = () => {
 export const useTagGroupedReviews = (tagId?: number | null, enabled: boolean = true) => {
   return useQuery<MediaTagGroupedReviewsPayload>({
     queryKey: movieKeys.tagReviews(tagId),
-    queryFn: async () => {
-      const data = await api.get<MediaTagGroupedReviewsPayload>(`/trackers/tags/${tagId}/reviews`);
+    queryFn: async ({ signal }) => {
+      const data = await api.get<MediaTagGroupedReviewsPayload>(`/trackers/tags/${tagId}/reviews`, {
+        signal,
+      });
       return (
         data || {
           tag_id: tagId ?? 0,

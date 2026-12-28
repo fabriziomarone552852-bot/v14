@@ -177,6 +177,11 @@ export interface UseShoppingDataResult {
 
   isInitialLoading: boolean;
   isError: boolean;
+  isPrimaryPaused?: boolean;
+  isPrimaryFetching?: boolean;
+  productsError?: boolean;
+  productsPaused?: boolean;
+  productsFetching?: boolean;
 
   setActiveListId: (id: number | null) => void;
 
@@ -186,6 +191,8 @@ export interface UseShoppingDataResult {
   refreshSuppliers: () => Promise<void>;
   refreshBrands: () => Promise<void>;
   refreshConfig: () => Promise<void>;
+  refreshProducts?: () => Promise<void>;
+  refetchArchivePrimary?: () => Promise<void>;
 }
 
 export interface UseShoppingMutationsResult {

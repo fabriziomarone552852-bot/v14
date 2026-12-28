@@ -9,6 +9,7 @@ import {
   useProvinceCinemaData,
 } from '@/hooks/queries/useCinemaQueries';
 import { useUserStreamingProviders } from '@/hooks/trackers/useUserStreamingProviders';
+import { useQueryLoadGuard } from '@/hooks/ui/useQueryLoadGuard';
 import { resolveImageUrl } from '@/utils/imageUtils';
 import type { Movie, MovieWatchProvider } from '@/types/movies';
 import type { MovieInCinemaSummary } from '@/types/cinema';
@@ -78,16 +79,30 @@ export const useMobileMovieUpcomingLogic = (movies: Movie[]) => {
   const { data: provinces = [] } = useCinemaProvinces();
   const {
     data: provinceData,
-    isLoading: isLoadingCinema,
+    isPending: isPendingCinema,
     isFetching: isFetchingCinema,
     isError: isCinemaQueryError,
     fetchStatus: cinemaFetchStatus,
-    refetch: refetchCinema,
+    refetch: refetchCinemaRaw,
   } = useProvinceCinemaData(selectedProvinceSlug);
-  const isCinemaUnavailable =
-    !isLoadingCinema &&
-    !provinceData &&
-    (isCinemaQueryError || cinemaFetchStatus === 'paused');
+  const cinemaGuard = useQueryLoadGuard({
+    enabled: Boolean(selectedProvinceSlug),
+    queryKey: ['trackers', 'movies', 'cinema', 'province', selectedProvinceSlug],
+    isPending: isPendingCinema,
+    isFetching: isFetchingCinema,
+    isPlaceholderData: false,
+    isError: isCinemaQueryError && !provinceData,
+    isPaused: cinemaFetchStatus === 'paused',
+    refetch: refetchCinemaRaw,
+    messages: {
+      error: 'Orari di oggi non disponibili.',
+      paused: 'Connessione in attesa. Tocca Riprova per caricare i cinema.',
+      timeout: 'Il caricamento dei cinema sta impiegando più del previsto.',
+    },
+  });
+  const isLoadingCinema = cinemaGuard.isLoading;
+  const isCinemaUnavailable = !provinceData && cinemaGuard.hasLoadIssue;
+  const refetchCinema = cinemaGuard.retry;
   const cinemaStale = Boolean(provinceData?.stale);
   const cinemaCachedAt = provinceData?.cached_at ?? null;
 

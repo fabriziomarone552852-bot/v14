@@ -14,6 +14,7 @@ import { TailscaleGate } from '@/components/TailscaleGate';
 import AppErrorBoundary from '@/components/AppErrorBoundary';
 import AppUpdateChecker from '@/components/AppUpdateChecker';
 import { SystemBroadcastModal } from '@/components/shared/notifications/SystemBroadcastModal';
+import { CrossDeviceResumeSyncHost } from '@/hooks/useCrossDeviceResumeSync';
 
 function App() {
   return (
@@ -24,6 +25,7 @@ function App() {
           <AuthProvider>
             <ConfirmProvider>
               <DayProvider>
+                <CrossDeviceResumeSyncHost />
                 <EventModalProvider>
                   <TaskModalProvider>
                     <RoutineModalProvider>

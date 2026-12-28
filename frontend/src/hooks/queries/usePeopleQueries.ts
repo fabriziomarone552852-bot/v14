@@ -15,9 +15,10 @@ export function useSearchTMDBPeople(query: string, enabled: boolean = true, page
   const trimmed = query.trim();
   return useQuery({
     queryKey: peopleKeys.search(trimmed, page),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       return await api.get<TMDBPaginatedPersonSearch>('/trackers/people/search', {
         params: { query: trimmed, page },
+        signal,
       });
     },
     enabled: enabled && trimmed.length >= 2,
@@ -32,8 +33,8 @@ export function useSearchTMDBPeople(query: string, enabled: boolean = true, page
 export function usePersonDetail(personId: number | null | undefined, enabled: boolean = true) {
   return useQuery({
     queryKey: peopleKeys.detail(personId),
-    queryFn: async () => {
-      return await api.get<PersonDetailResponse>(`/trackers/people/${personId}`);
+    queryFn: async ({ signal }) => {
+      return await api.get<PersonDetailResponse>(`/trackers/people/${personId}`, { signal });
     },
     enabled: enabled && typeof personId === 'number' && personId > 0,
     staleTime: 1000 * 60 * 60 * 12,

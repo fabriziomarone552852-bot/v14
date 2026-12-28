@@ -12,6 +12,7 @@ import { useBackHandler } from '@/utils/backButtonManager';
 import { PersonCreditCardGrid } from './PersonCreditCardGrid';
 import { PersonBioCurtainOverlay } from './PersonBioCurtainOverlay';
 import { PersonDetailHeader } from './PersonDetailHeader';
+import { QueryLoadIssueBanner } from '@/components/shared/feedback/QueryLoadIssueBanner';
 
 export interface PersonDetailModalProps {
   isOpen: boolean;
@@ -57,7 +58,10 @@ const PersonDetailModalContent: React.FC<PersonDetailModalContentProps> = ({
   const {
     detail,
     isLoading,
-    isError,
+    isFetching,
+    hasLoadIssue,
+    loadIssueMessage,
+    retryDetail,
     creditSearch,
     setCreditSearch,
     movieCredits,
@@ -208,9 +212,13 @@ const PersonDetailModalContent: React.FC<PersonDetailModalContentProps> = ({
                 <Loader2 className="w-7 h-7 animate-spin text-blue-600" />
                 <span className="text-xs font-semibold">Caricamento filmografia...</span>
               </div>
-            ) : isError ? (
-              <div className="py-10 text-center text-sm text-red-500 font-medium">
-                Impossibile caricare i dettagli della persona da TMDB.
+            ) : hasLoadIssue ? (
+              <div className="py-6">
+                <QueryLoadIssueBanner
+                  message={loadIssueMessage ?? 'Impossibile caricare i dettagli della persona da TMDB.'}
+                  onRetry={() => void retryDetail()}
+                  isRetrying={isFetching}
+                />
               </div>
             ) : (
               <>

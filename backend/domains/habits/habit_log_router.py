@@ -25,6 +25,18 @@ def list_habit_logs(
     return service.list_logs(db, current_user, habit_id, dal, al)
 
 
+@router.get("/page", response_model=schemas.HabitLogPageResponse)
+@router.get("/page/", response_model=schemas.HabitLogPageResponse, include_in_schema=False)
+def list_habit_logs_page(
+    habit_id: int = Query(..., ge=1),
+    limit: int = Query(default=30, ge=1, le=100),
+    cursor: Optional[str] = Query(default=None),
+    current_user: User = Depends(deps.get_current_app_user),
+    db: Session = Depends(deps.get_db),
+):
+    return service.list_logs_page(db, current_user, habit_id, limit=limit, cursor=cursor)
+
+
 @router.get("/{habit_id}/{data_riferimento}", response_model=schemas.HabitLogToggleResponse)
 @router.get("/{habit_id}/{data_riferimento}/", response_model=schemas.HabitLogToggleResponse, include_in_schema=False)
 def get_habit_log(

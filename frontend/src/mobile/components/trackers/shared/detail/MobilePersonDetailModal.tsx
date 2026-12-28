@@ -8,6 +8,7 @@ import { useBackHandler } from '@/utils/backButtonManager';
 import { resolveImageUrl } from '@/utils/imageUtils';
 import { PersonBioCurtainOverlay } from '@/components/trackers/shared/detail/PersonBioCurtainOverlay';
 import { PersonDetailHeader } from '@/components/trackers/shared/detail/PersonDetailHeader';
+import { QueryLoadIssueBanner } from '@/components/shared/feedback/QueryLoadIssueBanner';
 import {
   MobilePersonCreditsSection,
   type MobilePersonCreditPosterItem,
@@ -65,7 +66,10 @@ const MobilePersonDetailModalContent: React.FC<MobilePersonDetailModalContentPro
   const {
     detail,
     isLoading,
-    isError,
+    isFetching,
+    hasLoadIssue,
+    loadIssueMessage,
+    retryDetail,
     creditSearch,
     setCreditSearch,
     movieCredits,
@@ -241,9 +245,14 @@ const MobilePersonDetailModalContent: React.FC<MobilePersonDetailModalContentPro
               <Loader2 className="w-7 h-7 animate-spin text-blue-600" />
               <span className="text-xs font-semibold">Caricamento filmografia...</span>
             </div>
-          ) : isError ? (
-            <div className="py-12 text-center text-sm text-red-500 font-medium">
-              Impossibile caricare i dettagli della persona da TMDB.
+          ) : hasLoadIssue ? (
+            <div className="py-8">
+              <QueryLoadIssueBanner
+                message={loadIssueMessage ?? 'Impossibile caricare i dettagli della persona da TMDB.'}
+                onRetry={() => void retryDetail()}
+                isRetrying={isFetching}
+                compact
+              />
             </div>
           ) : !hasAnyVisibleCredit ? (
             <div className="py-14 flex flex-col items-center justify-center text-center gap-3">

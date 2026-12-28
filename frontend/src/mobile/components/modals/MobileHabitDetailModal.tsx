@@ -34,7 +34,7 @@ export const MobileHabitDetailModal: React.FC<MobileHabitDetailModalProps> = ({
   onResumeClick,
 }) => {
   const { confirm } = useConfirm();
-  const { groupedLogs, isLoading: isLogsLoading } = useHabitLogs(
+  const habitLogs = useHabitLogs(
     isOpen ? selectedHabit?.id : undefined,
     selectedHabit?.periods
   );
@@ -151,8 +151,18 @@ export const MobileHabitDetailModal: React.FC<MobileHabitDetailModalProps> = ({
 
         {/* Registro Storico dei Completamenti */}
         <MobileHabitLogsHistory
-          isLoading={isLogsLoading}
-          groupedLogs={groupedLogs}
+          isLoading={habitLogs.isLoading}
+          isFetching={habitLogs.isFetching}
+          groupedLogs={habitLogs.groupedLogs}
+          hasLoadIssue={habitLogs.hasLoadIssue}
+          loadIssueMessage={habitLogs.loadIssueMessage}
+          onRetry={() => void habitLogs.retryLogs()}
+          totalCount={habitLogs.totalCount}
+          loadedCount={habitLogs.loadedCount}
+          hasNextPage={habitLogs.hasNextPage}
+          isFetchingNextPage={habitLogs.isFetchingNextPage}
+          isFetchNextPageError={habitLogs.isFetchNextPageError}
+          onLoadMore={habitLogs.loadMore}
         />
       </div>
     </MobileBaseModal>

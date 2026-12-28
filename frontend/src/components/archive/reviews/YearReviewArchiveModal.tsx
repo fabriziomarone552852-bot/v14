@@ -65,7 +65,7 @@ const YearReviewArchiveModalContent: React.FC<{
         tasksTotal={0}
         tasksByMonth={{}}
         tasksByWeekday={{}}
-        habits={[]}
+        habits={agendaYear.yearData?.habits || []}
         dailyEntries={agendaYear.yearData?.dailyEntries || []}
       />
     );
@@ -88,7 +88,7 @@ const YearReviewArchiveModalContent: React.FC<{
       tasksTotal={0}
       tasksByMonth={{}}
       tasksByWeekday={{}}
-      habits={[]}
+      habits={agendaYear.yearData?.habits || []}
       dailyEntries={agendaYear.yearData?.dailyEntries || []}
     />
   );

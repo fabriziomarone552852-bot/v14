@@ -4,6 +4,7 @@ import {
   useMovieShowtimes,
   useProvinceCinemaData,
 } from '@/hooks/queries/useCinemaQueries';
+import { useQueryLoadGuard } from '@/hooks/ui/useQueryLoadGuard';
 import { FilmIcon, LoadingIcon } from '@/components/shared/utils/Icons';
 import {
   ExternalServiceUnavailableState,
@@ -31,7 +32,8 @@ export const MobileCinemaShowtimesView: React.FC<MobileCinemaShowtimesViewProps>
   // Se non abbiamo l'IDF diretto (es. cambio provincia al volo), lo ricerchiamo nei film della provincia
   const {
     data: provinceData,
-    isLoading: isLoadingProvince,
+    isPending: isProvincePending,
+    isFetching: isFetchingProvince,
     isError: isProvinceError,
     fetchStatus: provinceFetchStatus,
     refetch: refetchProvince,
@@ -45,27 +47,65 @@ export const MobileCinemaShowtimesView: React.FC<MobileCinemaShowtimesViewProps>
   const {
     data: showtimes = [],
     showtimesMeta,
-    isLoading: isLoadingShowtimes,
+    isPending: isShowtimesPending,
     isFetching: isFetchingShowtimes,
     isError: isShowtimesError,
     fetchStatus: showtimesFetchStatus,
     refetch: refetchShowtimes,
   } = useMovieShowtimes(provinceSlug, effectiveIdf, Boolean(effectiveIdf));
 
-  const isLoading = isLoadingShowtimes || (Boolean(!idf) && isLoadingProvince);
+  const provinceGuard = useQueryLoadGuard({
+    enabled: !idf && Boolean(provinceSlug),
+    queryKey: ['trackers', 'movies', 'cinema', 'province', provinceSlug],
+    isPending: isProvincePending,
+    isFetching: isFetchingProvince,
+    isPlaceholderData: false,
+    isError: isProvinceError && !provinceData,
+    isPaused: provinceFetchStatus === 'paused',
+    refetch: refetchProvince,
+    messages: {
+      error: `Il servizio orari non risponde per la provincia di ${provinceName}.`,
+      paused: 'Connessione in attesa. Tocca Riprova per caricare le sale.',
+      timeout: 'La ricerca delle sale sta impiegando più del previsto.',
+    },
+  });
+
+  const showtimesGuard = useQueryLoadGuard({
+    enabled: Boolean(effectiveIdf),
+    queryKey: ['trackers', 'movies', 'cinema', 'showtimes-meta', provinceSlug, effectiveIdf],
+    isPending: isShowtimesPending,
+    isFetching: isFetchingShowtimes,
+    isPlaceholderData: false,
+    isError: isShowtimesError && !showtimesMeta,
+    isPaused: showtimesFetchStatus === 'paused',
+    refetch: refetchShowtimes,
+    messages: {
+      error: `Il servizio orari non risponde per la provincia di ${provinceName}.`,
+      paused: 'Connessione in attesa. Tocca Riprova per caricare gli orari.',
+      timeout: 'Il caricamento degli orari sta impiegando più del previsto.',
+    },
+  });
+
+  const isLoading =
+    (Boolean(effectiveIdf) && showtimesGuard.isLoading) ||
+    (!idf && !effectiveIdf && provinceGuard.isLoading);
   const isShowtimesUnavailable =
     !isLoading &&
-    ((Boolean(effectiveIdf) &&
-      (isShowtimesError || (showtimesFetchStatus === 'paused' && !showtimesMeta))) ||
-      (!effectiveIdf && (isProvinceError || (provinceFetchStatus === 'paused' && !provinceData))));
+    ((Boolean(effectiveIdf) && !showtimesMeta && showtimesGuard.hasLoadIssue) ||
+      (!effectiveIdf && !provinceData && provinceGuard.hasLoadIssue));
+  const unavailableSubtitle = Boolean(effectiveIdf)
+    ? (showtimesGuard.loadIssueMessage ??
+      `Il servizio orari non risponde per la provincia di ${provinceName}.`)
+    : (provinceGuard.loadIssueMessage ??
+      `Il servizio orari non risponde per la provincia di ${provinceName}.`);
   const isStale = Boolean(showtimesMeta?.stale || provinceData?.stale);
   const staleCachedAt = showtimesMeta?.cachedAt ?? provinceData?.cached_at ?? null;
 
   const handleRetry = () => {
     if (!effectiveIdf) {
-      void refetchProvince();
+      void provinceGuard.retry();
     } else {
-      void refetchShowtimes();
+      void showtimesGuard.retry();
     }
   };
 
@@ -122,9 +162,9 @@ export const MobileCinemaShowtimesView: React.FC<MobileCinemaShowtimesViewProps>
       ) : isShowtimesUnavailable ? (
         <ExternalServiceUnavailableState
           title="Orari di oggi non disponibili"
-          subtitle={`Il servizio orari non risponde per la provincia di ${provinceName}.`}
+          subtitle={unavailableSubtitle}
           onRetry={handleRetry}
-          isRetrying={isFetchingShowtimes}
+          isRetrying={isFetchingShowtimes || isFetchingProvince}
           compact
         />
       ) : showtimes.length === 0 ? (

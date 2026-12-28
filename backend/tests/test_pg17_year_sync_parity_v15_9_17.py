@@ -75,6 +75,21 @@ def _assemble_legacy_6_get_year_payload(client: TestClient, headers: dict[str, s
     bingo_raw = r_bingo.json() or []
     daily_raw = r_daily.json() or []
     habits_raw = r_habits.json() or []
+    # Precisazione 10 (v15.9.19): /sync/year carica TUTTI i log dell'anno solare richiesto
+    # (non il vecchio lookback a 30 giorni di GET /habits), allineato a GET /habit-log?dal=..&al=..
+    habits_full_year = []
+    for h in habits_raw:
+        r_hlogs = client.get(
+            f"/habit-log?habit_id={h['id']}&dal={start_str}&al={end_str}",
+            headers=headers,
+        )
+        assert r_hlogs.status_code == 200
+        h_copy = dict(h)
+        h_copy["logs"] = sorted(
+            r_hlogs.json() or [],
+            key=lambda l: (l["data_riferimento"], l["id"]),
+        )
+        habits_full_year.append(h_copy)
 
     bingo_sorted = sorted(
         bingo_raw,
@@ -89,8 +104,20 @@ def _assemble_legacy_6_get_year_payload(client: TestClient, headers: dict[str, s
         "events": events_raw if isinstance(events_raw, list) else events_raw.get("items", []),
         "tasks": tasks_raw if isinstance(tasks_raw, list) else tasks_raw.get("items", []),
         "daily_entries": daily_px,
-        "habits": habits_raw if isinstance(habits_raw, list) else [],
+        "habits": habits_full_year,
     }
+
+
+def _normalize_year_payload_for_compare(payload: dict) -> dict:
+    out = dict(payload)
+    out["habits"] = [
+        {
+            **h,
+            "logs": sorted(h.get("logs") or [], key=lambda l: (l["data_riferimento"], l["id"])),
+        }
+        for h in (payload.get("habits") or [])
+    ]
+    return out
 
 
 def _assert_all_rows_owned_by_user(payload: dict, expected_user_id: int) -> None:
@@ -148,7 +175,9 @@ def test_pg17_all_users_three_years_exact_parity_and_isolation() -> None:
             unified = unified_resp.json()
 
             _assert_all_rows_owned_by_user(unified, uid)
-            assert unified == legacy, f"Differenza di parità per {uname} sull'anno {yr}"
+            assert _normalize_year_payload_for_compare(unified) == _normalize_year_payload_for_compare(legacy), (
+                f"Differenza di parità per {uname} sull'anno {yr}"
+            )
 
 
 def test_pg17_seeded_cross_user_isolation_rome_90d_cutoff_and_constant_queries() -> None:
@@ -238,8 +267,10 @@ def test_pg17_seeded_cross_user_isolation_rome_90d_cutoff_and_constant_queries()
         assert all(d["tipo"] == "PX" for d in dana_2026["daily_entries"])
         assert any(d["testo"] == f"{_TAG}_4" for d in dana_2026["daily_entries"])
         for yr in (2025, 2026, 2027):
-            assert client.get(f"/sync/year?year={yr}", headers=h_dana).json() == _assemble_legacy_6_get_year_payload(
-                client, h_dana, yr
+            assert _normalize_year_payload_for_compare(
+                client.get(f"/sync/year?year={yr}", headers=h_dana).json()
+            ) == _normalize_year_payload_for_compare(
+                _assemble_legacy_6_get_year_payload(client, h_dana, yr)
             )
 
         # 3) Isolamento assoluto: `gaia` non vede NESSUN dato di `dana.darc`

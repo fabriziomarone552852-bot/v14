@@ -1,9 +1,11 @@
 // src/components/archive/shopping/useShoppingArchivePageLogic.ts
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useShoppingData } from '@/hooks/shopping/useShoppingData';
 import { useShoppingMutations } from '@/hooks/shopping/useShoppingMutations';
 import { useModal } from '@/hooks/useModals';
+import { useQueryLoadGuard } from '@/hooks/ui/useQueryLoadGuard';
+import { shoppingQueryKeys } from '@/api/shoppingApi';
 import { useArchiveHeader } from '@/context/ArchiveHeaderContext';
 import { useIsMobile } from '@/mobile/hooks/useIsMobile';
 import { makeEmptyForm, type ListFormState } from '@/components/shared/shopping/ShoppingListModal';
@@ -56,10 +58,44 @@ export const useShoppingArchivePageLogic = () => {
     listsLoading,
     productsLoading,
     isError: shoppingError,
+    isPrimaryPaused = false,
+    isPrimaryFetching = false,
+    productsError = false,
+    productsPaused = false,
+    productsFetching = false,
+    refetchArchivePrimary,
   } = useShoppingData();
 
-  const isOverallLoading = groupsLoading || listsLoading;
-  const isError = Boolean(shoppingError);
+  const handleRefetchShopping = useCallback(async () => {
+    if (refetchArchivePrimary) {
+      await refetchArchivePrimary();
+    } else {
+      await queryClient.refetchQueries({ queryKey: shoppingQueryKeys.all });
+    }
+  }, [refetchArchivePrimary, queryClient]);
+
+  const isProductsTab = activeTab === 'prodotti';
+  const archiveLoadGuard = useQueryLoadGuard({
+    enabled: activeTab !== 'prezzi',
+    queryKey: isProductsTab ? shoppingQueryKeys.products() : shoppingQueryKeys.lists(),
+    isPending: isProductsTab ? productsLoading && products.length === 0 : (groupsLoading || listsLoading) && groups.length === 0 && lists.length === 0,
+    isFetching: isProductsTab ? productsFetching : isPrimaryFetching,
+    isPlaceholderData: false,
+    isError: isProductsTab ? Boolean(productsError || shoppingError) : Boolean(shoppingError),
+    isPaused: isProductsTab ? Boolean(productsPaused || isPrimaryPaused) : Boolean(isPrimaryPaused),
+    refetch: handleRefetchShopping,
+    exactCancel: false,
+    messages: {
+      error: 'Errore nel caricamento dell\'Archivio Spesa.',
+      paused: 'Connessione in attesa. Tocca Riprova per caricare l\'Archivio Spesa.',
+      timeout: 'Il caricamento dell\'Archivio Spesa sta impiegando più del previsto.',
+    },
+  });
+
+  const isOverallLoading = !archiveLoadGuard.hasLoadIssue && (groupsLoading || listsLoading);
+  const isError = archiveLoadGuard.hasLoadIssue;
+  const loadIssueMessage = archiveLoadGuard.loadIssueMessage;
+  const retryArchive = archiveLoadGuard.retry;
 
   // Modali Creazione
   const groupCreateModal = useModal<null>();
@@ -180,9 +216,11 @@ export const useShoppingArchivePageLogic = () => {
     brands,
     suppliers,
     config,
-    productsLoading,
+    productsLoading: !archiveLoadGuard.hasLoadIssue && productsLoading,
     isOverallLoading,
     isError,
+    loadIssueMessage,
+    retryArchive,
     activeFiltersCount,
     primaryAddLabel,
     groupCreateModal,

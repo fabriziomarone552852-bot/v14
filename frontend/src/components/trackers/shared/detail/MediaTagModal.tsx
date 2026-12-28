@@ -1,16 +1,19 @@
 // frontend/src/components/trackers/shared/detail/MediaTagModal.tsx
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Hash, Search, X } from 'lucide-react';
+import { Hash, Loader2, Search, X } from 'lucide-react';
 import type { TrackerReviewTagItem } from '@/types/trackers';
 import type {
   MediaTagModalUiSnapshot,
   PersonCreditFilterTab,
 } from '@/context/TrackerModalStackContext';
+import { movieKeys } from '@/hooks/queries/movieKeys';
 import { useTagGroupedReviews } from '@/hooks/queries/useMovieQueries';
 import { useFilteredTagReviewsPayload } from '@/hooks/trackers/useMediaTagGroupedReviews';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
+import { useQueryLoadGuard } from '@/hooks/ui/useQueryLoadGuard';
 import { useBackHandler } from '@/utils/backButtonManager';
+import { QueryLoadIssueBanner } from '@/components/shared/feedback/QueryLoadIssueBanner';
 import { MediaTagSection } from './MediaTagSection';
 
 export interface MediaTagModalProps {
@@ -51,7 +54,23 @@ const MediaTagModalContent: React.FC<MediaTagModalContentProps> = ({
   const hasRestoredScrollRef = useRef(false);
   const { handleScroll, scrollbarClass } = useFadeScrollbar(800);
 
-  const { data: tagPayload, isLoading: isTagLoading } = useTagGroupedReviews(tag.id, true);
+  const tagQuery = useTagGroupedReviews(tag.id, true);
+  const { data: tagPayload } = tagQuery;
+  const tagLoadGuard = useQueryLoadGuard({
+    enabled: tag.id > 0,
+    queryKey: movieKeys.tagReviews(tag.id),
+    isPending: tagQuery.isPending,
+    isFetching: tagQuery.isFetching,
+    isPlaceholderData: false,
+    isError: tagQuery.isError && !tagPayload,
+    isPaused: tagQuery.fetchStatus === 'paused',
+    refetch: tagQuery.refetch,
+    messages: {
+      error: `Impossibile caricare le recensioni per #${tag.category_name}.`,
+      paused: 'Connessione in attesa. Tocca Riprova per caricare le recensioni.',
+      timeout: 'Il caricamento delle recensioni sta impiegando più del previsto.',
+    },
+  });
 
   const { movieGroups, seriesGroups, totalReviewsCount } = useFilteredTagReviewsPayload(
     tagPayload,
@@ -112,9 +131,11 @@ const MediaTagModalContent: React.FC<MediaTagModalContentProps> = ({
                   #{tag.category_name}
                 </h2>
                 <p className="text-xs text-slate-300 mt-0.5 font-medium">
-                  {totalTitlesCount} {totalTitlesCount === 1 ? 'titolo' : 'titoli'} ·{' '}
-                  {totalReviewsCount}{' '}
-                  {totalReviewsCount === 1 ? 'recensione' : 'recensioni'}
+                  {tagLoadGuard.isLoading
+                    ? 'Caricamento recensioni...'
+                    : tagLoadGuard.hasLoadIssue
+                      ? 'Dati non disponibili'
+                      : `${totalTitlesCount} ${totalTitlesCount === 1 ? 'titolo' : 'titoli'} · ${totalReviewsCount} ${totalReviewsCount === 1 ? 'recensione' : 'recensioni'}`}
                 </p>
               </div>
             </div>
@@ -195,9 +216,18 @@ const MediaTagModalContent: React.FC<MediaTagModalContentProps> = ({
             onScroll={handleScroll}
             className={`flex-1 min-h-0 overflow-y-auto p-4 space-y-5 bg-gray-50/40 ${scrollbarClass}`}
           >
-            {isTagLoading ? (
-              <div className="py-12 flex items-center justify-center text-sm text-gray-400 font-medium">
-                Caricamento recensioni...
+            {tagLoadGuard.isLoading ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-2 text-sm text-gray-400 font-medium">
+                <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
+                <span>Caricamento recensioni...</span>
+              </div>
+            ) : tagLoadGuard.hasLoadIssue ? (
+              <div className="py-6">
+                <QueryLoadIssueBanner
+                  message={tagLoadGuard.loadIssueMessage ?? 'Impossibile caricare le recensioni.'}
+                  onRetry={() => void tagLoadGuard.retry()}
+                  isRetrying={tagQuery.isFetching}
+                />
               </div>
             ) : !hasAnyGroup ? (
               <div className="py-12 flex flex-col items-center justify-center text-center gap-3">

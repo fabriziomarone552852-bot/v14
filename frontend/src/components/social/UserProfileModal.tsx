@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/apiService';
 import { CloseIcon, LoadingIcon } from '@/components/shared/utils/Icons';
-import type { FriendStatusResponse } from '@/types/social';
+import type { FriendshipResponse, FriendStatusResponse } from '@/types/social';
+import { applyAcceptedFriendshipToCache, SOCIAL_QUERY_KEYS } from '@/hooks/useSocial';
 import { resolveImageUrl } from '@/utils/imageUtils';
 import { extractErrorMessage } from '@/utils/errorUtils';
 import { useBackHandler } from '@/utils/backButtonManager';
@@ -45,15 +46,20 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ userStatus, 
         await api.delete(`/social/friends/${user.id}`);
         setStatus('none');
       } else if (status === 'pending_received') {
-        // Accetta amicizia
-        await api.post(`/social/friends/accept/${user.id}`);
+        // Accetta amicizia: aggiorna subito la lista amici (Precisazione 13)
+        const accepted = await api.post<FriendshipResponse>(`/social/friends/accept/${user.id}`);
         setStatus('accepted');
+        applyAcceptedFriendshipToCache(queryClient, user.id, accepted ?? null);
+        return;
       } else if (status === 'pending_sent') {
         // Annulla richiesta inviata
         await api.delete(`/social/friends/${user.id}`);
         setStatus('none');
       }
-      queryClient.invalidateQueries({ queryKey: ['social'] });
+      void queryClient.invalidateQueries({
+        queryKey: SOCIAL_QUERY_KEYS.all,
+        refetchType: 'active',
+      });
     } catch (e: unknown) {
       setError(extractErrorMessage(e, 'Errore durante l\'operazione'));
     } finally {

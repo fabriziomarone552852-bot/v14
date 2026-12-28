@@ -83,6 +83,25 @@ class HabitLogToggleResponse(StrictBaseModel):
     completed: bool
 
 
+class HabitLogStatsSummary(StrictBaseModel):
+    """Metriche aggregate sull'intero storico dell'abitudine (mai limitate alla singola pagina)."""
+
+    total_logs: int = 0
+    completed_days: int = 0
+    current_streak: int = 0
+    longest_streak: int = 0
+
+
+class HabitLogPageResponse(StrictBaseModel):
+    """Risposta paginata a cursore per `GET /habit-log/page` (`PERF-006`)."""
+
+    items: List[HabitLogResponse] = Field(default_factory=list)
+    next_cursor: Optional[str] = None
+    has_more: bool = False
+    total_count: int = 0
+    stats: HabitLogStatsSummary = Field(default_factory=HabitLogStatsSummary)
+
+
 class HabitBase(StrictBaseModel):
     """Base schema for habits."""
 

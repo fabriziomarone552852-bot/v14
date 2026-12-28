@@ -1,6 +1,7 @@
 // src/components/day/HabitDetailModal.tsx
 import React from 'react';
 import BaseModal from '@/components/shared/dialog/BaseModal';
+import { HabitLogsHistoryPanel } from '@/components/day/HabitLogsHistoryPanel';
 import { useHabitLogs } from '@/hooks/useHabitLogs';
 import { useConfirm } from '@/context/ConfirmContext';
 
@@ -35,7 +36,7 @@ const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   isAttiva = true, onSuspendClick, onResumeClick
 }) => {
   const { confirm } = useConfirm();
-  const { groupedLogs, isLoading } = useHabitLogs(isOpen ? selectedHabit?.id : undefined, selectedHabit?.periods);
+  const habitLogs = useHabitLogs(isOpen ? selectedHabit?.id : undefined, selectedHabit?.periods);
 
   if (!isOpen || !selectedHabit) return null;
 
@@ -55,41 +56,21 @@ const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   };
 
   const SidePanel = (
-    <div className="bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col h-full">
-      <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 shrink-0">
-        <h4 className="text-sm font-extrabold text-gray-800 uppercase tracking-wider flex items-center gap-2">Registro Storico</h4>
-      </div>
-      <div className="flex-1 overflow-y-auto custom-scrollbar py-2 px-3 max-h-[70vh]">
-        {isLoading ? (
-          <div className="p-4 text-center text-sm text-gray-400">Caricamento storico...</div>
-        ) : groupedLogs.length === 0 ? (
-            <div className="p-4 text-center text-sm text-gray-400 italic">Nessun completamento registrato.</div>
-        ) : (
-          groupedLogs.map((monthGroup, idx) => (
-            <div key={idx} className="mb-4 last:mb-0">
-              <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 pl-1 sticky top-0 bg-white z-10 py-1">{monthGroup.month}</div>
-              <div className="space-y-1.5 border-l-2 border-gray-100 ml-2 pl-3">
-                {monthGroup.logs.map((log, logIdx) => {
-                  const completato = log.done >= log.target;
-                  return (
-                    <div key={logIdx} className="flex justify-between items-center bg-gray-50 hover:bg-gray-100 px-3 py-2 rounded-lg transition-colors group">
-                      <span className={`text-sm font-bold ${completato ? 'text-gray-700' : 'text-gray-400'}`}>{log.date}</span>
-                      <div className={`w-5 h-5 rounded-md flex items-center justify-center ${completato ? 'bg-green-100 text-green-600 border border-green-200' : 'bg-gray-200 text-gray-400'}`}>
-                        {completato ? (
-                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
-                        ) : (
-                          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" /></svg>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
+    <HabitLogsHistoryPanel
+      variant="habit"
+      groupedLogs={habitLogs.groupedLogs}
+      isLoading={habitLogs.isLoading}
+      isFetching={habitLogs.isFetching}
+      hasLoadIssue={habitLogs.hasLoadIssue}
+      loadIssueMessage={habitLogs.loadIssueMessage}
+      onRetry={() => void habitLogs.retryLogs()}
+      totalCount={habitLogs.totalCount}
+      loadedCount={habitLogs.loadedCount}
+      hasNextPage={habitLogs.hasNextPage}
+      isFetchingNextPage={habitLogs.isFetchingNextPage}
+      isFetchNextPageError={habitLogs.isFetchNextPageError}
+      onLoadMore={habitLogs.loadMore}
+    />
   );
 
   const HeaderTags = (

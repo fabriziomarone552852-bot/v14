@@ -126,6 +126,20 @@ export const useShoppingData = (): UseShoppingDataResult => {
     groupsQuery.isError ||
     configQuery.isError;
 
+  const isPrimaryPaused =
+    (listsQuery.isPending && listsQuery.fetchStatus === 'paused') ||
+    (groupsQuery.isPending && groupsQuery.fetchStatus === 'paused') ||
+    (configQuery.isPending && configQuery.fetchStatus === 'paused');
+
+  const isPrimaryFetching =
+    listsQuery.isFetching ||
+    groupsQuery.isFetching ||
+    configQuery.isFetching;
+
+  const productsError = productsQuery.isError;
+  const productsPaused = productsQuery.isPending && productsQuery.fetchStatus === 'paused';
+  const productsFetching = productsQuery.isFetching;
+
   const refreshLists = async () => {
     await queryClient.invalidateQueries({
       queryKey: shoppingQueryKeys.lists(),
@@ -165,6 +179,19 @@ export const useShoppingData = (): UseShoppingDataResult => {
     });
   };
 
+  const refreshProducts = async () => {
+    await productsQuery.refetch({ cancelRefetch: true });
+  };
+
+  const refetchArchivePrimary = async () => {
+    await Promise.all([
+      listsQuery.refetch({ cancelRefetch: true }),
+      groupsQuery.refetch({ cancelRefetch: true }),
+      configQuery.refetch({ cancelRefetch: true }),
+      productsQuery.refetch({ cancelRefetch: true }),
+    ]);
+  };
+
   return {
     lists,
     groups,
@@ -184,6 +211,11 @@ export const useShoppingData = (): UseShoppingDataResult => {
     configLoading: configQuery.isLoading,
     isInitialLoading,
     isError,
+    isPrimaryPaused,
+    isPrimaryFetching,
+    productsError,
+    productsPaused,
+    productsFetching,
     setActiveListId,
     refreshLists,
     refreshGroups,
@@ -191,5 +223,7 @@ export const useShoppingData = (): UseShoppingDataResult => {
     refreshSuppliers,
     refreshBrands,
     refreshConfig,
+    refreshProducts,
+    refetchArchivePrimary,
   };
 };

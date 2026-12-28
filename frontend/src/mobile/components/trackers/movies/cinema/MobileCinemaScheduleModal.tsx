@@ -3,6 +3,7 @@ import React from 'react';
 import { SelectModalDialog } from '@/components/shared/form/SelectModalDialog';
 import { useCinemaSchedule } from '@/hooks/queries/useCinemaQueries';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
+import { useQueryLoadGuard } from '@/hooks/ui/useQueryLoadGuard';
 import type { CinemaSummary } from '@/types/cinema';
 import type { MovieDetailTarget } from '@/types/movies';
 import { FilmIcon } from '@/components/shared/utils/Icons';
@@ -26,9 +27,10 @@ export const MobileCinemaScheduleModal: React.FC<MobileCinemaScheduleModalProps>
   cinema,
   onOpenMovieDetail,
 }) => {
+  const isQueryEnabled = isOpen && Boolean(cinema?.slug && cinema?.id);
   const {
     data: schedule,
-    isLoading,
+    isPending,
     isFetching,
     isError,
     fetchStatus,
@@ -37,10 +39,34 @@ export const MobileCinemaScheduleModal: React.FC<MobileCinemaScheduleModalProps>
     provinceSlug,
     cinema?.slug || '',
     cinema?.id || '',
-    isOpen && Boolean(cinema?.slug && cinema?.id)
+    isQueryEnabled
   );
+  const scheduleGuard = useQueryLoadGuard({
+    enabled: isQueryEnabled,
+    queryKey: [
+      'trackers',
+      'movies',
+      'cinema',
+      'schedule',
+      provinceSlug,
+      cinema?.slug || '',
+      cinema?.id || '',
+    ],
+    isPending,
+    isFetching,
+    isPlaceholderData: false,
+    isError: isError && !schedule,
+    isPaused: fetchStatus === 'paused',
+    refetch,
+    messages: {
+      error: 'Impossibile recuperare la programmazione odierna del cinema.',
+      paused: 'Connessione in attesa. Tocca Riprova per caricare la programmazione.',
+      timeout: 'Il caricamento della programmazione sta impiegando più del previsto.',
+    },
+  });
   const { handleScroll, scrollbarClass } = useFadeScrollbar();
-  const isUnavailable = !isLoading && !schedule && (isError || fetchStatus === 'paused');
+  const isLoading = scheduleGuard.isLoading;
+  const isUnavailable = !schedule && scheduleGuard.hasLoadIssue;
 
   if (!cinema) return null;
 
@@ -115,7 +141,7 @@ export const MobileCinemaScheduleModal: React.FC<MobileCinemaScheduleModalProps>
           <StaleDataNotice
             message="Programmazione di oggi dall'ultimo aggiornamento valido"
             cachedAt={schedule.cached_at}
-            onRetry={() => void refetch()}
+            onRetry={() => void scheduleGuard.retry()}
             isRetrying={isFetching}
             compact
           />
@@ -133,8 +159,11 @@ export const MobileCinemaScheduleModal: React.FC<MobileCinemaScheduleModalProps>
           ) : isUnavailable ? (
             <ExternalServiceUnavailableState
               title="Orari di oggi non disponibili"
-              subtitle="Impossibile recuperare la programmazione odierna del cinema."
-              onRetry={() => void refetch()}
+              subtitle={
+                scheduleGuard.loadIssueMessage ??
+                'Impossibile recuperare la programmazione odierna del cinema.'
+              }
+              onRetry={() => void scheduleGuard.retry()}
               isRetrying={isFetching}
               compact
             />

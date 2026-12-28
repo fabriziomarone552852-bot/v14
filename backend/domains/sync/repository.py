@@ -15,7 +15,6 @@ from backend.domains.events.models import Event
 from backend.domains.events.recurrence import expand_events_for_range
 from backend.domains.events.service import populate_category_name as populate_event_category_name
 from backend.domains.habits.models import Habit, HabitLog, HabitPeriod
-from backend.domains.habits import habits_repository as habits_repo
 from backend.domains.planning.models import DailyEntry
 from backend.domains.planning import repository as planning_repo
 from backend.domains.shopping.models import ShoppingList, ShoppingListItem
@@ -321,6 +320,34 @@ def build_month_review_bundle(
     )
 
 
+def get_habits_for_range(
+    db: Session,
+    user_id: int,
+    start_date: date,
+    end_date: date,
+) -> list[Habit]:
+    """
+    Carica tutte le abitudini dell'utente con i periodi e TUTTI i log nell'intervallo
+    `[start_date, end_date]` (es. intero anno solare per la Vista/Review Anno, evitando
+    troncamenti agli ultimi 30 giorni — Precisazione 10).
+    """
+    return (
+        db.query(Habit)
+        .options(
+            selectinload(Habit.periods),
+            selectinload(
+                Habit.logs.and_(
+                    HabitLog.data_riferimento >= start_date,
+                    HabitLog.data_riferimento <= end_date,
+                )
+            ),
+        )
+        .filter(Habit.user_id == user_id)
+        .order_by(Habit.id.desc())
+        .all()
+    )
+
+
 def build_year_bundle(db: Session, user_id: int, year: int) -> YearSyncBundle:
     start_date = date(year, 1, 1)
     end_date = date(year, 12, 31)
@@ -338,11 +365,7 @@ def build_year_bundle(db: Session, user_id: int, year: int) -> YearSyncBundle:
         end_date=end_date,
         tipo="PX",
     )
-    habits = habits_repo.list_habits(
-        db,
-        user_id,
-        _settings.default_habit_log_lookback_days,
-    )
+    habits = get_habits_for_range(db, user_id, start_date, end_date)
     return YearSyncBundle(
         entries=entries,
         bingo=bingo_items,

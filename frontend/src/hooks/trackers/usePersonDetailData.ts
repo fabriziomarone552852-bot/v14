@@ -7,9 +7,10 @@ import type {
 } from '@/types/people';
 import type { Movie } from '@/types/movies';
 import type { SeriesSummary } from '@/types/trackers';
-import { usePersonDetail } from '@/hooks/queries/usePeopleQueries';
+import { peopleKeys, usePersonDetail } from '@/hooks/queries/usePeopleQueries';
 import { useMyMovies } from '@/hooks/queries/useMovieQueries';
 import { useSeriesSummary } from '@/hooks/queries/useTrackersQueries';
+import { useQueryLoadGuard } from '@/hooks/ui/useQueryLoadGuard';
 
 export const formatPersonBirthDate = (isoDate?: string | null): string | null => {
   if (!isoDate) return null;
@@ -25,7 +26,11 @@ export const formatPersonBirthDate = (isoDate?: string | null): string | null =>
 export interface UsePersonDetailDataResult {
   detail: PersonDetailResponse | null | undefined;
   isLoading: boolean;
+  isFetching: boolean;
   isError: boolean;
+  hasLoadIssue: boolean;
+  loadIssueMessage: string | null;
+  retryDetail: () => Promise<void>;
   creditSearch: string;
   setCreditSearch: (value: string) => void;
   movieCredits: PersonCreditMovieItem[];
@@ -49,7 +54,23 @@ export function usePersonDetailData(
 ): UsePersonDetailDataResult {
   const [creditSearch, setCreditSearch] = useState(initialSearch);
 
-  const { data: detail, isLoading, isError } = usePersonDetail(person.id, true);
+  const detailQuery = usePersonDetail(person.id, true);
+  const { data: detail } = detailQuery;
+  const loadGuard = useQueryLoadGuard({
+    enabled: typeof person.id === 'number' && person.id > 0,
+    queryKey: peopleKeys.detail(person.id),
+    isPending: detailQuery.isPending,
+    isFetching: detailQuery.isFetching,
+    isPlaceholderData: false,
+    isError: detailQuery.isError && !detail,
+    isPaused: detailQuery.fetchStatus === 'paused',
+    refetch: detailQuery.refetch,
+    messages: {
+      error: 'Impossibile caricare i dettagli della persona da TMDB.',
+      paused: 'Connessione in attesa. Tocca Riprova per caricare la filmografia.',
+      timeout: 'Il caricamento della filmografia sta impiegando più del previsto.',
+    },
+  });
   const { data: myMovies = [] } = useMyMovies();
   const { data: mySeries = [] } = useSeriesSummary();
 
@@ -96,8 +117,12 @@ export function usePersonDetailData(
 
   return {
     detail,
-    isLoading,
-    isError,
+    isLoading: loadGuard.isLoading,
+    isFetching: detailQuery.isFetching,
+    isError: detailQuery.isError,
+    hasLoadIssue: loadGuard.hasLoadIssue,
+    loadIssueMessage: loadGuard.loadIssueMessage,
+    retryDetail: loadGuard.retry,
     creditSearch,
     setCreditSearch,
     movieCredits,

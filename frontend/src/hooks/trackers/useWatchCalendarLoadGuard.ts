@@ -1,15 +1,26 @@
-import { useCallback, useEffect, useState } from 'react';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import {
-  onlineManager,
-  useQueryClient,
-  type QueryClient,
-  type QueryKey,
-} from '@tanstack/react-query';
+  DEFAULT_QUERY_IDLE_STALL_MS,
+  DEFAULT_QUERY_SLOW_TIMEOUT_MS,
+  computeQueryLoadGuardState,
+  executeQueryRetry,
+  getQueryLoadIssueMessage,
+  useQueryLoadGuard,
+  type QueryLoadGuardComputed,
+  type QueryLoadIssueMessages,
+  type QueryLoadIssueReason,
+} from '@/hooks/ui/useQueryLoadGuard';
 
-export type WatchCalendarLoadIssueReason = 'error' | 'paused' | 'timeout';
+export type WatchCalendarLoadIssueReason = QueryLoadIssueReason;
 
-export const DEFAULT_WATCH_CALENDAR_SLOW_TIMEOUT_MS = 7000;
-export const DEFAULT_WATCH_CALENDAR_IDLE_STALL_MS = 1500;
+export const DEFAULT_WATCH_CALENDAR_SLOW_TIMEOUT_MS = DEFAULT_QUERY_SLOW_TIMEOUT_MS;
+export const DEFAULT_WATCH_CALENDAR_IDLE_STALL_MS = DEFAULT_QUERY_IDLE_STALL_MS;
+
+const WATCH_CALENDAR_MESSAGES: QueryLoadIssueMessages = {
+  error: 'Impossibile caricare le visioni del mese.',
+  paused: 'Connessione in attesa. Tocca Riprova per caricare il mese.',
+  timeout: 'Il caricamento del mese sta impiegando più del previsto.',
+};
 
 export interface WatchCalendarLoadGuardInput {
   enabled: boolean;
@@ -33,12 +44,7 @@ export interface UseWatchCalendarLoadGuardParams {
   idleStallTimeoutMs?: number;
 }
 
-export interface WatchCalendarLoadGuardComputed {
-  isLoading: boolean;
-  hasLoadIssue: boolean;
-  loadIssueReason: WatchCalendarLoadIssueReason | null;
-  loadIssueMessage: string | null;
-}
+export type WatchCalendarLoadGuardComputed = QueryLoadGuardComputed;
 
 export interface WatchCalendarLoadGuardState extends WatchCalendarLoadGuardComputed {
   retryMonth: () => Promise<void>;
@@ -47,46 +53,16 @@ export interface WatchCalendarLoadGuardState extends WatchCalendarLoadGuardCompu
 export function getWatchCalendarLoadIssueMessage(
   reason: WatchCalendarLoadIssueReason | null
 ): string | null {
-  if (reason === 'error') {
-    return 'Impossibile caricare le visioni del mese.';
-  }
-  if (reason === 'paused') {
-    return 'Connessione in attesa. Tocca Riprova per caricare il mese.';
-  }
-  if (reason === 'timeout') {
-    return 'Il caricamento del mese sta impiegando più del previsto.';
-  }
-  return null;
+  return getQueryLoadIssueMessage(reason, WATCH_CALENDAR_MESSAGES);
 }
 
-export function computeWatchCalendarLoadGuardState({
-  enabled,
-  isPending,
-  isPlaceholderData,
-  isError,
-  isPaused,
-  isTimedOut,
-}: WatchCalendarLoadGuardInput): WatchCalendarLoadGuardComputed {
-  const isWaitingForMonth = enabled && (isPending || isPlaceholderData);
-
-  let loadIssueReason: WatchCalendarLoadIssueReason | null = null;
-  if (enabled) {
-    if (isError) {
-      loadIssueReason = 'error';
-    } else if (isPaused && (isPending || isPlaceholderData)) {
-      loadIssueReason = 'paused';
-    } else if (isTimedOut && isWaitingForMonth) {
-      loadIssueReason = 'timeout';
-    }
-  }
-
-  const hasLoadIssue = loadIssueReason !== null;
-  return {
-    isLoading: isWaitingForMonth && !hasLoadIssue,
-    hasLoadIssue,
-    loadIssueReason,
-    loadIssueMessage: getWatchCalendarLoadIssueMessage(loadIssueReason),
-  };
+export function computeWatchCalendarLoadGuardState(
+  input: WatchCalendarLoadGuardInput
+): WatchCalendarLoadGuardComputed {
+  return computeQueryLoadGuardState({
+    ...input,
+    messages: WATCH_CALENDAR_MESSAGES,
+  });
 }
 
 export async function executeWatchCalendarRetry(
@@ -94,19 +70,12 @@ export async function executeWatchCalendarRetry(
   queryKey: QueryKey,
   refetch: (options?: { cancelRefetch?: boolean }) => Promise<unknown>
 ): Promise<void> {
-  if (typeof navigator === 'undefined' || navigator.onLine !== false) {
-    onlineManager.setOnline(true);
-  }
-  await queryClient.cancelQueries({ queryKey, exact: true });
-  await refetch({ cancelRefetch: true });
+  await executeQueryRetry(queryClient, queryKey, refetch, true);
 }
 
 /**
- * Garantisce che l'indicatore `"Caricamento..."` dei Calendari Visioni (Film e Serie TV,
- * Mobile e Desktop) NON possa mai restare bloccato all'infinito:
- * - se la query fallisce (`isError`), entra in pausa (`fetchStatus === 'paused'`),
- *   non parte (`fetchStatus === 'idle'` mentre è `pending`) oppure supera `slowTimeoutMs`,
- *   spegne `"Caricamento..."` ed espone messaggio + azione `retryMonth()` (`"Riprova"`).
+ * Wrapper specializzato su `useQueryLoadGuard` per i Calendari Visioni (Film e Serie TV,
+ * Mobile e Desktop) e compatibilità con i caller esistenti.
  */
 export function useWatchCalendarLoadGuard({
   enabled,
@@ -120,56 +89,22 @@ export function useWatchCalendarLoadGuard({
   slowTimeoutMs = DEFAULT_WATCH_CALENDAR_SLOW_TIMEOUT_MS,
   idleStallTimeoutMs = DEFAULT_WATCH_CALENDAR_IDLE_STALL_MS,
 }: UseWatchCalendarLoadGuardParams): WatchCalendarLoadGuardState {
-  const queryClient = useQueryClient();
-  const [retryAttempt, setRetryAttempt] = useState<number>(0);
-  const [timedOutToken, setTimedOutToken] = useState<string | null>(null);
-
-  const keyHash = JSON.stringify(queryKey);
-  const activeAttemptToken = `${keyHash}#${retryAttempt}`;
-  const isWaitingForMonth = enabled && (isPending || isPlaceholderData);
-  const isTimedOut = isWaitingForMonth && timedOutToken === activeAttemptToken;
-
-  useEffect(() => {
-    if (!isWaitingForMonth || isError || isPaused || timedOutToken === activeAttemptToken) {
-      return;
-    }
-
-    const delayMs = isFetching ? slowTimeoutMs : Math.min(idleStallTimeoutMs, slowTimeoutMs);
-    const timerId = setTimeout(() => {
-      setTimedOutToken(activeAttemptToken);
-    }, delayMs);
-
-    return () => {
-      clearTimeout(timerId);
-    };
-  }, [
-    isWaitingForMonth,
-    isError,
-    isPaused,
-    isFetching,
-    slowTimeoutMs,
-    idleStallTimeoutMs,
-    activeAttemptToken,
-    timedOutToken,
-  ]);
-
-  const computed = computeWatchCalendarLoadGuardState({
+  const { retry, ...computed } = useQueryLoadGuard({
     enabled,
+    queryKey,
     isPending,
+    isFetching,
     isPlaceholderData,
     isError,
     isPaused,
-    isTimedOut,
+    refetch,
+    slowTimeoutMs,
+    idleStallTimeoutMs,
+    messages: WATCH_CALENDAR_MESSAGES,
   });
-
-  const retryMonth = useCallback(async () => {
-    setRetryAttempt((prev) => prev + 1);
-    setTimedOutToken(null);
-    await executeWatchCalendarRetry(queryClient, queryKey, refetch);
-  }, [queryClient, queryKey, refetch]);
 
   return {
     ...computed,
-    retryMonth,
+    retryMonth: retry,
   };
 }
