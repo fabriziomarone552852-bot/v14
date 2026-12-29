@@ -19,6 +19,7 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 | **TRACKERS-051** | Possesso & Collocazione Media (Film & Libri: Piattaforma/PC/Supporto, Organizer Librerie & Scaffali, Prestiti) | `v15.x / Media` | `trackers` / media | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
 | **TRACKERS-053** | Pagina Profilo Media per Utente (Film, Serie TV, Tracker Futuri, Liste, Preferiti & Copertine Personalizzate) | `v15.x / Media` | `trackers` / social | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media-Alta** |
 | **FEAT-001** | Liste Spesa: Preferite & Pinnate (`pin_status` desktop & mobile) | `v15.x` | `shopping` / lists | 🟢 Completato | 🔴 Da Implementare | 🟡 **Media-Alta** |
+| **QUOTE-NOTIF-001** | Notifica giornaliera con la Citazione del Giorno (al mattino o ad orario personalizzabile dall'utente) | `v15.x` | `quotes` / notifications | 🔴 Da Strutturare | 🔴 Da Implementare | 🟡 **Media** |
 | **CAL-002** | Filtro Categorie Eventi nel Calendario Homepage (Menu Ingranaggio ⚙️) | `v15.x / v16` | `calendar` / UI | 🔴 Da Iniziare | 🔴 Da Iniziare | 🟡 **Media-Alta** |
 | **STUDY-001** | Sezione Studio: Esami, Libri/Sbobine con Ritmo Pagine/Ora, Spaced Repetitions & Studio Libero | **`v16.0`** | `study` / planner | 🔴 Da Strutturare | 🔴 Da Implementare | 🔴 **Massima (Passo Fondamentale)** |
 | **FEAT-011** | Sezione Lavoro: Turni di Lavoro (es. 8h, 12h, reperibilità 24h) su Calendario & Task Lavoro | **`v16.0`** | `work` / shifts | 🔴 Da Definire | 🔴 Da Definire | 🔴 **Massima (Passo Fondamentale)** |
@@ -27,6 +28,9 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 | **FIN-001** | Sezione Finanze: Gestione Finanziaria & Collegamento Bancario (Import Movimenti Conto) | `Futura` | `finance` / banking | 🔴 Da Analizzare | 🔴 Da Strutturare | 🟡 **Media-Alta** |
 | **FEAT-003** | Dashboard Analytics & Storico Prezzi Spesa | `Futura` | `analytics` / shopping | 🟢 Completato | 🔴 Da Implementare | 🟢 **Bassa** |
 | **AI-001** | Studio & Integrazione Intelligenza Artificiale (Voice, Breakdown, Briefing) | `Futura` | `ai` / assistant | 🔴 Da Analizzare | 🔴 Da Analizzare | 🟡 **Media-Alta (Ricerca)** |
+| **AI-002** | Consigli Personalizzati Trackers (Film, Serie TV, Libri): Fase 1 senza AI da generi/persone/voti/statistiche + "Non mi interessa"; Fase 2 facoltativa con AI verificata su catalogo reale | `Futura (post Libri & Serie TV)` | `trackers` / ai | 🔴 Da Progettare | 🔴 Da Progettare | 🟡 **Media-Alta** |
+| **AI-003** | Finanze con Assistente AI (prerequisito Spese/Entrate + Spesa senza doppi conteggi, calcoli dal codice, AI solo spiegazioni/suggerimenti, privacy anche in Admin) | `Futura (post Libri & Serie TV)` | `finance` / ai | 🔴 Da Progettare | 🔴 Da Progettare | 🟢 **Bassa (Idea)** |
+| **GAME-001** | Compagno Virtuale (tipo Tamagotchi, senza AI): cresce con attività, routine e abitudini; non muore/non punisce, limite giornaliero anti-ripetizioni, disattivabile, grafica originale | `Futura (post Libri & Serie TV)` | `gamification` / habits | 🔴 Da Progettare | 🔴 Da Progettare | 🟢 **Bassa (Idea)** |
 | **HOME-001** | Widget Homepage con Oroscopo & Modale "Oggi in pillole" (Backend & UI pronti nel cassetto) | `In Pausa` | `home` / UI | 🟢 Pronto (in pausa) | 🟡 In Pausa (nel cassetto) | 🟢 **Bassa** |
 
 *Legenda Stati:*
@@ -217,9 +221,22 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 
 > 🗄️ **Sincronizzazione Citazioni & Archivio Citazioni Personali Completato (`FEAT-010`)**: La sincronizzazione centralizzata della citazione del giorno (`user_quotes` + `daily_quote_selections`, mazzo unito `quotes.csv` + frasi personali per utente) e il modulo Archivio **Citazioni & Autori** (`/quotes` Desktop & Mobile con slider Citazioni/Autori, tabella conteggi per autore e ricerca filtrata) sono stati completati e archiviati in [`docs/BACKLOG_ARCHIVE.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/docs/BACKLOG_ARCHIVE.md).
 
+### [QUOTE-NOTIF-001] Notifica Giornaliera con la Citazione del Giorno *(Target: v15.x)*
+- **Descrizione**: Invio automatico di una notifica giornaliera contenente la citazione del giorno dell'utente (la stessa mostrata in Home, rispettando l'eventuale mazzo personale + `quotes.csv`):
+  1. **Orario Personalizzabile**: abilitazione opzionale dalle Impostazioni con scelta dell'orario preferito (es. al mattino o in qualsiasi altro momento della giornata, valutato nel fuso `Europe/Rome`).
+  2. **Integrazione Scheduler & Push**: riutilizzo del loop scheduler su Proxmox (con deduplicazione giornaliera anti-doppioni) per recapitare la notifica push su Android e/o in-app.
+- **Stato**: 🔴 Da Strutturare / Da Implementare *(Priorità: Media)*.
+
 ---
 
 ## 🤖 7. Ricerca, Studio di Fattibilità & Integrazione AI (Intelligenza Artificiale)
+
+> 🛡️ **Regole Comuni Obbligatorie per Ogni Funzione AI (Valide per `AI-001`, `AI-002`, `AI-003` e future)**:
+> - **Spenta di default** con **consenso esplicito per singolo utente**.
+> - **Invio dei soli dati minimi** necessari alla richiesta; **mai inviare dati di altri utenti**.
+> - **Limite di costo** configurabile e **chiave API solo in `.env`** (mai in Git né nelle immagini Docker).
+> - **Degradazione completa**: l'app deve continuare a funzionare integralmente anche senza AI attiva.
+> - **Valutazione preliminare obbligatoria**: prima di sviluppare qualsiasi funzione AI, eseguire un confronto documentato tra **servizio esterno** e **modello locale** su **costi, privacy e risorse del server**.
 
 ### [AI-001] Assistente Intelligente, Voice-to-Action & Automazioni LLM
 - **Descrizione**: Studio di fattibilità, analisi architetturale e prototipazione per integrare modelli LLM, Speech-to-Text e Structured Outputs all'interno di Vita per trasformare l'app in un assistente proattivo e contestuale.
@@ -230,6 +247,19 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
   3. **AI Task Breakdown**: Scomposizione automatica di un macro-obiettivo in sotto-task sequenziali con scadenze suggerite.
   4. **Correlazioni Benessere (Mood & Habits)**: Analisi periodica che incrocia l'umore (*Mood Entries*) con le abitudini completate per individuare pattern positivi o fattori di stress.
 - **Stato**: 🔴 Da Analizzare / Prototipare *(Priorità: Media-Alta)*.
+
+### [AI-002] Consigli Personalizzati (Film, Serie TV, Libri) *(Non pianificata prima di Libri `v15.10.0` e pulizia Serie TV `TRACKERS-065`)*
+- **Descrizione**: Sistema di raccomandazioni personalizzate per Film, Serie TV e Libri strutturato in due fasi progressive:
+  1. **Fase 1 (senza AI)**: calcolo di un punteggio deterministico basato su generi, persone (registi, attori, autori), voti e statistiche dell'utente; esclude automaticamente i titoli già visti/letti o scartati; mostra in chiaro il **motivo del consiglio** e include il pulsante **"Non mi interessa"**.
+  2. **Fase 2 (facoltativa, con AI)**: richieste libere in linguaggio naturale e spiegazioni discorsive (nel rispetto delle *Regole Comuni AI*). Tutti i titoli proposti dall'AI vanno **sempre verificati sul catalogo reale** (TMDB / catalogo libri) prima di essere mostrati all'utente.
+- **Stato**: 🔴 Da Progettare *(Non pianificata prima di Libri `v15.10.0` e pulizia Serie TV `TRACKERS-065`)*.
+
+### [AI-003] Finanze con Assistente AI *(Non pianificata prima di Libri `v15.10.0` e pulizia Serie TV `TRACKERS-065`)*
+- **Descrizione**: Assistente AI dedicato alla comprensione e pianificazione delle finanze personali (nel rispetto delle *Regole Comuni AI*):
+  1. **Prerequisito**: sezione **Spese/Entrate** (`FIN-001`) con categorie, spese ricorrenti e budget, collegata al modulo Spesa **senza doppi conteggi**.
+  2. **Ruolo rigoroso dell'AI**: tutti i **calcoli e le previsioni** sono sempre eseguiti dal codice deterministico; l'AI si limita a spiegare e suggerire, **senza inventare numeri** e **senza mai fornire consigli di investimento**.
+  3. **Privacy**: dati finanziari visibili **solo al proprietario** e **mascherati anche in Admin** (`***`).
+- **Stato**: 🔴 Da Progettare *(Non pianificata prima di Libri `v15.10.0` e pulizia Serie TV `TRACKERS-065`)*.
 
 ---
 
@@ -245,7 +275,8 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 - **Descrizione**: Nuovo macro-modulo per la gestione delle finanze personali e familiari, con sincronizzazione bancaria automatica:
   1. **Collegamento Bancario & Import Automatico Movimenti**: Integrazione con conto/carte (es. tramite API Open Banking / PSD2 come GoCardless/Nordigen, aggregatori o import automatico estratti) per acquisire automaticamente i movimenti in entrata e uscita sul conto.
   2. **Categorizzazione & Budget**: Classificazione delle transazioni per categoria (utenze, spesa, abbonamenti, trasporti, svago), budget mensili, entrate/uscite ricorrenti e saldo complessivo.
-  3. **Integrazione con Spesa & Analytics**: Possibile collegamento tra i movimenti bancari dei supermercati e i costi tracciati nel modulo Spesa (`FEAT-003`).
+  3. **Integrazione con Spesa & Analytics**: Collegamento tra i movimenti/spese dei supermercati e i costi tracciati nel modulo Spesa (`FEAT-003`) **senza doppi conteggi**.
+  4. **Assistente AI Finanze (`AI-003`)**: Spiegazioni e suggerimenti sopra i calcoli/previsioni del codice (senza inventare numeri, nessun consiglio di investimento, dati visibili solo al proprietario e mascherati anche in Admin).
 - **Stato**: 🔴 Da Analizzare & Strutturare *(Versione Futura — Priorità: Media-Alta)*.
 
 ---
@@ -256,6 +287,7 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 - [ ] **[ADMIN-MOBILE-001] Pannello Admin Mobile per Interventi Rapidi di Emergenza**: Mini-console SU ottimizzata per smartphone (attualmente coperta dal placeholder *In Sviluppo* su `/admin`) per eseguire interventi amministrativi urgenti senza PC (es. ripristino password/utenti, codici invito, stato sistema, avvisi broadcast o manutenzione rapida).
 - [ ] **[HOME-001] Riattivazione Oroscopo & Modale "Oggi in pillole" (Già sviluppati e messi nel cassetto)**: La striscia rotante Citazione ↔ Meteo è già attiva in Home Mobile (`MobileRotatingBriefingStrip`). Il parser Python self-hosted per l'oroscopo italiano (`backend/domains/horoscope/`), gli hook 0ms (`useHoroscope`, `useHoroscopePreference`), la card impostazioni (`MobileHoroscopeSettingsCard`) e il modale a tutt'altezza con barra inferiore a icone (`MobileDailyBriefingModal`) sono già codificati e conservati nel codebase per un eventuale utilizzo futuro.
 - [ ] **[SCAN-001] Scanner Fotocamera Universale (ISBN, Codici a Barre & QR Code)**: Utilizzo della fotocamera smartphone per leggere al volo **codici ISBN** (aggiunta rapida libri), **codici a barre EAN/UPC** (prodotti spesa e prezzi) e **QR Code** (apertura rapida link utili, condivisione liste/profili amici o importazione dati).
+- [ ] **[GAME-001] Compagno Virtuale (tipo Tamagotchi) *(Stato: Da Progettare — non pianificata prima di Libri `v15.10.0` e pulizia Serie TV `TRACKERS-065`)***: Compagno digitale con **grafica originale** che cresce con **attività, routine e abitudini completate**, **senza alcuna AI**. **Non muore e non punisce le pause**; prevede un **limite giornaliero** e protezioni anti-abuso contro completamenti ripetuti o finti, ed è completamente **disattivabile** dall'utente.
 - [ ] **Widget Android**: Widget per la schermata home dello smartphone per spuntare i task rapidi del giorno, la lista spesa e visualizzare la puntata in corso.
 
 ### 10.2 Agenda, Task & Pianificazione
