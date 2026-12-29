@@ -133,11 +133,32 @@ class AdminBookItalyReleaseDateUpdate(StrictBaseModel):
     italy_release_date: Optional[date] = None
 
 
-class AdminBookPurgeSourceContentRequest(StrictBaseModel):
-    """Rimuove o aggiorna trama/copertina attribuite a una singola fonte (`overview_source`/`cover_source`)."""
+class AdminBookPurgeSourceContentPreviewResponse(BaseModel):
+    """Anteprima in sola lettura di `purge-source-content` con il numero di libri/edizioni coinvolti."""
 
-    source: Literal["apple_books", "open_library", "manual"]
+    source: Literal["apple_books", "open_library"]
     action: Literal["clear", "update"] = "clear"
+    work_id: Optional[int] = None
+    target_overview: bool = True
+    target_cover: bool = True
+    works_overview_affected: int = 0
+    works_cover_affected: int = 0
+    editions_cover_affected: int = 0
+    distinct_works_affected: int = 0
+    preserves_user_custom_covers: bool = True
+    preserves_manual_entries: bool = True
+
+
+class AdminBookPurgeSourceContentRequest(StrictBaseModel):
+    """
+    Rimuove o aggiorna trama/copertina attribuite a una singola fonte esterna (`apple_books` | `open_library`).
+    Richiede conferma esplicita (`confirm=True`) dopo l'anteprima e NON tocca mai dati manuali
+    né copertine personalizzate scelte dagli utenti.
+    """
+
+    source: Literal["apple_books", "open_library"]
+    action: Literal["clear", "update"] = "clear"
+    confirm: bool = Field(..., description="Conferma esplicita obbligatoria dopo aver visto l'anteprima.")
     work_id: Optional[int] = Field(default=None, ge=1)
     target_overview: bool = True
     target_cover: bool = True
@@ -151,3 +172,4 @@ class AdminBookPurgeSourceContentResponse(BaseModel):
     works_overview_updated: int = 0
     works_cover_updated: int = 0
     editions_cover_updated: int = 0
+    distinct_works_updated: int = 0

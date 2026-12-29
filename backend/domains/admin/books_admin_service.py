@@ -4,7 +4,7 @@ Servizi Admin Libri (v15.10.0 Blocco 2B):
 - Approvazione / esclusione proposte
 - Elenco registro unioni/separazioni a cursore (MAI `reversal_snapshot` nelle risposte)
 - Modifica `italy_release_date` comune (solo Admin)
-- Rimozione o aggiornamento trama/copertina per una singola fonte (`overview_source` / `cover_source`).
+- Re-export anteprima/esecuzione `purge-source-content` da `books_admin_purge_service.py`.
 """
 from __future__ import annotations
 
@@ -18,23 +18,33 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.domains.admin.books_admin_merge_service import merge_book_works
+from backend.domains.admin.books_admin_purge_service import (
+    preview_purge_source_content,
+    purge_or_update_source_content,
+)
 from backend.domains.admin.books_admin_schemas import (
     AdminBookLedgerSummary,
     AdminBookMergeActionResponse,
     AdminBookMergeLedgerPage,
     AdminBookMergeProposalItem,
     AdminBookMergeProposalsPage,
-    AdminBookPurgeSourceContentRequest,
-    AdminBookPurgeSourceContentResponse,
     AdminBookWorkBrief,
 )
-from backend.domains.trackers.book_cover_utils import sanitize_persisted_cover_url
 from backend.domains.trackers.book_saga_models import (
     BookWorkMergeLedger,
     BookWorkMergeProposal,
 )
-from backend.domains.trackers.book_text_utils import utf8_safe_truncate
 from backend.domains.trackers.book_work_models import BookEdition, BookWork
+
+__all__ = [
+    "approve_merge_proposal",
+    "dismiss_merge_proposal",
+    "list_merge_ledger_page",
+    "list_merge_proposals_page",
+    "preview_purge_source_content",
+    "purge_or_update_source_content",
+    "update_common_italy_release_date",
+]
 
 
 def _encode_id_cursor(last_id: int) -> str:
@@ -63,10 +73,7 @@ def list_merge_proposals_page(
     cursor: Optional[str] = None,
     limit: int = 20,
 ) -> AdminBookMergeProposalsPage:
-    """
-    Elenco paginato a cursore keyset (`id DESC`) con numero COSTANTE `O(1)` di query SQL
-    (indipendente da 3 o 25+ proposte, zero `OFFSET`, zero testi personali).
-    """
+    """Elenco paginato a cursore keyset (`id DESC`) con numero COSTANTE `O(1)` di query SQL."""
     safe_limit = max(1, min(limit, 50))
     cursor_id = _decode_id_cursor(cursor)
 
@@ -273,90 +280,4 @@ def update_common_italy_release_date(
         italy_release_date=work.italy_release_date,
         merged_into_work_id=work.merged_into_work_id,
         editions_count=int(ed_cnt),
-    )
-
-
-def purge_or_update_source_content(
-    db: Session,
-    *,
-    payload: AdminBookPurgeSourceContentRequest,
-) -> AdminBookPurgeSourceContentResponse:
-    """
-    Rimuove (`action='clear'`) o aggiorna (`action='update'`) trama e/o copertina
-    attribuite a una singola fonte (`overview_source` / `cover_source`).
-    """
-    src = payload.source
-    now_utc = datetime.now(timezone.utc)
-    ov_updated = 0
-    wk_cov_updated = 0
-    ed_cov_updated = 0
-
-    if payload.action == "update":
-        if payload.work_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Per action='update' è obbligatorio specificare work_id.",
-            )
-        if payload.target_cover and payload.new_cover_url:
-            sanitized_cov, _ = sanitize_persisted_cover_url(payload.new_cover_url, src)
-            if sanitized_cov is None:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail="URL copertina non valida o vietata dai termini della fonte.",
-                )
-        else:
-            sanitized_cov = None
-    else:
-        sanitized_cov = None
-
-    if payload.target_overview:
-        stmt_ov = select(BookWork).where(BookWork.overview_source == src)
-        if payload.work_id is not None:
-            stmt_ov = stmt_ov.where(BookWork.id == payload.work_id)
-        for w in db.execute(stmt_ov).scalars().all():
-            if payload.action == "clear":
-                w.overview = None
-                w.overview_source = None
-            else:
-                w.overview = payload.new_overview
-                w.overview_source = src if payload.new_overview else None
-            w.updated_at = now_utc
-            ov_updated += 1
-
-    if payload.target_cover:
-        stmt_wcov = select(BookWork).where(BookWork.cover_source == src)
-        if payload.work_id is not None:
-            stmt_wcov = stmt_wcov.where(BookWork.id == payload.work_id)
-        for w in db.execute(stmt_wcov).scalars().all():
-            if payload.action == "clear":
-                w.default_cover_url = None
-                w.cover_source = None
-            else:
-                w.default_cover_url = utf8_safe_truncate(sanitized_cov, 500)
-                w.cover_source = src if sanitized_cov else None
-            w.updated_at = now_utc
-            wk_cov_updated += 1
-
-        stmt_ecov = select(BookEdition).where(BookEdition.cover_source == src)
-        if payload.work_id is not None:
-            stmt_ecov = stmt_ecov.where(BookEdition.work_id == payload.work_id)
-        for ed in db.execute(stmt_ecov).scalars().all():
-            if payload.action == "clear":
-                ed.cover_url = None
-                ed.cover_source = None
-                if src == "open_library":
-                    ed.openlibrary_cover_id = None
-            else:
-                ed.cover_url = utf8_safe_truncate(sanitized_cov, 500)
-                ed.cover_source = src if sanitized_cov else None
-            ed.updated_at = now_utc
-            ed_cov_updated += 1
-
-    db.commit()
-    return AdminBookPurgeSourceContentResponse(
-        source=src,
-        action=payload.action,
-        works_overview_updated=ov_updated,
-        works_cover_updated=wk_cov_updated,
-        editions_cover_updated=ed_cov_updated,
     )

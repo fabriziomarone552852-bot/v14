@@ -361,6 +361,7 @@ class BookPaginatedSearch(BaseModel):
     provider: str = "hybrid"
     groups: List[Dict[str, Any]] = Field(default_factory=list)
     sources_status: Dict[str, str] = Field(default_factory=dict)
+    pending_sources: List[str] = Field(default_factory=list)
     unavailable_sources: List[str] = Field(default_factory=list)
     local_matches_count: int = 0
     can_create_manual: bool = True

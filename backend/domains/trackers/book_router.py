@@ -12,16 +12,18 @@ from __future__ import annotations
 from datetime import date
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from backend.core.deps import get_current_app_user, get_db
 from backend.domains.trackers import book_ingest_service as ingest_service
 from backend.domains.trackers import book_recommendations_service as recs_service
+from backend.domains.trackers import book_recs_service as work_recs_service
 from backend.domains.trackers import book_repository as repo
 from backend.domains.trackers import book_search_service as search_service
 from backend.domains.trackers import book_service as service
 from backend.domains.trackers import book_stats_service as stats_service
+from backend.domains.trackers.book_recs_provider_base import BookWorkRecommendationsResponse
 from backend.domains.trackers.book_schemas import (
     BookCreate,
     BookDashboardStats,
@@ -111,6 +113,24 @@ async def search_books(
     return await search_service.search_books_unified(None, query=query, page=page, lang=lang)
 
 
+@router.get("/search/complete", response_model=BookPaginatedSearch)
+async def complete_search_books(
+    query: str = Query(..., min_length=1, description="Titolo, autore o ISBN-10/13"),
+    sources: str = Query(..., min_length=1, description="Fonti pending separate da virgola (es. open_library,google_books)"),
+    page: int = Query(1, ge=1),
+    lang: Optional[str] = Query("it"),
+    current_user: User = Depends(get_current_app_user),
+):
+    """
+    Completa in UNA sola richiesta le fonti rimaste `pending` dopo `/search` fino al timeout normale.
+    Non richiama mai fonti già arrivate; zero scritture su tabelle Libri, zero DB aperto durante HTTP.
+    """
+    requested_sources = [s.strip() for s in sources.split(",") if s.strip()]
+    return await search_service.complete_pending_books_search(
+        None, query=query, sources=requested_sources, page=page, lang=lang
+    )
+
+
 @router.get("/preview", response_model=BookPreviewResponse)
 async def preview_book(
     title: str = Query(..., min_length=1),
@@ -178,6 +198,47 @@ async def create_manual_book_work(
 ):
     """Inserimento manuale nel modello Opera + Edizioni (libro non trovato nelle fonti esterne)."""
     return await ingest_service.create_manual_book_work(None, current_user, payload)
+
+
+@router.get("/works/{work_id}/recommendations", response_model=BookWorkRecommendationsResponse)
+async def get_work_recommendations(
+    work_id: int,
+    limit: int = Query(12, ge=1, le=30),
+    include_external: bool = Query(True),
+    current_user: User = Depends(get_current_app_user),
+):
+    """
+    Motore di Vita predefinito (saga -> stesso autore -> generi simili).
+    ZERO chiamate Big Book API, ZERO scritture nelle tabelle Libri, nessun DB aperto durante HTTP.
+    """
+    return await work_recs_service.get_work_recommendations_default(
+        None,
+        user_id=current_user.id,
+        work_id=work_id,
+        limit=limit,
+        include_external=include_external,
+    )
+
+
+@router.post("/works/{work_id}/similar-live", response_model=BookWorkRecommendationsResponse)
+async def get_work_similar_live(
+    work_id: int,
+    response: Response,
+    limit: int = Query(12, ge=1, le=20),
+    current_user: User = Depends(get_current_app_user),
+):
+    """
+    Big Book API on-demand (SOLO su azione esplicita "Altri libri simili").
+    Risposta SEMPRE `Cache-Control: no-store`, zero salvataggio risultati, quota 45/giorno UTC,
+    fallback automatico al Motore di Vita.
+    """
+    response.headers["Cache-Control"] = "no-store"
+    return await work_recs_service.get_work_similar_live_bigbook(
+        None,
+        user_id=current_user.id,
+        work_id=work_id,
+        limit=limit,
+    )
 
 
 @router.get("/recommendations/preview", response_model=BookRecommendationsResponse)

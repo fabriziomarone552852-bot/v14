@@ -539,7 +539,8 @@ def test_block2b_privacy_canary_403_non_admin_source_purge_and_o1_proposals_quer
         ("GET", "/admin/books/merge-ledger", None),
         ("POST", "/admin/books/merge-ledger/1/revert", None),
         ("PATCH", f"/admin/books/works/{w_a}/italy-release-date", {"italy_release_date": "2026-05-01"}),
-        ("POST", "/admin/books/purge-source-content", {"source": "apple_books", "action": "clear"}),
+        ("GET", "/admin/books/purge-source-content/preview?source=apple_books", None),
+        ("POST", "/admin/books/purge-source-content", {"source": "apple_books", "action": "clear", "confirm": True}),
     ):
         r = client.request(method, url, json=body)
         assert r.status_code == 403, f"Expected 403 on {method} {url}, got {r.status_code}"
@@ -600,23 +601,81 @@ def test_block2b_privacy_canary_403_non_admin_source_purge_and_o1_proposals_quer
         for c in canaries:
             assert c not in snap_str, f"Leak canarino {c} in reversal_snapshot!"
 
-        # 3) Modifica `italy_release_date` comune e `purge-source-content` solo per 'apple_books'
+        # 3) Modifica `italy_release_date` comune e `purge-source-content` (anteprima + conferma + protezione manuali/utente)
         r_date = client.patch(f"/admin/books/works/{w_b}/italy-release-date", json={"italy_release_date": "1980-10-01"})
         assert r_date.status_code == 200
         assert db.get(BookWork, w_b).italy_release_date == date(1980, 10, 1)
 
+        # Aggiungi un libro manuale + copertina personalizzata utente su tracking per verificare che NON vengano mai toccati
+        w_manual = BookWork(
+            canonical_title="Libro Manuale",
+            normalized_title="libro manuale",
+            authors=["Autore Manuale"],
+            primary_author_norm="autore manuale",
+            overview="Trama scritta a mano",
+            overview_source="manual",
+            default_cover_url="https://example.org/manual-cover.jpg",
+            cover_source="manual",
+        )
+        db.add(w_manual)
+        db.flush()
+        ed_manual = BookEdition(
+            work_id=w_manual.id,
+            title="Ed Manuale",
+            format="paper",
+            source="manual",
+            cover_url="https://example.org/manual-cover.jpg",
+            cover_source="manual",
+        )
+        db.add(ed_manual)
+        tr_u2 = db.execute(select(UserBookTracking).where(UserBookTracking.user_id == 2, UserBookTracking.work_id == w_b)).scalar_one()
+        tr_u2.custom_poster_path = "https://cdn.example.org/user-chosen-cover.jpg"
+        tr_u2.custom_backdrop_path = "https://cdn.example.org/user-chosen-bg.jpg"
+        db.commit()
+        w_manual_id, ed_manual_id, tr_u2_id = w_manual.id, ed_manual.id, tr_u2.id
+
+        # Anteprima in sola lettura
+        r_prev_purge = client.get("/admin/books/purge-source-content/preview?source=apple_books&target_overview=true&target_cover=true")
+        assert r_prev_purge.status_code == 200
+        prev_data = r_prev_purge.json()
+        assert prev_data["works_overview_affected"] == 1
+        assert prev_data["works_cover_affected"] == 1
+        assert prev_data["editions_cover_affected"] == 1
+        assert prev_data["distinct_works_affected"] >= 1
+        assert prev_data["preserves_user_custom_covers"] is True
+        assert prev_data["preserves_manual_entries"] is True
+
+        # Senza `confirm` o con `confirm=False` -> 422 e 0 modifiche
+        r_no_conf = client.post("/admin/books/purge-source-content", json={"source": "apple_books", "action": "clear"})
+        assert r_no_conf.status_code == 422
+        r_false_conf = client.post("/admin/books/purge-source-content", json={"source": "apple_books", "action": "clear", "confirm": False})
+        assert r_false_conf.status_code == 422
+        assert db.get(BookWork, w_a).overview == "Trama Apple"
+
+        # Fonte `manual` rifiutata con 422 sia in preview sia in purge
+        assert client.get("/admin/books/purge-source-content/preview?source=manual").status_code == 422
+        assert client.post("/admin/books/purge-source-content", json={"source": "manual", "action": "clear", "confirm": True}).status_code == 422
+
+        # Esecuzione confermata SOLO su `apple_books`
         r_purge = client.post(
             "/admin/books/purge-source-content",
-            json={"source": "apple_books", "action": "clear", "target_overview": True, "target_cover": True},
+            json={"source": "apple_books", "action": "clear", "confirm": True, "target_overview": True, "target_cover": True},
         )
         assert r_purge.status_code == 200
         pdata = r_purge.json()
         assert pdata["works_overview_updated"] == 1
         assert pdata["works_cover_updated"] == 1
         assert pdata["editions_cover_updated"] == 1
-        # Open Library non è stata toccata!
+        assert pdata["distinct_works_updated"] >= 1
+        db.expire_all()
+        # Open Library, dati manuali e copertine scelte dall'utente NON sono stati toccati!
         assert db.get(BookWork, w_b).overview == "Trama OL"
         assert db.get(BookEdition, ctx["ed_b"]).cover_source == "open_library"
+        assert db.get(BookWork, w_manual_id).overview == "Trama scritta a mano"
+        assert db.get(BookWork, w_manual_id).default_cover_url == "https://example.org/manual-cover.jpg"
+        assert db.get(BookEdition, ed_manual_id).cover_url == "https://example.org/manual-cover.jpg"
+        assert db.get(UserBookTracking, tr_u2_id).custom_poster_path == "https://cdn.example.org/user-chosen-cover.jpg"
+        assert db.get(UserBookTracking, tr_u2_id).custom_backdrop_path == "https://cdn.example.org/user-chosen-bg.jpg"
 
     # 4) Query SQL costanti O(1) sull'elenco proposte con 3 vs 25 proposte
     def _seed_proposals(n: int):

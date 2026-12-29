@@ -19,7 +19,10 @@ from fastapi import HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from backend.domains.admin.books_admin_merge_service import acquire_ordered_work_locks
+from backend.domains.admin.books_admin_merge_service import (
+    acquire_ordered_work_locks,
+    serialize_tracking_technical,
+)
 from backend.domains.admin.books_admin_schemas import (
     AdminBookImpactCounts,
     AdminBookMergeActionResponse,
@@ -215,7 +218,11 @@ def revert_merge_ledger_entry(
                     ).scalar_one_or_none()
                     if exists_src is None:
                         tr.work_id = source_work_id
-                        tr.current_cycle_number = int(item.get("old_cycle") or 1)
+                        if "cycle_offset" in item:
+                            off = int(item.get("cycle_offset") or 0)
+                            tr.current_cycle_number = max(1, int(tr.current_cycle_number or 1) - off)
+                        else:
+                            tr.current_cycle_number = int(item.get("old_cycle") or 1)
 
             for item in snap.get("merged_trackings") or []:
                 uid = int(item["user_id"])
@@ -238,20 +245,29 @@ def revert_merge_ledger_entry(
                 if item.get("source_won") and item.get("target_tracking_id"):
                     tt = db.get(UserBookTracking, int(item["target_tracking_id"]))
                     if tt is not None and tgt_before:
-                        post_sig = item.get("target_post_merge_sig")
-                        cur_sig = [
-                            tt.edition_id,
-                            tt.status,
-                            int(tt.current_cycle_number or 1),
-                            int(tt.current_page or 0),
-                            float(tt.progress_percent or 0.0),
-                            int(tt.current_minutes or 0),
-                        ]
-                        if post_sig is not None:
-                            modified_after = cur_sig != post_sig
-                        else:
+                        post_tech = item.get("target_post_merge_tech")
+                        if isinstance(post_tech, dict):
+                            cur_tech = serialize_tracking_technical(tt)
+                            cur_tech.pop("updated_at", None)
                             tt_upd = _ensure_utc(tt.updated_at)
-                            modified_after = tt_upd is not None and tt_upd > performed_at_utc
+                            modified_after = (cur_tech != post_tech) or (
+                                tt_upd is not None and tt_upd > performed_at_utc
+                            )
+                        else:
+                            post_sig = item.get("target_post_merge_sig")
+                            cur_sig = [
+                                tt.edition_id,
+                                tt.status,
+                                int(tt.current_cycle_number or 1),
+                                int(tt.current_page or 0),
+                                float(tt.progress_percent or 0.0),
+                                int(tt.current_minutes or 0),
+                            ]
+                            if post_sig is not None:
+                                modified_after = cur_sig != post_sig
+                            else:
+                                tt_upd = _ensure_utc(tt.updated_at)
+                                modified_after = tt_upd is not None and tt_upd > performed_at_utc
                         if not modified_after:
                             _apply_tracking_state(tt, tgt_before)
 

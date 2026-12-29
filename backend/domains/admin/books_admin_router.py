@@ -23,6 +23,7 @@ from backend.domains.admin.books_admin_schemas import (
     AdminBookMergeProposalsPage,
     AdminBookMergeRequest,
     AdminBookProposalApproveRequest,
+    AdminBookPurgeSourceContentPreviewResponse,
     AdminBookPurgeSourceContentRequest,
     AdminBookPurgeSourceContentResponse,
     AdminBookSplitPreviewResponse,
@@ -181,6 +182,30 @@ def update_book_work_italy_release_date(
     )
 
 
+@books_admin_router.get(
+    "/purge-source-content/preview",
+    response_model=AdminBookPurgeSourceContentPreviewResponse,
+)
+def preview_purge_book_source_content(
+    source: str = Query(..., description="Fonte esterna: apple_books o open_library"),
+    action: str = Query("clear"),
+    work_id: Optional[int] = Query(None, ge=1),
+    target_overview: bool = Query(True),
+    target_cover: bool = Query(True),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Anteprima in sola lettura con il conteggio di libri/edizioni coinvolti prima di `purge-source-content`."""
+    return admin_books_service.preview_purge_source_content(
+        db,
+        source=source,
+        action=action,
+        work_id=work_id,
+        target_overview=target_overview,
+        target_cover=target_cover,
+    )
+
+
 @books_admin_router.post(
     "/purge-source-content",
     response_model=AdminBookPurgeSourceContentResponse,
@@ -190,5 +215,5 @@ def purge_or_update_book_source_content(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_superuser),
 ):
-    """Rimuove o aggiorna trama/copertina attribuite a una singola fonte (solo Admin)."""
+    """Rimuove o aggiorna trama/copertina attribuite a una singola fonte esterna (richiede conferma esplicita)."""
     return admin_books_service.purge_or_update_source_content(db, payload=payload)
