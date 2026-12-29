@@ -8,6 +8,7 @@ from datetime import date, datetime, timezone
 from typing import Optional
 
 from fastapi import HTTPException, status
+from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from backend.domains.trackers.book_edition_switch_service import (
@@ -31,6 +32,7 @@ from backend.domains.trackers.book_progress_helpers import (
 from backend.domains.trackers.book_progress_schemas import (
     BookMutationResponse,
     BookProgressUpdateRequest,
+    BookSessionCorrectionSuggestion,
 )
 from backend.domains.trackers.book_sessions_cursor_service import resolve_canonical_work_sync
 from backend.domains.trackers.book_summary_service import get_user_book_summary_item_sync
@@ -264,6 +266,63 @@ def update_book_progress_sync(
     if created_session is not None:
         db.refresh(created_session)
 
+    # Se corretta all'indietro sotto le pagine/minuti/percentuale già registrati: proponi correzione dell'ultima sessione (MAI automatica!)
+    below_logged = False
+    suggestion: Optional[BookSessionCorrectionSuggestion] = None
+    if moved_backward:
+        cycle_num = int(tracking.current_cycle_number or 1)
+        seg_num = int(tracking.current_segment_number or 1)
+        if eff_format == "audiobook":
+            below_logged = (eff_mins is not None and new_mins < hw_mins) or (eff_mins is None and new_pct < hw_pct)
+        else:
+            below_logged = (eff_pages is not None or payload.unit == "pages") and (new_page < hw_page) or (
+                eff_pages is None and payload.unit == "percent" and new_pct < hw_pct
+            )
+        if below_logged:
+            sess_stmt = (
+                select(UserBookReadingSession)
+                .where(
+                    UserBookReadingSession.user_id == user_id,
+                    UserBookReadingSession.work_id == cid,
+                    UserBookReadingSession.cycle_number == cycle_num,
+                    UserBookReadingSession.segment_number == seg_num,
+                )
+                .order_by(desc(UserBookReadingSession.session_date), desc(UserBookReadingSession.id))
+            )
+            if eff_format == "audiobook":
+                if eff_mins is not None:
+                    sess_stmt = sess_stmt.where(UserBookReadingSession.to_minutes > new_mins)
+                else:
+                    sess_stmt = sess_stmt.where(UserBookReadingSession.to_percent > new_pct)
+            elif eff_pages is not None or payload.unit == "pages":
+                sess_stmt = sess_stmt.where(UserBookReadingSession.to_page > new_page)
+            else:
+                sess_stmt = sess_stmt.where(UserBookReadingSession.to_percent > new_pct)
+
+            last_involved = db.execute(sess_stmt).scalars().first()
+            if last_involved is not None:
+                prop_to_p = new_page if (eff_format != "audiobook" and (eff_pages is not None or payload.unit == "pages")) else None
+                prop_p_read = max(0, new_page - int(last_involved.from_page or 0)) if prop_to_p is not None else None
+                prop_to_m = new_mins if (eff_format == "audiobook" and eff_mins is not None) else None
+                prop_m_delta = max(0, new_mins - int(last_involved.from_minutes or 0)) if prop_to_m is not None else None
+                suggestion = BookSessionCorrectionSuggestion(
+                    session_id=last_involved.id,
+                    session_rome_date=last_involved.session_rome_date,
+                    current_from_page=last_involved.from_page,
+                    current_to_page=last_involved.to_page,
+                    current_pages_read=int(last_involved.pages_read or 0),
+                    proposed_to_page=prop_to_p,
+                    proposed_pages_read=prop_p_read,
+                    current_from_minutes=last_involved.from_minutes,
+                    current_to_minutes=last_involved.to_minutes,
+                    current_audio_minutes_delta=int(last_involved.audio_minutes_delta or 0),
+                    proposed_to_minutes=prop_to_m,
+                    proposed_audio_minutes_delta=prop_m_delta,
+                    current_to_percent=last_involved.to_percent,
+                    proposed_to_percent=new_pct,
+                    message="La posizione è ora inferiore a quella già registrata nell'ultima sessione. Vuoi correggere anche la sessione?",
+                )
+
     return BookMutationResponse(
         work_id=cid,
         redirected_from_work_id=redirected_from,
@@ -275,4 +334,6 @@ def update_book_progress_sync(
         missing_total_minutes=(eff_format == "audiobook" and eff_mins is None),
         proposed_started_rome_date=proposed_start,
         correction_only_applied=correction_only_applied,
+        position_below_logged_sessions=below_logged,
+        suggested_session_correction=suggestion,
     )

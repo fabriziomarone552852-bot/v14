@@ -64,7 +64,7 @@ APPLE_ITUNES_LOOKUP_URL = "https://itunes.apple.com/lookup"
 OPEN_LIBRARY_SEARCH_URL = "https://openlibrary.org/search.json"
 OPEN_LIBRARY_FIELDS = (
     "key,title,subtitle,author_name,first_publish_year,isbn,cover_i,"
-    "cover_edition_key,edition_key,publisher,number_of_pages_median,language,subject,ratings_average"
+    "cover_edition_key,edition_key,publisher,number_of_pages_median,language,subject,ratings_average,ratings_count"
 )
 VALID_SEARCH_PROVIDERS: Tuple[str, ...] = ("apple_books", "google_books", "open_library")
 

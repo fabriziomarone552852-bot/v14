@@ -164,9 +164,11 @@ def _total_pages_in_db(db: Session, user_id: int, work_id: int) -> tuple[int, in
 # ============================================================================
 
 def test_part1_compound_genres_umbrella_and_open_library_noise():
-    # Generi composti: "Gialli e thriller" -> Giallo + Thriller
+    # Categoria ombrello "Gialli e thriller": vale 1 solo genere (non 2) e assegna Giallo SOLO se confermato da altra voce
     p_gt = parse_book_genres("Gialli e thriller")
-    assert p_gt.specific_keys == frozenset({"giallo", "thriller"})
+    assert len(p_gt.specific_keys) == 1 and "giallo" not in p_gt.specific_keys
+    p_gt_conf = parse_book_genres("Gialli storici, Thriller e gialli")
+    assert p_gt_conf.specific_keys == frozenset({"giallo", "romanzo_storico"})
 
     # Categoria ombrello Apple "Fantascienza e fantasy" NON inietta Fantascienza se il libro è già Fantasy (Tolkien)
     p_lotr = parse_book_genres("Fantasy, Libri, Fantascienza e fantasy, Fantasy epico")
@@ -195,7 +197,7 @@ def test_part1_compound_genres_umbrella_and_open_library_noise():
     cleaned = extract_open_library_genres(noisy_ol)
     assert cleaned is not None
     keys = parse_book_genres(cleaned).specific_keys
-    assert keys == frozenset({"formazione", "storico", "giallo"})
+    assert keys == frozenset({"formazione", "romanzo_storico", "giallo"})
 
 
 def test_part1_detail_queries_constant_1_vs_50_records(db_session: Session):

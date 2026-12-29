@@ -129,6 +129,11 @@ def map_google_volume(item: Any) -> Optional[BookSearchResult]:
         cover_source=None,
         runtime_cover_url=build_google_runtime_cover_url(gb_id),
         average_rating=None,
+        source_ratings_count=(
+            int(vol["ratingsCount"])
+            if isinstance(vol.get("ratingsCount"), int) and vol["ratingsCount"] > 0
+            else None
+        ),
         visual_group_key=visual_group_key(title, authors),
     )
 
@@ -183,6 +188,11 @@ def map_apple_ebook(item: Any) -> Optional[BookSearchResult]:
         cover_source="apple_books" if hd_cover else None,
         runtime_cover_url=hd_cover,
         average_rating=avg_rating,
+        source_ratings_count=(
+            int(item["userRatingCount"])
+            if isinstance(item.get("userRatingCount"), int) and item["userRatingCount"] > 0
+            else None
+        ),
         visual_group_key=visual_group_key(title, authors),
     )
 
@@ -257,5 +267,10 @@ def map_open_library_doc(doc: Any) -> Optional[BookSearchResult]:
         cover_source="open_library" if cover_url else None,
         runtime_cover_url=cover_url,
         average_rating=avg_rating,
+        source_ratings_count=(
+            int(doc["ratings_count"])
+            if isinstance(doc.get("ratings_count"), int) and doc["ratings_count"] > 0
+            else None
+        ),
         visual_group_key=visual_group_key(title, authors),
     )

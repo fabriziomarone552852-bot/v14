@@ -238,3 +238,7 @@ class BookWorkIngestResponse(ORMBaseModel):
     reused_existing_edition: bool = False
     merge_proposal_created: bool = False
     merge_proposal_reason: Optional[str] = None
+    current_cycle_number: int = 1
+    previously_read: bool = False
+    previous_reads_count: int = 0
+    previously_read_notice: Optional[str] = None

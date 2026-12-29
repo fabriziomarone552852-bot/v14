@@ -9,15 +9,19 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.domains.trackers.book_cover_utils import sanitize_persisted_cover_url
-from backend.domains.trackers.book_models import UserBookTracking
+from backend.domains.trackers.book_models import (
+    UserBookLog,
+    UserBookReadingSession,
+    UserBookTracking,
+)
 from backend.domains.trackers.book_saga_models import BookWorkMergeProposal
 from backend.domains.trackers.book_text_utils import utf8_safe_truncate
-from backend.domains.trackers.book_work_models import BookEdition, BookWork
+from backend.domains.trackers.book_work_models import BookAbandonedAttempt, BookEdition, BookWork
 from backend.domains.trackers.book_work_schemas import (
     BookWorkAddRequest,
     BookWorkExternalInput,
@@ -214,13 +218,40 @@ def create_edition_from_external(
     return edition
 
 
+def get_user_work_history_summary_sync(
+    db: Session,
+    *,
+    user_id: int,
+    work_id: int,
+) -> tuple[int, int]:
+    """Restituisce `(max_existing_cycle, previous_reads_count)` su letture, sessioni e tentativi abbandonati."""
+    m_log, cnt_log = db.execute(
+        select(
+            func.coalesce(func.max(UserBookLog.cycle_number), 0),
+            func.count(UserBookLog.id),
+        ).where(UserBookLog.user_id == user_id, UserBookLog.work_id == work_id)
+    ).one()
+    m_sess = db.execute(
+        select(func.coalesce(func.max(UserBookReadingSession.cycle_number), 0)).where(
+            UserBookReadingSession.user_id == user_id, UserBookReadingSession.work_id == work_id
+        )
+    ).scalar_one()
+    m_ab = db.execute(
+        select(func.coalesce(func.max(BookAbandonedAttempt.cycle_number), 0)).where(
+            BookAbandonedAttempt.user_id == user_id, BookAbandonedAttempt.work_id == work_id
+        )
+    ).scalar_one()
+    max_cycle = max(int(m_log or 0), int(m_sess or 0), int(m_ab or 0))
+    return max_cycle, int(cnt_log or 0)
+
+
 def upsert_user_tracking_sync(
     db: Session,
     current_user_id: int,
     work: BookWork,
     edition: Optional[BookEdition],
     payload: BookWorkAddRequest,
-) -> UserBookTracking:
+) -> tuple[UserBookTracking, int]:
     tracking = db.execute(
         select(UserBookTracking).where(
             UserBookTracking.user_id == current_user_id,
@@ -232,14 +263,21 @@ def upsert_user_tracking_sync(
     pref_fmt = payload.preferred_format or (edition.format if edition else "paper")
     eff_pages = payload.total_pages_override or (edition.page_count if edition else None)
     unit = "minutes" if pref_fmt == "audiobook" else ("pages" if eff_pages else "percent")
+    max_prev_cycle, prev_reads_count = get_user_work_history_summary_sync(
+        db, user_id=current_user_id, work_id=work.id
+    )
 
     if tracking is None:
+        # Se il libro era stato rimosso e riaggiunto, parte sempre da un ciclo nuovo > tutti i cicli esistenti
+        new_cycle = (max_prev_cycle + 1) if max_prev_cycle > 0 else 1
         tracking = UserBookTracking(
             user_id=current_user_id,
             book_id=None,
             work_id=work.id,
             edition_id=edition.id if edition else None,
             status=payload.status,
+            current_cycle_number=new_cycle,
+            is_rereading=bool(payload.status == "reading" and prev_reads_count > 0),
             preferred_format=pref_fmt,
             progress_unit=unit,
             total_pages_override=payload.total_pages_override,
@@ -273,4 +311,4 @@ def upsert_user_tracking_sync(
         if payload.status == "reading" and tracking.started_at is None:
             tracking.started_at = now_utc
         db.flush()
-    return tracking
+    return tracking, prev_reads_count

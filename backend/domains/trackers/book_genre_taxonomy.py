@@ -13,6 +13,7 @@ from backend.domains.trackers.book_genre_aliases import (
     GENERIC_DEFS,
     GENRE_DEFS,
     NON_GENRE_EXACT,
+    THRILLER_GIALLI_UMBRELLA_RAW,
     UMBRELLA_COMPOUND_RAW,
 )
 from backend.domains.trackers.book_text_utils import normalize_book_text
@@ -61,7 +62,13 @@ for _gkey, _glabel, _galiases in GENERIC_DEFS:
             GENERIC_GENRE_ALIAS_MAP[_gnorm] = (_gkey, _glabel)
 
 _UMBRELLA_COMPOUND_NORMS: Set[str] = {normalize_book_text(x, 100) for x in UMBRELLA_COMPOUND_RAW}
+_THRILLER_GIALLI_UMBRELLA_NORMS: Set[str] = {normalize_book_text(x, 100) for x in THRILLER_GIALLI_UMBRELLA_RAW}
 _OUTER_SPLIT_RE = re.compile(r"[,;/|]+|--+")
+_DISCIPLINE_HISTORY_RE = re.compile(
+    r"^(?:physics|science|mathematics|biology|chemistry|astronomy|medicine|art|music|philosophy|technology|computers?)"
+    r"\s*(?:--|,)\s*history\b",
+    re.IGNORECASE,
+)
 _UNKNOWN_SPECIFICITY = 82
 
 
@@ -173,12 +180,16 @@ def parse_book_genres(raw_genres: Optional[str], *, allow_unknown: bool = True) 
     labels: Dict[str, str] = {}
     weights: Dict[str, int] = {}
     deferred_umbrellas: List[str] = []
+    has_thriller_gialli_umbrella = False
 
     for raw_part in _OUTER_SPLIT_RE.split(raw_genres):
         piece = raw_part.strip()
         if not piece:
             continue
         norm_piece = normalize_book_text(piece, 100)
+        if norm_piece in _THRILLER_GIALLI_UMBRELLA_NORMS:
+            has_thriller_gialli_umbrella = True
+            continue
         if norm_piece in _UMBRELLA_COMPOUND_NORMS:
             deferred_umbrellas.append(norm_piece)
             continue
@@ -190,6 +201,10 @@ def parse_book_genres(raw_genres: Optional[str], *, allow_unknown: bool = True) 
             labels=labels,
             weights=weights,
         )
+
+    # Ombrello "Thriller e gialli": vale 1 solo genere (MAI 2) e assegna Giallo SOLO se già confermato da altra voce
+    if has_thriller_gialli_umbrella and ("giallo" not in specific and "thriller" not in specific):
+        _add_canonical("thriller", specific, labels, weights)
 
     for umb_norm in deferred_umbrellas:
         targets = COMPOUND_GENRE_ALIAS_MAP.get(umb_norm, ())
@@ -208,22 +223,47 @@ def extract_open_library_genres(raw_subjects: Sequence[str], *, max_genres: int 
     generic: Set[str] = set()
     labels: Dict[str, str] = {}
     weights: Dict[str, int] = {}
+    has_thriller_gialli_umbrella = False
 
-    for raw_item in raw_subjects[:100]:
-        text = str(raw_item or "").strip()
-        if not text or is_non_genre_noise(text) or _PAREN_NOISE_RE.search(text):
+    sample = [str(x or "").strip() for x in raw_subjects[:100] if str(x or "").strip()]
+    # Se Open Library contiene sottovoci disciplinari tipo "Physics--history" o "Physics, history",
+    # il tag isolato "History" è una sottovoce LCC della disciplina, non un libro di Storia.
+    suppress_bare_history = any(_DISCIPLINE_HISTORY_RE.match(s) for s in sample)
+
+    for text in sample:
+        if is_non_genre_noise(text) or _PAREN_NOISE_RE.search(text):
             continue
-        for sub in _OUTER_SPLIT_RE.split(text):
+        if suppress_bare_history and normalize_book_text(text, 80) == "history":
+            continue
+        # Se usa sottovoci LCC `--` (es. "Physics--history--20th century"), conta solo la disciplina primaria prima di `--`
+        effective_text = text.split("--", 1)[0].strip() if "--" in text else text
+        if _DISCIPLINE_HISTORY_RE.match(text):
+            effective_text = re.split(r"--|,", text, maxsplit=1)[0].strip()
+        for sub in _OUTER_SPLIT_RE.split(effective_text):
             piece = sub.strip()
-            if piece:
-                _match_single_piece(
-                    piece,
-                    allow_unknown=False,
-                    specific=specific,
-                    generic=generic,
-                    labels=labels,
-                    weights=weights,
-                )
+            if not piece:
+                continue
+            norm_p = normalize_book_text(piece, 100)
+            if suppress_bare_history and norm_p == "history":
+                continue
+            if norm_p in _THRILLER_GIALLI_UMBRELLA_NORMS:
+                has_thriller_gialli_umbrella = True
+                continue
+            _match_single_piece(
+                piece,
+                allow_unknown=False,
+                specific=specific,
+                generic=generic,
+                labels=labels,
+                weights=weights,
+            )
+
+    if has_thriller_gialli_umbrella and ("giallo" not in specific and "thriller" not in specific):
+        _add_canonical("thriller", specific, labels, weights)
+
+    # Se il libro è chiaramente narrativa storica (`romanzo_storico`), evita il doppione saggistico `storia` da OL `History`
+    if "romanzo_storico" in specific and "storia" in specific and "saggistica" not in specific:
+        specific.discard("storia")
 
     parsed = ParsedBookGenres(frozenset(specific), frozenset(generic), labels, weights)
     chosen = parsed.display_labels(include_generic_fallback=True)[:max_genres]

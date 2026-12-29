@@ -25,12 +25,15 @@ from backend.domains.trackers import book_google_overview_service as google_over
 from backend.domains.trackers import book_ingest_service as ingest_service
 from backend.domains.trackers import book_recs_service as work_recs_service
 from backend.domains.trackers import book_search_service as search_service
-from backend.domains.trackers import book_service as legacy_read_service
 from backend.domains.trackers import book_stats_service as legacy_stats_service
 from backend.domains.trackers import book_summary_service as summary_service
 from backend.domains.trackers.book_progress_router import (
     progress_static_router,
     progress_work_router,
+)
+from backend.domains.trackers.book_social_router import (
+    social_static_router,
+    social_work_router,
 )
 from backend.domains.trackers.book_read_schemas import (
     BookGoogleOverviewResponse,
@@ -43,7 +46,6 @@ from backend.domains.trackers.book_schemas import (
     BookDashboardStats,
     BookFullStats,
     BookPaginatedSearch,
-    BookQuoteResponse,
 )
 from backend.domains.trackers.book_work_schemas import (
     BookPreviewResponse,
@@ -199,17 +201,9 @@ def get_full_stats(
     )
 
 
-@router.get("/quotes", response_model=List[BookQuoteResponse])
-def get_my_quotes(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_app_user),
-):
-    """Elenco citazioni provvisorio in sola lettura (aggiornato su `work_id` nel Blocco 4C)."""
-    return legacy_read_service.get_user_quotes(db, current_user)
-
-
-# Rotte statiche Blocco 4B (`/logs/...`, `/sessions/...`) — montate PRIMA di `/{work_id}`
+# Rotte statiche Blocco 4B (`/logs/...`, `/sessions/...`) e Blocco 4C-1 (`/quotes...`, `/sagas...`) — PRIMA di `/{work_id}`
 router.include_router(progress_static_router)
+router.include_router(social_static_router)
 
 
 # ============================================================================
@@ -290,5 +284,6 @@ def get_book_work_detail(
     )
 
 
-# Rotte parametriche Blocco 4B (`/{work_id}/progress`, `/switch-edition`, `/read-complete`, `/resume`, `/restart`, `/reread`, `/remove-preview`, `PATCH/DELETE /{work_id}`)
+# Rotte parametriche Blocco 4B e Blocco 4C-1 (`/{work_id}/ownership`, `/{work_id}/quotes`)
 router.include_router(progress_work_router)
+router.include_router(social_work_router)

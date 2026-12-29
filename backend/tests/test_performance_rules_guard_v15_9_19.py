@@ -101,7 +101,7 @@ ALLOWED_UNBOUNDED_GET_LIST_ROUTES: Dict[str, str] = {
     "/social/friends/pending/sent": "Richieste amicizia in uscita.",
     "/social/search": "Ricerca utenti già limitata lato SQL nel service.",
     "/trackers/books/summary": "Riepilogo 1:1 leggero libreria libri utente (4 query O(1), v15.10.0).",
-    "/trackers/books/quotes": "Citazioni libri dell'utente corrente (sola lettura fino al Blocco 4C).",
+    "/trackers/books/sagas-summary": "Riepilogo 1:1 saghe libri dell'utente corrente (6 query O(1), v15.10.0).",
     "/trackers/diary/next": "Prossimi episodi 1:1 per serie in corso (bounded dalle serie attive).",
     "/trackers/episodes/{episode_id}/friends-reviews": "Recensioni amici per singolo episodio.",
     "/trackers/lists": "Liste media personalizzate dell'utente corrente.",

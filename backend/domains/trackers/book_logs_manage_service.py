@@ -108,12 +108,34 @@ def preview_delete_book_log_sync(db: Session, *, user_id: int, log_id: int) -> B
         and int(tracking.current_cycle_number or 1) == int(log.cycle_number or 1)
     )
     sess_cnt, _, _, _ = sum_cycle_logged(db, user_id=user_id, work_id=cid, cycle_number=int(log.cycle_number or 1))
+    other_logs_cnt = int(
+        db.execute(
+            select(func.count(UserBookLog.id)).where(
+                UserBookLog.user_id == user_id,
+                UserBookLog.work_id == cid,
+                UserBookLog.id != log.id,
+            )
+        ).scalar_one()
+        or 0
+    )
+    resulting_status: Optional[str] = None
+    will_reopen = False
+    if is_current:
+        if sess_cnt > 0:
+            resulting_status = "reading"
+            will_reopen = True
+        elif other_logs_cnt == 0:
+            resulting_status = "to_read"
+        else:
+            resulting_status = "read"
+
     return BookLogDeletePreviewResponse(
         log_id=log.id,
         work_id=cid,
         cycle_number=int(log.cycle_number or 1),
         is_current_cycle=is_current,
-        will_reopen_to_reading=is_current,
+        will_reopen_to_reading=will_reopen,
+        resulting_status=resulting_status,  # type: ignore[arg-type]
         sessions_to_delete_count=0 if is_current else sess_cnt,
         requires_confirmation=not is_current,
     )
@@ -167,54 +189,85 @@ def delete_book_log_sync(
         )
 
     deleted_sessions = 0
+    reopened_to_reading = False
     if is_current and tracking is not None:
-        db.execute(
-            update(UserBookReadingSession)
-            .where(
-                UserBookReadingSession.user_id == user_id,
-                UserBookReadingSession.work_id == cid,
-                UserBookReadingSession.cycle_number == cycle_num,
+        if sess_cnt > 0:
+            db.execute(
+                update(UserBookReadingSession)
+                .where(
+                    UserBookReadingSession.user_id == user_id,
+                    UserBookReadingSession.work_id == cid,
+                    UserBookReadingSession.cycle_number == cycle_num,
+                )
+                .values(reading_log_id=None)
             )
-            .values(reading_log_id=None)
-        )
         db.delete(log)
         db.flush()
 
-        last_seg_sess = db.execute(
-            select(UserBookReadingSession)
-            .where(
-                UserBookReadingSession.user_id == user_id,
-                UserBookReadingSession.work_id == cid,
-                UserBookReadingSession.cycle_number == cycle_num,
-                UserBookReadingSession.segment_number == int(tracking.current_segment_number or 1),
-            )
-            .order_by(desc(UserBookReadingSession.session_date), desc(UserBookReadingSession.id))
+        prev_log = db.execute(
+            select(UserBookLog)
+            .where(UserBookLog.user_id == user_id, UserBookLog.work_id == cid)
+            .order_by(desc(UserBookLog.cycle_number), desc(UserBookLog.id))
         ).scalars().first()
         edition = load_edition_for_work(db, work_id=cid, edition_id=tracking.edition_id) if tracking.edition_id else None
         eff_fmt, eff_pages, eff_mins = resolve_effective_format_and_totals(tracking, edition)
 
-        if eff_fmt == "audiobook":
-            restored_m = int(last_seg_sess.to_minutes) if (last_seg_sess and last_seg_sess.to_minutes is not None) else int(tracking.segment_start_minutes or 0)
-            tracking.current_minutes = restored_m
-            tracking.progress_percent = (
-                float(last_seg_sess.to_percent)
-                if (last_seg_sess and last_seg_sess.to_percent is not None and eff_mins is None)
-                else compute_percent_from_position(restored_m, eff_mins)
-            )
+        if sess_cnt > 0:
+            # Caso 1: ciclo corrente CON sessioni -> torna 'In lettura' con le sue sessioni
+            last_seg_sess = db.execute(
+                select(UserBookReadingSession)
+                .where(
+                    UserBookReadingSession.user_id == user_id,
+                    UserBookReadingSession.work_id == cid,
+                    UserBookReadingSession.cycle_number == cycle_num,
+                    UserBookReadingSession.segment_number == int(tracking.current_segment_number or 1),
+                )
+                .order_by(desc(UserBookReadingSession.session_date), desc(UserBookReadingSession.id))
+            ).scalars().first()
+            if eff_fmt == "audiobook":
+                restored_m = int(last_seg_sess.to_minutes) if (last_seg_sess and last_seg_sess.to_minutes is not None) else int(tracking.segment_start_minutes or 0)
+                tracking.current_minutes = restored_m
+                tracking.progress_percent = (
+                    float(last_seg_sess.to_percent)
+                    if (last_seg_sess and last_seg_sess.to_percent is not None and eff_mins is None)
+                    else compute_percent_from_position(restored_m, eff_mins)
+                )
+            else:
+                restored_p = int(last_seg_sess.to_page) if (last_seg_sess and last_seg_sess.to_page is not None) else int(tracking.segment_start_page or 0)
+                tracking.current_page = restored_p
+                tracking.progress_percent = (
+                    float(last_seg_sess.to_percent)
+                    if (last_seg_sess and last_seg_sess.to_percent is not None and eff_pages is None)
+                    else compute_percent_from_position(restored_p, eff_pages)
+                )
+            tracking.status = "reading"
+            tracking.is_rereading = prev_log is not None
+            reopened_to_reading = True
+        elif prev_log is None:
+            # Caso 2: senza sessioni e senza letture precedenti -> torna 'Da leggere'
+            tracking.status = "to_read"
+            tracking.is_rereading = False
+            tracking.current_page, tracking.current_minutes, tracking.progress_percent = 0, 0, 0.0
+            tracking.current_segment_number, tracking.segment_start_page, tracking.segment_start_minutes = 1, 0, 0
+            tracking.prior_segments_unlogged_pages, tracking.prior_segments_unlogged_audio_minutes = 0, 0
+            tracking.started_rome_date, tracking.started_at = None, None
         else:
-            restored_p = int(last_seg_sess.to_page) if (last_seg_sess and last_seg_sess.to_page is not None) else int(tracking.segment_start_page or 0)
-            tracking.current_page = restored_p
-            tracking.progress_percent = (
-                float(last_seg_sess.to_percent)
-                if (last_seg_sess and last_seg_sess.to_percent is not None and eff_pages is None)
-                else compute_percent_from_position(restored_p, eff_pages)
-            )
+            # Caso 3: rilettura rapida senza sessioni con lettura precedente -> torna 'Letto' con la lettura precedente
+            tracking.status = "read"
+            tracking.is_rereading = False
+            tracking.current_cycle_number = int(prev_log.cycle_number or 1)
+            if prev_log.edition_id is not None:
+                tracking.edition_id = prev_log.edition_id
+            if prev_log.reading_format:
+                tracking.preferred_format = prev_log.reading_format
+            prev_ed = load_edition_for_work(db, work_id=cid, edition_id=tracking.edition_id) if tracking.edition_id else None
+            p_fmt, p_pages, p_mins = resolve_effective_format_and_totals(tracking, prev_ed)
+            tracking.progress_percent = 100.0
+            if p_fmt == "audiobook" and p_mins is not None:
+                tracking.current_minutes = p_mins
+            elif p_fmt != "audiobook" and p_pages is not None:
+                tracking.current_page = p_pages
 
-        remaining_logs = db.execute(
-            select(func.count(UserBookLog.id)).where(UserBookLog.user_id == user_id, UserBookLog.work_id == cid)
-        ).scalar_one()
-        tracking.status = "reading"
-        tracking.is_rereading = int(remaining_logs or 0) > 0
         tracking.updated_at = ref_now
     else:
         cycle_sessions = list(
@@ -244,6 +297,6 @@ def delete_book_log_sync(
         work_id=cid,
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
         changed=True,
-        reopened_to_reading=is_current,
+        reopened_to_reading=reopened_to_reading,
         deleted_sessions_count=deleted_sessions,
     )

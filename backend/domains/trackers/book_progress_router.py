@@ -236,10 +236,17 @@ def patch_book_tracking(
 def remove_book_from_library(
     work_id: int,
     confirm: bool = Query(False, description="Obbligatorio se esistono letture, sessioni, citazioni o abbandoni"),
+    purge_history: bool = Query(False, description="Opzione facoltativa: elimina anche tutto lo storico utente sul libro"),
+    confirm_purge_history: bool = Query(False, description="Conferma separata obbligatoria se purge_history=true"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Rimuove il libro dalla libreria personale (come Film/Serie TV: preserva catalogo, altri utenti e storico)."""
+    """Rimuove il libro dalla libreria personale (opzionalmente elimina anche lo storico utente; liste e catalogo restano intatti)."""
     return sessions_service.remove_book_from_library_sync(
-        db, user_id=current_user.id, work_id=work_id, confirm=confirm
+        db,
+        user_id=current_user.id,
+        work_id=work_id,
+        confirm=confirm,
+        purge_history=purge_history,
+        confirm_purge_history=confirm_purge_history,
     )

@@ -64,13 +64,13 @@ def _add_work(db: Session, title: str, author: str, genres: str | None) -> BookW
 def test_genre_taxonomy_exact_multilingual_no_substring_generic_and_unknown():
     # Stesso genere in due lingue -> contato UNA sola volta!
     p = parse_book_genres("Giallo, Mystery, Detective, Historical Fiction, Storico, Narrativa, Fiction, Libri")
-    assert p.specific_keys == frozenset({"giallo", "storico"})
+    assert p.specific_keys == frozenset({"giallo", "romanzo_storico"})
     assert p.generic_keys == frozenset({"narrativa", "libri"})
 
-    # Mai corrispondenze per parti di parola ("cartografia" NON deve diventare "arte", "storiografia" != "storico")
+    # Mai corrispondenze per parti di parola ("cartografia" NON deve diventare "arte", "storiografia" != "storia"/"romanzo_storico")
     p_sub = parse_book_genres("Cartografia, Storiografia, Steampunk Vittoriano")
     assert "arte" not in p_sub.specific_keys
-    assert "storico" not in p_sub.specific_keys
+    assert "storia" not in p_sub.specific_keys and "romanzo_storico" not in p_sub.specific_keys
     assert p_sub.specific_keys == frozenset({"cartografia", "storiografia", "steampunk vittoriano"})
     assert p_sub.labels_by_key["steampunk vittoriano"] == "Steampunk Vittoriano"
 
@@ -152,8 +152,8 @@ def test_genres_1_2_3_5_order_3_2_1_multilingual_generic_tiebreak_and_stable_ord
             w_1_less_spec.id,   # 1 genere meno specifico
             w_generic_only.id,  # solo generico -> in coda come fallback!
         ]
-        assert r_run1.recommendations[0].reason_label == "Generi in comune: Filosofia, Giallo, Storico"
-        assert r_run1.recommendations[1].reason_label == "Generi in comune: Filosofia, Storico"
+        assert r_run1.recommendations[0].reason_label == "Generi in comune: Filosofia, Giallo, Romanzo storico"
+        assert r_run1.recommendations[1].reason_label == "Generi in comune: Filosofia, Romanzo storico"
         assert r_run1.recommendations[5].reason_label == "Generi in comune: Narrativa"
 
         # Libro con 5 generi: max 3 nomi nel motivo + ordine decrescente 5 -> 3 -> 1

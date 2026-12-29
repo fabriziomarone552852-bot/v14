@@ -134,8 +134,26 @@ def _collect_author_pool(
 def _rank_genre_entries(entries: Sequence[ScoredGenreItem]) -> List[BookWorkRecommendationItem]:
     specific = [e for e in entries if e.specific_count > 0]
     generic = [e for e in entries if e.specific_count == 0 and e.generic_count > 0]
-    specific.sort(key=lambda e: (-e.specific_count, e.in_lib_priority, -e.specificity_sum, e.stable_tie_key))
-    generic.sort(key=lambda e: (-e.generic_count, e.in_lib_priority, -e.specificity_sum, e.stable_tie_key))
+    specific.sort(
+        key=lambda e: (
+            -e.specific_count,
+            e.in_lib_priority,
+            -e.specificity_sum,
+            e.italian_priority,
+            -e.source_ratings_count,
+            e.stable_tie_key,
+        )
+    )
+    generic.sort(
+        key=lambda e: (
+            -e.generic_count,
+            e.in_lib_priority,
+            -e.specificity_sum,
+            e.italian_priority,
+            -e.source_ratings_count,
+            e.stable_tie_key,
+        )
+    )
     return [e.item for e in specific] + [e.item for e in generic]
 
 
@@ -172,6 +190,8 @@ def _collect_local_genre_entries(
                 generic_count=gen_cnt,
                 in_lib_priority=0 if user_tr is not None else 1,
                 specificity_sum=spec_sum,
+                italian_priority=0 if (item.language or "").lower().startswith("it") else 1,
+                source_ratings_count=0,
                 stable_tie_key=(work.normalized_title, f"{work.id:010d}"),
             )
         )

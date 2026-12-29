@@ -331,6 +331,8 @@ class BookSearchResult(BaseModel):
     cover_source: Optional[str] = None
     runtime_cover_url: Optional[str] = None
     average_rating: Optional[float] = None
+    # Conteggio valutazioni transitorio dalla fonte (solo per spareggio consigli in RAM, MAI salvato nel DB)
+    source_ratings_count: Optional[int] = None
     existing_book_id: Optional[int] = None
     existing_work_id: Optional[int] = None
     existing_edition_id: Optional[int] = None

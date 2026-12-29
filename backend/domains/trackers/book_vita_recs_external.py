@@ -34,6 +34,8 @@ class ScoredGenreItem:
     in_lib_priority: int
     specificity_sum: int
     stable_tie_key: Tuple[str, str]
+    italian_priority: int = 1
+    source_ratings_count: int = 0
 
 
 def external_result_to_rec_item(
@@ -107,7 +109,12 @@ async def fetch_external_recommendation_candidates(
         ordered: List[BookSearchResult] = []
         for pname in ("apple_books", "google_books", "open_library"):
             ordered.extend(multi.results_by_provider.get(pname, []))
-        ordered.sort(key=lambda r: 0 if (r.language or "").lower().startswith("it") else 1)
+        ordered.sort(
+            key=lambda r: (
+                0 if (r.language or "").lower().startswith("it") else 1,
+                -(int(r.source_ratings_count or 0)),
+            )
+        )
         return ordered
 
     if need_author and primary_author and open_authors:
@@ -161,6 +168,8 @@ async def fetch_external_recommendation_candidates(
                     generic_count=gen_cnt,
                     in_lib_priority=1,
                     specificity_sum=spec_sum,
+                    italian_priority=0 if (ext.language or "").lower().startswith("it") else 1,
+                    source_ratings_count=int(ext.source_ratings_count or 0),
                     stable_tie_key=(norm_t, item.item_key),
                 )
             )

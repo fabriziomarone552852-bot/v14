@@ -252,7 +252,7 @@ def _ingest_book_work_sync(
     if work is None:
         raise HTTPException(status_code=400, detail="Specificare existing_work_id, existing_edition_id o external_data.")
 
-    tracking = upsert_user_tracking_sync(db, current_user_id, work, edition, payload)
+    tracking, prev_reads_count = upsert_user_tracking_sync(db, current_user_id, work, edition, payload)
     db.commit()
 
     resolved_cover, resolved_src = resolve_book_cover(
@@ -282,6 +282,10 @@ def _ingest_book_work_sync(
         reused_existing_edition=reused_edition,
         merge_proposal_created=proposal_created,
         merge_proposal_reason=proposal_reason,
+        current_cycle_number=int(tracking.current_cycle_number or 1),
+        previously_read=prev_reads_count > 0,
+        previous_reads_count=prev_reads_count,
+        previously_read_notice="Hai già letto questo libro" if prev_reads_count > 0 else None,
     )
 
 

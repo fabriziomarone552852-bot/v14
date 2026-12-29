@@ -14,11 +14,13 @@ GENRE_DEFS: Sequence[Tuple[str, str, int, Sequence[str]]] = (
         "crime", "crime fiction", "giallo classico", "whodunit", "novela de misterio",
         "roman policier", "kriminalroman",
     )),
-    ("storico", "Storico", 80, (
-        "storico", "storia", "storia mondiale", "history", "world history", "historical",
-        "historical fiction", "romanzo storico", "narrativa storica", "storica",
-        "novela historica", "historia", "historia universal", "histoire",
-        "histoire universelle", "weltgeschichte", "sagas", "regency",
+    ("storia", "Storia", 82, (
+        "storia", "storia mondiale", "history", "world history",
+        "historia", "historia universal", "histoire", "histoire universelle", "weltgeschichte",
+    )),
+    ("romanzo_storico", "Romanzo storico", 84, (
+        "romanzo storico", "narrativa storica", "historical fiction", "historical",
+        "storico", "storica", "novela historica", "sagas", "regency",
     )),
     ("thriller", "Thriller", 78, (
         "thriller", "thrillers", "suspense", "thrillers & suspense", "thrillers suspense",
@@ -121,14 +123,23 @@ GENRE_DEFS: Sequence[Tuple[str, str, int, Sequence[str]]] = (
 )
 
 COMPOUND_DEFS: Sequence[Tuple[Sequence[str], Sequence[str]]] = (
-    (("gialli e thriller", "thriller e gialli", "giallo e thriller", "mystery & thriller", "mystery thriller", "thrillers & mysteries"), ("giallo", "thriller")),
-    (("giallo storico", "gialli storici", "historical mystery", "medieval mystery"), ("giallo", "storico")),
+    (("giallo storico", "gialli storici", "historical mystery", "medieval mystery"), ("giallo", "romanzo_storico")),
     (("fantascienza e fantasy", "fantasy e fantascienza", "science fiction & fantasy", "science fiction fantasy", "sci fi & fantasy"), ("fantascienza", "fantasy")),
     (("filosofia politica", "political philosophy"), ("filosofia", "politica")),
-    (("storia e politica", "history & politics"), ("storico", "politica")),
+    (("storia e politica", "history & politics"), ("storia", "politica")),
     (("paranormal fiction suspense & thriller", "paranormal fiction suspense thriller"), ("horror", "thriller")),
-    (("romanzo storico rosa", "historical romance fiction"), ("rosa", "storico")),
+    (("romanzo storico rosa", "historical romance fiction"), ("rosa", "romanzo_storico")),
     (("thriller fantascientifico", "sci fi thriller"), ("thriller", "fantascienza")),
+)
+
+# Ombrello "Thriller e gialli": vale 1 solo genere (MAI 2) e assegna "Giallo" SOLO se confermato da un'altra voce
+THRILLER_GIALLI_UMBRELLA_RAW: Tuple[str, ...] = (
+    "gialli e thriller",
+    "thriller e gialli",
+    "giallo e thriller",
+    "mystery & thriller",
+    "mystery thriller",
+    "thrillers & mysteries",
 )
 
 UMBRELLA_COMPOUND_RAW: Tuple[str, ...] = (
