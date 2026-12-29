@@ -140,6 +140,29 @@ try {
   hasErrors = true;
 }
 
+// 3. Controllo Blindatura Feature Flag Libri (impossibile includere preview locale in build prod)
+try {
+  const featureFlagsPath = path.join(frontendDir, 'src/config/featureFlags.ts');
+  if (fs.existsSync(featureFlagsPath)) {
+    const ffContent = fs.readFileSync(featureFlagsPath, 'utf8');
+    const releaseOff = /export\s+const\s+BOOKS_RELEASE_ENABLED\s*=\s*false\s*;/.test(ffContent);
+    const hasDevGuard =
+      ffContent.includes('import.meta.env.DEV') && ffContent.includes('!import.meta.env.PROD');
+    if (releaseOff && !hasDevGuard) {
+      console.error('❌ [ERRORE FEATURE FLAG] BOOKS_RELEASE_ENABLED è false ma manca la guardia statica import.meta.env.DEV && !import.meta.env.PROD!');
+      hasErrors = true;
+    } else if (process.env.VITE_DEV_PREVIEW_BOOKS === 'true' && process.env.NODE_ENV === 'production') {
+      console.error('❌ [ERRORE FEATURE FLAG] VITE_DEV_PREVIEW_BOOKS=true non è consentita in una build di produzione!');
+      hasErrors = true;
+    } else {
+      console.log(`✅ [FEATURE FLAG] Guardie sezione Libri verificate (BOOKS_RELEASE_ENABLED=${releaseOff ? 'false' : 'true'})`);
+    }
+  }
+} catch (err) {
+  console.error('❌ [ERRORE FEATURE FLAG]', err);
+  hasErrors = true;
+}
+
 if (hasErrors) {
   console.error('\n🛑 [VERIFICA FALLITA] Correggi gli errori sopra prima di procedere con la build o il deploy.\n');
   process.exit(1);

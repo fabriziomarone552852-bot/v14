@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     JSON,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -438,6 +439,12 @@ class MediaListItem(Base):
         nullable=True,
         index=True,
     )
+    book_work_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("book_works.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
     media_type: Mapped[str] = mapped_column(String(20), default="tv", server_default="tv", nullable=False)
 
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
@@ -452,11 +459,24 @@ class MediaListItem(Base):
     series: Mapped[Optional["TMDBSeries"]] = relationship("TMDBSeries")
     movie: Mapped[Optional["TMDBMovie"]] = relationship("TMDBMovie")
     book: Mapped[Optional["BookCatalog"]] = relationship("BookCatalog")
+    book_work: Mapped[Optional["BookWork"]] = relationship("BookWork")
+
+    __table_args__ = (
+        Index(
+            "uq_media_list_items_list_book_work",
+            "list_id",
+            "book_work_id",
+            unique=True,
+            postgresql_where=text("book_work_id IS NOT NULL"),
+            sqlite_where=text("book_work_id IS NOT NULL"),
+        ),
+    )
 
     def __repr__(self) -> str:
         return (
             f"<MediaListItem id={self.id} list_id={self.list_id} type={self.media_type} "
-            f"series={self.series_tmdb_id} movie={self.movie_tmdb_id} book={self.book_id}>"
+            f"series={self.series_tmdb_id} movie={self.movie_tmdb_id} "
+            f"book={self.book_id} book_work={self.book_work_id}>"
         )
 
 
@@ -845,11 +865,19 @@ class TrackerReviewTag(Base):
 
 # Re-export Book Tracker models so SQLAlchemy metadata & Alembic always load them together
 from backend.domains.trackers.book_models import (  # noqa: E402, F401
+    BookAbandonedAttempt,
     BookCatalog,
+    BookEdition,
     BookQuote,
+    BookSaga,
+    BookWork,
+    BookWorkMergeLedger,
+    BookWorkMergeProposal,
+    BookWorkSaga,
     UserBookLog,
     UserBookReadingSession,
     UserBookTracking,
+    UserMediaOwnership,
 )
 from backend.domains.trackers.progress_models import (  # noqa: E402, F401
     SeriesProgressCheckRun,

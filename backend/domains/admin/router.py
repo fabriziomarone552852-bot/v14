@@ -444,9 +444,11 @@ def purge_deleted_user(
         )
 
     from backend.domains.google_calendar.sync_service import clear_sync_cache_for_user
+    from backend.domains.trackers.book_purge_cleanup import cleanup_book_user_data_on_purge
 
     username = db_user.username
     clear_sync_cache_for_user(db, db_user.id, commit=False)
+    cleanup_book_user_data_on_purge(db, db_user.id)
     db.delete(db_user)
     db.commit()
     return {"message": f"Utente '{username}' e dati associati eliminati definitivamente dal sistema."}
