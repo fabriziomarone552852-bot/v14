@@ -36,6 +36,7 @@ from backend.domains.trackers.book_remove_service import (
     preview_remove_book_sync,
     remove_book_from_library_sync,
 )
+from backend.domains.trackers.book_stats_calendar_service import build_book_stats_delta_dict
 from backend.domains.trackers.book_summary_service import get_user_book_summary_item_sync
 from backend.domains.trackers.book_work_models import BookAbandonedAttempt
 
@@ -289,6 +290,7 @@ def update_book_session_sync(
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
         session=build_session_page_item(sess),
         log=build_log_detail_item(db, updated_log) if updated_log is not None else None,
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
         changed=True,
         position_mismatch=mismatch,
         position_mismatch_detail=mismatch_detail,
@@ -341,6 +343,7 @@ def delete_book_session_sync(
         work_id=cid,
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
         log=build_log_detail_item(db, updated_log) if updated_log is not None else None,
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
         changed=True,
         position_mismatch=mismatch,
         position_mismatch_detail=mismatch_detail,

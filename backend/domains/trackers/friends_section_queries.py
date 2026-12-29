@@ -14,7 +14,7 @@ from datetime import date, datetime
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, desc, exists, func, literal, or_, select
+from sqlalchemy import BigInteger, and_, case, cast, desc, exists, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from backend.domains.social.models import Friendship
@@ -321,45 +321,79 @@ def load_friend_logs_cursor_page_sync(
     )
 
     sort_col = adapter.sort_col_fn()
-    has_dt_expr = case((sort_col.is_not(None), 1), else_=0)
+    is_priv_expr = func.lower(func.coalesce(log_model.review_visibility, "friends_only")) == "private"
+    # 0 = visibile con data (sort_col DESC, id DESC)
+    # 1 = visibile senza data (id DESC)
+    # 2 = privata, SEMPRE in fondo senza data e con permutazione deterministica non cronologica
+    bucket_expr = case(
+        (is_priv_expr, 2),
+        (sort_col.is_not(None), 0),
+        else_=1,
+    )
+    priv_rank_expr = ((cast(log_model.id, BigInteger) * 2654435761 + 1013904223) % 2147483647)
+    vis_sort_col = case((bucket_expr == 0, sort_col), else_=None)
 
     def _base_select():
         if adapter.has_platform:
-            return select(log_model, UserTVPlatform.name, sort_col).outerjoin(
-                UserTVPlatform, UserTVPlatform.id == log_model.viewing_platform_id
-            )
-        return select(log_model, literal(None), sort_col)
+            return select(
+                log_model, UserTVPlatform.name, vis_sort_col, bucket_expr, priv_rank_expr
+            ).outerjoin(UserTVPlatform, UserTVPlatform.id == log_model.viewing_platform_id)
+        return select(log_model, literal(None), vis_sort_col, bucket_expr, priv_rank_expr)
 
     stmt = _base_select().where(adapter.target_col == target_id, log_model.user_id == friend_id)
     if decoded is not None:
-        c_has_dt, c_val, c_id = decoded
-        if c_has_dt == 1 and c_val is not None:
+        c_bucket, c_val, c_rank, c_id = decoded
+        if c_bucket == 0 and c_val is not None:
             bind = db.get_bind()
             cmp_val: Any = c_val
             if isinstance(c_val, datetime) and bind is not None and bind.dialect.name == "sqlite":
                 cmp_val = c_val.replace(tzinfo=None)
             stmt = stmt.where(
                 or_(
-                    has_dt_expr < 1,
-                    and_(has_dt_expr == 1, sort_col < cmp_val),
-                    and_(has_dt_expr == 1, sort_col == cmp_val, log_model.id < c_id),
+                    bucket_expr > 0,
+                    and_(bucket_expr == 0, sort_col < cmp_val),
+                    and_(bucket_expr == 0, sort_col == cmp_val, log_model.id < c_id),
                 )
             )
-        else:
-            stmt = stmt.where(and_(has_dt_expr == 0, log_model.id < c_id))
+        elif c_bucket == 1:
+            stmt = stmt.where(
+                or_(
+                    bucket_expr > 1,
+                    and_(bucket_expr == 1, log_model.id < c_id),
+                )
+            )
+        elif c_bucket == 2 and c_rank is not None:
+            stmt = stmt.where(
+                and_(
+                    bucket_expr == 2,
+                    or_(
+                        priv_rank_expr > c_rank,
+                        and_(priv_rank_expr == c_rank, log_model.id > c_id),
+                    ),
+                )
+            )
 
-    raw_rows = list(db.execute(stmt.order_by(desc(has_dt_expr), desc(sort_col), desc(log_model.id)).limit(safe_limit + 1)).all())
+    order_clauses = (
+        bucket_expr.asc(),
+        desc(vis_sort_col),
+        case((bucket_expr == 2, priv_rank_expr), else_=0).asc(),
+        case((bucket_expr == 2, log_model.id), else_=-log_model.id).asc(),
+    )
+    raw_rows = list(db.execute(stmt.order_by(*order_clauses).limit(safe_limit + 1)).all())
     has_more = len(raw_rows) > safe_limit
-    page_rows = [(r[0], r[1], r[2]) for r in raw_rows[:safe_limit]]
+    page_full = raw_rows[:safe_limit]
+    page_rows = [(r[0], r[1], r[2]) for r in page_full]
 
     next_cursor: Optional[str] = None
-    if has_more and page_rows:
-        last_log, _, last_sort_val = page_rows[-1]
+    if has_more and page_full:
+        last_log, _, last_sort_val, last_bucket, last_rank = page_full[-1]
         next_cursor = encode_detail_cursor(
             media_type=media_type,
             target_id=target_id,
             friend_id=friend_id,
-            sort_val=last_sort_val,
+            bucket=int(last_bucket),
+            sort_val=last_sort_val if int(last_bucket) == 0 else None,
+            priv_rank=int(last_rank) if int(last_bucket) == 2 else None,
             log_id=int(last_log.id),
         )
 

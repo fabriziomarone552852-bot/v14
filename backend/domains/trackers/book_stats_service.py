@@ -1,431 +1,431 @@
 """
-Statistics service for the Book Tracker domain.
-Reuses shared rating (0.5..5.0★) and period filtering helpers.
+Servizio Statistiche Complete Libri (`GET /trackers/books/full-stats`, Blocco 5).
+
+Coordina le 6 query SQL Core fisse `O(1)` (`book_stats_queries.py` + `user_yearly_goals`),
+il motore di media giornaliera e streak (`book_stats_daily_avg.py`) e l'unificazione generi
+(`book_genre_taxonomy.py`). Riesporta inoltre dashboard, calendario e obiettivi.
 """
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import date, datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from datetime import date, datetime
+from functools import lru_cache
+from typing import Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
-from backend.domains.trackers import book_repository as repo
-from backend.domains.trackers.book_models import (
-    BookCatalog,
-    UserBookLog,
-    UserBookReadingSession,
-    UserBookTracking,
+from backend.domains.trackers.book_genre_taxonomy import parse_book_genres
+from backend.domains.trackers.book_stats_calendar_service import (
+    build_book_stats_delta_dict,
+    get_book_dashboard_stats_sync,
+    get_book_reading_calendar_sync,
+    get_book_yearly_goal_sync,
+    today_rome_date,
+    update_book_yearly_goal_sync,
 )
-from backend.domains.trackers.book_schemas import BookDashboardStats, BookFullStats
+from backend.domains.trackers.book_stats_daily_avg import (
+    DailyAvgCycleInput,
+    DailyAvgSessionInput,
+    compute_daily_pages_average,
+    compute_reading_streaks,
+)
+from backend.domains.trackers.book_stats_goal_service import (
+    build_book_yearly_goal_response,
+    fetch_raw_book_goals_for_year,
+)
+from backend.domains.trackers.book_stats_queries import (
+    BookLogStatsRow,
+    TrackedBookStatsRow,
+    fetch_full_stats_inputs_core,
+)
+from backend.domains.trackers.book_stats_schemas import (
+    BookAuthorStatItem,
+    BookDistributionItem,
+    BookFullStatsResponse,
+    BookGenreRatingItem,
+    BookHighlightItem,
+    BookHighlightsResponse,
+    BookMonthlyTrendItem,
+    BookRatingDistributionItem,
+    BookRatingsStatsResponse,
+    BookReadingHabitsResponse,
+    BookRereadItem,
+    BookRereadStatsResponse,
+    BookWeekdayHabitItem,
+)
 from backend.domains.trackers.rating_utils import (
     build_half_star_distribution,
     compute_average_star_rating,
     db_rating_to_stars,
 )
-from backend.domains.trackers.stats_period_utils import (
-    WEEKDAYS_ITA,
-    compute_effective_period_days,
-    ensure_utc,
-    is_datetime_in_period,
-    is_period_filtered,
-    normalize_period_bounds,
-)
-from backend.domains.users.models import User
+from backend.domains.trackers.stats_period_utils import WEEKDAYS_ITA
 
-FORMAT_LABELS: Dict[str, str] = {
-    "paperback": "Brossura",
-    "hardcover": "Copertina rigida",
-    "ebook": "eBook",
-    "audiobook": "Audiolibro",
-}
+__all__ = [
+    "build_book_stats_delta_dict",
+    "get_book_dashboard_stats_sync",
+    "get_book_full_stats_sync",
+    "get_book_reading_calendar_sync",
+    "get_book_yearly_goal_sync",
+    "update_book_yearly_goal_sync",
+]
+
+FORMAT_LABELS: Dict[str, str] = {"paper": "Carta", "ebook": "eBook", "audiobook": "Audiolibro"}
 
 
-def _effective_pages(tracking: Optional[UserBookTracking], book: Optional[BookCatalog]) -> int:
-    if tracking and tracking.total_pages_override and tracking.total_pages_override > 0:
-        return tracking.total_pages_override
-    if book and book.page_count and book.page_count > 0:
-        return book.page_count
-    return 0
+@lru_cache(maxsize=1024)
+def _cached_genre_labels(raw_genres: Optional[str]) -> Tuple[str, ...]:
+    if not raw_genres:
+        return ()
+    return tuple(parse_book_genres(raw_genres).display_labels(include_generic_fallback=True))
 
 
-def _compute_streaks(active_dates: Set[date], today: Optional[date] = None) -> Tuple[int, int]:
-    """Computes `(current_streak_days, best_streak_days)` from unique reading dates."""
-    if not active_dates:
-        return 0, 0
-    sorted_days = sorted(active_dates)
-    best = 1
-    run = 1
-    for i in range(1, len(sorted_days)):
-        if (sorted_days[i] - sorted_days[i - 1]).days == 1:
-            run += 1
-            if run > best:
-                best = run
-        else:
-            run = 1
-
-    ref_today = today or date.today()
-    current = 0
-    cursor = ref_today if ref_today in active_dates else (ref_today - timedelta(days=1))
-    while cursor in active_dates:
-        current += 1
-        cursor -= timedelta(days=1)
-
-    return current, best
+def _normalize_filter_dates(
+    start_date: Optional[date], end_date: Optional[date]
+) -> Tuple[bool, Optional[date], Optional[date]]:
+    if start_date is None and end_date is None:
+        return False, None, None
+    if start_date is not None and end_date is not None and end_date < start_date:
+        return True, end_date, start_date
+    return True, start_date, end_date
 
 
-def get_book_dashboard_stats(db: Session, current_user: User) -> BookDashboardStats:
-    trackings = repo.list_user_book_trackings(db, current_user.id)
-    logs = repo.get_all_user_book_logs(db, current_user.id)
-    sessions = repo.get_all_user_reading_sessions(db, current_user.id)
-
-    current_year = datetime.now(timezone.utc).year
-    books_read_this_year = sum(
-        1
-        for log in logs
-        if log.finished_at is not None and ensure_utc(log.finished_at).year == current_year
-    )
-
-    pages_from_sessions = sum(
-        max(0, s.pages_read)
-        for s in sessions
-        if ensure_utc(s.session_date).year == current_year
-    )
-    # Fallback: if a user completed books this year without recording page sessions, count book pages
-    session_book_ids_this_year = {
-        s.book_id for s in sessions if ensure_utc(s.session_date).year == current_year and s.pages_read > 0
-    }
-    tracking_by_book = {t.book_id: t for t in trackings}
-    fallback_pages = sum(
-        _effective_pages(tracking_by_book.get(log.book_id), log.book)
-        for log in logs
-        if log.finished_at is not None
-        and ensure_utc(log.finished_at).year == current_year
-        and log.book_id not in session_book_ids_this_year
-    )
-
-    currently_reading = sum(1 for t in trackings if t.status == "reading")
-    to_read = sum(1 for t in trackings if t.status == "to_read")
-
-    last_added = trackings[0].book.title if trackings and trackings[0].book else None
-    dated_logs = [l for l in logs if l.finished_at is not None]
-    last_read = dated_logs[0].book.title if dated_logs and dated_logs[0].book else (
-        logs[0].book.title if logs and logs[0].book else None
-    )
-
-    return BookDashboardStats(
-        books_read_this_year=books_read_this_year,
-        pages_read_this_year=pages_from_sessions + fallback_pages,
-        total_books_tracked=len(trackings),
-        books_currently_reading=currently_reading,
-        books_to_read=to_read,
-        last_added_book=last_added,
-        last_read_book=last_read,
-    )
+def _date_in_filter(d: Optional[date], f_start: Optional[date], f_end: Optional[date]) -> bool:
+    if f_start is None and f_end is None:
+        return True
+    if d is None:
+        return False
+    return (f_start is None or d >= f_start) and (f_end is None or d <= f_end)
 
 
-def get_book_full_stats(
+def _log_in_filter(log: BookLogStatsRow, f_start: Optional[date], f_end: Optional[date]) -> bool:
+    if f_start is None and f_end is None:
+        return True
+    if log.finished_date_precision == "day" and log.finished_rome_date is not None:
+        return _date_in_filter(log.finished_rome_date, f_start, f_end)
+    if log.finished_date_precision == "year" and log.finished_year is not None:
+        y = log.finished_year
+        return (f_start is None or f_start <= date(y, 1, 1)) and (f_end is None or f_end >= date(y, 12, 31))
+    return False
+
+
+def _minutes_to_time_dict(total_minutes: int) -> Dict[str, int]:
+    tm = max(0, int(total_minutes))
+    days, rem = divmod(tm, 1440)
+    hours, mins = divmod(rem, 60)
+    return {"days": days, "hours": hours, "minutes": mins, "total_minutes": tm}
+
+
+def _to_dist(counter: Counter[str], labels: Optional[Dict[str, str]] = None) -> List[BookDistributionItem]:
+    total = sum(counter.values())
+    if total <= 0:
+        return []
+    return [
+        BookDistributionItem(
+            key=k, label=(labels.get(k, k) if labels else k), count=c, percentage=round((c / total) * 100.0, 1)
+        )
+        for k, c in sorted(counter.items(), key=lambda kv: (-kv[1], kv[0].lower()))
+    ]
+
+
+def get_book_full_stats_sync(
     db: Session,
-    current_user: User,
+    *,
+    user_id: int,
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
-) -> BookFullStats:
-    trackings = list(repo.list_user_book_trackings(db, current_user.id))
-    all_logs = list(repo.get_all_user_book_logs(db, current_user.id))
-    all_sessions = list(repo.get_all_user_reading_sessions(db, current_user.id))
+    now_utc: Optional[datetime] = None,
+) -> BookFullStatsResponse:
+    """Statistiche complete Libri (`GET /trackers/books/full-stats`, 6 query SQL fisse `O(1)`)."""
+    today = today_rome_date(now_utc)
+    period_active, f_start, f_end = _normalize_filter_dates(start_date, end_date)
+    conn = db.connection()
 
-    tracking_by_book: Dict[int, UserBookTracking] = {t.book_id: t for t in trackings}
-    book_by_id: Dict[int, BookCatalog] = {t.book_id: t.book for t in trackings if t.book is not None}
-
-    period_active = is_period_filtered(start_date, end_date)
-    start_dt, end_dt = normalize_period_bounds(start_date, end_date)
-
-    if period_active:
-        filtered_logs = [l for l in all_logs if is_datetime_in_period(l.finished_at, start_dt, end_dt)]
-        filtered_sessions = [s for s in all_sessions if is_datetime_in_period(s.session_date, start_dt, end_dt)]
-    else:
-        filtered_logs = all_logs
-        filtered_sessions = all_sessions
-
-    # Total pages read (sessions + fallback for completed logs without sessions)
-    sessions_by_book: Dict[int, int] = defaultdict(int)
-    for s in filtered_sessions:
-        sessions_by_book[s.book_id] += max(0, s.pages_read)
-
-    total_pages_read = sum(sessions_by_book.values())
-    for log in filtered_logs:
-        if sessions_by_book.get(log.book_id, 0) == 0:
-            total_pages_read += _effective_pages(tracking_by_book.get(log.book_id), log.book)
-
-    total_books_read = len(filtered_logs)
-    avg_pages_per_book = round(total_pages_read / total_books_read, 1) if total_books_read > 0 else 0.0
-
-    # Active dates & streaks
-    activity_dates: List[date] = []
-    for s in filtered_sessions:
-        dt = ensure_utc(s.session_date)
-        if dt:
-            activity_dates.append(dt.date())
-    for l in filtered_logs:
-        dt = ensure_utc(l.finished_at)
-        if dt:
-            activity_dates.append(dt.date())
-
-    _, _, range_days, weekday_occurrences = compute_effective_period_days(
-        start_date=start_date,
-        end_date=end_date,
-        log_dates=activity_dates,
+    tracked, all_logs, all_attempts, all_sessions, hour_buckets = fetch_full_stats_inputs_core(
+        conn, user_id=user_id, filter_start=f_start, filter_end=f_end
     )
-    avg_pages_per_day = round(total_pages_read / range_days, 1) if total_pages_read > 0 else 0.0
-    reading_streak_days, best_streak_days = _compute_streaks(set(activity_dates))
+    tracked_by_work: Dict[int, TrackedBookStatsRow] = {t.work_id: t for t in tracked}
 
-    # Status breakdown & completion rate
-    status_counts = Counter(t.status for t in trackings)
-    read_count = status_counts.get("read", 0)
-    to_read_count = status_counts.get("to_read", 0)
-    reading_count = status_counts.get("reading", 0)
-    total_tracked = len(trackings)
-    completion_pct = round((read_count / total_tracked) * 100.0, 1) if total_tracked > 0 else 0.0
+    first_log_id_by_work: Dict[int, int] = {}
+    for lg in all_logs:
+        first_log_id_by_work.setdefault(lg.work_id, lg.log_id)
 
-    # Genres & Authors & Formats
-    genre_counter: Counter[str] = Counter()
-    genre_ratings: Dict[str, List[float]] = defaultdict(list)
-    author_counter: Counter[str] = Counter()
-    format_counter: Counter[str] = Counter()
+    f_logs = [lg for lg in all_logs if _log_in_filter(lg, f_start, f_end)]
+    f_sessions = [s for s in all_sessions if _date_in_filter(s.session_rome_date, f_start, f_end)]
+    f_attempts = [a for a in all_attempts if _date_in_filter(a.dropped_rome_date, f_start, f_end)]
+    f_open_drops = [t for t in tracked if t.status == "dropped" and _date_in_filter(t.dropped_rome_date, f_start, f_end)]
 
-    counted_books = set()
-    for log in filtered_logs:
-        book = log.book or book_by_id.get(log.book_id)
-        if not book:
-            continue
-        fmt = log.reading_format or (tracking_by_book.get(log.book_id).preferred_format if log.book_id in tracking_by_book else None)
-        if fmt:
-            format_counter[FORMAT_LABELS.get(fmt, fmt)] += 1
-        if book.genres:
-            for g in [x.strip() for x in book.genres.split(",") if x.strip()]:
-                genre_counter[g] += 1
-                stars = db_rating_to_stars(log.rating)
-                if stars is not None:
-                    genre_ratings[g].append(stars)
-        if book.id not in counted_books:
-            counted_books.add(book.id)
-            for author in (book.authors or []):
-                if author:
-                    author_counter[str(author)] += 1
+    pages_by_cycle_all: Dict[Tuple[int, int], int] = defaultdict(int)
+    for s in all_sessions:
+        if (s.reading_format or "").strip().lower() != "audiobook":
+            pages_by_cycle_all[(s.work_id, s.cycle_number)] += max(0, s.pages_read)
 
-    # Fallback format breakdown from tracking if no logs yet
-    if not format_counter:
-        for t in trackings:
-            if t.preferred_format:
-                format_counter[FORMAT_LABELS.get(t.preferred_format, t.preferred_format)] += 1
+    total_pages_read = (
+        sum(max(0, s.pages_read) for s in f_sessions if (s.reading_format or "").strip().lower() != "audiobook")
+        + sum(max(0, lg.residual_pages) for lg in f_logs)
+        + sum(max(0, a.unlogged_pages) for a in f_attempts)
+        + sum(max(0, t.dropped_unlogged_pages) for t in f_open_drops)
+    )
+    total_audio_minutes = (
+        sum(max(0, s.audio_minutes) for s in f_sessions)
+        + sum(max(0, lg.residual_audio_minutes) for lg in f_logs)
+        + sum(max(0, a.unlogged_audio_minutes) for a in f_attempts)
+        + sum(max(0, t.dropped_unlogged_audio_minutes) for t in f_open_drops)
+    )
 
-    total_genre_hits = sum(genre_counter.values()) or 1
-    genres_distribution = [
-        {"genre": g, "count": c, "percentage": round((c / total_genre_hits) * 100, 1)}
-        for g, c in genre_counter.most_common(12)
+    total_books_read = len(f_logs)
+    distinct_works_read = len({lg.work_id for lg in f_logs})
+    new_reads_count = sum(1 for lg in f_logs if first_log_id_by_work.get(lg.work_id) == lg.log_id)
+    rereads_count = total_books_read - new_reads_count
+    books_year_only = sum(1 for lg in f_logs if lg.finished_date_precision == "year")
+    books_unknown = sum(
+        1 for lg in f_logs
+        if lg.finished_date_precision == "unknown" or (lg.finished_date_precision == "day" and lg.finished_rome_date is None)
+    )
+
+    check_rows = (
+        [tracked_by_work[wid] for wid in ({lg.work_id for lg in f_logs} | {s.work_id for s in f_sessions}) if wid in tracked_by_work]
+        if period_active
+        else tracked
+    )
+    books_without_page_total = sum(
+        1 for t in check_rows
+        if (t.preferred_format or "paper").strip().lower() != "audiobook" and t.effective_page_count <= 0
+    )
+
+    da_sessions = [
+        DailyAvgSessionInput(s.work_id, s.cycle_number, s.session_rome_date, s.reading_format, s.pages_read)
+        for s in all_sessions
     ]
-    total_fmt_hits = sum(format_counter.values()) or 1
-    format_distribution = [
-        {"platform": name, "count": c, "percentage": round((c / total_fmt_hits) * 100, 1)}
-        for name, c in format_counter.most_common()
+    da_cycles: List[DailyAvgCycleInput] = [
+        DailyAvgCycleInput(
+            lg.work_id, lg.cycle_number, "log", lg.started_rome_date, lg.finished_rome_date,
+            lg.finished_date_precision, lg.residual_pages,
+        )
+        for lg in all_logs
+    ] + [
+        DailyAvgCycleInput(
+            att.work_id, att.cycle_number, "abandoned", att.started_rome_date, att.dropped_rome_date,
+            "day" if att.dropped_rome_date is not None else "unknown", att.unlogged_pages,
+        )
+        for att in all_attempts
+    ] + [
+        DailyAvgCycleInput(
+            t.work_id, t.current_cycle_number,
+            "abandoned" if t.status == "dropped" else "open",
+            t.started_rome_date,
+            t.dropped_rome_date if t.status == "dropped" else None,
+            ("day" if t.dropped_rome_date is not None else "unknown") if t.status == "dropped" else "open",
+            t.dropped_unlogged_pages if t.status == "dropped" else 0,
+        )
+        for t in tracked
+        if t.status in ("dropped", "reading", "on_hold")
     ]
-    top_authors = [{"author": a, "count": c} for a, c in author_counter.most_common(10)]
+    daily_avg = compute_daily_pages_average(
+        sessions=da_sessions, cycles=da_cycles, filter_start=f_start, filter_end=f_end
+    )
 
-    # Monthly trend (books completed + pages read)
-    monthly_books: Dict[str, int] = defaultdict(int)
-    monthly_pages: Dict[str, int] = defaultdict(int)
-    for l in filtered_logs:
-        dt = ensure_utc(l.finished_at)
-        if dt:
-            key = f"{dt.year}-{dt.month:02d}"
-            monthly_books[key] += 1
-    for s in filtered_sessions:
-        dt = ensure_utc(s.session_date)
-        if dt:
-            key = f"{dt.year}-{dt.month:02d}"
-            monthly_pages[key] += max(0, s.pages_read)
+    cur_streak, best_all = compute_reading_streaks((s.session_rome_date for s in all_sessions), today_rome=today)
+    best_streak = (
+        compute_reading_streaks((s.session_rome_date for s in f_sessions), today_rome=today)[1]
+        if period_active
+        else best_all
+    )
 
-    all_months = sorted(set(monthly_books.keys()) | set(monthly_pages.keys()))
+    # Trend mensile & abitudini
+    m_books: Dict[str, int] = defaultdict(int)
+    m_new: Dict[str, int] = defaultdict(int)
+    m_rereads: Dict[str, int] = defaultdict(int)
+    m_pages: Dict[str, int] = defaultdict(int)
+    m_audio: Dict[str, int] = defaultdict(int)
+
+    for lg in f_logs:
+        if lg.finished_date_precision == "day" and lg.finished_rome_date is not None:
+            mk = f"{lg.finished_rome_date.year}-{lg.finished_rome_date.month:02d}"
+            m_books[mk] += 1
+            (m_new if first_log_id_by_work.get(lg.work_id) == lg.log_id else m_rereads)[mk] += 1
+            m_pages[mk] += max(0, lg.residual_pages)
+            m_audio[mk] += max(0, lg.residual_audio_minutes)
+    for s in f_sessions:
+        mk = f"{s.session_rome_date.year}-{s.session_rome_date.month:02d}"
+        if (s.reading_format or "").strip().lower() != "audiobook":
+            m_pages[mk] += max(0, s.pages_read)
+        m_audio[mk] += max(0, s.audio_minutes)
+    for att in f_attempts:
+        if att.dropped_rome_date is not None:
+            mk = f"{att.dropped_rome_date.year}-{att.dropped_rome_date.month:02d}"
+            m_pages[mk] += max(0, att.unlogged_pages)
+            m_audio[mk] += max(0, att.unlogged_audio_minutes)
+    for t in f_open_drops:
+        if t.dropped_rome_date is not None:
+            mk = f"{t.dropped_rome_date.year}-{t.dropped_rome_date.month:02d}"
+            m_pages[mk] += max(0, t.dropped_unlogged_pages)
+            m_audio[mk] += max(0, t.dropped_unlogged_audio_minutes)
+
     monthly_trend = [
-        {"month": m, "count": monthly_books[m], "pages": monthly_pages[m]}
-        for m in all_months[-12:]
+        BookMonthlyTrendItem(
+            period=mk, books=m_books[mk], new_reads=m_new[mk], rereads=m_rereads[mk],
+            pages=m_pages[mk], audio_minutes=m_audio[mk],
+        )
+        for mk in sorted(set(m_books) | set(m_pages) | set(m_audio))
     ]
 
-    # Habits by weekday & hour
-    weekday_pages: Dict[int, int] = {wd: 0 for wd in range(7)}
-    weekday_sessions: Dict[int, int] = {wd: 0 for wd in range(7)}
-    hourly_counts: Dict[int, int] = {h: 0 for h in range(24)}
-    for s in filtered_sessions:
-        dt = ensure_utc(s.session_date)
-        if not dt:
-            continue
-        wd = dt.weekday()
-        weekday_pages[wd] += max(0, s.pages_read)
-        weekday_sessions[wd] += 1
-        hourly_counts[dt.hour] += 1
-    for l in filtered_logs:
-        dt = ensure_utc(l.finished_at)
-        if not dt:
-            continue
-        if not filtered_sessions:
-            weekday_sessions[dt.weekday()] += 1
-            hourly_counts[dt.hour] += 1
-
-    by_day_of_week = {WEEKDAYS_ITA[wd]: weekday_sessions[wd] for wd in range(7)}
-    avg_pages_by_day_of_week = {
-        WEEKDAYS_ITA[wd]: round(weekday_pages[wd] / weekday_occurrences[wd], 1)
-        if weekday_occurrences[wd] > 0
-        else 0.0
+    wd_sess = {i: 0 for i in range(7)}
+    wd_pages = {i: 0 for i in range(7)}
+    wd_audio = {i: 0 for i in range(7)}
+    for s in f_sessions:
+        wd = s.session_rome_date.weekday()
+        wd_sess[wd] += s.sessions_count
+        if (s.reading_format or "").strip().lower() != "audiobook":
+            wd_pages[wd] += max(0, s.pages_read)
+        wd_audio[wd] += max(0, s.audio_minutes)
+    by_weekday = {
+        WEEKDAYS_ITA[wd]: BookWeekdayHabitItem(
+            sessions=wd_sess[wd], pages=wd_pages[wd], audio_minutes=wd_audio[wd],
+            avg_pages=round(wd_pages[wd] / wd_sess[wd], 1) if wd_sess[wd] > 0 else 0.0,
+        )
         for wd in range(7)
     }
 
-    # Ratings (0.5..5.0★)
-    raw_ratings = [l.rating for l in filtered_logs if l.rating is not None]
-    distribution = build_half_star_distribution(raw_ratings)
-    avg_rating = compute_average_star_rating(raw_ratings)
+    # Distribuzioni, voti, autori, generi unificati e record
+    fmt_c: Counter[str] = Counter()
+    lang_c: Counter[str] = Counter()
+    genre_c: Counter[str] = Counter()
+    genre_r: Dict[str, List[float]] = defaultdict(list)
+    auth_c: Counter[str] = Counter()
+    auth_p: Dict[str, int] = defaultdict(int)
+    auth_r: Dict[str, List[float]] = defaultdict(list)
+    rated_stars: List[float] = []
+    work_r: Dict[int, List[float]] = defaultdict(list)
+    work_reads: Dict[int, int] = defaultdict(int)
+    book_pages_list: List[int] = []
+    longest_item: Optional[BookHighlightItem] = None
 
-    # Best rated books
-    best_by_book: Dict[int, Tuple[float, BookCatalog]] = {}
-    for l in filtered_logs:
-        stars = db_rating_to_stars(l.rating)
-        book = l.book or book_by_id.get(l.book_id)
-        if stars is not None and book is not None:
-            prev = best_by_book.get(book.id)
-            if prev is None or stars > prev[0]:
-                best_by_book[book.id] = (stars, book)
+    for lg in f_logs:
+        meta = tracked_by_work.get(lg.work_id)
+        if meta is None:
+            continue
+        work_reads[lg.work_id] += 1
+        fmt = (lg.reading_format or meta.preferred_format or "paper").strip().lower()
+        fmt_c[fmt] += 1
+        lang = (lg.edition_language or meta.edition_language or "").strip().lower()
+        if lang:
+            lang_c[lang] += 1
 
-    top_books = [
-        {
-            "id": b.id,
-            "title": b.title,
-            "poster_path": (tracking_by_book[b.id].custom_poster_path if b.id in tracking_by_book and tracking_by_book[b.id].custom_poster_path else b.cover_url),
-            "rating": stars,
-            "subtitle": b.authors_text or "",
-        }
-        for stars, b in sorted(best_by_book.values(), key=lambda x: (-x[0], x[1].title))[:10]
-    ]
-
-    avg_by_genre = [
-        {"genre": g, "avg_rating": round(sum(vals) / len(vals), 2), "count": len(vals)}
-        for g, vals in sorted(genre_ratings.items(), key=lambda kv: (-sum(kv[1]) / len(kv[1]), -len(kv[1])))[:10]
-    ]
-
-    # Rereads
-    logs_per_book: Dict[int, List[UserBookLog]] = defaultdict(list)
-    for l in filtered_logs:
-        logs_per_book[l.book_id].append(l)
-
-    reread_entries = []
-    reread_logs_count = 0
-    for bid, blist in logs_per_book.items():
-        if len(blist) > 1:
-            reread_logs_count += len(blist) - 1
-            book = blist[0].book or book_by_id.get(bid)
-            if book:
-                reread_entries.append(
-                    {
-                        "id": book.id,
-                        "title": book.title,
-                        "poster_path": (tracking_by_book[bid].custom_poster_path if bid in tracking_by_book and tracking_by_book[bid].custom_poster_path else book.cover_url),
-                        "watch_count": len(blist),
-                    }
+        read_pages = pages_by_cycle_all.get((lg.work_id, lg.cycle_number), 0) + max(0, lg.residual_pages)
+        if fmt != "audiobook" and read_pages > 0:
+            book_pages_list.append(read_pages)
+            if longest_item is None or read_pages > (longest_item.pages or 0):
+                longest_item = BookHighlightItem(
+                    work_id=meta.work_id, title=meta.title, authors=meta.authors,
+                    cover_url=meta.cover_url, pages=read_pages,
                 )
-    reread_entries.sort(key=lambda x: -x["watch_count"])
 
-    total_logs_n = len(filtered_logs)
-    first_read_count = max(0, total_logs_n - reread_logs_count)
-    exploration_pct = round((first_read_count / total_logs_n) * 100.0, 1) if total_logs_n > 0 else 100.0
+        stars = db_rating_to_stars(lg.rating)
+        if stars is not None:
+            rated_stars.append(stars)
+            work_r[lg.work_id].append(stars)
+        for glabel in _cached_genre_labels(meta.genres):
+            genre_c[glabel] += 1
+            if stars is not None:
+                genre_r[glabel].append(stars)
+        for auth in meta.authors:
+            auth_c[auth] += 1
+            if fmt != "audiobook":
+                auth_p[auth] += read_pages
+            if stars is not None:
+                auth_r[auth].append(stars)
 
-    # Calendar day map (`YYYY-MM-DD` -> list of book reading events)
-    cal_days: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
-    for s in filtered_sessions:
-        dt = ensure_utc(s.session_date)
-        book = s.book or book_by_id.get(s.book_id)
-        if not dt or not book:
-            continue
-        day_key = dt.date().isoformat()
-        poster = (
-            tracking_by_book[book.id].custom_poster_path
-            if book.id in tracking_by_book and tracking_by_book[book.id].custom_poster_path
-            else book.cover_url
-        )
-        cal_days[day_key].append(
-            {
-                "type": "session",
-                "book_id": book.id,
-                "title": book.title,
-                "poster_path": poster,
-                "pages_read": s.pages_read,
-                "to_page": s.to_page,
-                "to_percent": s.to_percent,
-                "duration_minutes": s.duration_minutes,
-            }
-        )
-    for l in filtered_logs:
-        dt = ensure_utc(l.finished_at)
-        book = l.book or book_by_id.get(l.book_id)
-        if not dt or not book:
-            continue
-        day_key = dt.date().isoformat()
-        poster = (
-            tracking_by_book[book.id].custom_poster_path
-            if book.id in tracking_by_book and tracking_by_book[book.id].custom_poster_path
-            else book.cover_url
-        )
-        cal_days[day_key].append(
-            {
-                "type": "completed",
-                "book_id": book.id,
-                "title": book.title,
-                "poster_path": poster,
-                "rating": db_rating_to_stars(l.rating),
-            }
-        )
+    top_rated = sorted(
+        [
+            BookHighlightItem(
+                work_id=wid, title=tracked_by_work[wid].title, authors=tracked_by_work[wid].authors,
+                cover_url=tracked_by_work[wid].cover_url,
+                rating=round((sum(vals) / len(vals)) * 2.0, 2), stars=round(sum(vals) / len(vals), 2),
+            )
+            for wid, vals in work_r.items() if wid in tracked_by_work and vals
+        ],
+        key=lambda b: (-(b.stars or 0.0), b.title.lower()),
+    )
+    most_reread = sorted(
+        [
+            BookRereadItem(
+                work_id=wid, title=tracked_by_work[wid].title, reads_count=cnt, rereads_count=cnt - 1,
+                average_stars=compute_average_star_rating(work_r.get(wid, [])),
+            )
+            for wid, cnt in work_reads.items() if cnt > 1 and wid in tracked_by_work
+        ],
+        key=lambda r: (-r.reads_count, r.title.lower()),
+    )
 
-    return BookFullStats(
-        total_pages_read=total_pages_read,
-        total_books_read=total_books_read,
-        avg_pages_per_book=avg_pages_per_book,
-        avg_pages_per_day=avg_pages_per_day,
-        reading_streak_days=reading_streak_days,
-        best_streak_days=best_streak_days,
+    st_counts = Counter(t.status for t in tracked)
+    tot_tr = len(tracked)
+    read_st = st_counts.get("read", 0)
+    goal_year = f_start.year if (f_start and f_end and f_start.year == f_end.year) else today.year
+    g_mode, g_bt, g_pt = fetch_raw_book_goals_for_year(conn, user_id, goal_year)
+    g_books_cur = sum(1 for lg in all_logs if _log_in_filter(lg, date(goal_year, 1, 1), date(goal_year, 12, 31)))
+    g_pages_cur = (
+        sum(max(0, s.pages_read) for s in all_sessions if s.session_rome_date.year == goal_year and (s.reading_format or "").strip().lower() != "audiobook")
+        + sum(max(0, lg.residual_pages) for lg in all_logs if _log_in_filter(lg, date(goal_year, 1, 1), date(goal_year, 12, 31)))
+        + sum(max(0, a.unlogged_pages) for a in all_attempts if a.dropped_rome_date and a.dropped_rome_date.year == goal_year)
+        + sum(max(0, t.dropped_unlogged_pages) for t in tracked if t.status == "dropped" and t.dropped_rome_date and t.dropped_rome_date.year == goal_year)
+    )
+
+    return BookFullStatsResponse(
+        is_period_filtered=period_active, filter_start_date=f_start, filter_end_date=f_end,
+        total_books_read=total_books_read, distinct_works_read=distinct_works_read,
+        new_reads_count=new_reads_count, rereads_count=rereads_count,
+        books_without_month_count=books_year_only + books_unknown,
+        books_year_only_count=books_year_only, books_unknown_date_count=books_unknown,
+        books_without_page_total_count=books_without_page_total,
+        total_pages_read=total_pages_read, total_audio_minutes=total_audio_minutes,
+        total_audio_time=_minutes_to_time_dict(total_audio_minutes),
+        avg_pages_per_book=round(sum(book_pages_list) / len(book_pages_list), 1) if book_pages_list else None,
+        avg_pages_per_day=daily_avg.avg_pages_per_day, daily_pages_average=daily_avg,
+        reading_streak_days=cur_streak, best_streak_days=best_streak,
         completion_rate={
-            "percentage": completion_pct,
-            "read": read_count,
-            "reading": reading_count,
-            "to_read": to_read_count,
-            "total": total_tracked,
+            "percentage": round((read_st / tot_tr) * 100.0, 1) if tot_tr > 0 else 0.0,
+            "read": float(read_st), "reading": float(st_counts.get("reading", 0)),
+            "to_read": float(st_counts.get("to_read", 0)), "on_hold": float(st_counts.get("on_hold", 0)),
+            "dropped": float(st_counts.get("dropped", 0)), "total_tracked": float(tot_tr),
         },
         status_breakdown={
-            "to_read": to_read_count,
-            "reading": reading_count,
-            "read": read_count,
-            "on_hold": status_counts.get("on_hold", 0),
-            "dropped": status_counts.get("dropped", 0),
+            "read": read_st, "reading": st_counts.get("reading", 0), "to_read": st_counts.get("to_read", 0),
+            "on_hold": st_counts.get("on_hold", 0), "dropped": st_counts.get("dropped", 0),
         },
-        genres_distribution=genres_distribution,
-        format_distribution=format_distribution,
-        top_authors=top_authors,
         monthly_trend=monthly_trend,
-        habits={
-            "by_day_of_week": by_day_of_week,
-            "avg_pages_by_day_of_week": avg_pages_by_day_of_week,
-            "by_hour": hourly_counts,
-            "reading_streak_days": reading_streak_days,
-            "best_streak_days": best_streak_days,
-        },
-        ratings={
-            "average": avg_rating,
-            "total_rated": len(raw_ratings),
-            "distribution": distribution,
-            "top_books": top_books,
-            "avg_by_genre": avg_by_genre,
-        },
-        reread={
-            "total_rereads": reread_logs_count,
-            "exploration_percentage": exploration_pct,
-            "nostalgia_percentage": round(100.0 - exploration_pct, 1) if total_logs_n > 0 else 0.0,
-            "most_reread": reread_entries[:10],
-        },
-        calendar={"days": dict(cal_days)},
+        habits=BookReadingHabitsResponse(
+            by_weekday=by_weekday,
+            by_hour={f"{h:02d}": hour_buckets.get(h, 0) for h in range(24)},
+            sessions_with_known_hour_count=sum(v for k, v in hour_buckets.items() if k is not None),
+            sessions_without_known_hour_count=hour_buckets.get(None, 0),
+        ),
+        format_distribution=_to_dist(fmt_c, FORMAT_LABELS),
+        language_distribution=_to_dist(lang_c),
+        genres_distribution=_to_dist(genre_c),
+        top_authors=[
+            BookAuthorStatItem(
+                author=a, count=c, pages=auth_p[a], average_rating=compute_average_star_rating(auth_r[a])
+            )
+            for a, c in sorted(auth_c.items(), key=lambda kv: (-kv[1], kv[0].lower()))[:15]
+        ],
+        ratings=BookRatingsStatsResponse(
+            average=compute_average_star_rating(rated_stars),
+            rated_count=len(rated_stars), unrated_count=max(0, total_books_read - len(rated_stars)),
+            distribution=[BookRatingDistributionItem(rating=float(d["rating"]), count=int(d["count"])) for d in build_half_star_distribution(rated_stars)],
+            by_genre=[
+                BookGenreRatingItem(genre=g, average_rating=round(sum(v) / len(v), 2), count=len(v))
+                for g, v in sorted(genre_r.items(), key=lambda kv: (-sum(kv[1]) / len(kv[1]), kv[0].lower())) if v
+            ],
+            top_rated_books=top_rated[:10],
+        ),
+        reread=BookRereadStatsResponse(
+            total_new_reads=new_reads_count, total_rereads=rereads_count, most_reread=most_reread[:10]
+        ),
+        highlights=BookHighlightsResponse(
+            longest_book=longest_item, highest_rated_book=(top_rated[0] if top_rated else None)
+        ),
+        goal=build_book_yearly_goal_response(
+            year=goal_year, mode=g_mode, books_target=g_bt, pages_target=g_pt,
+            books_current=g_books_cur, pages_current=g_pages_cur,
+        ),
     )

@@ -31,6 +31,7 @@ from backend.domains.trackers.book_progress_schemas import (
     BookMutationResponse,
     BookRemovePreviewResponse,
 )
+from backend.domains.trackers.book_stats_calendar_service import build_book_stats_delta_dict
 from backend.domains.trackers.book_sessions_cursor_service import resolve_canonical_work_sync
 from backend.domains.trackers.book_work_models import BookAbandonedAttempt
 from backend.domains.trackers.media_ownership_models import UserMediaOwnership
@@ -228,6 +229,7 @@ def remove_book_from_library_sync(
             work_id=cid,
             redirected_from_work_id=redirected_from,
             summary_item=None,
+            stats_delta=build_book_stats_delta_dict(db, user_id=user_id),
             changed=True,
             removed_from_library=True,
             purged_history=True,
@@ -256,6 +258,7 @@ def remove_book_from_library_sync(
         work_id=cid,
         redirected_from_work_id=redirected_from,
         summary_item=None,
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id),
         changed=True,
         removed_from_library=True,
         purged_history=False,

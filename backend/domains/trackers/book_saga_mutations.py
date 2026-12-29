@@ -21,6 +21,7 @@ from backend.domains.trackers.book_social_schemas import (
     BookSagaMutationResponse,
     BookSagaUpdateRequest,
 )
+from backend.domains.trackers.book_stats_calendar_service import build_book_stats_delta_dict
 from backend.domains.trackers.book_summary_service import get_user_book_summary_item_sync
 from backend.domains.trackers.book_text_utils import normalize_book_text, utf8_safe_truncate
 
@@ -65,6 +66,7 @@ def create_book_saga_sync(
         return BookSagaMutationResponse(
             saga=get_single_saga_summary_sync(db, user_id=user_id, saga_id=existing.id),
             reused_existing=True,
+            stats_delta=build_book_stats_delta_dict(db, user_id=user_id),
         )
 
     saga = BookSaga(
@@ -93,12 +95,14 @@ def create_book_saga_sync(
         return BookSagaMutationResponse(
             saga=get_single_saga_summary_sync(db, user_id=user_id, saga_id=winner.id),
             reused_existing=True,
+            stats_delta=build_book_stats_delta_dict(db, user_id=user_id),
         )
 
     db.commit()
     return BookSagaMutationResponse(
         saga=get_single_saga_summary_sync(db, user_id=user_id, saga_id=saga.id),
         reused_existing=False,
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id),
     )
 
 
@@ -143,6 +147,7 @@ def link_work_to_saga_sync(
             work_id=cid,
             redirected_from_work_id=redirected_from,
             summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
+            stats_delta=build_book_stats_delta_dict(db, user_id=user_id),
         )
 
     link = BookWorkSaga(
@@ -166,6 +171,7 @@ def link_work_to_saga_sync(
         work_id=cid,
         redirected_from_work_id=redirected_from,
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id),
     )
 
 
@@ -203,7 +209,10 @@ def update_book_saga_admin_sync(
 
     saga.updated_at = datetime.now(timezone.utc)
     db.commit()
-    return BookSagaMutationResponse(saga=get_single_saga_summary_sync(db, user_id=admin_user_id, saga_id=saga.id))
+    return BookSagaMutationResponse(
+        saga=get_single_saga_summary_sync(db, user_id=admin_user_id, saga_id=saga.id),
+        stats_delta=build_book_stats_delta_dict(db, user_id=admin_user_id),
+    )
 
 
 def unlink_work_from_saga_admin_sync(
@@ -235,6 +244,7 @@ def unlink_work_from_saga_admin_sync(
         redirected_from_work_id=redirected_from,
         summary_item=get_user_book_summary_item_sync(db, user_id=admin_user_id, work_id=cid),
         unlinked_works_count=1,
+        stats_delta=build_book_stats_delta_dict(db, user_id=admin_user_id),
     )
 
 

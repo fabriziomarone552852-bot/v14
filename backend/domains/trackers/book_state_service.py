@@ -34,6 +34,7 @@ from backend.domains.trackers.book_progress_schemas import (
 )
 from backend.domains.trackers.book_read_schemas import BookAbandonedAttemptItem
 from backend.domains.trackers.book_sessions_cursor_service import resolve_canonical_work_sync
+from backend.domains.trackers.book_stats_calendar_service import build_book_stats_delta_dict
 from backend.domains.trackers.book_summary_service import get_user_book_summary_item_sync
 from backend.domains.trackers.book_work_models import BookAbandonedAttempt
 
@@ -225,6 +226,7 @@ def patch_book_tracking_sync(
         work_id=cid,
         redirected_from_work_id=redirected_from,
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
         changed=True,
     )
 
@@ -260,6 +262,7 @@ def resume_book_sync(
         work_id=cid,
         redirected_from_work_id=redirected_from,
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
         changed=True,
     )
 
@@ -337,6 +340,7 @@ def restart_book_after_drop_sync(
         redirected_from_work_id=redirected_from,
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
         abandoned_attempt=BookAbandonedAttemptItem.model_validate(attempt),
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
         changed=True,
     )
 
@@ -381,5 +385,6 @@ def start_reread_sync(
         work_id=cid,
         redirected_from_work_id=redirected_from,
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
         changed=True,
     )

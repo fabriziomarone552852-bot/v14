@@ -25,7 +25,7 @@ from backend.domains.trackers import book_google_overview_service as google_over
 from backend.domains.trackers import book_ingest_service as ingest_service
 from backend.domains.trackers import book_recs_service as work_recs_service
 from backend.domains.trackers import book_search_service as search_service
-from backend.domains.trackers import book_stats_service as legacy_stats_service
+from backend.domains.trackers import book_stats_service as stats_service
 from backend.domains.trackers import book_summary_service as summary_service
 from backend.domains.trackers.book_progress_router import (
     progress_static_router,
@@ -42,10 +42,13 @@ from backend.domains.trackers.book_read_schemas import (
     BookWorkDetailResponse,
 )
 from backend.domains.trackers.book_recs_provider_base import BookWorkRecommendationsResponse
-from backend.domains.trackers.book_schemas import (
-    BookDashboardStats,
-    BookFullStats,
-    BookPaginatedSearch,
+from backend.domains.trackers.book_schemas import BookPaginatedSearch
+from backend.domains.trackers.book_stats_schemas import (
+    BookDashboardStatsResponse,
+    BookFullStatsResponse,
+    BookReadingCalendarMonthResponse,
+    BookYearlyGoalResponse,
+    BookYearlyGoalUpdateRequest,
 )
 from backend.domains.trackers.book_work_schemas import (
     BookPreviewResponse,
@@ -177,28 +180,62 @@ async def preview_book(
     )
 
 
-# --- Rotte provvisorie in SOLA LETTURA (zero scritture; sostituite nei Blocchi 4C e 5) ---
+# --- Statistiche SQL O(1), Calendario Mensile e Obiettivi (Blocco 5) ---
 
-@router.get("/stats", response_model=BookDashboardStats)
+@router.get("/stats", response_model=BookDashboardStatsResponse)
 def get_stats(
+    year: Optional[int] = Query(None, ge=1900, le=2200),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Statistiche sintetiche provvisorie in sola lettura (sostituite nel Blocco 5)."""
-    return legacy_stats_service.get_book_dashboard_stats(db, current_user)
+    """Contatori sintetici `O(1)` in `Europe/Rome` con streak e stato obiettivo annuale."""
+    return stats_service.get_book_dashboard_stats_sync(db, user_id=current_user.id, year=year)
 
 
-@router.get("/full-stats", response_model=BookFullStats)
+@router.get("/full-stats", response_model=BookFullStatsResponse)
 def get_full_stats(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Statistiche complete provvisorie in sola lettura (sostituite nel Blocco 5)."""
-    return legacy_stats_service.get_book_full_stats(
-        db, current_user, start_date=start_date, end_date=end_date
+    """Statistiche complete `O(1)` in `Europe/Rome` con filtro periodo, media giornaliera e distribuzioni."""
+    return stats_service.get_book_full_stats_sync(
+        db, user_id=current_user.id, start_date=start_date, end_date=end_date
     )
+
+
+@router.get("/reading-calendar", response_model=BookReadingCalendarMonthResponse)
+def get_reading_calendar(
+    year: Optional[int] = Query(None, ge=1900, le=2200),
+    month: Optional[int] = Query(None, ge=1, le=12),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Calendario mensile di lettura (sessioni, minuti audio, libri completati — max 2 query SQL)."""
+    return stats_service.get_book_reading_calendar_sync(
+        db, user_id=current_user.id, year=year, month=month
+    )
+
+
+@router.get("/goal", response_model=BookYearlyGoalResponse)
+def get_book_yearly_goal(
+    year: Optional[int] = Query(None, ge=1900, le=2200),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Obiettivo annuale Libri (`books`, `pages` o `both`) per l'anno indicato."""
+    return stats_service.get_book_yearly_goal_sync(db, user_id=current_user.id, year=year)
+
+
+@router.put("/goal", response_model=BookYearlyGoalResponse)
+def update_book_yearly_goal(
+    payload: BookYearlyGoalUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Imposta o aggiorna l'obiettivo annuale Libri senza cancellare l'altra modalità."""
+    return stats_service.update_book_yearly_goal_sync(db, user_id=current_user.id, payload=payload)
 
 
 # Rotte statiche Blocco 4B (`/logs/...`, `/sessions/...`) e Blocco 4C-1 (`/quotes...`, `/sagas...`) — PRIMA di `/{work_id}`

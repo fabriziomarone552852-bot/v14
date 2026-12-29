@@ -3,7 +3,13 @@ Cursore keyset opaco cifrato per la paginazione del dettaglio amico (Livello 2, 
 
 Usa una sotto-chiave dedicata derivata da `SECRET_KEY` via `HKDF-SHA256` + `Fernet`
 (mai `SECRET_KEY` grezza), così dal token non è possibile leggere né dedurre la data
-di eventuali recensioni private. Supporta sia chiavi `date` (Libri) sia `datetime`.
+di eventuali recensioni private.
+
+Ordine a 3 bucket (Parte 1 Blocco 5):
+- `bucket = 0`: log visibili con data -> `(sort_val DESC, id DESC)`
+- `bucket = 1`: log visibili senza data -> `(id DESC)`
+- `bucket = 2`: log privati, SEMPRE in fondo -> `(priv_rank ASC, id ASC)` dove `priv_rank`
+  è una permutazione deterministica non cronologica di `id` (zero legame con data o ordine inserimento).
 """
 from __future__ import annotations
 
@@ -23,6 +29,7 @@ _CURSOR_HKDF_SALT = b"vita-friends-section-cursor-salt-v1"
 _CURSOR_HKDF_INFO = b"friends-section-cursor-key-v1"
 
 CursorSortVal = Union[date, datetime]
+DecodedDetailCursor = Tuple[int, Optional[CursorSortVal], Optional[int], int]
 
 
 def _get_cursor_fernet() -> Fernet:
@@ -46,27 +53,30 @@ def encode_detail_cursor(
     media_type: str,
     target_id: int,
     friend_id: int,
+    bucket: int,
     sort_val: Optional[CursorSortVal],
+    priv_rank: Optional[int],
     log_id: int,
 ) -> str:
-    """Cifra la tupla keyset `(has_date, sort_val, log_id)` legandola al contesto `(media, target, friend)`."""
-    has_val = 1 if sort_val is not None else 0
+    """Cifra la tupla keyset `(bucket, sort_val/priv_rank, log_id)` legata al contesto."""
     kind: Optional[str] = None
     iso_val: Optional[str] = None
-    if isinstance(sort_val, datetime):
-        dt_utc = sort_val if sort_val.tzinfo is not None else sort_val.replace(tzinfo=timezone.utc)
-        kind = "dt"
-        iso_val = dt_utc.astimezone(timezone.utc).isoformat()
-    elif isinstance(sort_val, date):
-        kind = "d"
-        iso_val = sort_val.isoformat()
+    if bucket == 0:
+        if isinstance(sort_val, datetime):
+            dt_utc = sort_val if sort_val.tzinfo is not None else sort_val.replace(tzinfo=timezone.utc)
+            kind = "dt"
+            iso_val = dt_utc.astimezone(timezone.utc).isoformat()
+        elif isinstance(sort_val, date):
+            kind = "d"
+            iso_val = sort_val.isoformat()
     payload = {
         "m": media_type,
         "t": int(target_id),
         "f": int(friend_id),
-        "h": has_val,
+        "b": int(bucket),
         "k": kind,
         "d": iso_val,
+        "r": int(priv_rank) if (bucket == 2 and priv_rank is not None) else None,
         "id": int(log_id),
     }
     raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
@@ -79,7 +89,7 @@ def decode_detail_cursor(
     media_type: str,
     target_id: int,
     friend_id: int,
-) -> Tuple[Optional[Tuple[int, Optional[CursorSortVal], int]], bool]:
+) -> Tuple[Optional[DecodedDetailCursor], bool]:
     """Decodifica il cursore cifrato; se alterato, di altro contesto o scaduto -> `(None, True)`."""
     if not cursor:
         return None, False
@@ -94,12 +104,14 @@ def decode_detail_cursor(
             or int(data.get("f", -1)) != int(friend_id)
         ):
             return None, True
-        has_val = int(data.get("h", -1))
+        bucket = int(data.get("b", -1))
         log_id = int(data.get("id", 0))
-        if has_val not in (0, 1) or log_id <= 0:
+        if bucket not in (0, 1, 2) or log_id <= 0:
             return None, True
+
         parsed_val: Optional[CursorSortVal] = None
-        if has_val == 1:
+        parsed_rank: Optional[int] = None
+        if bucket == 0:
             d_raw = data.get("d")
             kind = data.get("k")
             if not isinstance(d_raw, str):
@@ -111,6 +123,11 @@ def decode_detail_cursor(
                 parsed_val = dt_val if dt_val.tzinfo is not None else dt_val.replace(tzinfo=timezone.utc)
             else:
                 return None, True
-        return (has_val, parsed_val, log_id), False
+        elif bucket == 2:
+            r_raw = data.get("r")
+            if r_raw is None:
+                return None, True
+            parsed_rank = int(r_raw)
+        return (bucket, parsed_val, parsed_rank, log_id), False
     except (InvalidToken, ValueError, TypeError, KeyError):
         return None, True

@@ -35,6 +35,7 @@ from backend.domains.trackers.book_progress_schemas import (
     BookSessionCorrectionSuggestion,
 )
 from backend.domains.trackers.book_sessions_cursor_service import resolve_canonical_work_sync
+from backend.domains.trackers.book_stats_calendar_service import build_book_stats_delta_dict
 from backend.domains.trackers.book_summary_service import get_user_book_summary_item_sync
 
 __all__ = [
@@ -209,6 +210,7 @@ def update_book_progress_sync(
             work_id=cid,
             redirected_from_work_id=redirected_from,
             summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
+            stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
             changed=False,
             suggest_mark_as_read=at_end,
             missing_total_pages=(eff_format != "audiobook" and eff_pages is None),
@@ -328,6 +330,7 @@ def update_book_progress_sync(
         redirected_from_work_id=redirected_from,
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
         session=build_session_page_item(created_session) if created_session is not None else None,
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
         changed=True,
         suggest_mark_as_read=at_end,
         missing_total_pages=(eff_format != "audiobook" and eff_pages is None),

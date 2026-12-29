@@ -29,6 +29,7 @@ from backend.domains.trackers.book_progress_schemas import (
     BookLogRecalculateRequest,
     BookMutationResponse,
 )
+from backend.domains.trackers.book_stats_calendar_service import build_book_stats_delta_dict
 from backend.domains.trackers.book_summary_service import get_user_book_summary_item_sync
 
 
@@ -86,6 +87,7 @@ def recalculate_book_log_residual_sync(
         work_id=cid,
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
         log=build_log_detail_item(db, log),
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
         changed=True,
     )
 
@@ -296,6 +298,7 @@ def delete_book_log_sync(
     return BookMutationResponse(
         work_id=cid,
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
         changed=True,
         reopened_to_reading=reopened_to_reading,
         deleted_sessions_count=deleted_sessions,

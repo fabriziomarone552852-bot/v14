@@ -817,3 +817,149 @@ def test_block4d_http_routes_and_legacy_movie_tv_unchanged(db_session: Session):
         assert {"id", "friend_id", "friend_name", "rating", "notes", "review_visibility", "watched_at", "comments"}.issubset(je[0].keys())
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize("media_type", ["movie", "series", "episode", "book"])
+def test_block4d_private_logs_always_last_non_chronological_cursor_and_focus(db_session: Session, media_type: str):
+    """Parte 1 (Blocco 5): righe private sempre in fondo, ordine non cronologico, cursore e focus_log_id su tutti e 4 i tipi."""
+    viewer = _mk_user(db_session, f"v_porder_{media_type}")
+    friend = _mk_user(db_session, f"f_porder_{media_type}")
+    _mk_friends(db_session, viewer, friend)
+
+    base = datetime(2026, 3, 1, 12, 0, tzinfo=timezone.utc)
+    priv_ids_chrono: list[int] = []
+    vis_ids_expected_desc: list[int] = []
+
+    if media_type == "movie":
+        m = _mk_movie(db_session, 88001, "Film Ordine Priv")
+        target_id = m.tmdb_id
+        db_session.add(UserMovieTracking(user_id=friend.id, movie_tmdb_id=target_id, status="watched"))
+        # 5 privati intercalati (anche più recenti dei visibili!) + 2 visibili datati
+        for i in range(5):
+            lg = UserMovieLog(
+                user_id=friend.id, movie_tmdb_id=target_id, rating=7.0 + i * 0.5,
+                notes=f"PRIV_M_{i}", review_visibility="private",
+                watched_at=base + timedelta(days=20 + i * 3),
+            )
+            db_session.add(lg); db_session.flush()
+            priv_ids_chrono.append(lg.id)
+        v_old = UserMovieLog(user_id=friend.id, movie_tmdb_id=target_id, rating=8.0, notes="Vis 1", review_visibility="public", watched_at=base + timedelta(days=5))
+        v_new = UserMovieLog(user_id=friend.id, movie_tmdb_id=target_id, rating=9.0, notes="Vis 2", review_visibility="friends_only", watched_at=base + timedelta(days=15))
+        db_session.add_all([v_old, v_new]); db_session.flush()
+        vis_ids_expected_desc = [v_new.id, v_old.id]
+    elif media_type == "series":
+        s, _ = _mk_series_with_eps(db_session, 88002, "Serie Ordine Priv")
+        target_id = s.tmdb_id
+        db_session.add(UserSeriesTracking(user_id=friend.id, series_tmdb_id=target_id, status="watching"))
+        for i in range(5):
+            lg = UserSeriesLog(
+                user_id=friend.id, series_tmdb_id=target_id, rating=6.0 + i * 0.5,
+                notes=f"PRIV_S_{i}", review_visibility="private",
+                watched_at=base + timedelta(days=25 + i * 2),
+            )
+            db_session.add(lg); db_session.flush()
+            priv_ids_chrono.append(lg.id)
+        v_old = UserSeriesLog(user_id=friend.id, series_tmdb_id=target_id, rating=8.0, notes="Vis S1", review_visibility="public", watched_at=base + timedelta(days=4))
+        v_new = UserSeriesLog(user_id=friend.id, series_tmdb_id=target_id, rating=9.0, notes="Vis S2", review_visibility="friends_only", watched_at=base + timedelta(days=12))
+        db_session.add_all([v_old, v_new]); db_session.flush()
+        vis_ids_expected_desc = [v_new.id, v_old.id]
+    elif media_type == "episode":
+        s, [_, ep1, _, _] = _mk_series_with_eps(db_session, 88003, "Serie Ep Priv")
+        target_id = ep1.id
+        db_session.add(UserSeriesTracking(user_id=friend.id, series_tmdb_id=s.tmdb_id, status="watching"))
+        for i in range(5):
+            lg = UserEpisodeLog(
+                user_id=friend.id, episode_id=target_id, rating=6.5 + i * 0.5,
+                notes=f"PRIV_E_{i}", review_visibility="private",
+                watched_at=base + timedelta(days=30 + i * 2),
+            )
+            db_session.add(lg); db_session.flush()
+            priv_ids_chrono.append(lg.id)
+        v_undated = UserEpisodeLog(user_id=friend.id, episode_id=target_id, rating=7.0, notes="Nel passato", review_visibility="friends_only", watched_at=None)
+        v_old = UserEpisodeLog(user_id=friend.id, episode_id=target_id, rating=8.0, notes="Vis E1", review_visibility="public", watched_at=base + timedelta(days=3))
+        v_new = UserEpisodeLog(user_id=friend.id, episode_id=target_id, rating=9.0, notes="Vis E2", review_visibility="friends_only", watched_at=base + timedelta(days=10))
+        db_session.add_all([v_undated, v_old, v_new]); db_session.flush()
+        vis_ids_expected_desc = [v_new.id, v_old.id, v_undated.id]
+    else:
+        w, ed = _mk_work(db_session, "Libro Ordine Priv")
+        target_id = w.id
+        db_session.add(UserBookTracking(user_id=friend.id, work_id=target_id, edition_id=ed.id, status="read"))
+        for i in range(5):
+            lg = UserBookLog(
+                user_id=friend.id, work_id=target_id, edition_id=ed.id, cycle_number=i + 1,
+                rating=7.0 + i * 0.5, notes=f"PRIV_B_{i}", review_visibility="private",
+                finished_date_precision="day", finished_rome_date=date(2026, 6, 1 + i * 3), finished_year=2026,
+            )
+            db_session.add(lg); db_session.flush()
+            priv_ids_chrono.append(lg.id)
+        v_unk = UserBookLog(
+            user_id=friend.id, work_id=target_id, edition_id=ed.id, cycle_number=6,
+            rating=7.5, notes="Data ignota", review_visibility="friends_only",
+            finished_date_precision="unknown", finished_rome_date=None, finished_year=None,
+        )
+        v_old = UserBookLog(
+            user_id=friend.id, work_id=target_id, edition_id=ed.id, cycle_number=7,
+            rating=8.0, notes="Vis B1", review_visibility="public",
+            finished_date_precision="day", finished_rome_date=date(2026, 4, 1), finished_year=2026,
+        )
+        v_new = UserBookLog(
+            user_id=friend.id, work_id=target_id, edition_id=ed.id, cycle_number=8,
+            rating=9.0, notes="Vis B2", review_visibility="friends_only",
+            finished_date_precision="day", finished_rome_date=date(2026, 5, 1), finished_year=2026,
+        )
+        db_session.add_all([v_unk, v_old, v_new]); db_session.flush()
+        vis_ids_expected_desc = [v_new.id, v_old.id, v_unk.id]
+
+    db_session.commit()
+
+    # 1) Paginazione a cursore limit=2 attraverso visibili datati -> visibili non datati -> privati
+    collected = []
+    cur = None
+    while True:
+        page = get_friend_section_detail_sync(
+            db_session,
+            current_user_id=viewer.id,
+            media_type=media_type,  # type: ignore[arg-type]
+            target_id=target_id,
+            friend_id=friend.id,
+            cursor=cur,
+            limit=2,
+        )
+        assert page.cursor_reset is False
+        collected.extend(page.items)
+        if not page.has_more:
+            assert page.next_cursor is None
+            break
+        cur = page.next_cursor
+
+    expected_total = len(vis_ids_expected_desc) + len(priv_ids_chrono)
+    collected_ids = [it.log_id for it in collected]
+    assert len(collected_ids) == expected_total and len(set(collected_ids)) == expected_total
+
+    # 2) Visibili PRIMA (nell'ordine atteso), TUTTI i privati in fondo senza data né ordine cronologico!
+    vis_slice = collected[: len(vis_ids_expected_desc)]
+    priv_slice = collected[len(vis_ids_expected_desc) :]
+    assert [it.log_id for it in vis_slice] == vis_ids_expected_desc
+    assert all(not it.is_private for it in vis_slice)
+    assert all(it.is_private and it.activity_date is None and it.notes is None for it in priv_slice)
+
+    priv_returned_ids = [it.log_id for it in priv_slice]
+    assert set(priv_returned_ids) == set(priv_ids_chrono)
+    assert priv_returned_ids != priv_ids_chrono
+    assert priv_returned_ids != list(reversed(priv_ids_chrono))
+
+    # 3) focus_log_id su un log privato in fondo (fuori dalla 1ª pagina) funziona senza esporre dati
+    last_priv_id = priv_returned_ids[-1]
+    p_focus = get_friend_section_detail_sync(
+        db_session,
+        current_user_id=viewer.id,
+        media_type=media_type,  # type: ignore[arg-type]
+        target_id=target_id,
+        friend_id=friend.id,
+        limit=2,
+        focus_log_id=last_priv_id,
+    )
+    assert p_focus.focused_log is not None
+    assert p_focus.focused_log.log_id == last_priv_id
+    assert p_focus.focused_log.is_private is True
+    assert p_focus.focused_log.activity_date is None and p_focus.focused_log.notes is None

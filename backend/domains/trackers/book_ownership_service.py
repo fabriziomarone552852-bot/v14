@@ -29,6 +29,7 @@ from backend.domains.trackers.book_social_schemas import (
     BookOwnershipMutationResponse,
     BookOwnershipUpsertRequest,
 )
+from backend.domains.trackers.book_stats_calendar_service import build_book_stats_delta_dict
 from backend.domains.trackers.book_summary_service import get_user_book_summary_item_sync
 from backend.domains.trackers.media_ownership_models import UserMediaOwnership
 
@@ -139,6 +140,7 @@ def upsert_book_ownership_sync(
         owned_formats=owned_fmts,
         is_obtained=bool(owned_fmts),
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
         changed=True,
     )
 
@@ -193,5 +195,6 @@ def delete_book_ownership_sync(
         owned_formats=owned_fmts,
         is_obtained=bool(owned_fmts),
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
         changed=changed,
     )

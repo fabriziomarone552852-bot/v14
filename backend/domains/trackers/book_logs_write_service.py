@@ -37,6 +37,7 @@ from backend.domains.trackers.book_progress_schemas import (
     BookReadCompleteRequest,
 )
 from backend.domains.trackers.book_sessions_cursor_service import resolve_canonical_work_sync
+from backend.domains.trackers.book_stats_calendar_service import build_book_stats_delta_dict
 from backend.domains.trackers.book_summary_service import get_user_book_summary_item_sync
 
 __all__ = [
@@ -148,6 +149,7 @@ def complete_book_read_sync(
                 redirected_from_work_id=redirected_from,
                 summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
                 log=build_log_detail_item(db, existing_key_log),
+                stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
                 changed=False,
                 idempotent_replay=True,
             )
@@ -171,6 +173,7 @@ def complete_book_read_sync(
                 redirected_from_work_id=redirected_from,
                 summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
                 log=build_log_detail_item(db, existing_log),
+                stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
                 changed=False,
                 idempotent_replay=True,
             )
@@ -296,6 +299,7 @@ def complete_book_read_sync(
         redirected_from_work_id=redirected_from,
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
         log=build_log_detail_item(db, new_log),
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
         changed=True,
         missing_total_pages=missing_total_pages,
         missing_total_minutes=missing_total_minutes,
@@ -373,5 +377,6 @@ def update_book_log_sync(
         work_id=cid,
         summary_item=get_user_book_summary_item_sync(db, user_id=user_id, work_id=cid),
         log=build_log_detail_item(db, log),
+        stats_delta=build_book_stats_delta_dict(db, user_id=user_id, now_utc=ref_now),
         changed=True,
     )
