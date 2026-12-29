@@ -3,11 +3,29 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.10.0',
+    version: '15.10.0',
+    date: 'Dicembre 2026',
+    title: 'Nuova Sezione Libri nei Trackers & Ordinamento Cataloghi',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Riattivata la nuova sezione Libri (/trackers/libri) su Desktop e Mobile: ricerca ibrida Apple Books IT con integrazione Google Books e fallback Open Library, anteprima prima dell\'aggiunta e inserimento manuale.',
+      'Avanzamento lettura per pagine o percentuale (%) senza obbligo pagine per Audiolibri, sessioni giornaliere per calendario e streak, 4 formati (Brossura, Copertina rigida, eBook, Audiolibro), diario recensioni con tag, citazioni con pagina, liste miste e statistiche dedicate.',
+    ],
+    features: [
+      'Trackers — Sezione Libri (Desktop & Mobile): catalogo personale con 5 stati (Da leggere, In lettura, Letto, In pausa, Abbandonato), ricerca ibrida Apple Books IT + Google Books/Open Library, arricchimento in anteprima (copertine HD, pagine, editore, ISBN e data di uscita italiana), inserimento manuale e vista Mobile a 3 slide.',
+      'Trackers — Progresso, Consigliati & Statistiche Libri: avanzamento in pagine o percentuale (%) con sessioni giornaliere, 4 formati di lettura, diario letture/riletture (incluso Inserimento Storico), tag recensioni, citazioni con numero pagina, liste miste, consigliati e statistiche dedicate.',
+    ],
+    improvements: [],
+    fixes: [],
+  },
+  {
     id: 'v15.9.20',
     version: '15.9.20',
     date: 'Dicembre 2026',
     title: 'Autenticazione Meteo, Export Seeds in Memoria & Pulizia UI Legacy',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Tutte le chiamate meteo (`/weather/forecast` e `/weather/history`) ora richiedono il login, mantenendo piena compatibilità con i client già installati.',

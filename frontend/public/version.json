@@ -1,8 +1,8 @@
 {
     "driveUrl":  "https://drive.google.com/drive/folders/1UrahhXpwuU4xPXjF1aT83LflnhIeEkPz?usp=sharing",
-    "notes":  "Accesso autenticato su tutte le API meteo, export ZIP dei seed generato solo in memoria e sostituzione definitiva di tutti i vecchi popup del browser e campi numerici con i componenti di Vita.",
+    "notes":  "Nuova sezione Libri nei Trackers su Desktop e Mobile.",
     "version":  "15.9.20",
     "apkVersion":  "15.9.20",
     "apkVersionCode":  22,
-    "serverVersion":  "15.9.20"
+    "serverVersion":  "15.10.0"
 }
