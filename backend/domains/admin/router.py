@@ -49,6 +49,7 @@ from backend.domains.admin.data_grid_tasks_service import (
     list_admin_tasks_page,
     update_admin_task_record,
 )
+from backend.domains.admin.books_admin_router import books_admin_router
 from backend.domains.admin.series_progress_router import series_progress_admin_router
 from backend.domains.categories.models import UserCategory
 from backend.domains.config.models import Config
@@ -59,6 +60,7 @@ from backend.domains.notifications import schemas as notif_schemas, service as n
 from backend.domains.shopping.models.groups import ShoppingGroup, ShoppingGroupMember
 from backend.domains.tasks.models import Task
 from backend.domains.trackers.models import (
+    BookQuote,
     MediaList,
     MediaListItem,
     MovieQuote,
@@ -79,6 +81,7 @@ router = APIRouter(
     dependencies=[Depends(deps.require_superuser)],
 )
 router.include_router(series_progress_admin_router)
+router.include_router(books_admin_router)
 
 
 class AdminUserItem(BaseModel):
@@ -1446,8 +1449,14 @@ def delete_admin_media_quote(
             raise HTTPException(status_code=404, detail="Citazione Film non trovata")
         db.delete(mq)
         db.commit()
+    elif media_type == "book":
+        bq = db.query(BookQuote).filter(BookQuote.id == quote_id).first()
+        if not bq:
+            raise HTTPException(status_code=404, detail="Citazione Libro non trovata")
+        db.delete(bq)
+        db.commit()
     else:
-        raise HTTPException(status_code=400, detail="media_type deve essere 'tv' o 'movie'")
+        raise HTTPException(status_code=400, detail="media_type deve essere 'tv', 'movie' o 'book'")
     return None
 
 

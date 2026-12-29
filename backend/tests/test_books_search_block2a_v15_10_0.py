@@ -165,7 +165,9 @@ def test_google_key_header_only_zero_leaks_and_strict_http_cache_headers(caplog)
     google_should_fail = False
 
     async def _mock_get(self: httpx.AsyncClient, url: str, params: Dict[str, Any] | None = None, **kwargs: Any):
-        req_headers = dict(self.headers)
+        req_headers = {k.lower(): v for k, v in self.headers.items()}
+        for k, v in (kwargs.get("headers") or {}).items():
+            req_headers[k.lower()] = v
         captured_calls.append({"url": url, "params": dict(params or {}), "headers": req_headers})
         if "googleapis.com/books" in url:
             if google_should_fail:
@@ -269,6 +271,7 @@ def test_google_key_header_only_zero_leaks_and_strict_http_cache_headers(caplog)
             assert "x-goog-api-key" not in gb_calls[0]["headers"]
             assert "key" not in gb_calls[0]["params"]
 
+    book_providers.reset_provider_state_for_tests()
     engine.dispose()
 
 
@@ -389,6 +392,7 @@ def test_resilience_partial_and_total_outages_slow_malformed_403_429_and_apple_r
         for _ in range(20):
             assert book_providers._apple_rate_limiter.try_acquire() is True
         assert book_providers._apple_rate_limiter.try_acquire() is False
+        book_providers.reset_provider_state_for_tests()
 
     engine.dispose()
 

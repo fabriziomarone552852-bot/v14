@@ -1,10 +1,9 @@
 """
-Provider Google Books dedicato (v15.10.0 Blocco 2A) conforme ai ToS §5e e anti-leak chiave API:
+Provider Google Books dedicato (v15.10.0 Blocco 2A / Parte 1) conforme ai ToS §5e e anti-leak chiave API:
 - Funziona anche SENZA `GOOGLE_BOOKS_API_KEY`.
 - Se configurata, passa la chiave SOLO nell'header `X-Goog-Api-Key` (MAI nell'URL, log, errori o cache).
 - Cache SOLO secondo gli header HTTP `Cache-Control` / `Expires` (0 cache su `no-store`/`no-cache`, 0 stale).
-- Vero single-flight in-flight coalescing: N richieste identiche contemporanee condividono 1 sola
-  chiamata HTTP; al termine la task in-flight viene rimossa subito (zero conservazione se non cacheabile).
+- Vero single-flight in-flight coalescing + client HTTP keep-alive condiviso.
 - Nessuna trama, copertina o voto medio Google salvati in cache o DB.
 """
 from __future__ import annotations
@@ -112,6 +111,7 @@ async def _execute_google_fetch_single_flight(
     cache_db: Optional[Any],
     user_agent: str,
     http_timeout: httpx.Timeout,
+    http_client_getter: Optional[Callable[[], httpx.AsyncClient]],
     is_in_cooldown: Callable[[str], bool],
     set_cooldown: Callable[[str, float], None],
     retry_after_fn: Callable[[httpx.Headers, float], float],
@@ -139,9 +139,9 @@ async def _execute_google_fetch_single_flight(
 
     settings = settings_getter()
     api_key = settings.google_books_api_key.get_secret_value().strip() if settings.google_books_api_key else ""
-    headers: Dict[str, str] = {"User-Agent": user_agent}
+    req_headers: Dict[str, str] = {"User-Agent": user_agent}
     if api_key:
-        headers["X-Goog-Api-Key"] = api_key
+        req_headers["X-Goog-Api-Key"] = api_key
 
     params: Dict[str, Any] = {
         "q": f"isbn:{isbn_13}" if isbn_13 else query.strip(),
@@ -152,32 +152,39 @@ async def _execute_google_fetch_single_flight(
     if lang and not isbn_13:
         params["langRestrict"] = lang
 
-    try:
-        async with httpx.AsyncClient(timeout=http_timeout, headers=headers) as client:
-            resp = await client.get(GOOGLE_BOOKS_URL, params=params)
+    async def _do_http(client: httpx.AsyncClient) -> tuple[httpx.Response, List[Any]]:
+        resp = await client.get(GOOGLE_BOOKS_URL, params=params, headers=req_headers)
+        if resp.status_code in (403, 429):
+            set_cooldown("google_books", retry_after_fn(resp.headers, GOOGLE_DEFAULT_COOLDOWN_SECONDS))
+            raise rate_limit_exc_cls(f"Google Books HTTP {resp.status_code}")
+        resp.raise_for_status()
+        data = parse_json_dict(resp, "google_books")
+        items = data.get("items") or []
+        if not isinstance(items, list):
+            raise malformed_exc_cls("google_books: campo items non è una lista")
+
+        if not items and lang and not isbn_13:
+            params.pop("langRestrict", None)
+            resp = await client.get(GOOGLE_BOOKS_URL, params=params, headers=req_headers)
             if resp.status_code in (403, 429):
-                set_cooldown("google_books", retry_after_fn(resp.headers, GOOGLE_DEFAULT_COOLDOWN_SECONDS))
+                set_cooldown(
+                    "google_books",
+                    retry_after_fn(resp.headers, GOOGLE_DEFAULT_COOLDOWN_SECONDS),
+                )
                 raise rate_limit_exc_cls(f"Google Books HTTP {resp.status_code}")
             resp.raise_for_status()
             data = parse_json_dict(resp, "google_books")
-            raw_items = data.get("items") or []
-            if not isinstance(raw_items, list):
+            items = data.get("items") or []
+            if not isinstance(items, list):
                 raise malformed_exc_cls("google_books: campo items non è una lista")
+        return resp, items
 
-            if not raw_items and lang and not isbn_13:
-                params.pop("langRestrict", None)
-                resp = await client.get(GOOGLE_BOOKS_URL, params=params)
-                if resp.status_code in (403, 429):
-                    set_cooldown(
-                        "google_books",
-                        retry_after_fn(resp.headers, GOOGLE_DEFAULT_COOLDOWN_SECONDS),
-                    )
-                    raise rate_limit_exc_cls(f"Google Books HTTP {resp.status_code}")
-                resp.raise_for_status()
-                data = parse_json_dict(resp, "google_books")
-                raw_items = data.get("items") or []
-                if not isinstance(raw_items, list):
-                    raise malformed_exc_cls("google_books: campo items non è una lista")
+    try:
+        if http_client_getter is not None:
+            resp, raw_items = await _do_http(http_client_getter())
+        else:
+            async with httpx.AsyncClient(timeout=http_timeout, headers=req_headers) as client:
+                resp, raw_items = await _do_http(client)
     except (rate_limit_exc_cls, malformed_exc_cls):
         raise
     except Exception as exc:
@@ -222,6 +229,7 @@ async def fetch_google_books_volumes(
     cache_db: Optional[Any],
     user_agent: str,
     http_timeout: httpx.Timeout,
+    http_client_getter: Optional[Callable[[], httpx.AsyncClient]] = None,
     is_in_cooldown: Callable[[str], bool],
     set_cooldown: Callable[[str, float], None],
     retry_after_fn: Callable[[httpx.Headers, float], float],
@@ -241,9 +249,7 @@ async def fetch_google_books_volumes(
 
     in_flight = _get_in_flight_map()
     task = in_flight.get(storage_key)
-    is_owner = False
     if task is None:
-        is_owner = True
         task = asyncio.create_task(
             _execute_google_fetch_single_flight(
                 raw_key=raw_key,
@@ -257,6 +263,7 @@ async def fetch_google_books_volumes(
                 cache_db=cache_db,
                 user_agent=user_agent,
                 http_timeout=http_timeout,
+                http_client_getter=http_client_getter,
                 is_in_cooldown=is_in_cooldown,
                 set_cooldown=set_cooldown,
                 retry_after_fn=retry_after_fn,
@@ -272,5 +279,4 @@ async def fetch_google_books_volumes(
         )
 
     raw_items = await asyncio.shield(task)
-
     return [r for it in raw_items if (r := map_google_volume(it)) is not None]

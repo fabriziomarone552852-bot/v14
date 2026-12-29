@@ -111,6 +111,9 @@ async def lifespan(app: FastAPI):
             await scheduler_task
         except asyncio.CancelledError:
             pass
+        from backend.domains.trackers.book_providers import shutdown_book_providers
+
+        await shutdown_book_providers()
 
 
 _docs_enabled = get_settings().docs_enabled

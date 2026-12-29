@@ -1,9 +1,12 @@
 """
-Orchestratore asincrono resiliente per le 3 fonti di ricerca libri (v15.10.0 Blocco 2A):
-- Apple Books IT (`itunes.apple.com`): ~20 req/min globali, cooldown 403/429, cache 12h/48h.
-- Google Books (delegato a `book_google_provider.py`): `X-Goog-Api-Key`, cache solo da header HTTP.
-- Open Library (`openlibrary.org/search.json`): `User-Agent` dedicato, <= 3 req/s, cache 7gg/30gg.
-Big Book API non viene MAI chiamata dalla ricerca. Zero sessioni DB aperte durante HTTP.
+Orchestratore asincrono resiliente per le 3 fonti di ricerca libri (v15.10.0 Parte 1):
+- Client HTTP keep-alive condiviso per event loop (chiuso pulitamente in `shutdown_book_providers`).
+- Avvio parallelo reale delle 3 fonti con budget morbido di `2.5s`:
+  * allo scadere di `2.5s`, se ci sono già risultati da almeno una fonte risponde subito indicando le fonti mancanti;
+  * se non c'è ancora alcun risultato, attende fino al timeout normale (`7.5s`) o al primo risultato pronto.
+- Le fonti lente cacheabili (Apple Books IT / Open Library, MAI Google non cacheabile) possono completare
+  la cache in sottofondo senza sessioni DB aperte, con limite massimo di attività (`MAX_BG_CACHE_TASKS = 8`)
+  e cancellazione pulita allo spegnimento del server (`shutdown_book_providers`).
 """
 from __future__ import annotations
 
@@ -12,7 +15,8 @@ from collections import deque
 from dataclasses import dataclass, field
 import logging
 import time
-from typing import Any, Deque, Dict, List, Optional, Tuple
+from typing import Any, Deque, Dict, List, Optional, Set, Tuple
+from weakref import WeakKeyDictionary
 
 import httpx
 
@@ -45,8 +49,11 @@ OPEN_LIBRARY_FIELDS = (
 )
 VITA_BOOK_USER_AGENT = "VitaApp/1.0 (personal-book-tracker; self-hosted)"
 
-PROVIDER_HTTP_TIMEOUT = httpx.Timeout(connect=4.0, read=6.0, write=4.0, pool=4.0)
+PROVIDER_HTTP_TIMEOUT = httpx.Timeout(connect=3.5, read=6.0, write=4.0, pool=4.0)
+PROVIDER_SOFT_BUDGET_SECONDS = 2.5
 PROVIDER_OVERALL_TIMEOUT_SECONDS = 7.5
+MAX_BG_CACHE_TASKS = 8
+_BG_CACHEABLE_PROVIDERS = frozenset({"apple_books", "open_library"})
 
 APPLE_CACHE_NAMESPACE = "books_search_apple"
 APPLE_CACHE_TTL_SECONDS = 12 * 3600.0
@@ -72,8 +79,6 @@ class ProviderMalformedResponseError(RuntimeError):
 
 
 class _SlidingWindowRateLimiter:
-    """Rate limiter globale in-process a finestra scorrevole (non bloccante)."""
-
     def __init__(self, max_calls: int, window_seconds: float) -> None:
         self.max_calls = max_calls
         self.window_seconds = window_seconds
@@ -101,12 +106,63 @@ _provider_cooldown_until: Dict[str, float] = {
     "open_library": 0.0,
 }
 
+# Client HTTP keep-alive condiviso per event loop + registro limitato task cache in sottofondo
+_shared_clients: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = WeakKeyDictionary()
+_bg_cache_tasks: WeakKeyDictionary[asyncio.AbstractEventLoop, Set[asyncio.Task[Any]]] = WeakKeyDictionary()
+
+
+def _get_shared_http_client() -> httpx.AsyncClient:
+    loop = asyncio.get_running_loop()
+    client = _shared_clients.get(loop)
+    if client is None or client.is_closed:
+        client = httpx.AsyncClient(
+            timeout=PROVIDER_HTTP_TIMEOUT,
+            headers={"User-Agent": VITA_BOOK_USER_AGENT},
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=45.0),
+        )
+        _shared_clients[loop] = client
+    return client
+
+
+def _get_bg_tasks_set() -> Set[asyncio.Task[Any]]:
+    loop = asyncio.get_running_loop()
+    tasks = _bg_cache_tasks.get(loop)
+    if tasks is None:
+        tasks = set()
+        _bg_cache_tasks[loop] = tasks
+    return tasks
+
+
+def active_background_cache_tasks_count() -> int:
+    try:
+        return len(_get_bg_tasks_set())
+    except RuntimeError:
+        return 0
+
+
+async def shutdown_book_providers() -> None:
+    """Chiude pulitamente tutte le task cache in sottofondo e il client HTTP condiviso."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    bg = _bg_cache_tasks.pop(loop, None)
+    if bg:
+        for t in list(bg):
+            if not t.done():
+                t.cancel()
+        await asyncio.gather(*bg, return_exceptions=True)
+    client = _shared_clients.pop(loop, None)
+    if client is not None and not client.is_closed:
+        await client.aclose()
+
 
 @dataclass
 class MultiProviderSearchResult:
     results_by_provider: Dict[str, List[BookSearchResult]] = field(default_factory=dict)
     sources_status: Dict[str, str] = field(default_factory=dict)
     unavailable_sources: List[str] = field(default_factory=list)
+    timings_ms: Dict[str, float] = field(default_factory=dict)
 
 
 def reset_provider_state_for_tests() -> None:
@@ -165,24 +221,21 @@ async def fetch_apple_books_results(
         if not _apple_rate_limiter.try_acquire():
             raise ProviderRateLimitedError("Limite globale Apple Books IT (~20 req/min) raggiunto")
 
-        async with httpx.AsyncClient(
-            timeout=PROVIDER_HTTP_TIMEOUT,
-            headers={"User-Agent": VITA_BOOK_USER_AGENT},
-        ) as client:
-            if isbn_13:
-                resp = await client.get(APPLE_ITUNES_LOOKUP_URL, params={"isbn": isbn_13, "country": "it"})
-            else:
-                fetch_limit = min(40, page * page_size + page_size)
-                resp = await client.get(
-                    APPLE_ITUNES_SEARCH_URL,
-                    params={
-                        "term": query.strip(),
-                        "country": "it",
-                        "media": "ebook",
-                        "entity": "ebook",
-                        "limit": fetch_limit,
-                    },
-                )
+        client = _get_shared_http_client()
+        if isbn_13:
+            resp = await client.get(APPLE_ITUNES_LOOKUP_URL, params={"isbn": isbn_13, "country": "it"})
+        else:
+            fetch_limit = min(40, page * page_size + page_size)
+            resp = await client.get(
+                APPLE_ITUNES_SEARCH_URL,
+                params={
+                    "term": query.strip(),
+                    "country": "it",
+                    "media": "ebook",
+                    "entity": "ebook",
+                    "limit": fetch_limit,
+                },
+            )
         if resp.status_code in (403, 429):
             _set_cooldown("apple_books", _retry_after_seconds(resp.headers, APPLE_DEFAULT_COOLDOWN_SECONDS))
             raise ProviderRateLimitedError(f"Apple Books IT HTTP {resp.status_code}")
@@ -239,11 +292,8 @@ async def fetch_open_library_results(
         else:
             params["q"] = query.strip()
 
-        async with httpx.AsyncClient(
-            timeout=PROVIDER_HTTP_TIMEOUT,
-            headers={"User-Agent": VITA_BOOK_USER_AGENT},
-        ) as client:
-            resp = await client.get(OPEN_LIBRARY_SEARCH_URL, params=params)
+        client = _get_shared_http_client()
+        resp = await client.get(OPEN_LIBRARY_SEARCH_URL, params=params)
         if resp.status_code in (403, 429):
             _set_cooldown("open_library", _retry_after_seconds(resp.headers, OL_DEFAULT_COOLDOWN_SECONDS))
             raise ProviderRateLimitedError(f"Open Library HTTP {resp.status_code}")
@@ -291,6 +341,7 @@ async def fetch_google_books_results(
         cache_db=cache_db,
         user_agent=VITA_BOOK_USER_AGENT,
         http_timeout=PROVIDER_HTTP_TIMEOUT,
+        http_client_getter=_get_shared_http_client,
         is_in_cooldown=_is_in_cooldown,
         set_cooldown=_set_cooldown,
         retry_after_fn=_retry_after_seconds,
@@ -301,26 +352,53 @@ async def fetch_google_books_results(
     )
 
 
-async def _run_provider_isolated(
+async def _run_provider_with_timing(
     provider: str,
     coro: Any,
     timeout_seconds: float,
-) -> Tuple[str, List[BookSearchResult], str]:
+) -> Tuple[str, List[BookSearchResult], str, float]:
+    t0 = time.perf_counter()
     try:
         items = await asyncio.wait_for(coro, timeout=timeout_seconds)
-        return provider, items, "ok"
+        return provider, items, "ok", (time.perf_counter() - t0) * 1000.0
     except asyncio.TimeoutError:
+        dt = (time.perf_counter() - t0) * 1000.0
         logger.warning("[BookProviders] Timeout su fonte '%s' (> %.1fs).", provider, timeout_seconds)
-        return provider, [], "timeout"
+        return provider, [], "timeout", dt
+    except asyncio.CancelledError:
+        raise
     except Exception as exc:
+        dt = (time.perf_counter() - t0) * 1000.0
         if isinstance(exc, ProviderRateLimitedError) or isinstance(exc.__cause__, ProviderRateLimitedError):
             logger.warning("[BookProviders] Rate-limit/cooldown su '%s': %s", provider, exc.__cause__ or exc)
-            return provider, [], "rate_limited"
+            return provider, [], "rate_limited", dt
         settings = get_settings()
         api_key = settings.google_books_api_key.get_secret_value() if settings.google_books_api_key else ""
         safe_reason = sanitize_secret_from_text(str(exc), api_key)
         logger.warning("[BookProviders] Fonte '%s' non disponibile: %s", provider, safe_reason)
-        return provider, [], "unavailable"
+        return provider, [], "unavailable", dt
+
+
+def _adopt_background_cache_task(provider: str, task: asyncio.Task[Any]) -> None:
+    """
+    Lascia completare in sottofondo SOLO le fonti i cui termini consentono cache (`apple_books`,
+    `open_library`), rispettando il tetto `MAX_BG_CACHE_TASKS` e senza mai trattenere sessioni DB.
+    """
+    if provider not in _BG_CACHEABLE_PROVIDERS:
+        task.cancel()
+        return
+    bg = _get_bg_tasks_set()
+    if len(bg) >= MAX_BG_CACHE_TASKS:
+        task.cancel()
+        return
+    bg.add(task)
+
+    def _on_done(t: asyncio.Task[Any]) -> None:
+        bg.discard(t)
+        if not t.cancelled():
+            _ = t.exception()  # evita warning "Task exception was never retrieved"
+
+    task.add_done_callback(_on_done)
 
 
 async def search_three_providers(
@@ -332,39 +410,102 @@ async def search_three_providers(
     lang: Optional[str] = "it",
     use_persistent_db: bool = True,
     cache_db: Optional[Any] = None,
+    soft_budget_seconds: float = PROVIDER_SOFT_BUDGET_SECONDS,
     provider_timeout_seconds: float = PROVIDER_OVERALL_TIMEOUT_SECONDS,
 ) -> MultiProviderSearchResult:
-    """Esegue in parallelo Apple Books IT, Google Books e Open Library (MAI Big Book)."""
-    outcomes = await asyncio.gather(
-        _run_provider_isolated(
-            "apple_books",
-            fetch_apple_books_results(
-                query=query, isbn_13=isbn_13, page=page, page_size=page_size,
-                use_persistent_db=use_persistent_db, cache_db=cache_db,
-            ),
-            provider_timeout_seconds,
-        ),
-        _run_provider_isolated(
-            "google_books",
-            fetch_google_books_results(
-                query=query, isbn_13=isbn_13, page=page, page_size=page_size, lang=lang,
-                use_persistent_db=use_persistent_db, cache_db=cache_db,
-            ),
-            provider_timeout_seconds,
-        ),
-        _run_provider_isolated(
-            "open_library",
-            fetch_open_library_results(
-                query=query, isbn_13=isbn_13, page=page, page_size=page_size,
-                use_persistent_db=use_persistent_db, cache_db=cache_db,
-            ),
-            provider_timeout_seconds,
-        ),
-    )
+    """
+    Avvia le 3 fonti davvero in parallelo (MAI Big Book):
+    - se entro `soft_budget_seconds` (~2.5s) c'è già almeno 1 risultato pronto, risponde subito
+      segnalando le fonti ancora lente (lasciando scaldare la cache in sottofondo per Apple/OL);
+    - se allo scadere di `soft_budget_seconds` non c'è ancora alcun risultato, continua ad attendere
+      fino al primo risultato pronto o fino al timeout normale (`provider_timeout_seconds`).
+    """
+    t_start = time.monotonic()
+    hard_deadline = t_start + provider_timeout_seconds
+    soft_deadline = min(hard_deadline, t_start + max(0.05, soft_budget_seconds))
+
+    task_map: Dict[asyncio.Task[Tuple[str, List[BookSearchResult], str, float]], str] = {
+        asyncio.create_task(
+            _run_provider_with_timing(
+                "apple_books",
+                fetch_apple_books_results(
+                    query=query, isbn_13=isbn_13, page=page, page_size=page_size,
+                    use_persistent_db=use_persistent_db, cache_db=cache_db,
+                ),
+                provider_timeout_seconds,
+            )
+        ): "apple_books",
+        asyncio.create_task(
+            _run_provider_with_timing(
+                "google_books",
+                fetch_google_books_results(
+                    query=query, isbn_13=isbn_13, page=page, page_size=page_size, lang=lang,
+                    use_persistent_db=use_persistent_db, cache_db=cache_db,
+                ),
+                provider_timeout_seconds,
+            )
+        ): "google_books",
+        asyncio.create_task(
+            _run_provider_with_timing(
+                "open_library",
+                fetch_open_library_results(
+                    query=query, isbn_13=isbn_13, page=page, page_size=page_size,
+                    use_persistent_db=use_persistent_db, cache_db=cache_db,
+                ),
+                provider_timeout_seconds,
+            )
+        ): "open_library",
+    }
+
     out = MultiProviderSearchResult()
-    for provider, items, status_label in outcomes:
-        out.results_by_provider[provider] = items
-        out.sources_status[provider] = status_label
-        if status_label != "ok":
-            out.unavailable_sources.append(provider)
+    pending: Set[asyncio.Task[Tuple[str, List[BookSearchResult], str, float]]] = set(task_map.keys())
+    has_any_result = False
+
+    # Fase 1: attendi fino al soft budget (2.5s) raccogliendo tutte le fonti che completano in tempo
+    while pending:
+        rem_soft = soft_deadline - time.monotonic()
+        if rem_soft <= 0:
+            break
+        done, pending = await asyncio.wait(pending, timeout=rem_soft, return_when=asyncio.FIRST_COMPLETED)
+        for t in done:
+            pname, items, st, dt_ms = t.result()
+            out.results_by_provider[pname] = items
+            out.sources_status[pname] = st
+            out.timings_ms[pname] = round(dt_ms, 1)
+            if items:
+                has_any_result = True
+            if st != "ok":
+                out.unavailable_sources.append(pname)
+
+    # Fase 2: se a 2.5s non abbiamo ancora NESSUN risultato, aspetta fino al primo risultato o hard timeout
+    while pending and not has_any_result:
+        rem_hard = hard_deadline - time.monotonic()
+        if rem_hard <= 0:
+            break
+        done, pending = await asyncio.wait(pending, timeout=rem_hard, return_when=asyncio.FIRST_COMPLETED)
+        for t in done:
+            pname, items, st, dt_ms = t.result()
+            out.results_by_provider[pname] = items
+            out.sources_status[pname] = st
+            out.timings_ms[pname] = round(dt_ms, 1)
+            if items:
+                has_any_result = True
+            if st != "ok":
+                out.unavailable_sources.append(pname)
+
+    # Fonti ancora in corso dopo aver già risposto: 'pending' se siamo al soft budget, 'timeout' se oltre hard_deadline
+    now_mono = time.monotonic()
+    elapsed_ms = round((now_mono - t_start) * 1000.0, 1)
+    hit_hard_deadline = now_mono >= (hard_deadline - 0.005)
+    for t in pending:
+        pname = task_map[t]
+        out.results_by_provider[pname] = []
+        out.sources_status[pname] = "timeout" if hit_hard_deadline else ("pending" if has_any_result else "timeout")
+        out.timings_ms[pname] = elapsed_ms
+        out.unavailable_sources.append(pname)
+        if has_any_result and not hit_hard_deadline and use_persistent_db and cache_db is None:
+            _adopt_background_cache_task(pname, t)
+        else:
+            t.cancel()
+
     return out

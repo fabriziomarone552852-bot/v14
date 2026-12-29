@@ -84,7 +84,18 @@ def create_manual_book(
     return service.create_manual_book(db, current_user, payload)
 
 
-# --- Ricerca Multi-Fonte, Anteprima Sola Lettura & Aggiunta Opera + Edizioni (Blocco 2A) ---
+# --- Ricerca Multi-Fonte, Ricerca Locale Istantanea, Anteprima & Aggiunta Opera + Edizioni ---
+
+@router.get("/search/local", response_model=BookPaginatedSearch)
+def search_local_books(
+    query: str = Query(..., min_length=1, description="Titolo, autore o ISBN-10/13"),
+    page: int = Query(1, ge=1),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Ricerca immediata (< 300ms) solo nel catalogo locale Vita (zero attesa fonti esterne)."""
+    return search_service.search_local_books_sync(db, query=query, page=page)
+
 
 @router.get("/search", response_model=BookPaginatedSearch)
 async def search_books(

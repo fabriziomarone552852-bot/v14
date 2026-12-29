@@ -19,6 +19,7 @@ from backend.domains.trackers.book_cover_utils import resolve_book_cover
 from backend.domains.trackers.book_providers import (
     MultiProviderSearchResult,
     PROVIDER_OVERALL_TIMEOUT_SECONDS,
+    PROVIDER_SOFT_BUDGET_SECONDS,
     search_three_providers,
 )
 from backend.domains.trackers.book_schemas import BookPaginatedSearch, BookSearchResult
@@ -35,6 +36,58 @@ from backend.domains.trackers.book_text_utils import (
 from backend.domains.trackers.book_work_schemas import BookPreviewResponse
 
 
+def search_local_books_sync(
+    db: Session,
+    *,
+    query: str,
+    page: int = 1,
+    page_size: int = 20,
+) -> BookPaginatedSearch:
+    """
+    Ricerca ISTANTANEA solo sul catalogo locale di Vita (`< 300ms`, zero chiamate esterne).
+    Permette al client di mostrare subito i libri "Già presente in Vita" mentre le 3 fonti
+    esterne rispondono in parallelo (max 2 richieste totali dal dispositivo).
+    """
+    cleaned_q = query.strip()
+    if not cleaned_q:
+        return BookPaginatedSearch(
+            page=page,
+            results=[],
+            total_pages=0,
+            total_results=0,
+            provider="vita_local_only",
+            sources_status={"vita_catalog": "ok"},
+            unavailable_sources=[],
+            local_matches_count=0,
+            can_create_manual=True,
+        )
+
+    isbn_check = parse_isbn_query(cleaned_q)
+    if isbn_check.is_isbn_candidate and not isbn_check.valid:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=isbn_check.error or "Codice ISBN non valido: controlla la cifra finale.",
+        )
+
+    isbn_13 = isbn_check.isbn_13 if isbn_check.valid else None
+    snap = lookup_local_catalog_sync(db, query=cleaned_q, isbn_13=isbn_13, external_items=[])
+    flat_results, groups_payload = apply_local_matches_and_build_groups([], snap, limit=max(page_size, 20))
+    total_results = len(flat_results)
+    return BookPaginatedSearch(
+        page=page,
+        results=flat_results,
+        total_pages=1 if total_results > 0 else 0,
+        total_results=total_results,
+        provider="vita_local_only",
+        groups=groups_payload,
+        sources_status={"vita_catalog": "ok"},
+        unavailable_sources=[],
+        local_matches_count=total_results,
+        can_create_manual=True,
+        normalized_isbn_13=isbn_13,
+    )
+
+
 async def search_books_unified(
     db: Optional[Session],
     *,
@@ -43,6 +96,7 @@ async def search_books_unified(
     page_size: int = 20,
     lang: Optional[str] = "it",
     use_persistent_db: bool = True,
+    soft_budget_seconds: float = PROVIDER_SOFT_BUDGET_SECONDS,
     provider_timeout_seconds: float = PROVIDER_OVERALL_TIMEOUT_SECONDS,
 ) -> BookPaginatedSearch:
     """Ricerca unificata 3 fonti + catalogo locale Vita (sola lettura su tabelle Libri)."""
@@ -75,6 +129,7 @@ async def search_books_unified(
         lang=lang,
         use_persistent_db=use_persistent_db,
         cache_db=db,
+        soft_budget_seconds=soft_budget_seconds,
         provider_timeout_seconds=provider_timeout_seconds,
     )
 

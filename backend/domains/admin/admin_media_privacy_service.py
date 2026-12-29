@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend.domains.admin.data_grid_privacy import MASKED_TEXT, can_viewer_read_owner_text
 from backend.domains.trackers.models import (
+    BookQuote,
     MediaList,
     MediaListItem,
     MovieQuote,
@@ -162,6 +163,16 @@ def list_admin_media_quotes_masked(
         .order_by(MovieQuote.created_at.desc(), MovieQuote.id.desc())
         .all()
     )
+    book_quotes = (
+        db.query(BookQuote)
+        .options(
+            selectinload(BookQuote.user),
+            selectinload(BookQuote.work),
+            selectinload(BookQuote.book),
+        )
+        .order_by(BookQuote.created_at.desc(), BookQuote.id.desc())
+        .all()
+    )
 
     trimmed_q = (q or "").strip().lower()
     results: List[dict] = []
@@ -220,6 +231,37 @@ def list_admin_media_quotes_masked(
                 "quote_text": mq.quote_text if can_read else MASKED_TEXT,
                 "created_at": mq.created_at,
                 "updated_at": mq.updated_at,
+                "is_text_masked": not can_read,
+            }
+        )
+
+    for bq in book_quotes:
+        can_read = can_viewer_read_owner_text(viewer_user_id, bq.user_id)
+        b_title = (
+            bq.work.canonical_title
+            if bq.work is not None
+            else (bq.book.title if bq.book is not None else f"Libro #{bq.work_id or bq.book_id or bq.id}")
+        )
+        username = bq.user.username if bq.user else f"User #{bq.user_id}"
+        if trimmed_q:
+            match_text = can_read and trimmed_q in (bq.quote_text or "").lower()
+            match_meta = (
+                trimmed_q in b_title.lower()
+                or trimmed_q in username.lower()
+                or str(bq.id) == trimmed_q
+            )
+            if not (match_text or match_meta):
+                continue
+        results.append(
+            {
+                "id": bq.id,
+                "user_id": bq.user_id,
+                "username": username,
+                "media_type": "book",
+                "media_title": b_title,
+                "quote_text": bq.quote_text if can_read else MASKED_TEXT,
+                "created_at": bq.created_at,
+                "updated_at": bq.updated_at,
                 "is_text_masked": not can_read,
             }
         )
@@ -310,4 +352,46 @@ def update_admin_media_quote_masked(
             "is_text_masked": False,
         }
 
-    raise HTTPException(status_code=400, detail="media_type deve essere 'tv' o 'movie'")
+    if media_type == "book":
+        bq = (
+            db.query(BookQuote)
+            .options(
+                selectinload(BookQuote.user),
+                selectinload(BookQuote.work),
+                selectinload(BookQuote.book),
+            )
+            .filter(BookQuote.id == quote_id)
+            .first()
+        )
+        if not bq:
+            raise HTTPException(status_code=404, detail="Citazione Libro non trovata")
+        if not can_viewer_read_owner_text(viewer_user_id, bq.user_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Non puoi modificare il testo delle citazioni personali di altri utenti.",
+            )
+        val = payload.quote_text.strip()
+        if not val:
+            raise HTTPException(status_code=400, detail="Il testo della citazione non può essere vuoto")
+        bq.quote_text = val
+        bq.updated_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(bq)
+        b_title = (
+            bq.work.canonical_title
+            if bq.work is not None
+            else (bq.book.title if bq.book is not None else f"Libro #{bq.work_id or bq.book_id or bq.id}")
+        )
+        return {
+            "id": bq.id,
+            "user_id": bq.user_id,
+            "username": bq.user.username if bq.user else f"User #{bq.user_id}",
+            "media_type": "book",
+            "media_title": b_title,
+            "quote_text": bq.quote_text,
+            "created_at": bq.created_at,
+            "updated_at": bq.updated_at,
+            "is_text_masked": False,
+        }
+
+    raise HTTPException(status_code=400, detail="media_type deve essere 'tv', 'movie' o 'book'")
