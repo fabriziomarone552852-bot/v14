@@ -207,13 +207,46 @@ erDiagram
   - Ogni ciclo (`log`, tentativo abbandonato o lettura aperta) ha il proprio periodo indipendente; unione intervalli su giorni **DISTINTI** (sovrapposizioni contate una sola volta, taglio esatto di giorni e quote sul filtro date, `inizio == fine` = 1 giorno, `inizio > fine` = errore `422`).
   - Totali, obiettivi, grafico mensile e calendario: il residuo resta alla data di fine; streak = solo sessioni reali; audiolibri = sempre esclusi dalla media pagine.
 
-### 3.3 Endpoint Principali & Privacy Blindata
-- Rimozione immediata del vecchio `GET /trackers/books` monolitico; rotte statiche dichiarate **prima** di `/{work_id}` (inclusi `/summary`, `/stats`, `/full-stats`, `/reading-calendar`, `/sagas-summary`, `/quotes`, `/search`, `/preview`, `/manual`, `/logs/{log_id}`, `/sessions/{session_id}`).
-- Nuovi endpoint dedicati rispetto a Rev. 2:
-  - `GET /trackers/books/{work_id}/google-overview` (`async def`, `Cache-Control` fedele agli header Google o `no-store`, **escluso** da IndexedDB e cache offline 7gg);
-  - `POST /trackers/books/{work_id}/restart` (`def`, *"Ricomincia da capo"*: archivia in `book_abandoned_attempts` e avvia `current_cycle_number + 1`) distinto da `PATCH /{work_id}` (`status: 'reading'` = *"Riprendi"*);
-  - `POST /admin/books/purge-source-content` (`require_superuser`, rimuove o aggiorna `overview` / `cover_url` per una singola fonte tramite `overview_source` e `cover_source`).
+### 3.3 Endpoint Definitivi Unici, Rimozione Vecchie Rotte & Censimento Usi Residui (`BookCatalog` / `book_id`)
+
+#### A. Elenco Definitivo e Unico delle Rotte `/trackers/books` (Statiche PRIMA di `/{work_id}`)
+- **Catalogo, Ricerca & Anteprima**:
+  - `GET /trackers/books/summary` (`def`, Blocco **4A**) — riepilogo leggero `1:1` libreria utente (`≤ 4` query `O(1)`, zero `OFFSET`, zero testi lunghi/array 1:N)
+  - `POST /trackers/books` (`async def`, definitivo dal Blocco **4A**, unifica il temporaneo `/works`) — aggiunta/collegamento Opera + Edizioni (sostituisce il vecchio `POST /trackers/books` su `book_catalog`)
+  - `POST /trackers/books/manual` (`async def`, definitivo dal Blocco **4A**, unifica il temporaneo `/works/manual`) — inserimento manuale su Opera + Edizioni
+  - `GET /trackers/books/search/local` (`def`, `< 300ms`) — catalogo locale Vita
+  - `GET /trackers/books/search` (`async def`, soft budget `2,5s`) — 3 fonti + locale
+  - `GET /trackers/books/search/complete` (`async def`, timeout normale) — completamento fonti `pending`
+  - `GET /trackers/books/preview` (`async def`, sola lettura) — anteprima senza scritture DB
+- **Dettaglio, Trama Google, Sessioni & Consigliati**:
+  - `GET /trackers/books/{work_id}` (`def`, Blocco **4A**) — scheda completa Opera + Edizioni + dati personali utente + 1ª pagina sessioni (`merge` redirect automatico)
+  - `GET /trackers/books/{work_id}/google-overview` (`async def`, Blocco **4A**) — trama Google on-demand (rispetta `Cache-Control`/`Expires` o `no-store`, MAI salvata in DB)
+  - `GET /trackers/books/{work_id}/sessions` (`def`, Blocco **4A**) — sessioni a cursore (`30/pagina`, `cursor_reset: true` su cursore invalido/scaduto)
+  - `GET /trackers/books/{work_id}/recommendations` (`async def`, Blocco **3/4A**, unifica `/works/{work_id}/recommendations`) — Motore di Vita con varietà (`max 2` saga, `max 3` autore, resto generi in comune)
+  - `POST /trackers/books/{work_id}/similar-live` (`async def`, Blocco **3/4A**, unifica `/works/{work_id}/similar-live`) — Big Book on-demand (`Cache-Control: no-store`)
+- **Rotte pianificate nei blocchi successivi (le vecchie versioni di scrittura sono RIMOSSE nel Blocco 4A così nulla scrive più su `book_catalog`)**:
+  - **Blocco 4B**: `PATCH /trackers/books/{work_id}`, `DELETE /trackers/books/{work_id}`, `POST /trackers/books/{work_id}/progress`, `POST /trackers/books/{work_id}/switch-edition`, `POST /trackers/books/{work_id}/restart`, `POST /trackers/books/{work_id}/logs`, `POST /trackers/books/{work_id}/read-complete`, `PATCH/DELETE /trackers/books/logs/{log_id}`, `DELETE /trackers/books/sessions/{session_id}`
+  - **Blocco 4C**: `GET /trackers/books/quotes` (rimasta in sola lettura fino al 4C), `POST /trackers/books/{work_id}/quotes`, `PATCH/DELETE /trackers/books/quotes/{quote_id}`, `GET /trackers/books/{work_id}/friends-reviews`, `PUT/DELETE /trackers/books/{work_id}/ownership`, `GET /trackers/books/sagas-summary`, `POST/PATCH/DELETE /trackers/books/sagas*`
+  - **Blocco 5**: `GET /trackers/books/stats`, `GET /trackers/books/full-stats` (rimaste in sola lettura fino al Blocco 5), `GET /trackers/books/reading-calendar`, obiettivi lettura
+- **Admin**: `GET /admin/books/purge-source-content/preview` + `POST /admin/books/purge-source-content` (`require_superuser`, `confirm=true`, mai `manual`/copertine utente), `merge`/`split`/`revert`, `italy-release-date`.
 - `private_notes` **mai** inviata ad amici (nemmeno con recensione `public`) né agli Admin (test canarino su tutti gli endpoint); `reversal_snapshot` solo ID/valori minimi, mai testi personali e mai esposto dalle API; `performed_by_user_id` nullable con `ON DELETE SET NULL`.
+
+#### B. Censimento Completo Usi Residui di `BookCatalog` / `book_id` / Vecchie Rotte (Piano di Migrazione per Blocco)
+| Area / File | Uso attuale | Blocco di sistemazione |
+| :--- | :--- | :---: |
+| `book_router.py` (lettura/scrittura catalogo, dettaglio, consigliati) | Vecchie rotte su `book_catalog` / `book_id` | **Blocco 4A** (rimosse/sostituite; 0 scritture su `book_catalog`) |
+| `test_pg17_double_tap_v15_9_16.py` | Test doppio tocco su `POST /trackers/books` (`BookCatalog`) | **Blocco 4A** (adattato a `book_works`/`book_editions`) |
+| `book_service.py`, `book_log_service.py`, `book_repository.py`, `book_response_builder.py` | Servizi legacy progressi, log, sessioni, citazioni | **Blocchi 4B e 4C** (sostituiti da servizi su `work_id`, rimossi al termine del 4C) |
+| `book_recommendations_client.py`, `book_recommendations_service.py` | Vecchio motore consigliati su `BookCatalog` | **Blocco 4A/4C** (non più montato sul router dal 4A; file legacy ripulibili a chiusura backend) |
+| `book_stats_service.py` | Statistiche legacy su `BookCatalog` / UTC | **Blocco 5** (riscrittura SQL `O(1)` in `Europe/Rome` su `work_id`) |
+| `backend/domains/trackers/service.py` (`MediaListItem`) + `schemas.py` | Aggiunta libri in liste tramite `book_id` → `BookCatalog` | **Blocco 4C** (esteso a `book_work_id`, mantenendo retrocompatibilità TV/Film) |
+| `backend/domains/trackers/review_tag_service.py` | Tag recensioni tramite `book_log_id` | **Blocco 4C** (già compatibile; estensione `tag_reviews_service` per Libri) |
+| `backend/domains/notifications/hydration_loaders.py`, `hydration.py`, `push_service.py`, `schemas.py` | Join notifiche commenti recensioni libri su `UserBookLog.book_id == BookCatalog.id` e link `?book_id=` | **Blocco 4C** (LEFT JOIN su `BookWork.id == UserBookLog.work_id` con fallback compat) |
+| `backend/domains/admin/admin_media_privacy_service.py` | Citazioni Admin con `selectinload(BookQuote.work)` + fallback `book` | **Già pronto** (Blocco 2B) |
+| `backend/domains/trackers/book_purge_cleanup.py`, `backup_manager.py`, `backup_restore.py` | Eliminazione account (`purge-user`) e backup `.json.gz` | **Già pronto** (Blocco 1; tabelle vecchie mantenute per compatibilità rollback) |
+| `backend/domains/trackers/book_models.py`, `book_legacy_catalog_model.py`, `models.py` | Modelli ORM `BookCatalog` e colonna `book_id` nullable | **Mantenuti** (tabelle vecchie NON eliminate, Expand/Contract rollback `v15.9.20`) |
+| `frontend/src/types/books.ts`, `hooks/queries/useBookQueries.ts`, `hooks/mutations/useBookMutations.ts`, `views/BookPage.tsx`, `components/trackers/books/*`, `mobile/**/books/*`, `mobile/views/MobileBookView.tsx` | Frontend Libri (spento dietro `BOOKS_RELEASE_ENABLED = false`) | **Blocchi 6, 7A, 7B, 7C, 8A, 8B** |
+| `frontend/src/components/trackers/shared/detail/TrackerList*`, `useMediaListAndPlatformMutations.ts`, `trackerListUtils.ts`, `notificationUtils.ts` | Condivisi liste/notifiche con campi opzionali `book_id` | **Blocchi 6 e 9** (estensione a `book_work_id` mantenendo TV/Film intatti) |
 
 ---
 
@@ -240,7 +273,7 @@ erDiagram
 
 - [ ] **1. Richieste HTTP all'apertura**: **3** chiamate (`GET /trackers/books/summary`, `GET /trackers/books/stats`, `GET /trackers/books/quotes`; `/trackers/lists` condivisa in cache 15 min). Zero chiamate 1-per-elemento, zero query per modali/tab chiusi (`enabled: isOpen`), zero chiamate Big Book automatiche, `AbortSignal` (`signal`) collegato, `refetchOnWindowFocus: false` rispettato.
 - [ ] **2. Query SQL per endpoint**: **4** query costanti `O(1)` su `/summary` (`2` su `/sagas-summary`, `1` su `/sessions` a cursore), **3** su `/stats`, **8** su `/full-stats` e **2** su `/reading-calendar` (invarianti tra `3` e `25+` libri; zero `OFFSET`, zero ORM nelle statistiche, normalizzazione Python `SQL_ASCII`, date/ore in `Europe/Rome`).
-- [ ] **3. Misure con molti dati (`test-smart`)**: target `< 120 ms` e `< 180 KB GZip` su dataset da `500` libri + `5.000` sessioni (da misurare nel Blocco 9; prove pesanti solo dopo le 22:00).
+- [ ] **3. Misure con molti dati (`test-smart`) & Prova `/health` Pre-Pubblicazione**: target `< 120 ms` e `< 180 KB GZip` su dataset da `500` libri + `5.000` sessioni (da misurare nel Blocco 4A e ricontrollare nel Blocco 9; prove pesanti solo dopo le 22:00); **prova OBBLIGATORIA `/health` prima della pubblicazione: 10 esecuzioni per versione (codice attuale vs tag `v15.9.20`), in ordine alternato, dopo le 22:00 e a computer scarico, riportando mediana e numero di fallimenti su `load_100` e `shadow_load_100` senza alzare la soglia di `500 ms` né indebolire i test**.
 - [ ] **4. Prova limite 6 connessioni (APK Android)**: le 3 GET visibili partono per prime; `full-stats` e `sagas-summary` solo in idle dopo il caricamento; `reading-calendar`, `recommendations`, `google-overview` e `similar-live` solo su azione utente.
 - [ ] **5. Prova server / API esterna lenta o assente**: zero falsi `"0"`, zero caricamenti infiniti (`"Riprova"` anche in `paused`), `0px` layout shift, cache Google solo su `Cache-Control`/`Expires` (offline `"Trama non disponibile senza connessione"`), Open Library solo Cover ID/OLID + `default=false`, zero errori se Google o Big Book mancano.
 - [ ] **6. Privacy, Permessi & Test Regole**: `private_notes` mai inviata ad amici o Admin (`0` leak); recensioni `private` con voto visibile senza note/commenti/tag; `reversal_snapshot` senza testi personali e mai esposto dalle API; `italy_release_date` comune, modifica/eliminazione saghe, purge per fonte e merge/split protetti da `require_superuser`; citazioni libri altrui in Admin mascherate `"***"` (`403` modifica); guardie regole verdi.

@@ -1,13 +1,6 @@
 """
 Matching in sola lettura sul catalogo locale Vita (`book_works` + `book_editions`) e
-raggruppamento SOLO VISIVO:
-- Stesso `ISBN-13` = UN SOLO gruppo anche se i titoli differiscono tra fonti;
-- Per titolo e autori mostrati del gruppo scarta segnaposto ("Titulo", "Autor", vuoti, ecc.)
-  preferendo la fonte più completa (e Vita se già presente);
-- Stesso `(titolo normalizzato, autore principale)` senza ISBN = raggruppamento solo visivo,
-  con eventuale Opera "Già presente in Vita" sempre per prima;
-- Omonimi con autore diverso restano separati;
-- Tutto in puro Python (`SQL_ASCII`-safe, zero `ILIKE`/`LOWER` in SQL).
+raggruppamento SOLO VISIVO delegato a `book_search_grouping.py` (`SQL_ASCII`-safe).
 """
 from __future__ import annotations
 
@@ -19,6 +12,13 @@ from sqlalchemy.orm import Session
 
 from backend.domains.trackers.book_cover_utils import resolve_book_cover
 from backend.domains.trackers.book_schemas import BookSearchResult
+from backend.domains.trackers.book_search_grouping import (
+    IN_VITA_BADGE,
+    build_visual_groups_payload,
+    is_placeholder_author,
+    is_placeholder_title,
+    merge_search_completion_groups,
+)
 from backend.domains.trackers.book_text_utils import (
     extract_primary_author_norm,
     normalize_book_text,
@@ -27,90 +27,16 @@ from backend.domains.trackers.book_text_utils import (
 from backend.domains.trackers.book_work_models import BookEdition, BookWork
 from backend.domains.trackers.book_work_schemas import BookCandidateWorkSummary
 
-IN_VITA_BADGE = "Già presente in Vita"
-
-_PLACEHOLDER_TITLES = frozenset(
-    {
-        "",
-        "titulo",
-        "title",
-        "untitled",
-        "senza titolo",
-        "unknown",
-        "unknown title",
-        "n a",
-        "none",
-        "null",
-        "book",
-        "libro",
-        "test",
-    }
-)
-_PLACEHOLDER_AUTHORS = frozenset(
-    {
-        "",
-        "autor",
-        "author",
-        "unknown",
-        "unknown author",
-        "autore sconosciuto",
-        "anonimo",
-        "anonymous",
-        "n a",
-        "none",
-        "null",
-        "aa vv",
-    }
-)
-
-
-def is_placeholder_title(title: Optional[str]) -> bool:
-    return normalize_book_text(title, 100) in _PLACEHOLDER_TITLES
-
-
-def is_placeholder_author(author: Optional[str]) -> bool:
-    return normalize_book_text(author, 100) in _PLACEHOLDER_AUTHORS
-
-
-def _clean_authors_non_placeholder(authors: Sequence[str]) -> List[str]:
-    return [a.strip() for a in authors if a and a.strip() and not is_placeholder_author(a)]
-
-
-def _metadata_completeness_score(item: BookSearchResult) -> int:
-    score = 0
-    if not is_placeholder_title(item.title):
-        score += 100
-    clean_auths = _clean_authors_non_placeholder(item.authors)
-    if clean_auths:
-        score += 30
-    if item.source == "vita_catalog":
-        score += 40
-    if item.overview:
-        score += 15
-    if item.publisher:
-        score += 10
-    if item.page_count and item.page_count > 0:
-        score += 10
-    if item.runtime_cover_url or item.cover_url:
-        score += 10
-    if (item.language or "").lower().startswith("it"):
-        score += 5
-    return score
-
-
-def _pick_group_display_meta(members: Sequence[BookSearchResult]) -> Tuple[str, List[str]]:
-    ranked = sorted(members, key=_metadata_completeness_score, reverse=True)
-    display_title = next(
-        (m.title.strip() for m in ranked if m.title and not is_placeholder_title(m.title)),
-        ranked[0].title.strip() if ranked else "",
-    )
-    display_authors: List[str] = []
-    for m in ranked:
-        cleaned = _clean_authors_non_placeholder(m.authors)
-        if cleaned:
-            display_authors = cleaned
-            break
-    return display_title, display_authors
+__all__ = [
+    "IN_VITA_BADGE",
+    "LocalMatchSnapshot",
+    "apply_local_matches_and_build_groups",
+    "is_placeholder_author",
+    "is_placeholder_title",
+    "lookup_local_catalog_sync",
+    "merge_search_completion_groups",
+    "work_to_local_search_result",
+]
 
 
 @dataclass
@@ -310,13 +236,9 @@ def apply_local_matches_and_build_groups(
     external_ordered: Sequence[BookSearchResult],
     snap: LocalMatchSnapshot,
     *,
-    limit: int,
+    limit: Optional[int] = None,
 ) -> Tuple[List[BookSearchResult], List[Dict[str, object]]]:
-    """
-    - Stesso `ISBN-13` -> UN SOLO gruppo anche se i titoli differiscono tra fonti;
-    - Titolo/autori mostrati del gruppo -> fonte più completa (scartando segnaposto come "Titulo");
-    - Stesso `(titolo, autore)` senza ISBN -> raggruppamento solo visivo con Vita per prima.
-    """
+    """Annota i risultati esterni con il catalogo Vita e delega il raggruppamento visivo."""
     annotated_external: List[BookSearchResult] = []
     seen_external_ids: Set[Tuple[str, str]] = set()
 
@@ -356,63 +278,9 @@ def apply_local_matches_and_build_groups(
 
         annotated_external.append(item)
 
-    group_order: List[str] = []
-    grouped_items: Dict[str, List[BookSearchResult]] = {}
-    isbn_to_group_key: Dict[str, str] = {}
-
-    def _add_to_group(entry: BookSearchResult) -> None:
-        ta_key = entry.visual_group_key or visual_group_key(entry.title, entry.authors)
-        # Se un altro item ha già lo stesso ISBN-13, unisci SEMPRE nello stesso gruppo visivo
-        if entry.isbn_13 and entry.isbn_13 in isbn_to_group_key:
-            target_key = isbn_to_group_key[entry.isbn_13]
-        elif entry.isbn_13 and is_placeholder_title(entry.title):
-            target_key = f"isbn13:{entry.isbn_13}"
-        else:
-            target_key = ta_key
-
-        if target_key not in grouped_items:
-            group_order.append(target_key)
-            grouped_items[target_key] = []
-        entry.visual_group_key = target_key
-        grouped_items[target_key].append(entry)
-        if entry.isbn_13:
-            isbn_to_group_key[entry.isbn_13] = target_key
-
-    for local_item in snap.local_results:
-        _add_to_group(local_item)
-    for ext_item in annotated_external:
-        ta_key = ext_item.visual_group_key or visual_group_key(ext_item.title, ext_item.authors)
-        if ta_key in snap.works_by_group_key and ta_key not in grouped_items:
-            for local_item in snap.works_by_group_key[ta_key]:
-                _add_to_group(local_item)
-        _add_to_group(ext_item)
-
-    flat_results: List[BookSearchResult] = []
-    groups_payload: List[Dict[str, object]] = []
-    for gk in group_order:
-        members = grouped_items[gk]
-        display_title, display_authors = _pick_group_display_meta(members)
-        # Ordina i membri: Vita sempre per prima, poi per completezza metadati (scartando "Titulo" in coda)
-        ordered_members = sorted(
-            members,
-            key=lambda m: (1 if m.source == "vita_catalog" else 0, _metadata_completeness_score(m)),
-            reverse=True,
-        )
-        vita_work_id = next((m.existing_work_id for m in ordered_members if m.source == "vita_catalog"), None)
-        if vita_work_id is None:
-            vita_work_id = next((m.existing_work_id for m in ordered_members if m.existing_work_id is not None), None)
-        groups_payload.append(
-            {
-                "group_key": gk,
-                "display_title": display_title,
-                "display_authors": display_authors,
-                "existing_vita_work_id": vita_work_id,
-                "in_vita_badge": IN_VITA_BADGE if vita_work_id is not None else None,
-                "items": [m.model_dump() for m in ordered_members],
-            }
-        )
-        for m in ordered_members:
-            if len(flat_results) < limit:
-                flat_results.append(m)
-
-    return flat_results, groups_payload
+    return build_visual_groups_payload(
+        snap.local_results,
+        annotated_external,
+        snap.works_by_group_key,
+        limit=limit,
+    )

@@ -1,18 +1,9 @@
 """
-Motore di Vita predefinito per i Consigliati Libri (v15.10.0 Blocco 3).
+Motore di Vita predefinito per i Consigliati Libri (v15.10.0 Blocco 3 + Parte 1 Punto 2).
 
-Ordine rigoroso:
-1. Volumi della stessa saga non letti, partendo dal prossimo (supporto `1.5` e più saghe per libro;
-   dentro la saga vince SEMPRE l'ordine dei volumi). Motivo: `"Prossimo della saga"`.
-2. Stesso autore (a parità di motivo precedono i libri `"Da leggere"` in libreria). Motivo: `"Stesso autore"`.
-3. Generi simili (a parità di motivo precedono i libri `"Da leggere"` in libreria). Motivo: `"Genere simile"`.
-
-Garanzie:
-- ZERO chiamate Big Book API;
-- ZERO scritture nelle tabelle Libri;
-- Query SQL costanti `O(1)` sul catalogo locale (6 query fisse);
-- Arricchimento facoltativo tramite Apple Books IT / Google Books / Open Library (rispettando le loro cache);
-  se le fonti esterne non rispondono, usa il catalogo locale e non restituisce mai 500.
+Varietà (su 6 posti): max 2 saga, max 3 stesso autore, il resto per genere (riempimento se
+una categoria non basta), mantenendo sempre l'ordine finale `saga -> autore -> genere`.
+Arricchimento esterno (max 2 chiamate per fonte) delegato a `book_vita_recs_external.py`.
 """
 from __future__ import annotations
 
@@ -20,7 +11,12 @@ from decimal import Decimal
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from backend.core.concurrency import run_with_db_in_thread
-from backend.domains.trackers import book_providers
+from backend.domains.trackers.book_genre_taxonomy import (
+    ParsedBookGenres,
+    format_shared_genres_reason,
+    parse_book_genres,
+    score_shared_genres,
+)
 from backend.domains.trackers.book_recs_provider_base import (
     BookRecommendationContext,
     BookWorkRecommendationItem,
@@ -28,39 +24,42 @@ from backend.domains.trackers.book_recs_provider_base import (
     CatalogEligibilitySnapshot,
     REASON_NEXT_IN_SAGA,
     REASON_SAME_AUTHOR,
-    REASON_SIMILAR_GENRE,
     build_local_work_rec_item,
-    find_local_work_by_meta,
     format_saga_position,
     load_catalog_and_user_eligibility_sync,
     normalize_authors_set,
-    normalize_genres_set,
 )
-from backend.domains.trackers.book_schemas import BookSearchResult
-from backend.domains.trackers.book_text_utils import extract_primary_author_norm, normalize_book_text
+from backend.domains.trackers.book_vita_recs_external import (
+    ScoredGenreItem,
+    fetch_external_recommendation_candidates,
+)
 from backend.domains.trackers.book_work_models import BookWork
 
+VARIETY_MAX_SAGA = 2
+VARIETY_MAX_AUTHOR = 3
 
-def _collect_saga_recommendations(
+
+def _collect_saga_pool(
     snap: CatalogEligibilitySnapshot,
-    seen_work_ids: Set[int],
-    limit: int,
+    exclude_work_ids: Set[int],
 ) -> List[BookWorkRecommendationItem]:
     open_work = snap.canonical_open_work
     open_links = snap.saga_links_by_canonical_work.get(open_work.id, [])
     if not open_links:
         return []
 
-    # Ordina le saghe in modo deterministico (saga_id ASC)
-    sorted_open_links = sorted(open_links, key=lambda sl: (sl.saga_id, sl.position if sl.position is not None else Decimal("9999")))
+    sorted_open_links = sorted(
+        open_links,
+        key=lambda sl: (sl.saga_id, sl.position if sl.position is not None else Decimal("9999")),
+    )
     out: List[BookWorkRecommendationItem] = []
+    seen_local: Set[int] = set(exclude_work_ids)
 
     for cur_link in sorted_open_links:
         saga = snap.sagas_by_id.get(cur_link.saga_id)
         saga_name = saga.name if saga else None
         cur_pos = Decimal(cur_link.position) if cur_link.position is not None else None
 
-        # Deduplica eventuali link sulla stessa Opera canonica dentro la stessa saga
         best_by_cid: Dict[int, Decimal] = {}
         link_by_cid: Dict[int, object] = {}
         for cid, sl in snap.saga_links_by_saga.get(cur_link.saga_id, []):
@@ -69,22 +68,16 @@ def _collect_saga_recommendations(
                 best_by_cid[cid] = pos_val
                 link_by_cid[cid] = sl
 
-        def _saga_order_key(item: Tuple[int, Decimal]) -> Tuple[int, Decimal, int]:
-            cid_k, pos_val = item
-            is_unpositioned = pos_val >= Decimal("999999")
-            if is_unpositioned:
+        def _saga_order_key(entry: Tuple[int, Decimal]) -> Tuple[int, Decimal, int]:
+            cid_k, pos_val = entry
+            if pos_val >= Decimal("999999"):
                 return (2, pos_val, cid_k)
             if cur_pos is not None:
-                # Prima i volumi successivi (pos > cur_pos) partendo dal prossimo, poi eventuali precedenti mancanti
-                bucket = 0 if pos_val > cur_pos else 1
-                return (bucket, pos_val, cid_k)
+                return (0 if pos_val > cur_pos else 1, pos_val, cid_k)
             return (0, pos_val, cid_k)
 
-        ordered_entries = sorted(best_by_cid.items(), key=_saga_order_key)
-        for cid, _ in ordered_entries:
-            if len(out) >= limit:
-                return out
-            if cid in seen_work_ids:
+        for cid, _ in sorted(best_by_cid.items(), key=_saga_order_key):
+            if cid in seen_local:
                 continue
             work = snap.active_works_by_id.get(cid)
             if work is None:
@@ -92,8 +85,7 @@ def _collect_saga_recommendations(
             eligible, user_tr = snap.evaluate_work_eligibility(cid)
             if not eligible:
                 continue
-            sl_obj = link_by_cid[cid]
-            seen_work_ids.add(cid)
+            seen_local.add(cid)
             out.append(
                 build_local_work_rec_item(
                     work,
@@ -102,215 +94,125 @@ def _collect_saga_recommendations(
                     reason_label=REASON_NEXT_IN_SAGA,
                     user_tracking=user_tr,
                     saga_name=saga_name,
-                    saga_position=format_saga_position(sl_obj),  # type: ignore[arg-type]
+                    saga_position=format_saga_position(link_by_cid[cid]),  # type: ignore[arg-type]
                 )
             )
     return out
 
 
-def _collect_same_author_recommendations(
+def _collect_author_pool(
     snap: CatalogEligibilitySnapshot,
-    seen_work_ids: Set[int],
-    limit: int,
+    exclude_work_ids: Set[int],
 ) -> List[BookWorkRecommendationItem]:
     open_authors = normalize_authors_set(snap.canonical_open_work.authors or [])
     if not open_authors:
         return []
 
-    candidates: List[Tuple[int, str, BookWork, Optional[object]]] = []
+    rows: List[Tuple[int, str, int, BookWork, Optional[object]]] = []
     for cid, work in snap.active_works_by_id.items():
-        if cid in seen_work_ids:
+        if cid in exclude_work_ids:
             continue
         eligible, user_tr = snap.evaluate_work_eligibility(cid)
         if not eligible:
             continue
         if open_authors & normalize_authors_set(work.authors or []):
-            # A parità di motivo precedono i libri "Da leggere" già in libreria
-            in_lib_priority = 0 if user_tr is not None else 1
-            candidates.append((in_lib_priority, work.normalized_title, work, user_tr))
+            rows.append((0 if user_tr is not None else 1, work.normalized_title, work.id, work, user_tr))
 
-    candidates.sort(key=lambda row: (row[0], row[1], row[2].id))
-    out: List[BookWorkRecommendationItem] = []
-    for _, _, work, user_tr in candidates:
-        if len(out) >= limit:
-            break
-        seen_work_ids.add(work.id)
-        out.append(
-            build_local_work_rec_item(
-                work,
-                snap,
-                reason_code="same_author",
-                reason_label=REASON_SAME_AUTHOR,
-                user_tracking=user_tr,  # type: ignore[arg-type]
-            )
+    rows.sort(key=lambda r: (r[0], r[1], r[2]))
+    return [
+        build_local_work_rec_item(
+            work,
+            snap,
+            reason_code="same_author",
+            reason_label=REASON_SAME_AUTHOR,
+            user_tracking=user_tr,  # type: ignore[arg-type]
         )
-    return out
+        for _, _, _, work, user_tr in rows
+    ]
 
 
-def _collect_similar_genre_recommendations(
+def _rank_genre_entries(entries: Sequence[ScoredGenreItem]) -> List[BookWorkRecommendationItem]:
+    specific = [e for e in entries if e.specific_count > 0]
+    generic = [e for e in entries if e.specific_count == 0 and e.generic_count > 0]
+    specific.sort(key=lambda e: (-e.specific_count, e.in_lib_priority, -e.specificity_sum, e.stable_tie_key))
+    generic.sort(key=lambda e: (-e.generic_count, e.in_lib_priority, -e.specificity_sum, e.stable_tie_key))
+    return [e.item for e in specific] + [e.item for e in generic]
+
+
+def _collect_local_genre_entries(
     snap: CatalogEligibilitySnapshot,
-    seen_work_ids: Set[int],
-    limit: int,
-) -> List[BookWorkRecommendationItem]:
-    open_genres = normalize_genres_set(snap.canonical_open_work.genres)
-    if not open_genres:
+    open_genres: ParsedBookGenres,
+    exclude_work_ids: Set[int],
+) -> List[ScoredGenreItem]:
+    if not open_genres.has_any():
         return []
 
-    candidates: List[Tuple[int, int, str, BookWork, Optional[object]]] = []
+    scored: List[ScoredGenreItem] = []
     for cid, work in snap.active_works_by_id.items():
-        if cid in seen_work_ids:
+        if cid in exclude_work_ids:
             continue
         eligible, user_tr = snap.evaluate_work_eligibility(cid)
         if not eligible:
             continue
-        overlap = len(open_genres & normalize_genres_set(work.genres))
-        if overlap > 0:
-            in_lib_priority = 0 if user_tr is not None else 1
-            candidates.append((in_lib_priority, -overlap, work.normalized_title, work, user_tr))
-
-    candidates.sort(key=lambda row: (row[0], row[1], row[2], row[3].id))
-    out: List[BookWorkRecommendationItem] = []
-    for _, _, _, work, user_tr in candidates:
-        if len(out) >= limit:
-            break
-        seen_work_ids.add(work.id)
-        out.append(
-            build_local_work_rec_item(
-                work,
-                snap,
-                reason_code="similar_genre",
-                reason_label=REASON_SIMILAR_GENRE,
-                user_tracking=user_tr,  # type: ignore[arg-type]
+        cand_g = parse_book_genres(work.genres)
+        spec_cnt, gen_cnt, spec_sum, labels = score_shared_genres(open_genres, cand_g)
+        if spec_cnt == 0 and gen_cnt == 0:
+            continue
+        item = build_local_work_rec_item(
+            work,
+            snap,
+            reason_code="similar_genre",
+            reason_label=format_shared_genres_reason(labels),
+            user_tracking=user_tr,
+        )
+        scored.append(
+            ScoredGenreItem(
+                item=item,
+                specific_count=spec_cnt,
+                generic_count=gen_cnt,
+                in_lib_priority=0 if user_tr is not None else 1,
+                specificity_sum=spec_sum,
+                stable_tie_key=(work.normalized_title, f"{work.id:010d}"),
             )
         )
-    return out
+    return scored
 
 
-def _external_result_to_rec_item(
-    ext: BookSearchResult,
+def _assemble_with_variety(
+    saga_pool: Sequence[BookWorkRecommendationItem],
+    author_pool: Sequence[BookWorkRecommendationItem],
+    genre_pool: Sequence[BookWorkRecommendationItem],
     *,
-    reason_code: str,
-    reason_label: str,
-) -> BookWorkRecommendationItem:
-    prim_a = ext.authors[0] if ext.authors else ""
-    cover_url = ext.runtime_cover_url or ext.cover_url
-    return BookWorkRecommendationItem(
-        item_key=f"ext:{ext.source}:{ext.external_id}",
-        title=ext.title,
-        authors=list(ext.authors),
-        published_year=ext.published_year,
-        genres=ext.genres,
-        isbn_13=ext.isbn_13,
-        cover_url=cover_url,
-        cover_source=ext.cover_source or ("google_books_runtime" if ext.source == "google_books" and cover_url else ext.source),
-        language=ext.language,
-        format=ext.format,
-        page_count=ext.page_count,
-        reason_code=reason_code,
-        reason_label=reason_label,
-        source=ext.source,
-        source_url=ext.source_url,
-        in_user_library=False,
-        user_status=None,
-        in_library_badge=None,
-        show_add_button=True,
-        open_work_id=None,
-        edition_id=None,
-        action_mode="open_preview",
-        search_query=f"{ext.title} {prim_a}".strip(),
-    )
-
-
-async def _supplement_from_external_sources(
-    snap: CatalogEligibilitySnapshot,
-    seen_work_ids: Set[int],
-    seen_ext_keys: Set[str],
-    *,
-    needed: int,
-    use_persistent_db: bool,
-    cache_db: Optional[object],
+    limit: int,
 ) -> List[BookWorkRecommendationItem]:
-    """Arricchisce i consigli da Apple Books IT / Google Books / Open Library (MAI Big Book, 0 scritture DB)."""
-    if needed <= 0:
-        return []
-    open_work = snap.canonical_open_work
-    open_authors = normalize_authors_set(open_work.authors or [])
-    primary_author_display = next((str(a).strip() for a in (open_work.authors or []) if str(a).strip()), None)
-    open_genres_raw = [g.strip() for g in (open_work.genres or "").split(",") if g.strip()]
+    picked_saga = list(saga_pool[: min(VARIETY_MAX_SAGA, limit)])
+    rem_saga = list(saga_pool[len(picked_saga) :])
 
-    queries: List[Tuple[str, str, str]] = []
-    if primary_author_display and open_authors:
-        queries.append((primary_author_display, "same_author", REASON_SAME_AUTHOR))
-    if open_genres_raw:
-        queries.append((open_genres_raw[0], "similar_genre", REASON_SIMILAR_GENRE))
+    rem_after_saga = max(0, limit - len(picked_saga))
+    picked_author = list(author_pool[: min(VARIETY_MAX_AUTHOR, rem_after_saga)])
+    rem_author = list(author_pool[len(picked_author) :])
 
-    out: List[BookWorkRecommendationItem] = []
-    open_norm_title = open_work.normalized_title
+    rem_for_genre = max(0, limit - len(picked_saga) - len(picked_author))
+    picked_genre = list(genre_pool[:rem_for_genre])
+    rem_genre = list(genre_pool[len(picked_genre) :])
 
-    for q_text, r_code, r_label in queries:
-        if len(out) >= needed:
-            break
-        try:
-            multi = await book_providers.search_three_providers(
-                query=q_text,
-                page=1,
-                page_size=12,
-                lang="it",
-                use_persistent_db=use_persistent_db,
-                cache_db=cache_db,
-                soft_budget_seconds=2.0,
-                provider_timeout_seconds=4.5,
-            )
-        except Exception:
-            continue
+    free_slots = max(0, limit - len(picked_saga) - len(picked_author) - len(picked_genre))
+    if free_slots > 0 and rem_saga:
+        add_s = rem_saga[:free_slots]
+        picked_saga.extend(add_s)
+        free_slots -= len(add_s)
+    if free_slots > 0 and rem_author:
+        add_a = rem_author[:free_slots]
+        picked_author.extend(add_a)
+        free_slots -= len(add_a)
+    if free_slots > 0 and rem_genre:
+        picked_genre.extend(rem_genre[:free_slots])
 
-        # Preferenza edizioni italiane: Apple Books IT -> Google Books (it) -> Open Library
-        ordered_ext: List[BookSearchResult] = []
-        for pname in ("apple_books", "google_books", "open_library"):
-            ordered_ext.extend(multi.results_by_provider.get(pname, []))
-        ordered_ext.sort(key=lambda r: 0 if (r.language or "").lower().startswith("it") else 1)
-
-        for ext in ordered_ext:
-            if len(out) >= needed:
-                break
-            norm_t = normalize_book_text(ext.title, 300)
-            if not norm_t or norm_t == open_norm_title:
-                continue
-            if r_code == "same_author" and not (open_authors & normalize_authors_set(ext.authors)):
-                continue
-
-            local_match = find_local_work_by_meta(
-                snap, isbn_13=ext.isbn_13, title=ext.title, authors=ext.authors
-            )
-            if local_match is not None:
-                if local_match.id in seen_work_ids:
-                    continue
-                eligible, user_tr = snap.evaluate_work_eligibility(local_match.id)
-                seen_work_ids.add(local_match.id)
-                if not eligible:
-                    continue
-                out.append(
-                    build_local_work_rec_item(
-                        local_match,
-                        snap,
-                        reason_code=r_code,
-                        reason_label=r_label,
-                        user_tracking=user_tr,
-                    )
-                )
-                continue
-
-            dedup_sig = f"isbn:{ext.isbn_13}" if ext.isbn_13 else f"ta:{norm_t}|{extract_primary_author_norm(ext.authors, 120) or ''}"
-            if dedup_sig in seen_ext_keys:
-                continue
-            seen_ext_keys.add(dedup_sig)
-            out.append(_external_result_to_rec_item(ext, reason_code=r_code, reason_label=r_label))
-
-    return out
+    return (picked_saga + picked_author + picked_genre)[:limit]
 
 
 class VitaBookRecommendationProvider:
-    """Motore predefinito di Vita: saga -> stesso autore -> generi simili (zero chiamate Big Book)."""
+    """Motore predefinito di Vita: varietà (2 saga / 3 autore / resto genere) e punteggio generi."""
 
     provider_id = "vita"
 
@@ -322,38 +224,41 @@ class VitaBookRecommendationProvider:
             db=ctx.db,
         )
         limit = max(1, min(ctx.limit, 30))
-        seen_work_ids: Set[int] = {snap.canonical_open_work.id}
-        recs: List[BookWorkRecommendationItem] = []
+        open_genres = parse_book_genres(snap.canonical_open_work.genres)
+        used_work_ids: Set[int] = {snap.canonical_open_work.id}
 
-        recs.extend(_collect_saga_recommendations(snap, seen_work_ids, limit - len(recs)))
-        if len(recs) < limit:
-            recs.extend(_collect_same_author_recommendations(snap, seen_work_ids, limit - len(recs)))
-        if len(recs) < limit:
-            recs.extend(_collect_similar_genre_recommendations(snap, seen_work_ids, limit - len(recs)))
+        saga_pool = _collect_saga_pool(snap, used_work_ids)
+        used_work_ids.update(r.open_work_id for r in saga_pool if r.open_work_id is not None)
 
-        if ctx.include_external and len(recs) < min(limit, 6):
-            seen_ext_keys: Set[str] = {
-                f"ta:{normalize_book_text(r.title, 300)}|{extract_primary_author_norm(r.authors, 120) or ''}"
-                for r in recs
-            }
-            for r in recs:
-                if r.isbn_13:
-                    seen_ext_keys.add(f"isbn:{r.isbn_13}")
-            ext_items = await _supplement_from_external_sources(
-                snap,
-                seen_work_ids,
-                seen_ext_keys,
-                needed=limit - len(recs),
-                use_persistent_db=ctx.use_persistent_db,
-                cache_db=ctx.db,
-            )
-            recs.extend(ext_items)
+        author_pool = _collect_author_pool(snap, used_work_ids)
+        used_work_ids.update(r.open_work_id for r in author_pool if r.open_work_id is not None)
 
+        genre_entries = _collect_local_genre_entries(snap, open_genres, used_work_ids)
+        used_work_ids.update(e.item.open_work_id for e in genre_entries if e.item.open_work_id is not None)
+
+        if ctx.include_external:
+            need_author = len(author_pool) < VARIETY_MAX_AUTHOR
+            min_genre_slots = max(1, limit - min(len(saga_pool), VARIETY_MAX_SAGA) - min(len(author_pool), VARIETY_MAX_AUTHOR))
+            need_genre = len(genre_entries) < min_genre_slots
+            if need_author or need_genre:
+                ext_authors, ext_genres = await fetch_external_recommendation_candidates(
+                    snap,
+                    open_genres,
+                    need_author=need_author,
+                    need_genre=need_genre,
+                    use_persistent_db=ctx.use_persistent_db,
+                    cache_db=ctx.db,
+                )
+                author_pool.extend(ext_authors)
+                genre_entries.extend(ext_genres)
+
+        genre_pool = _rank_genre_entries(genre_entries)
+        recs = _assemble_with_variety(saga_pool, author_pool, genre_pool, limit=limit)
         msg = None if recs else "Nessun libro consigliato disponibile al momento."
         return BookWorkRecommendationsResponse(
             work_id=snap.canonical_open_work.id,
             provider=self.provider_id,
-            recommendations=recs[:limit],
+            recommendations=recs,
             fallback_used=False,
             message=msg,
         )

@@ -100,7 +100,7 @@ class BookWorkRecommendationsResponse(BaseModel):
 class BookRecommendationContext:
     user_id: int
     work_id: int
-    limit: int = 12
+    limit: int = 6
     include_external: bool = True
     db: Optional[Session] = None
     use_persistent_db: bool = True

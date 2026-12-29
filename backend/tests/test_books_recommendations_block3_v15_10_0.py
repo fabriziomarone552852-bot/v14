@@ -186,7 +186,7 @@ def test_block3_eligibility_all_statuses_reread_editions_merged_and_multiuser_pr
         # Utente B: NON vede `w_to_read` (perché B l'ha già letto!), vede gli altri non letti da B
         res_b = asyncio.run(
             book_recs_service.get_work_recommendations_default(
-                db, user_id=u_b.id, work_id=w_open.id, include_external=False
+                db, user_id=u_b.id, work_id=w_open.id, include_external=False, limit=20
             )
         )
         ids_b = [r.open_work_id for r in res_b.recommendations]
@@ -228,7 +228,7 @@ def test_block3_saga_1_5_two_sagas_ordering_no_genre_and_empty_catalog():
             BookWorkSaga(saga_id=saga2.id, work_id=w1.id, position=Decimal("1.00")),
             BookWorkSaga(saga_id=saga2.id, work_id=w_spin.id, position=Decimal("2.00")),
             # `w3` è to_read, ma dentro la saga DEVE restare DOPO `w15` (1.5) e `w2` (2)!
-            # `w_auth_tr` e `w_gen_tr` sono to_read -> devono venire PRIMA dentro il loro motivo!
+            # `w_auth_tr` e `w_gen_tr` sono to_read -> devono venire PRIMA a parità di punteggio!
             UserBookTracking(user_id=u1.id, book_id=None, work_id=w3.id, status="to_read"),
             UserBookTracking(user_id=u1.id, book_id=None, work_id=w_auth_tr.id, status="to_read"),
             UserBookTracking(user_id=u1.id, book_id=None, work_id=w_gen_tr.id, status="to_read"),
@@ -248,8 +248,9 @@ def test_block3_saga_1_5_two_sagas_ordering_no_genre_and_empty_catalog():
             (w_spin.id, REASON_NEXT_IN_SAGA, "2", False),  # seconda saga!
             (w_auth_tr.id, REASON_SAME_AUTHOR, None, True),  # to_read PRIMA a parità di motivo!
             (w_auth_ext.id, REASON_SAME_AUTHOR, None, False),
-            (w_gen_tr.id, REASON_SIMILAR_GENRE, None, True),  # to_read PRIMA a parità di motivo!
-            (w_gen_ext.id, REASON_SIMILAR_GENRE, None, False),
+            # `w_gen_ext` ha 2 generi in comune (Fantasy + Avventura) > `w_gen_tr` che ne ha 1 (Fantasy)!
+            (w_gen_ext.id, "Generi in comune: Fantasy, Avventura", None, False),
+            (w_gen_tr.id, "Generi in comune: Fantasy", None, True),
         ]
 
         # Libro senza genere e catalogo senza altri match -> lista vuota chiara, mai 500
@@ -408,7 +409,7 @@ def test_block3_bigbook_errors_quota_restart_utc_rollover_concurrency_canary_and
         ), patch.object(bb_mod, "run_with_db_in_thread", side_effect=_run_in_sqlite), patch(
             "backend.domains.trackers.book_vita_recs_provider.run_with_db_in_thread", side_effect=_run_in_sqlite
         ):
-            r_live = client.post(f"/trackers/books/works/{w_open_id}/similar-live")
+            r_live = client.post(f"/trackers/books/{w_open_id}/similar-live")
             assert r_live.status_code == 200
             assert r_live.headers.get("cache-control") == "no-store"
             body = r_live.json()

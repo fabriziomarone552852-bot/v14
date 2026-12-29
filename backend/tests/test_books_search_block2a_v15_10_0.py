@@ -76,23 +76,22 @@ class _FakeHttpResponse:
 
 
 def test_route_order_auth_and_zero_openlibrary_isbn_covers():
-    """Rotte fisse prima di `/{book_id}`, tutte autenticate, zero URL `/b/isbn/` nei file Libri."""
+    """Rotte fisse prima di `/{work_id}`, tutte autenticate, zero URL `/b/isbn/` nei file Libri."""
     paths = [r.path for r in book_router.routes if isinstance(r, APIRoute)]
-    first_param_idx = next(i for i, p in enumerate(paths) if "/{book_id}" in p)
+    first_param_idx = next(i for i, p in enumerate(paths) if "/{work_id}" in p)
     for static_path in (
+        "/trackers/books/summary",
+        "/trackers/books/manual",
+        "/trackers/books/search/local",
         "/trackers/books/search",
+        "/trackers/books/search/complete",
         "/trackers/books/preview",
-        "/trackers/books/works",
-        "/trackers/books/works/manual",
         "/trackers/books/stats",
         "/trackers/books/full-stats",
         "/trackers/books/quotes",
-        "/trackers/books/quotes/{quote_id}",
-        "/trackers/books/sessions/{session_id}",
-        "/trackers/books/logs/{log_id}",
     ):
         assert static_path in paths
-        assert paths.index(static_path) < first_param_idx, f"{static_path} deve stare prima di /{{book_id}}"
+        assert paths.index(static_path) < first_param_idx, f"{static_path} deve stare prima di /{{work_id}}"
 
     # Accesso senza login rifiutato (401)
     test_app = FastAPI()
@@ -100,7 +99,7 @@ def test_route_order_auth_and_zero_openlibrary_isbn_covers():
     client = TestClient(test_app)
     assert client.get("/trackers/books/search?query=eco").status_code == 401
     assert client.get("/trackers/books/preview?title=Dune").status_code == 401
-    assert client.post("/trackers/books/works", json={}).status_code == 401
+    assert client.post("/trackers/books", json={}).status_code == 401
 
     # Nessun URL attivo verso covers.openlibrary.org/b/isbn/ nei file del dominio Libri
     trackers_dir = Path(__file__).resolve().parents[1] / "domains" / "trackers"

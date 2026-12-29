@@ -1,0 +1,280 @@
+"""
+Raggruppamento SOLO VISIVO della ricerca Libri e fusione stabile con `/search/complete` (v15.10.0).
+
+Garanzie:
+- Chiave di gruppo stabile (`group_key`) tra `/search` e `/search/complete`:
+  `visual_group_key(title, authors)` per titoli validi, oppure `isbn13:<isbn>` solo per titoli segnaposto.
+- Stesso `ISBN-13` = UN SOLO gruppo anche con titoli diversi tra fonti; ogni gruppo espone `isbn_13s`.
+- Scarta segnaposto ("Titulo", "Autor", vuoti) preferendo la fonte più completa e Vita per prima.
+- `merge_search_completion_groups`: unisce i risultati di `/search/complete` ai gruppi già mostrati
+  senza MAI far sparire o spostare nessun gruppo già renderizzato (nemmeno quando un nuovo risultato
+  collega per ISBN-13 due gruppi già mostrati a schermo!).
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+
+from backend.domains.trackers.book_schemas import BookSearchResult
+from backend.domains.trackers.book_text_utils import (
+    extract_primary_author_norm,
+    normalize_book_text,
+    visual_group_key,
+)
+
+IN_VITA_BADGE = "Già presente in Vita"
+
+_PLACEHOLDER_TITLES = frozenset(
+    {
+        "",
+        "titulo",
+        "title",
+        "untitled",
+        "senza titolo",
+        "unknown",
+        "unknown title",
+        "n a",
+        "none",
+        "null",
+        "book",
+        "libro",
+        "test",
+    }
+)
+_PLACEHOLDER_AUTHORS = frozenset(
+    {
+        "",
+        "autor",
+        "author",
+        "unknown",
+        "unknown author",
+        "autore sconosciuto",
+        "anonimo",
+        "anonymous",
+        "n a",
+        "none",
+        "null",
+        "aa vv",
+    }
+)
+
+
+def is_placeholder_title(title: Optional[str]) -> bool:
+    return normalize_book_text(title, 100) in _PLACEHOLDER_TITLES
+
+
+def is_placeholder_author(author: Optional[str]) -> bool:
+    return normalize_book_text(author, 100) in _PLACEHOLDER_AUTHORS
+
+
+def clean_authors_non_placeholder(authors: Sequence[str]) -> List[str]:
+    return [a.strip() for a in authors if a and a.strip() and not is_placeholder_author(a)]
+
+
+def metadata_completeness_score(item: BookSearchResult) -> int:
+    score = 0
+    if not is_placeholder_title(item.title):
+        score += 100
+    if clean_authors_non_placeholder(item.authors):
+        score += 30
+    if item.source == "vita_catalog":
+        score += 40
+    if item.overview:
+        score += 15
+    if item.publisher:
+        score += 10
+    if item.page_count and item.page_count > 0:
+        score += 10
+    if item.runtime_cover_url or item.cover_url:
+        score += 10
+    if (item.language or "").lower().startswith("it"):
+        score += 5
+    return score
+
+
+def pick_group_display_meta(members: Sequence[BookSearchResult]) -> Tuple[str, List[str]]:
+    ranked = sorted(members, key=metadata_completeness_score, reverse=True)
+    display_title = next(
+        (m.title.strip() for m in ranked if m.title and not is_placeholder_title(m.title)),
+        ranked[0].title.strip() if ranked else "",
+    )
+    display_authors: List[str] = []
+    for m in ranked:
+        cleaned = clean_authors_non_placeholder(m.authors)
+        if cleaned:
+            display_authors = cleaned
+            break
+    return display_title, display_authors
+
+
+def stable_item_group_key(item: BookSearchResult) -> str:
+    """Chiave di gruppo deterministica condivisa fra `/search` e `/search/complete`."""
+    if item.isbn_13 and is_placeholder_title(item.title):
+        return f"isbn13:{item.isbn_13}"
+    return visual_group_key(item.title, item.authors)
+
+
+def build_visual_groups_payload(
+    local_results: Sequence[BookSearchResult],
+    annotated_external: Sequence[BookSearchResult],
+    works_by_group_key: Dict[str, List[BookSearchResult]],
+    *,
+    limit: Optional[int] = None,
+) -> Tuple[List[BookSearchResult], List[Dict[str, object]]]:
+    """Costruisce gruppi visivi stabili con `isbn_13s` e `display_title`/`display_authors` puliti."""
+    group_order: List[str] = []
+    grouped_items: Dict[str, List[BookSearchResult]] = {}
+    isbn_to_group_key: Dict[str, str] = {}
+
+    def _add_to_group(entry: BookSearchResult) -> None:
+        base_key = stable_item_group_key(entry)
+        if entry.isbn_13 and entry.isbn_13 in isbn_to_group_key:
+            target_key = isbn_to_group_key[entry.isbn_13]
+        else:
+            target_key = base_key
+
+        if target_key not in grouped_items:
+            group_order.append(target_key)
+            grouped_items[target_key] = []
+        entry.visual_group_key = target_key
+        grouped_items[target_key].append(entry)
+        if entry.isbn_13:
+            isbn_to_group_key[entry.isbn_13] = target_key
+
+    for local_item in local_results:
+        _add_to_group(local_item)
+    for ext_item in annotated_external:
+        ta_key = visual_group_key(ext_item.title, ext_item.authors)
+        if ta_key in works_by_group_key and ta_key not in grouped_items:
+            for local_item in works_by_group_key[ta_key]:
+                _add_to_group(local_item)
+        _add_to_group(ext_item)
+
+    flat_results: List[BookSearchResult] = []
+    groups_payload: List[Dict[str, object]] = []
+    for gk in group_order:
+        members = grouped_items[gk]
+        display_title, display_authors = pick_group_display_meta(members)
+        ordered_members = sorted(
+            members,
+            key=lambda m: (1 if m.source == "vita_catalog" else 0, metadata_completeness_score(m)),
+            reverse=True,
+        )
+        vita_work_id = next((m.existing_work_id for m in ordered_members if m.source == "vita_catalog"), None)
+        if vita_work_id is None:
+            vita_work_id = next((m.existing_work_id for m in ordered_members if m.existing_work_id is not None), None)
+        group_isbns = sorted({m.isbn_13 for m in ordered_members if m.isbn_13})
+        groups_payload.append(
+            {
+                "group_key": gk,
+                "display_title": display_title,
+                "display_authors": display_authors,
+                "isbn_13s": group_isbns,
+                "existing_vita_work_id": vita_work_id,
+                "in_vita_badge": IN_VITA_BADGE if vita_work_id is not None else None,
+                "items": [m.model_dump() for m in ordered_members],
+            }
+        )
+        for m in ordered_members:
+            if limit is None or len(flat_results) < limit:
+                flat_results.append(m)
+
+    return flat_results, groups_payload
+
+
+def merge_search_completion_groups(
+    existing_groups: Sequence[Dict[str, Any]],
+    completion_groups: Sequence[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """
+    Contratto di fusione append-only fra `/search` e `/search/complete` (usato nei test e nei Blocchi 6/7A):
+    - Nessun gruppo già mostrato sparisce mai né cambia posizione.
+    - Se un gruppo/risultato in arrivo combacia per `group_key` o `isbn_13` con 1 gruppo esistente,
+      i suoi nuovi elementi vengono aggiunti in coda a quel gruppo (deduplicati su `(source, external_id)`).
+    - Se un nuovo risultato collega DUE (o più) gruppi già mostrati (es. `group_key` combacia con G1 e
+      `isbn_13` combacia con G2), NESSUNO dei due sparisce né si sposta: il nuovo elemento entra nel
+      primo gruppo mostrato in ordine visivo e i gruppi collegati vengono annotati in `linked_group_keys`.
+    - Se non combacia con nessun gruppo esistente, viene accodato in fondo.
+    """
+    merged: List[Dict[str, Any]] = [deepcopy(g) for g in existing_groups]
+    key_to_idx: Dict[str, int] = {}
+    isbn_to_idx: Dict[str, int] = {}
+    seen_items_by_idx: Dict[int, Set[Tuple[str, str]]] = {}
+
+    for idx, g in enumerate(merged):
+        gk = str(g.get("group_key") or "")
+        if gk and gk not in key_to_idx:
+            key_to_idx[gk] = idx
+        isbns = list(g.get("isbn_13s") or [])
+        items_list = list(g.get("items") or [])
+        seen_set: Set[Tuple[str, str]] = set()
+        for it in items_list:
+            if isinstance(it, dict):
+                seen_set.add((str(it.get("source") or ""), str(it.get("external_id") or "")))
+                it_isbn = it.get("isbn_13")
+                if it_isbn and str(it_isbn) not in isbns:
+                    isbns.append(str(it_isbn))
+        g["isbn_13s"] = sorted(set(isbns))
+        seen_items_by_idx[idx] = seen_set
+        for code in g["isbn_13s"]:
+            isbn_to_idx.setdefault(code, idx)
+
+    for comp_g in completion_groups:
+        comp_items = [deepcopy(it) for it in (comp_g.get("items") or []) if isinstance(it, dict)]
+        if not comp_items:
+            continue
+        comp_gk = str(comp_g.get("group_key") or "")
+        comp_isbns = list(comp_g.get("isbn_13s") or [])
+        for it in comp_items:
+            if it.get("isbn_13") and str(it["isbn_13"]) not in comp_isbns:
+                comp_isbns.append(str(it["isbn_13"]))
+
+        matched_indices: List[int] = []
+        if comp_gk and comp_gk in key_to_idx:
+            matched_indices.append(key_to_idx[comp_gk])
+        for code in comp_isbns:
+            if code in isbn_to_idx and isbn_to_idx[code] not in matched_indices:
+                matched_indices.append(isbn_to_idx[code])
+
+        if matched_indices:
+            matched_indices.sort()
+            primary_idx = matched_indices[0]
+            target_g = merged[primary_idx]
+            target_seen = seen_items_by_idx[primary_idx]
+            for it in comp_items:
+                sig = (str(it.get("source") or ""), str(it.get("external_id") or ""))
+                if sig in target_seen:
+                    continue
+                target_seen.add(sig)
+                it["visual_group_key"] = target_g.get("group_key")
+                target_g.setdefault("items", []).append(it)
+            # Aggiorna display_title/authors solo se il gruppo esistente aveva un segnaposto
+            if is_placeholder_title(str(target_g.get("display_title") or "")) and not is_placeholder_title(str(comp_g.get("display_title") or "")):
+                target_g["display_title"] = comp_g["display_title"]
+            if not target_g.get("display_authors") and comp_g.get("display_authors"):
+                target_g["display_authors"] = list(comp_g["display_authors"])
+            # Aggiorna isbn_13s senza spostare gruppi esistenti
+            merged_isbns = sorted(set(target_g.get("isbn_13s") or []) | set(comp_isbns))
+            target_g["isbn_13s"] = merged_isbns
+            for code in merged_isbns:
+                isbn_to_idx.setdefault(code, primary_idx)
+            if len(matched_indices) > 1:
+                linked_keys = [str(merged[i].get("group_key") or "") for i in matched_indices[1:] if merged[i].get("group_key")]
+                prev_linked = list(target_g.get("linked_group_keys") or [])
+                target_g["linked_group_keys"] = sorted(set(prev_linked) | set(linked_keys))
+        else:
+            new_g = deepcopy(comp_g)
+            new_g["items"] = comp_items
+            new_g["isbn_13s"] = sorted(set(comp_isbns))
+            new_idx = len(merged)
+            merged.append(new_g)
+            if comp_gk and comp_gk not in key_to_idx:
+                key_to_idx[comp_gk] = new_idx
+            seen_items_by_idx[new_idx] = {
+                (str(it.get("source") or ""), str(it.get("external_id") or ""))
+                for it in comp_items
+            }
+            for code in new_g["isbn_13s"]:
+                isbn_to_idx.setdefault(code, new_idx)
+
+    return merged

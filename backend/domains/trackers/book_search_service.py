@@ -157,7 +157,7 @@ async def search_books_unified(
     )
 
     flat_results, groups_payload = apply_local_matches_and_build_groups(
-        external_ordered, snap, limit=max(page_size, 30)
+        external_ordered, snap, limit=None
     )
 
     notice: Optional[str] = None
@@ -280,7 +280,7 @@ async def complete_pending_books_search(
         candidates_by_group_key=snap.candidates_by_group_key,
     )
     flat_results, groups_payload = apply_local_matches_and_build_groups(
-        external_ordered, snap_annotations_only, limit=max(page_size, 30)
+        external_ordered, snap_annotations_only, limit=None
     )
     ext_only_flat = [r for r in flat_results if r.source != "vita_catalog"]
     for g in groups_payload:

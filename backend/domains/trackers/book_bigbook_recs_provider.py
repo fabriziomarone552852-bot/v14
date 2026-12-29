@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import logging
+import re
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 import httpx
@@ -64,6 +65,33 @@ __all__ = [
     "reset_bigbook_runtime_for_tests",
     "try_consume_bigbook_quota_sync",
 ]
+
+
+_TRAILING_SERIES_PAREN_RE = re.compile(r"\s*\(([^()]{2,90})\)\s*$")
+_SERIES_HINT_RE = re.compile(
+    r"(?:\d|\b(?:book|vol|volume|series|trilogy|saga|group|cycle|part|edition|chronicles|novel|novels|mystery|mysteries|murderers)\b)",
+    re.IGNORECASE,
+)
+
+
+def strip_trailing_series_parentheses(title: str) -> str:
+    """
+    Rimuove eventuali parentesi finali di serie/volume (es. `'House of Shadows (Medieval Murderers Group 3)'`
+    -> `'House of Shadows'`) SOLO ai fini della deduplica Big Book, senza unire titoli davvero diversi.
+    """
+    cleaned = title.strip()
+    m = _TRAILING_SERIES_PAREN_RE.search(cleaned)
+    if not m:
+        return cleaned
+    inner = m.group(1).strip()
+    prefix = cleaned[: m.start()].strip()
+    norm_prefix = normalize_book_text(prefix, 250)
+    if not norm_prefix:
+        return cleaned
+    # Rimuovi solo se la parentesi contiene indizi di serie/volume/numero o se il titolo base è abbastanza lungo (>=2 parole e >=6 char)
+    if _SERIES_HINT_RE.search(inner) and len(norm_prefix) >= 4:
+        return prefix
+    return cleaned
 
 
 def _extract_candidate_authors(raw: Dict[str, Any]) -> List[str]:
@@ -306,7 +334,8 @@ class BigBookOnDemandRecommendationProvider:
             title = str(raw.get("title") or "").strip()
             if not title:
                 continue
-            norm_title = normalize_book_text(title, 300)
+            dedup_title = strip_trailing_series_parentheses(title)
+            norm_title = normalize_book_text(dedup_title, 300)
             if not norm_title:
                 continue
             authors = _extract_candidate_authors(raw)

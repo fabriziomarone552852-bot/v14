@@ -42,7 +42,7 @@ async def get_work_recommendations_default(
     *,
     user_id: int,
     work_id: int,
-    limit: int = 12,
+    limit: int = 6,
     include_external: bool = True,
     use_persistent_db: bool = True,
 ) -> BookWorkRecommendationsResponse:

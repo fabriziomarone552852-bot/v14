@@ -34,8 +34,8 @@ from backend.domains.shopping.models.catalog import (
     ShoppingSupplier,
 )
 from backend.domains.shopping.models.lists import ShoppingList, ShoppingListItem
-from backend.domains.trackers.book_enrichment_client import BookEnrichmentResult
-from backend.domains.trackers.book_models import BookCatalog, UserBookTracking
+from backend.domains.trackers.book_models import UserBookTracking
+from backend.domains.trackers.book_work_models import BookEdition, BookWork
 from backend.domains.trackers.models import TMDBMovie, UserMovieLog, UserMovieTracking
 from backend.domains.trackers.tmdb_resilience import clear_tmdb_static_ram_cache
 from backend.domains.users.models import User
@@ -45,7 +45,7 @@ from backend.scripts.stress_env_guard import assert_test_smart_only
 _ENV_TEST_PATH = Path(__file__).resolve().parents[1] / ".env.test"
 _TEST_MOVIE_ID = 999_816_001
 _TEST_GB_ID = "v15_9_16_pg17_gb_double_tap"
-_TEST_APPLE_ISBN13 = "9789998160012"
+_TEST_APPLE_ISBN13 = "9789998160019"
 _TEST_SHOP_PROD_NAME = "v15_9_16_pg17_prodotto_concorrente"
 _TEST_SHOP_BRAND_NAME = "v15_9_16_pg17_marca_concorrente"
 
@@ -67,18 +67,26 @@ def _cleanup_pg17_concurrency_artifacts(user_id: int) -> None:
         db.execute(delete(UserMovieTracking).where(UserMovieTracking.movie_tmdb_id == _TEST_MOVIE_ID))
         db.execute(delete(TMDBMovie).where(TMDBMovie.tmdb_id == _TEST_MOVIE_ID))
 
-        book_ids = list(
+        work_ids = list(
             db.execute(
-                select(BookCatalog.id).where(
-                    (BookCatalog.google_books_id == _TEST_GB_ID)
-                    | (BookCatalog.isbn_13 == _TEST_APPLE_ISBN13)
-                    | (BookCatalog.title.in_(["PG17 Double Tap Google", "PG17 Double Tap Apple"]))
+                select(BookWork.id).where(
+                    BookWork.canonical_title.in_(["PG17 Double Tap Google", "PG17 Double Tap Apple"])
                 )
             ).scalars().all()
         )
-        if book_ids:
-            db.execute(delete(UserBookTracking).where(UserBookTracking.book_id.in_(book_ids)))
-            db.execute(delete(BookCatalog).where(BookCatalog.id.in_(book_ids)))
+        ed_work_ids = list(
+            db.execute(
+                select(BookEdition.work_id).where(
+                    (BookEdition.google_books_id == _TEST_GB_ID)
+                    | (BookEdition.isbn_13 == _TEST_APPLE_ISBN13)
+                )
+            ).scalars().all()
+        )
+        all_wids = sorted(set(work_ids) | set(ed_work_ids))
+        if all_wids:
+            db.execute(delete(UserBookTracking).where(UserBookTracking.work_id.in_(all_wids)))
+            db.execute(delete(BookEdition).where(BookEdition.work_id.in_(all_wids)))
+            db.execute(delete(BookWork).where(BookWork.id.in_(all_wids)))
 
         db.execute(
             delete(ShoppingListItem).where(
@@ -193,84 +201,80 @@ def test_pg17_parallel_double_tap_movies_books_cache_and_shopping() -> None:
             assert t_cnt == 1
             assert l_cnt == 1
 
-        # 2) Doppio tocco (10+10 richieste simultanee) su POST /trackers/books (Google Books + Apple Books)
-        async def _fake_slow_enrich(**kwargs: Any) -> BookEnrichmentResult:
-            await asyncio.sleep(0.10)
-            return BookEnrichmentResult(
-                cover_url=kwargs.get("google_cover_url"),
-                italy_release_date=date(2026, 1, 10),
-                publisher="Editore Test",
-                isbn_13=kwargs.get("isbn_13"),
-                isbn_10=kwargs.get("isbn_10"),
-                page_count=320,
-                genres="Romanzo",
-            )
-
+        # 2) Doppio tocco (10+10 richieste simultanee) su POST /trackers/books (Opera + Edizioni: Google + Apple)
         async def _run_book_double_tap() -> tuple[list[httpx.Response], list[httpx.Response]]:
             transport = httpx.ASGITransport(app=app)
             async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-                with patch(
-                    "backend.domains.trackers.book_service.ext_client.enrich_book_on_save",
-                    side_effect=_fake_slow_enrich,
-                ):
-                    gb_resps = await asyncio.gather(
-                        *[
-                            client.post(
-                                "/trackers/books",
-                                headers=headers,
-                                json={
-                                    "status": "to_read",
-                                    "external_data": {
-                                        "external_id": _TEST_GB_ID,
-                                        "google_books_id": _TEST_GB_ID,
-                                        "source": "google_books",
-                                        "title": "PG17 Double Tap Google",
-                                        "authors": ["Autore Uno"],
-                                    },
+                gb_resps = await asyncio.gather(
+                    *[
+                        client.post(
+                            "/trackers/books",
+                            headers=headers,
+                            json={
+                                "status": "to_read",
+                                "external_data": {
+                                    "google_books_id": _TEST_GB_ID,
+                                    "source": "google_books",
+                                    "title": "PG17 Double Tap Google",
+                                    "authors": ["Autore Uno"],
                                 },
-                            )
-                            for _ in range(10)
-                        ]
-                    )
-                    apple_resps = await asyncio.gather(
-                        *[
-                            client.post(
-                                "/trackers/books",
-                                headers=headers,
-                                json={
-                                    "status": "reading",
-                                    "external_data": {
-                                        "external_id": "apple-999816",
-                                        "google_books_id": None,
-                                        "isbn_13": _TEST_APPLE_ISBN13,
-                                        "source": "apple_books",
-                                        "title": "PG17 Double Tap Apple",
-                                        "authors": ["Autore Due"],
-                                    },
+                            },
+                        )
+                        for _ in range(10)
+                    ]
+                )
+                apple_resps = await asyncio.gather(
+                    *[
+                        client.post(
+                            "/trackers/books",
+                            headers=headers,
+                            json={
+                                "status": "reading",
+                                "external_data": {
+                                    "apple_track_id": "apple-999816",
+                                    "google_books_id": None,
+                                    "isbn_13": _TEST_APPLE_ISBN13,
+                                    "source": "apple_books",
+                                    "title": "PG17 Double Tap Apple",
+                                    "authors": ["Autore Due"],
                                 },
-                            )
-                            for _ in range(10)
-                        ]
-                    )
-                    return list(gb_resps), list(apple_resps)
+                            },
+                        )
+                        for _ in range(10)
+                    ]
+                )
+                return list(gb_resps), list(apple_resps)
 
         gb_resps, apple_resps = asyncio.run(_run_book_double_tap())
-        assert all(r.status_code == 201 for r in gb_resps)
-        assert all(r.status_code == 201 for r in apple_resps)
+        assert all(r.status_code == 201 for r in gb_resps), [(r.status_code, r.text) for r in gb_resps]
+        assert all(r.status_code == 201 for r in apple_resps), [(r.status_code, r.text) for r in apple_resps]
+        assert len({r.json()["work_id"] for r in gb_resps}) == 1
+        assert len({r.json()["work_id"] for r in apple_resps}) == 1
 
         with core_db.SessionLocal() as db:
             gb_cnt = db.scalar(
                 select(func.count())
-                .select_from(BookCatalog)
-                .where(BookCatalog.google_books_id == _TEST_GB_ID)
+                .select_from(BookEdition)
+                .where(BookEdition.google_books_id == _TEST_GB_ID)
             )
             apple_cnt = db.scalar(
                 select(func.count())
-                .select_from(BookCatalog)
-                .where(BookCatalog.isbn_13 == _TEST_APPLE_ISBN13)
+                .select_from(BookEdition)
+                .where(BookEdition.isbn_13 == _TEST_APPLE_ISBN13)
+            )
+            tr_cnt = db.scalar(
+                select(func.count())
+                .select_from(UserBookTracking)
+                .where(
+                    UserBookTracking.user_id == user_id,
+                    UserBookTracking.work_id.in_(
+                        [gb_resps[0].json()["work_id"], apple_resps[0].json()["work_id"]]
+                    ),
+                )
             )
             assert gb_cnt == 1
             assert apple_cnt == 1
+            assert tr_cnt == 2
 
         # 3) 10 GET /trackers/movies/genres simultanee a cache fredda -> single-flight TMDB + upsert sicuro
         genres_http_calls = 0
