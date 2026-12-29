@@ -163,14 +163,9 @@ async def search_books(
     page: int = 1,
     lang: Optional[str] = "it",
 ) -> BookPaginatedSearch:
-    from backend.core.concurrency import run_with_db_in_thread
+    from backend.domains.trackers.book_search_service import search_books_unified
 
-    result = await ext_client.search_external_books(query=query, page=page, lang=lang)
-    if not result.results:
-        return result
-
-    await run_with_db_in_thread(_attach_search_existing_book_ids_sync, result, db=db)
-    return result
+    return await search_books_unified(db, query=query, page=page, lang=lang)
 
 
 from backend.core.concurrency import KeyedAsyncLocks as _KeyedAsyncLocks

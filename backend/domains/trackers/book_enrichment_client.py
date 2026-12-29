@@ -17,12 +17,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
-OPEN_LIBRARY_COVER_ISBN = "https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg?default=false"
 OPEN_LIBRARY_ISBN_JSON = "https://openlibrary.org/isbn/{isbn}.json"
 OPEN_LIBRARY_SEARCH = "https://openlibrary.org/search.json"
 APPLE_ITUNES_SEARCH = "https://itunes.apple.com/search"
 APPLE_ITUNES_LOOKUP = "https://itunes.apple.com/lookup"
-USER_AGENT_HEADERS = {"User-Agent": "VitaApp/1.0 (personal-book-tracker)"}
+USER_AGENT_HEADERS = {"User-Agent": "VitaApp/1.0 (personal-book-tracker; self-hosted)"}
 _APPLE_IGNORED_GENRES = {"libri", "books", "ebook", "ebooks"}
 _GENERIC_GENRE_TOKENS = {
     "fiction",
@@ -111,18 +110,7 @@ async def _check_open_library_hd_cover(
     isbn_13: Optional[str],
     isbn_10: Optional[str],
 ) -> Optional[str]:
-    for isbn in (isbn_13, isbn_10):
-        if not isbn:
-            continue
-        url = OPEN_LIBRARY_COVER_ISBN.format(isbn=isbn)
-        try:
-            resp = await client.head(url, follow_redirects=True)
-            if resp.status_code == 200:
-                content_type = resp.headers.get("content-type", "")
-                if "image" in content_type.lower():
-                    return url
-        except Exception:
-            continue
+    """Disattivata l'interrogazione `/b/isbn/` (limite 100 req/5min -> 403); usare solo Cover ID/OLID."""
     return None
 
 

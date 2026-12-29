@@ -1,5 +1,6 @@
 """
-Utility pure Python per normalizzazione testo e troncamento sicuro UTF-8 (`SQL_ASCII`).
+Utility pure Python per normalizzazione testo, troncamento sicuro UTF-8 (`SQL_ASCII`),
+validazione ISBN-10/13 con cifra di controllo e mascheramento segreti.
 
 Sia `family-smart` sia `test-smart` su PostgreSQL 17 usano `server_encoding = SQL_ASCII`:
 - `VARCHAR(N)` su `SQL_ASCII` conta i **byte**, non i caratteri Unicode.
@@ -9,18 +10,32 @@ interamente in Python tramite questi helper.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 import re
 import unicodedata
-from typing import Optional
+from typing import Iterable, Optional, Tuple
 
 _NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
 _ISBN_CLEAN_RE = re.compile(r"[^0-9Xx]")
+_ISBN_PREFIX_RE = re.compile(r"^\s*isbn(?:[- ]?(?:10|13))?\s*[:#]?\s*", re.IGNORECASE)
+_ISBN_CHARS_ONLY_RE = re.compile(r"^[0-9Xx\-\s]+$")
+
+
+@dataclass(frozen=True)
+class IsbnQueryResult:
+    """Esito del parsing di una query rispetto al formato ISBN-10 / ISBN-13."""
+
+    is_isbn_candidate: bool
+    valid: bool
+    isbn_13: Optional[str] = None
+    isbn_10: Optional[str] = None
+    error: Optional[str] = None
 
 
 def utf8_safe_truncate(value: Optional[str], max_bytes: int) -> Optional[str]:
     """
     Tronca `value` affinché la sua codifica UTF-8 occupi al massimo `max_bytes` byte,
-    senza mai tagliare a metà un carattere multi-byte (accenti, emoji, simboli).
+    senza mai tagliare a metà un carattere multi-byte (accenti, emoji, simboli, CJK/cirillico).
     """
     if value is None:
         return None
@@ -30,49 +45,201 @@ def utf8_safe_truncate(value: Optional[str], max_bytes: int) -> Optional[str]:
     if len(raw) <= max_bytes:
         return value
     cut = raw[:max_bytes]
-    # Scarta eventuali byte di continuazione/lead incompleti a fine fetta UTF-8
     return cut.decode("utf-8", errors="ignore")
 
 
 def normalize_book_text(value: Optional[str], max_bytes: int = 300) -> str:
     """
     Normalizza un titolo, autore o nome saga in puro Python:
-    NFKC -> casefold -> rimozione diacritici -> solo `[a-z0-9 ]` compattato.
+    - NFKC + casefold
+    - rimozione diacritici sui caratteri latini
+    - preserva caratteri alfanumerici non latini (es. giapponese, cirillico, greco, arabo)
+      così titoli non latini non collassano in stringa vuota
+    - compatta punteggiatura/apostrofi/spazi in un singolo spazio.
     """
     if not value:
         return ""
     nfkc = unicodedata.normalize("NFKC", value).casefold()
     decomposed = unicodedata.normalize("NFKD", nfkc)
-    ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-    compact = _NON_ALNUM_RE.sub(" ", ascii_only).strip()
+    chars: list[str] = []
+    for ch in decomposed:
+        if unicodedata.combining(ch):
+            continue
+        if ch.isalnum():
+            chars.append(ch)
+        else:
+            chars.append(" ")
+    compact = " ".join("".join(chars).split())
     return utf8_safe_truncate(compact, max_bytes) or ""
 
 
+def extract_primary_author_norm(authors: Optional[Iterable[str]], max_bytes: int = 200) -> Optional[str]:
+    """Estrae e normalizza il primo autore non vuoto (per indici e raggruppamento visivo)."""
+    if not authors:
+        return None
+    for raw in authors:
+        norm = normalize_book_text(raw, max_bytes=max_bytes)
+        if norm:
+            return norm
+    return None
+
+
+def visual_group_key(title: Optional[str], authors: Optional[Iterable[str]]) -> str:
+    """Chiave di raggruppamento solo visivo `(titolo_normalizzato, autore_principale_normalizzato)`."""
+    t_norm = normalize_book_text(title, max_bytes=200)
+    a_norm = extract_primary_author_norm(authors, max_bytes=120) or ""
+    return f"{t_norm}|{a_norm}"
+
+
 def clean_isbn(raw: Optional[str]) -> Optional[str]:
-    """Pulisce un ISBN rimuovendo trattini e spazi; restituisce None se vuoto."""
+    """Pulisce un ISBN rimuovendo prefisso 'ISBN', trattini e spazi; restituisce None se lunghezza != 10/13."""
     if not raw:
         return None
-    cleaned = _ISBN_CLEAN_RE.sub("", raw).upper()
+    stripped = _ISBN_PREFIX_RE.sub("", raw.strip())
+    cleaned = _ISBN_CLEAN_RE.sub("", stripped).upper()
     return cleaned if len(cleaned) in (10, 13) else None
 
 
-def isbn10_to_isbn13(isbn_10: Optional[str]) -> Optional[str]:
-    """Converte un ISBN-10 valido in ISBN-13 (prefisso 978 + cifra di controllo)."""
-    cleaned = clean_isbn(isbn_10)
+def validate_isbn10(raw: Optional[str]) -> Optional[str]:
+    """Verifica formato e cifra di controllo di un ISBN-10; restituisce i 10 caratteri puliti o None."""
+    cleaned = clean_isbn(raw)
     if not cleaned or len(cleaned) != 10:
         return None
-    core = cleaned[:9]
-    if not core.isdigit():
+    if not cleaned[:9].isdigit():
         return None
-    prefix12 = "978" + core
+    last = cleaned[9]
+    if last != "X" and not last.isdigit():
+        return None
+    total = 0
+    for idx in range(9):
+        total += (10 - idx) * int(cleaned[idx])
+    total += 10 if last == "X" else int(last)
+    return cleaned if total % 11 == 0 else None
+
+
+def validate_isbn13(raw: Optional[str]) -> Optional[str]:
+    """Verifica formato (`978`/`979`) e cifra di controllo di un ISBN-13; restituisce le 13 cifre o None."""
+    cleaned = clean_isbn(raw)
+    if not cleaned or len(cleaned) != 13 or not cleaned.isdigit():
+        return None
+    if not (cleaned.startswith("978") or cleaned.startswith("979")):
+        return None
+    total = sum(int(ch) * (1 if idx % 2 == 0 else 3) for idx, ch in enumerate(cleaned[:12]))
+    expected_check = (10 - (total % 10)) % 10
+    return cleaned if int(cleaned[12]) == expected_check else None
+
+
+def isbn10_to_isbn13(isbn_10: Optional[str]) -> Optional[str]:
+    """Converte un ISBN-10 valido (cifra di controllo verificata) in ISBN-13 (`978...`)."""
+    valid10 = validate_isbn10(isbn_10)
+    if not valid10:
+        return None
+    prefix12 = "978" + valid10[:9]
     total = sum(int(ch) * (1 if idx % 2 == 0 else 3) for idx, ch in enumerate(prefix12))
     check = (10 - (total % 10)) % 10
     return f"{prefix12}{check}"
 
 
+def normalize_isbn10(isbn_10: Optional[str]) -> Optional[str]:
+    """Restituisce l'ISBN-10 pulito solo se valido (cifra di controllo corretta)."""
+    return validate_isbn10(isbn_10)
+
+
 def normalize_isbn13(isbn_13: Optional[str], isbn_10: Optional[str] = None) -> Optional[str]:
-    """Restituisce ISBN-13 normalizzato (da `isbn_13` o convertendo `isbn_10`)."""
-    c13 = clean_isbn(isbn_13)
-    if c13 and len(c13) == 13 and c13.isdigit():
-        return c13
+    """Restituisce ISBN-13 valido (da `isbn_13` o convertendo un `isbn_10` valido)."""
+    valid13 = validate_isbn13(isbn_13)
+    if valid13:
+        return valid13
     return isbn10_to_isbn13(isbn_10)
+
+
+def normalize_isbn_pair(
+    isbn_13: Optional[str],
+    isbn_10: Optional[str] = None,
+) -> Tuple[Optional[str], Optional[str]]:
+    """Valida e normalizza la coppia `(isbn_10, isbn_13)` convertendo ISBN-10 -> ISBN-13."""
+    valid10 = validate_isbn10(isbn_10)
+    valid13 = validate_isbn13(isbn_13) or (isbn10_to_isbn13(valid10) if valid10 else None)
+    return valid10, valid13
+
+
+def parse_isbn_query(raw: Optional[str]) -> IsbnQueryResult:
+    """
+    Analizza una stringa di ricerca per distinguere:
+    - testo normale (es. 'Il nome della rosa', '1984') -> `is_isbn_candidate=False`
+    - ISBN valido (ISBN-10 o ISBN-13, con spazi/trattini o prefisso 'ISBN') -> `valid=True` + `isbn_13`
+    - ISBN malformato o con cifra di controllo errata -> `is_isbn_candidate=True, valid=False, error=...`
+    """
+    if not raw or not raw.strip():
+        return IsbnQueryResult(is_isbn_candidate=False, valid=False)
+
+    trimmed = raw.strip()
+    has_isbn_prefix = bool(_ISBN_PREFIX_RE.match(trimmed))
+    body = _ISBN_PREFIX_RE.sub("", trimmed).strip()
+
+    if not body:
+        if has_isbn_prefix:
+            return IsbnQueryResult(
+                is_isbn_candidate=True,
+                valid=False,
+                error="Codice ISBN incompleto: inserisci un ISBN-10 o ISBN-13 valido.",
+            )
+        return IsbnQueryResult(is_isbn_candidate=False, valid=False)
+
+    if not _ISBN_CHARS_ONLY_RE.match(body):
+        if has_isbn_prefix:
+            return IsbnQueryResult(
+                is_isbn_candidate=True,
+                valid=False,
+                error="Codice ISBN non valido: sono ammessi solo cifre, trattini, spazi e 'X' finale per ISBN-10.",
+            )
+        return IsbnQueryResult(is_isbn_candidate=False, valid=False)
+
+    compact = _ISBN_CLEAN_RE.sub("", body).upper()
+    # Titoli puramente numerici brevi (es. '1984', '2001', '1900') non sono candidati ISBN
+    is_candidate = (
+        has_isbn_prefix
+        or len(compact) in (10, 13)
+        or (len(compact) in (11, 12, 14) and compact.startswith(("978", "979")))
+        or (len(compact) == 9 and "-" in body)
+    )
+    if not is_candidate:
+        return IsbnQueryResult(is_isbn_candidate=False, valid=False)
+
+    if len(compact) == 13:
+        valid13 = validate_isbn13(compact)
+        if valid13:
+            return IsbnQueryResult(is_isbn_candidate=True, valid=True, isbn_13=valid13)
+        return IsbnQueryResult(
+            is_isbn_candidate=True,
+            valid=False,
+            error="Codice ISBN-13 non valido: controlla il prefisso (978/979) e la cifra finale.",
+        )
+
+    if len(compact) == 10:
+        valid10 = validate_isbn10(compact)
+        if valid10:
+            return IsbnQueryResult(
+                is_isbn_candidate=True,
+                valid=True,
+                isbn_10=valid10,
+                isbn_13=isbn10_to_isbn13(valid10),
+            )
+        return IsbnQueryResult(
+            is_isbn_candidate=True,
+            valid=False,
+            error="Codice ISBN-10 non valido: controlla la cifra finale.",
+        )
+
+    return IsbnQueryResult(
+        is_isbn_candidate=True,
+        valid=False,
+        error="Lunghezza ISBN non valida: inserisci un codice ISBN-10 (10 caratteri) o ISBN-13 (13 cifre).",
+    )
+
+
+def sanitize_secret_from_text(text: str, secret: Optional[str]) -> str:
+    """Rimuove qualsiasi occorrenza di un segreto da messaggi di log o errore."""
+    if not text or not secret:
+        return text
+    return text.replace(secret, "***")

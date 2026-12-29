@@ -1,0 +1,276 @@
+"""
+Helper DB sincroni per l'inserimento Opera + Edizione + Tracking utente (v15.10.0 Blocco 2A):
+- lock advisory su PostgreSQL
+- creazione `BookWork` / `BookEdition` con strip ToS Google §5e e troncamento `SQL_ASCII`
+- upsert `UserBookTracking` e creazione idempotente di `BookWorkMergeProposal`.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import List, Optional
+
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from backend.domains.trackers.book_cover_utils import sanitize_persisted_cover_url
+from backend.domains.trackers.book_models import UserBookTracking
+from backend.domains.trackers.book_saga_models import BookWorkMergeProposal
+from backend.domains.trackers.book_text_utils import utf8_safe_truncate
+from backend.domains.trackers.book_work_models import BookEdition, BookWork
+from backend.domains.trackers.book_work_schemas import (
+    BookWorkAddRequest,
+    BookWorkExternalInput,
+)
+
+
+def resolve_active_work_db(db: Session, work_id: int) -> Optional[BookWork]:
+    seen: set[int] = set()
+    cur = db.get(BookWork, work_id)
+    while cur is not None and cur.merged_into_work_id is not None and cur.id not in seen:
+        seen.add(cur.id)
+        nxt = db.get(BookWork, cur.merged_into_work_id)
+        if nxt is None:
+            break
+        cur = nxt
+    return cur
+
+
+def acquire_pg_advisory_lock(db: Session, lock_key: str) -> None:
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"vita_book:{lock_key}"})
+
+
+def ensure_merge_proposal_sync(
+    db: Session,
+    work_id_a: int,
+    work_id_b: int,
+    reason: str,
+) -> bool:
+    if work_id_a == work_id_b:
+        return False
+    left_id, right_id = (work_id_a, work_id_b) if work_id_a < work_id_b else (work_id_b, work_id_a)
+    existing = db.execute(
+        select(BookWorkMergeProposal).where(
+            BookWorkMergeProposal.left_work_id == left_id,
+            BookWorkMergeProposal.right_work_id == right_id,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return False
+    try:
+        with db.begin_nested():
+            db.add(
+                BookWorkMergeProposal(
+                    left_work_id=left_id,
+                    right_work_id=right_id,
+                    match_reason=utf8_safe_truncate(reason, 80) or "same_title_author",
+                    status="pending",
+                )
+            )
+            db.flush()
+        return True
+    except IntegrityError:
+        return False
+
+
+def find_edition_by_source_id(db: Session, ext: BookWorkExternalInput) -> Optional[BookEdition]:
+    checks = [
+        (BookEdition.google_books_id, ext.google_books_id),
+        (BookEdition.apple_track_id, ext.apple_track_id),
+        (BookEdition.openlibrary_edition_key, ext.openlibrary_edition_key),
+        (BookEdition.goodreads_book_id, ext.goodreads_book_id),
+        (BookEdition.storygraph_book_uid, ext.storygraph_book_uid),
+    ]
+    for col, val in checks:
+        if val and val.strip():
+            found = db.execute(select(BookEdition).where(col == val.strip())).scalar_one_or_none()
+            if found is not None:
+                return found
+    return None
+
+
+def find_same_title_author_works(
+    db: Session,
+    norm_title: str,
+    primary_author_norm: Optional[str],
+) -> List[BookWork]:
+    if not norm_title or not primary_author_norm:
+        return []
+    return list(
+        db.execute(
+            select(BookWork).where(
+                BookWork.merged_into_work_id.is_(None),
+                BookWork.normalized_title == norm_title,
+                BookWork.primary_author_norm == primary_author_norm,
+            )
+        ).scalars().all()
+    )
+
+
+def create_work_from_external(
+    db: Session,
+    current_user_id: int,
+    ext: BookWorkExternalInput,
+    norm_title: str,
+    primary_author_norm: Optional[str],
+) -> BookWork:
+    src = (ext.source or "manual").strip().lower()
+    clean_authors = [utf8_safe_truncate(a.strip(), 150) or "" for a in ext.authors if a.strip()]
+    authors_text = utf8_safe_truncate(", ".join(clean_authors), 500) if clean_authors else None
+
+    # Google Books ToS §5e: MAI salvare trama, copertina o voto medio Google nel DB
+    persisted_overview: Optional[str] = None if src == "google_books" else ext.overview
+    persisted_overview_source: Optional[str] = (
+        None if (src == "google_books" or not persisted_overview) else utf8_safe_truncate(src, 32)
+    )
+    persisted_cover, persisted_cover_src = sanitize_persisted_cover_url(
+        ext.cover_url,
+        src,
+        openlibrary_cover_id=ext.openlibrary_cover_id,
+        openlibrary_edition_key=ext.openlibrary_edition_key,
+    )
+    persisted_rating = None if src == "google_books" else ext.average_rating
+
+    work = BookWork(
+        canonical_title=utf8_safe_truncate(ext.title.strip(), 300) or "Senza titolo",
+        subtitle=utf8_safe_truncate(ext.subtitle.strip(), 300) if ext.subtitle and ext.subtitle.strip() else None,
+        original_title=(
+            utf8_safe_truncate(ext.original_title.strip(), 300)
+            if ext.original_title and ext.original_title.strip()
+            else None
+        ),
+        normalized_title=norm_title or "senza titolo",
+        authors=clean_authors,
+        authors_text=authors_text,
+        primary_author_norm=primary_author_norm,
+        overview=persisted_overview,
+        overview_source=persisted_overview_source,
+        genres=utf8_safe_truncate(ext.genres.strip(), 255) if ext.genres and ext.genres.strip() else None,
+        first_published_year=ext.published_year,
+        italy_release_date=ext.italy_release_date,
+        default_cover_url=utf8_safe_truncate(persisted_cover, 500),
+        cover_source=utf8_safe_truncate(persisted_cover_src, 32),
+        average_rating=persisted_rating,
+        openlibrary_work_id=utf8_safe_truncate(ext.openlibrary_work_id.strip(), 64) if ext.openlibrary_work_id else None,
+        created_by_user_id=current_user_id,
+    )
+    db.add(work)
+    db.flush()
+    return work
+
+
+def create_edition_from_external(
+    db: Session,
+    current_user_id: int,
+    work_id: int,
+    ext: BookWorkExternalInput,
+    valid_10: Optional[str],
+    valid_13: Optional[str],
+) -> BookEdition:
+    src = (ext.source or "manual").strip().lower()
+    clean_authors = [utf8_safe_truncate(a.strip(), 150) or "" for a in ext.authors if a.strip()]
+    persisted_cover, persisted_cover_src = sanitize_persisted_cover_url(
+        ext.cover_url,
+        src,
+        openlibrary_cover_id=ext.openlibrary_cover_id,
+        openlibrary_edition_key=ext.openlibrary_edition_key,
+    )
+    lang = utf8_safe_truncate(ext.language.strip().lower(), 16) if ext.language and ext.language.strip() else None
+
+    edition = BookEdition(
+        work_id=work_id,
+        title=utf8_safe_truncate(ext.title.strip(), 300) or "Senza titolo",
+        subtitle=utf8_safe_truncate(ext.subtitle.strip(), 300) if ext.subtitle and ext.subtitle.strip() else None,
+        authors=clean_authors or None,
+        publisher=utf8_safe_truncate(ext.publisher.strip(), 255) if ext.publisher and ext.publisher.strip() else None,
+        published_date=utf8_safe_truncate(ext.published_date.strip(), 32) if ext.published_date else None,
+        published_year=ext.published_year,
+        language=lang,
+        format=ext.format,
+        binding_detail=ext.binding_detail,
+        page_count=ext.page_count,
+        audio_duration_minutes=ext.audio_duration_minutes,
+        isbn_10=valid_10,
+        isbn_13=valid_13,
+        cover_url=utf8_safe_truncate(persisted_cover, 500),
+        cover_source=utf8_safe_truncate(persisted_cover_src, 32),
+        openlibrary_cover_id=ext.openlibrary_cover_id if src != "google_books" else None,
+        source=utf8_safe_truncate(src, 32) or "manual",
+        source_url=utf8_safe_truncate(ext.source_url.strip(), 500) if ext.source_url and ext.source_url.strip() else None,
+        apple_track_id=utf8_safe_truncate(ext.apple_track_id.strip(), 64) if ext.apple_track_id else None,
+        google_books_id=utf8_safe_truncate(ext.google_books_id.strip(), 64) if ext.google_books_id else None,
+        openlibrary_edition_key=(
+            utf8_safe_truncate(ext.openlibrary_edition_key.strip(), 64) if ext.openlibrary_edition_key else None
+        ),
+        goodreads_book_id=utf8_safe_truncate(ext.goodreads_book_id.strip(), 64) if ext.goodreads_book_id else None,
+        storygraph_book_uid=utf8_safe_truncate(ext.storygraph_book_uid.strip(), 64) if ext.storygraph_book_uid else None,
+        is_default_italian=bool(lang and lang.startswith("it")),
+        created_by_user_id=current_user_id,
+    )
+    db.add(edition)
+    db.flush()
+    return edition
+
+
+def upsert_user_tracking_sync(
+    db: Session,
+    current_user_id: int,
+    work: BookWork,
+    edition: Optional[BookEdition],
+    payload: BookWorkAddRequest,
+) -> UserBookTracking:
+    tracking = db.execute(
+        select(UserBookTracking).where(
+            UserBookTracking.user_id == current_user_id,
+            UserBookTracking.work_id == work.id,
+        )
+    ).scalar_one_or_none()
+
+    now_utc = datetime.now(timezone.utc)
+    pref_fmt = payload.preferred_format or (edition.format if edition else "paper")
+    eff_pages = payload.total_pages_override or (edition.page_count if edition else None)
+    unit = "minutes" if pref_fmt == "audiobook" else ("pages" if eff_pages else "percent")
+
+    if tracking is None:
+        tracking = UserBookTracking(
+            user_id=current_user_id,
+            book_id=None,
+            work_id=work.id,
+            edition_id=edition.id if edition else None,
+            status=payload.status,
+            preferred_format=pref_fmt,
+            progress_unit=unit,
+            total_pages_override=payload.total_pages_override,
+            total_minutes_override=payload.total_minutes_override,
+            current_page=eff_pages if (payload.status == "read" and eff_pages) else 0,
+            progress_percent=100.0 if payload.status == "read" else 0.0,
+            started_at=now_utc if payload.status == "reading" else None,
+            obtained_at=payload.obtained_at or (now_utc if payload.is_obtained else None),
+        )
+        try:
+            with db.begin_nested():
+                db.add(tracking)
+                db.flush()
+        except IntegrityError:
+            tracking = db.execute(
+                select(UserBookTracking).where(
+                    UserBookTracking.user_id == current_user_id,
+                    UserBookTracking.work_id == work.id,
+                )
+            ).scalar_one()
+    else:
+        tracking.status = payload.status
+        if edition is not None:
+            tracking.edition_id = edition.id
+        if payload.preferred_format is not None:
+            tracking.preferred_format = payload.preferred_format
+        if payload.total_pages_override is not None:
+            tracking.total_pages_override = payload.total_pages_override
+        if payload.total_minutes_override is not None:
+            tracking.total_minutes_override = payload.total_minutes_override
+        if payload.status == "reading" and tracking.started_at is None:
+            tracking.started_at = now_utc
+        db.flush()
+    return tracking

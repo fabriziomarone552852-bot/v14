@@ -91,10 +91,11 @@ async def search_google_books(
         params["langRestrict"] = lang
 
     settings = get_settings()
+    req_headers = dict(USER_AGENT_HEADERS)
     if settings.google_books_api_key:
-        params["key"] = settings.google_books_api_key.get_secret_value()
+        req_headers["X-Goog-Api-Key"] = settings.google_books_api_key.get_secret_value()
 
-    async with httpx.AsyncClient(timeout=8.0, headers=USER_AGENT_HEADERS) as client:
+    async with httpx.AsyncClient(timeout=8.0, headers=req_headers) as client:
         resp = await client.get(GOOGLE_BOOKS_BASE, params=params)
         if resp.status_code == 429:
             _google_books_cooldown_until = time.monotonic() + _GOOGLE_COOLDOWN_SECONDS

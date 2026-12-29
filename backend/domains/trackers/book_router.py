@@ -1,6 +1,11 @@
 """
 API router for the Book Tracker domain.
 Prefix: /trackers/books
+
+Regola d'ordine rotte: TUTTE le rotte con segmento statico (`/search`, `/preview`, `/works`,
+`/works/manual`, `/manual`, `/recommendations/preview`, `/enrich-preview`, `/resolve-preview`,
+`/stats`, `/full-stats`, `/quotes`, `/quotes/{quote_id}`, `/sessions/{session_id}`, `/logs/{log_id}`)
+sono dichiarate PRIMA di qualsiasi rotta parametrica `/{book_id}`.
 """
 from __future__ import annotations
 
@@ -11,8 +16,10 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from backend.core.deps import get_current_app_user, get_db
+from backend.domains.trackers import book_ingest_service as ingest_service
 from backend.domains.trackers import book_recommendations_service as recs_service
 from backend.domains.trackers import book_repository as repo
+from backend.domains.trackers import book_search_service as search_service
 from backend.domains.trackers import book_service as service
 from backend.domains.trackers import book_stats_service as stats_service
 from backend.domains.trackers.book_schemas import (
@@ -34,19 +41,27 @@ from backend.domains.trackers.book_schemas import (
     UserBookLogCreate,
     UserBookLogUpdate,
 )
+from backend.domains.trackers.book_work_schemas import (
+    BookPreviewResponse,
+    BookWorkAddRequest,
+    BookWorkIngestResponse,
+    BookWorkManualCreateRequest,
+)
 from backend.domains.users.models import User
 
 router = APIRouter(prefix="/trackers/books", tags=["Trackers - Books"])
 
 
-# --- Catalogo Personale ---
+# ============================================================================
+# 1. ROTTE BASE E STATICA v15.10.0 (dichiarate SEMPRE prima di `/{book_id}`)
+# ============================================================================
 
 @router.get("", response_model=List[BookResponse])
 def get_my_books(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Restituisce tutti i libri tracciati dall'utente (Mazzo di Carte in RAM)."""
+    """Restituisce tutti i libri tracciati dall'utente (legacy, sostituito nel Blocco 4A)."""
     return service.list_user_books(db, current_user)
 
 
@@ -55,7 +70,7 @@ async def add_book(
     payload: BookCreate,
     current_user: User = Depends(get_current_app_user),
 ):
-    """Aggiunge un libro da ricerca esterna (con arricchimento singolo HD/IT al salvataggio) o già in catalogo."""
+    """Aggiunge un libro nel catalogo legacy (mantenuto fino al Blocco 4A)."""
     return await service.add_book(None, current_user, payload)
 
 
@@ -65,11 +80,11 @@ def create_manual_book(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Crea e traccia un libro manualmente."""
+    """Crea e traccia un libro manualmente (legacy, mantenuto fino al Blocco 4A)."""
     return service.create_manual_book(db, current_user, payload)
 
 
-# --- Ricerca Esterna ---
+# --- Ricerca Multi-Fonte, Anteprima Sola Lettura & Aggiunta Opera + Edizioni (Blocco 2A) ---
 
 @router.get("/search", response_model=BookPaginatedSearch)
 async def search_books(
@@ -78,8 +93,80 @@ async def search_books(
     lang: Optional[str] = Query("it"),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Ricerca ibrida: Apple Books IT primario (copertine HD IT) con supporto Google Books e Open Library (ISBN prima Google)."""
-    return await service.search_books(None, query=query, page=page, lang=lang)
+    """
+    Ricerca unificata su Apple Books IT, Google Books e Open Library + catalogo locale Vita.
+    Zero scritture sulle tabelle Libri, nessuna sessione DB aperta durante le chiamate HTTP.
+    """
+    return await search_service.search_books_unified(None, query=query, page=page, lang=lang)
+
+
+@router.get("/preview", response_model=BookPreviewResponse)
+async def preview_book(
+    title: str = Query(..., min_length=1),
+    source: str = Query("apple_books"),
+    author: Optional[str] = Query(None),
+    isbn_13: Optional[str] = Query(None),
+    isbn_10: Optional[str] = Query(None),
+    google_books_id: Optional[str] = Query(None),
+    apple_track_id: Optional[str] = Query(None),
+    openlibrary_work_id: Optional[str] = Query(None),
+    openlibrary_edition_key: Optional[str] = Query(None),
+    openlibrary_cover_id: Optional[int] = Query(None),
+    cover_url: Optional[str] = Query(None),
+    overview: Optional[str] = Query(None),
+    source_url: Optional[str] = Query(None),
+    publisher: Optional[str] = Query(None),
+    published_date: Optional[str] = Query(None),
+    published_year: Optional[int] = Query(None),
+    page_count: Optional[int] = Query(None),
+    language: Optional[str] = Query(None),
+    genres: Optional[str] = Query(None),
+    book_format: str = Query("paper", alias="format"),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Anteprima in sola lettura di un libro (zero scritture DB, ordine copertine Rev. 3)."""
+    authors = [a.strip() for a in author.split(",")] if author else []
+    return await search_service.preview_book_unified(
+        None,
+        title=title,
+        source=source,
+        authors=authors,
+        isbn_13=isbn_13,
+        isbn_10=isbn_10,
+        google_books_id=google_books_id,
+        apple_track_id=apple_track_id,
+        openlibrary_work_id=openlibrary_work_id,
+        openlibrary_edition_key=openlibrary_edition_key,
+        openlibrary_cover_id=openlibrary_cover_id,
+        cover_url=cover_url,
+        overview=overview,
+        source_url=source_url,
+        publisher=publisher,
+        published_date=published_date,
+        published_year=published_year,
+        page_count=page_count,
+        language=language,
+        genres=genres,
+        book_format=book_format,
+    )
+
+
+@router.post("/works", response_model=BookWorkIngestResponse, status_code=status.HTTP_201_CREATED)
+async def add_book_work(
+    payload: BookWorkAddRequest,
+    current_user: User = Depends(get_current_app_user),
+):
+    """Aggiunge/collega un libro nel modello Opera + Edizioni con anti-doppioni e lock concorrenti."""
+    return await ingest_service.add_book_work(None, current_user, payload)
+
+
+@router.post("/works/manual", response_model=BookWorkIngestResponse, status_code=status.HTTP_201_CREATED)
+async def create_manual_book_work(
+    payload: BookWorkManualCreateRequest,
+    current_user: User = Depends(get_current_app_user),
+):
+    """Inserimento manuale nel modello Opera + Edizioni (libro non trovato nelle fonti esterne)."""
+    return await ingest_service.create_manual_book_work(None, current_user, payload)
 
 
 @router.get("/recommendations/preview", response_model=BookRecommendationsResponse)
@@ -115,7 +202,7 @@ async def enrich_book_preview(
     genres: Optional[str] = Query(None),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Arricchimento leggero pre-aggiunta (copertina HD, pagine, editore, ISBN, data uscita IT, generi IT)."""
+    """Arricchimento leggero pre-aggiunta (sola lettura)."""
     return await recs_service.enrich_book_preview(
         title=title,
         author=author,
@@ -137,7 +224,7 @@ async def resolve_book_preview(
     google_books_id: Optional[str] = Query(None),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Arricchisce un libro consigliato con trama, autori, pagine, editore e copertina HD prima dell'aggiunta."""
+    """Risolve i metadati di un libro consigliato prima dell'aggiunta (sola lettura)."""
     return await recs_service.resolve_book_preview(
         None,
         title=title,
@@ -171,7 +258,7 @@ def get_full_stats(
     )
 
 
-# --- Citazioni ---
+# --- Citazioni, Sessioni & Log (rotte a prefisso statico PRIMA di `/{book_id}`) ---
 
 @router.get("/quotes", response_model=List[BookQuoteResponse])
 def get_my_quotes(
@@ -179,16 +266,6 @@ def get_my_quotes(
     current_user: User = Depends(get_current_app_user),
 ):
     return service.get_user_quotes(db, current_user)
-
-
-@router.post("/{book_id}/quotes", response_model=BookQuoteResponse)
-def add_quote(
-    book_id: int,
-    payload: BookQuoteCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_app_user),
-):
-    return service.add_book_quote(db, current_user, book_id, payload)
 
 
 @router.patch("/quotes/{quote_id}", response_model=BookQuoteResponse)
@@ -211,19 +288,6 @@ def delete_quote(
     service.delete_book_quote(db, current_user, quote_id)
 
 
-# --- Sessioni di Lettura (Avanzamento Pagine / Percentuale) ---
-
-@router.post("/{book_id}/progress", response_model=BookResponse)
-def record_progress(
-    book_id: int,
-    payload: BookProgressUpdate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_app_user),
-):
-    """Aggiorna pagina/% corrente e salva una sessione di lettura per calendario e statistiche."""
-    return service.record_reading_progress(db, current_user, book_id, payload)
-
-
 @router.delete("/sessions/{session_id}", response_model=BookResponse)
 def delete_session(
     session_id: int,
@@ -231,18 +295,6 @@ def delete_session(
     current_user: User = Depends(get_current_app_user),
 ):
     return service.delete_reading_session(db, current_user, session_id)
-
-
-# --- Diario Letture & Recensioni ---
-
-@router.post("/{book_id}/logs", response_model=BookResponse)
-def add_book_log(
-    book_id: int,
-    payload: UserBookLogCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_app_user),
-):
-    return service.add_book_log(db, current_user, book_id, payload)
 
 
 @router.patch("/logs/{log_id}", response_model=BookResponse)
@@ -264,6 +316,41 @@ def delete_book_log(
     return service.delete_book_log(db, current_user, log_id)
 
 
+# ============================================================================
+# 2. ROTTE PARAMETRICHE `/{book_id}` (sempre in coda)
+# ============================================================================
+
+@router.post("/{book_id}/quotes", response_model=BookQuoteResponse)
+def add_quote(
+    book_id: int,
+    payload: BookQuoteCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    return service.add_book_quote(db, current_user, book_id, payload)
+
+
+@router.post("/{book_id}/progress", response_model=BookResponse)
+def record_progress(
+    book_id: int,
+    payload: BookProgressUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Aggiorna pagina/% corrente e salva una sessione di lettura per calendario e statistiche."""
+    return service.record_reading_progress(db, current_user, book_id, payload)
+
+
+@router.post("/{book_id}/logs", response_model=BookResponse)
+def add_book_log(
+    book_id: int,
+    payload: UserBookLogCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    return service.add_book_log(db, current_user, book_id, payload)
+
+
 @router.post("/{book_id}/read-complete", response_model=BookResponse)
 def mark_book_read(
     book_id: int,
@@ -280,15 +367,13 @@ def mark_book_read(
     )
 
 
-# --- Recensioni Amici & Dettaglio Singolo ---
-
 @router.get("/{book_id}/recommendations", response_model=BookRecommendationsResponse)
 async def get_book_recommendations(
     book_id: int,
     refresh: bool = Query(False, description="Forza il ricalcolo ignorando la cache DB"),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Restituisce i libri consigliati (Big Book API con cache DB + fallback automatico Google Books)."""
+    """Restituisce i libri consigliati (mantenuto fino al Blocco 3)."""
     return await recs_service.get_book_recommendations(None, book_id, force_refresh=refresh)
 
 
