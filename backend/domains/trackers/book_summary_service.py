@@ -34,10 +34,23 @@ def _format_position(pos: Optional[Decimal], label: Optional[str]) -> Optional[s
     return val.rstrip("0").rstrip(".") if "." in val else val
 
 
-def list_user_books_summary_sync(db: Session, *, user_id: int) -> List[BookSummaryItem]:
+def _load_user_books_summary_rows(
+    db: Session,
+    *,
+    user_id: int,
+    work_id: Optional[int] = None,
+) -> List[BookSummaryItem]:
     """
-    Restituisce una riga leggera 1:1 per ogni libro dell'utente in ESATTAMENTE 4 query SQL `O(1)`.
+    Restituisce le righe leggere 1:1 della libreria utente (tutte o per un singolo `work_id`)
+    in ESATTAMENTE 4 query SQL fisse `O(1)`.
     """
+    tracking_filters = [
+        UserBookTracking.user_id == user_id,
+        UserBookTracking.work_id.is_not(None),
+    ]
+    if work_id is not None:
+        tracking_filters.append(UserBookTracking.work_id == work_id)
+
     # Query 1: Tracking utente + campi leggeri Opera + campi leggeri Edizione scelta
     base_rows = db.execute(
         select(
@@ -79,12 +92,23 @@ def list_user_books_summary_sync(db: Session, *, user_id: int) -> List[BookSumma
         )
         .join(BookWork, BookWork.id == UserBookTracking.work_id)
         .outerjoin(BookEdition, BookEdition.id == UserBookTracking.edition_id)
-        .where(
-            UserBookTracking.user_id == user_id,
-            UserBookTracking.work_id.is_not(None),
-        )
+        .where(*tracking_filters)
         .order_by(desc(UserBookTracking.updated_at), desc(UserBookTracking.id))
     ).all()
+
+    if work_id is not None and not base_rows:
+        return []
+
+    log_filters = [UserBookLog.user_id == user_id, UserBookLog.work_id.is_not(None)]
+    own_filters = [
+        UserMediaOwnership.user_id == user_id,
+        UserMediaOwnership.media_type == "book",
+        UserMediaOwnership.book_work_id.is_not(None),
+    ]
+    saga_join_cond = (UserBookTracking.work_id == BookWorkSaga.work_id) & (UserBookTracking.user_id == user_id)
+    if work_id is not None:
+        log_filters.append(UserBookLog.work_id == work_id)
+        own_filters.append(UserMediaOwnership.book_work_id == work_id)
 
     # Query 2: Aggregato SQL letture utente (read_count, ultima data fine e voto più recente)
     ranked_logs_sq = (
@@ -99,7 +123,7 @@ def list_user_books_summary_sync(db: Session, *, user_id: int) -> List[BookSumma
             )
             .label("rn"),
         )
-        .where(UserBookLog.user_id == user_id, UserBookLog.work_id.is_not(None))
+        .where(*log_filters)
         .subquery()
     )
     log_agg_rows = db.execute(
@@ -118,11 +142,7 @@ def list_user_books_summary_sync(db: Session, *, user_id: int) -> List[BookSumma
 
     # Query 3: Formati posseduti "Ce l'ho" dell'utente
     own_rows = db.execute(
-        select(UserMediaOwnership.book_work_id, UserMediaOwnership.owned_format).where(
-            UserMediaOwnership.user_id == user_id,
-            UserMediaOwnership.media_type == "book",
-            UserMediaOwnership.book_work_id.is_not(None),
-        )
+        select(UserMediaOwnership.book_work_id, UserMediaOwnership.owned_format).where(*own_filters)
     ).all()
     owned_by_work: Dict[int, List[str]] = {}
     for wid, fmt in own_rows:
@@ -132,7 +152,7 @@ def list_user_books_summary_sync(db: Session, *, user_id: int) -> List[BookSumma
                 bucket.append(str(fmt))
 
     # Query 4: Saghe brevi per i soli libri tracciati dall'utente
-    saga_rows = db.execute(
+    saga_stmt = (
         select(
             BookWorkSaga.work_id,
             BookSaga.id,
@@ -141,13 +161,12 @@ def list_user_books_summary_sync(db: Session, *, user_id: int) -> List[BookSumma
             BookWorkSaga.position_label,
         )
         .join(BookSaga, BookSaga.id == BookWorkSaga.saga_id)
-        .join(
-            UserBookTracking,
-            (UserBookTracking.work_id == BookWorkSaga.work_id)
-            & (UserBookTracking.user_id == user_id),
-        )
+        .join(UserBookTracking, saga_join_cond)
         .order_by(BookSaga.id.asc(), BookWorkSaga.position.asc())
-    ).all()
+    )
+    if work_id is not None:
+        saga_stmt = saga_stmt.where(BookWorkSaga.work_id == work_id)
+    saga_rows = db.execute(saga_stmt).all()
     sagas_by_work: Dict[int, List[BookSummarySagaBrief]] = {}
     for wid, sid, sname, spos, slabel in saga_rows:
         sagas_by_work.setdefault(int(wid), []).append(
@@ -253,3 +272,19 @@ def list_user_books_summary_sync(db: Session, *, user_id: int) -> List[BookSumma
             )
         )
     return items
+
+
+def list_user_books_summary_sync(db: Session, *, user_id: int) -> List[BookSummaryItem]:
+    """Restituisce una riga leggera 1:1 per ogni libro dell'utente in ESATTAMENTE 4 query SQL `O(1)`."""
+    return _load_user_books_summary_rows(db, user_id=user_id, work_id=None)
+
+
+def get_user_book_summary_item_sync(
+    db: Session,
+    *,
+    user_id: int,
+    work_id: int,
+) -> Optional[BookSummaryItem]:
+    """Restituisce la singola riga aggiornata `1:1` per le risposte canoniche delle mutazioni (0 GET lato client)."""
+    rows = _load_user_books_summary_rows(db, user_id=user_id, work_id=work_id)
+    return rows[0] if rows else None

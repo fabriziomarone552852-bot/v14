@@ -1,14 +1,6 @@
 """
-Tabella unica di unificazione dei generi Libri tra fonti e lingue (v15.10.0 Parte 1 Punto 2).
-
-Regole vincolanti:
-- Solo corrispondenze ESATTE su token normalizzati (MAI corrispondenze per parti di parola/substring).
-- I generi sconosciuti restano intatti con la loro chiave normalizzata e nome leggibile.
-- Ogni genere viene contato UNA SOLA volta per libro anche se presente in lingue/fonti diverse.
-- Generi generici (`Narrativa`, `Fiction`, `Libri`, `Romanzo`, ...) sono separati dai generi
-  specifici: non contano nel numero di generi in comune finché esistono generi specifici e si
-  usano solo se il libro non ha altri generi o se mancano candidati migliori.
-- Specificità deterministica per spareggio stabile a parità di numero di generi condivisi.
+Motore di unificazione e punteggio dei generi Libri tra fonti e lingue (v15.10.0).
+Le tabelle statiche di alias sono centralizzate in `book_genre_aliases.py`.
 """
 from __future__ import annotations
 
@@ -16,72 +8,61 @@ from dataclasses import dataclass
 import re
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from backend.domains.trackers.book_genre_aliases import (
+    COMPOUND_DEFS,
+    GENERIC_DEFS,
+    GENRE_DEFS,
+    NON_GENRE_EXACT,
+    UMBRELLA_COMPOUND_RAW,
+)
 from backend.domains.trackers.book_text_utils import normalize_book_text
 
-# Mappa esatta: chiave normalizzata -> (canonical_key, etichetta_italiana, peso_specificita)
-# Pesi specificità più alti = generi più specifici (vincono a parità di conteggio e `to_read`).
-_GENRE_DEFS: Sequence[Tuple[str, str, int, Sequence[str]]] = (
-    ("giallo", "Giallo", 85, ("giallo", "gialli", "mystery", "detective", "mystery & detective", "mystery detective", "poliziesco", "crime", "crime fiction", "giallo classico", "whodunit")),
-    ("giallo_storico", "Giallo storico", 95, ("giallo storico", "historical mystery", "medieval mystery")),
-    ("storico", "Storico", 80, ("storico", "storia", "history", "historical", "historical fiction", "romanzo storico", "narrativa storica", "storica")),
-    ("thriller", "Thriller", 78, ("thriller", "thrillers", "suspense", "thrillers & suspense", "thrillers suspense", "psychological thriller", "thriller psicologico", "spy thriller", "spionaggio", "espionage")),
-    ("fantasy", "Fantasy", 80, ("fantasy", "fantastico", "fantasy fiction", "epic fantasy", "high fantasy", "urban fantasy", "dark fantasy", "sword and sorcery")),
-    ("fantascienza", "Fantascienza", 84, ("fantascienza", "science fiction", "sci fi", "scifi", "space opera", "cyberpunk", "hard science fiction")),
-    ("distopia", "Distopia", 92, ("distopia", "distopico", "dystopian", "dystopian fiction", "dystopia", "post apocalyptic", "post apocalittico")),
-    ("horror", "Horror", 86, ("horror", "orrore", "horror fiction", "gothic", "gotico", "gothic fiction", "soprannaturale", "supernatural")),
-    ("rosa", "Rosa", 75, ("rosa", "romance", "romanzo rosa", "narrativa rosa", "love stories", "romantico", "contemporary romance", "historical romance")),
-    ("avventura", "Avventura", 72, ("avventura", "adventure", "action & adventure", "action adventure", "azione e avventura", "adventure fiction", "azione", "action")),
-    ("biografia", "Biografia", 82, ("biografia", "biografie", "biography", "autobiografia", "autobiography", "biography & autobiography", "biography autobiography", "memoir", "memorie")),
-    ("saggistica", "Saggistica", 70, ("saggistica", "saggio", "saggi", "essays", "non fiction", "nonfiction", "saggistica generale")),
-    ("filosofia", "Filosofia", 90, ("filosofia", "philosophy", "etica", "ethics")),
-    ("psicologia", "Psicologia", 88, ("psicologia", "psychology", "self help", "crescita personale", "self improvement")),
-    ("scienza", "Scienza", 88, ("scienza", "scienze", "science", "divulgazione scientifica", "popular science", "fisica", "physics", "astronomia", "astronomy", "biologia", "biology")),
-    ("poesia", "Poesia", 90, ("poesia", "poesie", "poetry")),
-    ("fumetti", "Fumetti", 88, ("fumetti", "fumetto", "comics", "graphic novel", "graphic novels", "comics & graphic novels", "comics graphic novels", "manga")),
-    ("classici", "Classici", 76, ("classici", "classics", "classic", "classic literature", "letteratura classica", "classics of literature")),
-    ("ragazzi", "Ragazzi", 74, ("ragazzi", "young adult", "young adult fiction", "ya", "juvenile fiction", "narrativa per ragazzi", "bambini", "children", "children s books")),
-    ("umorismo", "Umorismo", 84, ("umorismo", "humor", "humour", "commedia", "comedy", "satira", "satire", "umoristico")),
-    ("drammatico", "Drammatico", 72, ("drammatico", "dramma", "drama", "teatro", "plays")),
-    ("religione", "Religione", 86, ("religione", "religion", "spiritualita", "spirituality", "teologia", "theology")),
-    ("viaggi", "Viaggi", 85, ("viaggi", "viaggio", "travel", "letteratura di viaggio", "travel writing")),
-    ("arte", "Arte", 87, ("arte", "art", "architettura", "architecture", "storia dell arte", "art history", "musica", "music", "cinema", "performing arts")),
-    ("cucina", "Cucina", 89, ("cucina", "cooking", "gastronomia", "food", "ricette", "recipes")),
-    ("economia", "Economia", 86, ("economia", "economics", "business", "business & economics", "business economics", "finanza", "finance", "management")),
-    ("politica", "Politica", 86, ("politica", "politics", "political science", "scienze politiche", "geopolitica", "geopolitics")),
-    ("tecnologia", "Tecnologia", 88, ("tecnologia", "technology", "informatica", "computers", "computer science", "programming", "programmazione", "engineering", "ingegneria")),
-    ("mistero", "Mistero", 83, ("mistero", "misteri", "enigma", "occulto", "esoterismo")),
+_META_KV_RE = re.compile(r"^[a-z0-9_-]+[:=]", re.IGNORECASE)
+_DEWEY_OR_LCC_RE = re.compile(r"^(?:\d{2,4}(?:\.\d+)?|[a-z]{1,3}\d+(?:\.\d+)?\s+\.?[a-z]\d+)", re.IGNORECASE)
+_PAREN_NOISE_RE = re.compile(
+    r"\((?:fictitious character|imaginary place|lieu imaginaire|personnage fictif|"
+    r"fictional works by one author|italia|italy|england|france|spain|expeditions)\)",
+    re.IGNORECASE,
 )
-
-_GENERIC_DEFS: Sequence[Tuple[str, str, Sequence[str]]] = (
-    ("narrativa", "Narrativa", ("narrativa", "fiction", "general fiction", "literary fiction", "narrativa generale", "narrativa contemporanea", "contemporary fiction", "narrativa moderna", "romanzo", "romanzi", "novel", "novels", "letteratura", "literature", "general", "generale")),
-    ("libri", "Libri", ("libri", "libro", "books", "book", "ebook", "ebooks", "audiobook", "audiobooks")),
+_NOISE_PHRASE_RE = re.compile(
+    r"^(?:translations?\s+into\s+|.*?\b(?:award|bestseller|staff picks|language|century)\b|"
+    r"women\s+in\s+|british\s+and\s+irish\s+fiction)",
+    re.IGNORECASE,
 )
 
 EXACT_GENRE_ALIAS_MAP: Dict[str, Tuple[str, str, int]] = {}
+COMPOUND_GENRE_ALIAS_MAP: Dict[str, Tuple[str, ...]] = {}
 CANONICAL_GENRE_LABELS: Dict[str, str] = {}
 CANONICAL_GENRE_SPECIFICITY: Dict[str, int] = {}
 GENERIC_GENRE_ALIAS_MAP: Dict[str, Tuple[str, str]] = {}
 GENERIC_GENRE_KEYS: Set[str] = set()
 
-for _ckey, _label, _weight, _aliases in _GENRE_DEFS:
+for _ckey, _label, _weight, _aliases in GENRE_DEFS:
     CANONICAL_GENRE_LABELS[_ckey] = _label
     CANONICAL_GENRE_SPECIFICITY[_ckey] = _weight
     for _al in _aliases:
-        _norm = normalize_book_text(_al, 80)
+        _norm = normalize_book_text(_al, 100)
         if _norm:
             EXACT_GENRE_ALIAS_MAP[_norm] = (_ckey, _label, _weight)
 
-for _gkey, _glabel, _galiases in _GENERIC_DEFS:
+for _c_aliases, _targets in COMPOUND_DEFS:
+    for _cal in _c_aliases:
+        _cnorm = normalize_book_text(_cal, 100)
+        if _cnorm:
+            COMPOUND_GENRE_ALIAS_MAP[_cnorm] = tuple(_targets)
+
+for _gkey, _glabel, _galiases in GENERIC_DEFS:
     GENERIC_GENRE_KEYS.add(_gkey)
     CANONICAL_GENRE_LABELS[_gkey] = _glabel
     CANONICAL_GENRE_SPECIFICITY[_gkey] = 10
     for _gal in _galiases:
-        _gnorm = normalize_book_text(_gal, 80)
+        _gnorm = normalize_book_text(_gal, 100)
         if _gnorm:
             GENERIC_GENRE_ALIAS_MAP[_gnorm] = (_gkey, _glabel)
 
-_SPLIT_RE = re.compile(r"[,;/|]+")
-_UNKNOWN_SPECIFICITY = 82  # Generi sconosciuti di nicchia restano specifici
+_UMBRELLA_COMPOUND_NORMS: Set[str] = {normalize_book_text(x, 100) for x in UMBRELLA_COMPOUND_RAW}
+_OUTER_SPLIT_RE = re.compile(r"[,;/|]+|--+")
+_UNKNOWN_SPECIFICITY = 82
 
 
 @dataclass(frozen=True)
@@ -94,19 +75,96 @@ class ParsedBookGenres:
     def has_any(self) -> bool:
         return bool(self.specific_keys or self.generic_keys)
 
+    def display_labels(self, *, include_generic_fallback: bool = True) -> List[str]:
+        keys = self.specific_keys if self.specific_keys else (self.generic_keys if include_generic_fallback else frozenset())
+        ranked = sorted(
+            keys,
+            key=lambda k: (-self.specificity_by_key.get(k, CANONICAL_GENRE_SPECIFICITY.get(k, _UNKNOWN_SPECIFICITY)), self.labels_by_key.get(k, k).lower()),
+        )
+        return [self.labels_by_key.get(k, CANONICAL_GENRE_LABELS.get(k, k)) for k in ranked]
+
 
 def _format_unknown_label(raw_token: str) -> str:
     cleaned = " ".join(raw_token.strip().split())
-    if not cleaned:
-        return ""
-    return cleaned[0].upper() + cleaned[1:]
+    return (cleaned[0].upper() + cleaned[1:]) if cleaned else ""
 
 
-def parse_book_genres(raw_genres: Optional[str]) -> ParsedBookGenres:
-    """
-    Normalizza una stringa di generi usando SOLO corrispondenze esatte (zero substring).
-    Ogni genere canonico compare una sola volta anche se scritto in più lingue/sinonimi.
-    """
+def is_non_genre_noise(raw_token: str) -> bool:
+    """Riconosce voci non-genere (premi, classifiche NYT, luoghi, personaggi, lingue, codici Dewey/LCC)."""
+    trimmed = raw_token.strip()
+    if not trimmed:
+        return True
+    if _META_KV_RE.match(trimmed) or _DEWEY_OR_LCC_RE.match(trimmed) or _PAREN_NOISE_RE.search(trimmed):
+        return True
+    norm = normalize_book_text(trimmed, 120)
+    if len(norm) < 2 or norm in NON_GENRE_EXACT:
+        return True
+    return bool(_NOISE_PHRASE_RE.match(norm))
+
+
+def _add_canonical(ckey: str, specific: Set[str], labels: Dict[str, str], weights: Dict[str, int]) -> None:
+    specific.add(ckey)
+    labels.setdefault(ckey, CANONICAL_GENRE_LABELS.get(ckey, ckey))
+    weights.setdefault(ckey, CANONICAL_GENRE_SPECIFICITY.get(ckey, _UNKNOWN_SPECIFICITY))
+
+
+def _match_single_piece(
+    piece: str,
+    *,
+    allow_unknown: bool,
+    specific: Set[str],
+    generic: Set[str],
+    labels: Dict[str, str],
+    weights: Dict[str, int],
+) -> None:
+    if is_non_genre_noise(piece):
+        return
+    norm = normalize_book_text(piece, 100)
+    if len(norm) < 2:
+        return
+
+    if norm in COMPOUND_GENRE_ALIAS_MAP:
+        for ckey in COMPOUND_GENRE_ALIAS_MAP[norm]:
+            _add_canonical(ckey, specific, labels, weights)
+        return
+
+    if norm in GENERIC_GENRE_ALIAS_MAP:
+        gkey, glabel = GENERIC_GENRE_ALIAS_MAP[norm]
+        generic.add(gkey)
+        labels.setdefault(gkey, glabel)
+        weights.setdefault(gkey, 10)
+        return
+
+    if norm in EXACT_GENRE_ALIAS_MAP:
+        ckey, clabel, cweight = EXACT_GENRE_ALIAS_MAP[norm]
+        specific.add(ckey)
+        labels.setdefault(ckey, clabel)
+        weights.setdefault(ckey, cweight)
+        return
+
+    if "(" in piece and ")" in piece:
+        outer = re.sub(r"\([^)]*\)", "", piece).strip()
+        inners = re.findall(r"\(([^)]*)\)", piece)
+        matched_any = False
+        for sub in [outer, *inners]:
+            sub_norm = normalize_book_text(sub, 100)
+            if sub_norm in EXACT_GENRE_ALIAS_MAP:
+                ckey, clabel, cweight = EXACT_GENRE_ALIAS_MAP[sub_norm]
+                specific.add(ckey)
+                labels.setdefault(ckey, clabel)
+                weights.setdefault(ckey, cweight)
+                matched_any = True
+        if matched_any:
+            return
+
+    if allow_unknown:
+        specific.add(norm)
+        labels.setdefault(norm, _format_unknown_label(piece))
+        weights.setdefault(norm, _UNKNOWN_SPECIFICITY)
+
+
+def parse_book_genres(raw_genres: Optional[str], *, allow_unknown: bool = True) -> ParsedBookGenres:
+    """Normalizza una stringa di generi usando SOLO corrispondenze esatte (zero substring)."""
     if not raw_genres or not raw_genres.strip():
         return ParsedBookGenres(frozenset(), frozenset(), {}, {})
 
@@ -114,53 +172,69 @@ def parse_book_genres(raw_genres: Optional[str]) -> ParsedBookGenres:
     generic: Set[str] = set()
     labels: Dict[str, str] = {}
     weights: Dict[str, int] = {}
+    deferred_umbrellas: List[str] = []
 
-    for raw_part in _SPLIT_RE.split(raw_genres):
+    for raw_part in _OUTER_SPLIT_RE.split(raw_genres):
         piece = raw_part.strip()
         if not piece:
             continue
-        norm = normalize_book_text(piece, 80)
-        if len(norm) < 2:
+        norm_piece = normalize_book_text(piece, 100)
+        if norm_piece in _UMBRELLA_COMPOUND_NORMS:
+            deferred_umbrellas.append(norm_piece)
             continue
+        _match_single_piece(
+            piece,
+            allow_unknown=allow_unknown,
+            specific=specific,
+            generic=generic,
+            labels=labels,
+            weights=weights,
+        )
 
-        if norm in GENERIC_GENRE_ALIAS_MAP:
-            gkey, glabel = GENERIC_GENRE_ALIAS_MAP[norm]
-            generic.add(gkey)
-            labels.setdefault(gkey, glabel)
-            weights.setdefault(gkey, 10)
+    for umb_norm in deferred_umbrellas:
+        targets = COMPOUND_GENRE_ALIAS_MAP.get(umb_norm, ())
+        if not any(t in specific for t in targets):
+            for ckey in targets:
+                _add_canonical(ckey, specific, labels, weights)
+
+    return ParsedBookGenres(frozenset(specific), frozenset(generic), labels, weights)
+
+
+def extract_open_library_genres(raw_subjects: Sequence[str], *, max_genres: int = 5) -> Optional[str]:
+    """Estrae i soli generi reali da un lungo elenco `subject` di Open Library scartando il rumore."""
+    if not raw_subjects:
+        return None
+    specific: Set[str] = set()
+    generic: Set[str] = set()
+    labels: Dict[str, str] = {}
+    weights: Dict[str, int] = {}
+
+    for raw_item in raw_subjects[:100]:
+        text = str(raw_item or "").strip()
+        if not text or is_non_genre_noise(text) or _PAREN_NOISE_RE.search(text):
             continue
+        for sub in _OUTER_SPLIT_RE.split(text):
+            piece = sub.strip()
+            if piece:
+                _match_single_piece(
+                    piece,
+                    allow_unknown=False,
+                    specific=specific,
+                    generic=generic,
+                    labels=labels,
+                    weights=weights,
+                )
 
-        if norm in EXACT_GENRE_ALIAS_MAP:
-            ckey, clabel, cweight = EXACT_GENRE_ALIAS_MAP[norm]
-            specific.add(ckey)
-            labels.setdefault(ckey, clabel)
-            weights.setdefault(ckey, cweight)
-            continue
-
-        # Genere sconosciuto: resta intatto (nessun match per parti di parola!)
-        specific.add(norm)
-        labels.setdefault(norm, _format_unknown_label(piece))
-        weights.setdefault(norm, _UNKNOWN_SPECIFICITY)
-
-    return ParsedBookGenres(
-        specific_keys=frozenset(specific),
-        generic_keys=frozenset(generic),
-        labels_by_key=labels,
-        specificity_by_key=weights,
-    )
+    parsed = ParsedBookGenres(frozenset(specific), frozenset(generic), labels, weights)
+    chosen = parsed.display_labels(include_generic_fallback=True)[:max_genres]
+    return ", ".join(chosen)[:255] if chosen else None
 
 
 def score_shared_genres(
     open_genres: ParsedBookGenres,
     candidate_genres: ParsedBookGenres,
 ) -> Tuple[int, int, int, Tuple[str, ...]]:
-    """
-    Restituisce `(specific_count, generic_count, specificity_sum, ordered_labels)`:
-    - `specific_count`: numero di generi specifici in comune (deduplicati tra lingue/fonti);
-    - `generic_count`: numero di generi generici in comune (usati solo come fallback);
-    - `specificity_sum`: somma dei pesi di specificità dei generi condivisi (spareggio stabile);
-    - `ordered_labels`: etichette italiane ordinate per specificità decrescente, poi alfabetico.
-    """
+    """Restituisce `(specific_count, generic_count, specificity_sum, ordered_labels)`."""
     shared_specific = open_genres.specific_keys & candidate_genres.specific_keys
     if shared_specific:
         ranked = sorted(
@@ -193,6 +267,4 @@ def score_shared_genres(
 def format_shared_genres_reason(shared_labels: Iterable[str], *, max_names: int = 3) -> str:
     """Motivo utente in italiano: `'Generi in comune: Giallo, Storico'` (massimo 3 nomi)."""
     chosen = [lbl.strip() for lbl in shared_labels if lbl and lbl.strip()][:max_names]
-    if not chosen:
-        return "Genere simile"
-    return f"Generi in comune: {', '.join(chosen)}"
+    return f"Generi in comune: {', '.join(chosen)}" if chosen else "Genere simile"

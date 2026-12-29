@@ -115,6 +115,8 @@ async def fetch_external_recommendation_candidates(
             norm_t = normalize_book_text(ext.title, 300)
             if not norm_t or norm_t == open_norm_title:
                 continue
+            if len(open_norm_title) >= 5 and norm_t.startswith(open_norm_title + " "):
+                continue
             if not (open_authors & normalize_authors_set(ext.authors)):
                 continue
             if find_local_work_by_meta(snap, isbn_13=ext.isbn_13, title=ext.title, authors=ext.authors) is not None:

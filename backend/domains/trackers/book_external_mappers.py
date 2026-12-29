@@ -16,6 +16,7 @@ from backend.domains.trackers.book_cover_utils import (
     upgrade_apple_artwork_url,
 )
 from backend.domains.trackers.book_enrichment_client import parse_iso_date, parse_year
+from backend.domains.trackers.book_genre_taxonomy import extract_open_library_genres
 from backend.domains.trackers.book_schemas import BookSearchResult
 from backend.domains.trackers.book_text_utils import (
     normalize_isbn_pair,
@@ -215,7 +216,7 @@ def map_open_library_doc(doc: Any) -> Optional[BookSearchResult]:
     raw_authors = doc.get("author_name") if isinstance(doc.get("author_name"), list) else []
     authors = [str(a).strip() for a in raw_authors if str(a).strip()]
     raw_subjects = doc.get("subject") if isinstance(doc.get("subject"), list) else []
-    subjects = [str(s).strip() for s in raw_subjects[:4] if str(s).strip()]
+    cleaned_ol_genres = extract_open_library_genres([str(s) for s in raw_subjects if s])
     raw_pubs = doc.get("publisher") if isinstance(doc.get("publisher"), list) else []
     publishers = [str(p).strip() for p in raw_pubs if str(p).strip()]
     first_year = doc.get("first_publish_year")
@@ -251,7 +252,7 @@ def map_open_library_doc(doc: Any) -> Optional[BookSearchResult]:
         published_year=int(first_year) if isinstance(first_year, int) else None,
         page_count=int(pages) if isinstance(pages, int) and pages > 0 else None,
         language=str(langs[0])[:16] if langs else None,
-        genres=", ".join(subjects)[:255] if subjects else None,
+        genres=cleaned_ol_genres,
         cover_url=cover_url,
         cover_source="open_library" if cover_url else None,
         runtime_cover_url=cover_url,
