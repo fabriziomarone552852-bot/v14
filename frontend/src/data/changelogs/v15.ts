@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Autenticazione Meteo, Export Seeds in Memoria & Pulizia UI Legacy',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Tutte le chiamate meteo (`/weather/forecast` e `/weather/history`) ora richiedono il login, mantenendo piena compatibilità con i client già installati.',
       'Lo scaricamento dello ZIP dei seed Admin avviene ora interamente in memoria senza scrivere file su disco, con contenuto identico e accesso sempre riservato agli amministratori autorizzati.',
