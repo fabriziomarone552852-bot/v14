@@ -1,6 +1,7 @@
 // src/mobile/components/shopping/picker/useMobileShoppingListPickerLogic.ts
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import type { ShoppingGroupSummary, ShoppingListSummary } from '@/types/shopping';
+import { useConfirm } from '@/context/ConfirmContext';
 import { useMobileSelection } from '@/mobile/context/MobileSelectionContext';
 
 export interface UseMobileShoppingListPickerLogicProps {
@@ -24,6 +25,7 @@ export function useMobileShoppingListPickerLogic({
   onArchiveGroup,
   onArchiveList,
 }: UseMobileShoppingListPickerLogicProps) {
+  const { confirm } = useConfirm();
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
     personal: true,
   });
@@ -62,7 +64,7 @@ export function useMobileShoppingListPickerLogic({
   }, [allSelectableKeys, isShoppingListsSelection, updateAllIds]);
 
   const handleBulkDelete = useCallback(
-    async (keys?: (number | string)[]) => {
+    (keys?: (number | string)[]) => {
       const targetKeys =
         keys && keys.length > 0
           ? (keys as string[])
@@ -73,21 +75,31 @@ export function useMobileShoppingListPickerLogic({
       const groupsToDelete = groups.filter((g) => targetKeys.includes(`group-${g.id}`));
 
       if (listsToDelete.length === 0 && groupsToDelete.length === 0) return;
-      if (!window.confirm(`Vuoi eliminare ${targetKeys.length} elementi selezionati?`)) return;
 
-      if (onDeleteList) {
-        for (const list of listsToDelete) {
-          await onDeleteList(list);
-        }
-      }
-      if (onDeleteGroup) {
-        for (const group of groupsToDelete) {
-          await onDeleteGroup(group);
-        }
-      }
-      clearSelection();
+      confirm({
+        title: 'Elimina Elementi',
+        message:
+          targetKeys.length === 1
+            ? "Vuoi eliminare l'elemento selezionato?"
+            : `Vuoi eliminare ${targetKeys.length} elementi selezionati?`,
+        confirmText: 'Elimina',
+        isDestructive: true,
+        onConfirm: async () => {
+          if (onDeleteList) {
+            for (const list of listsToDelete) {
+              await onDeleteList(list);
+            }
+          }
+          if (onDeleteGroup) {
+            for (const group of groupsToDelete) {
+              await onDeleteGroup(group);
+            }
+          }
+          clearSelection();
+        },
+      });
     },
-    [lists, groups, selectionState.selectedIds, onDeleteList, onDeleteGroup, clearSelection]
+    [lists, groups, selectionState.selectedIds, onDeleteList, onDeleteGroup, clearSelection, confirm]
   );
 
   const handleBulkArchive = useCallback(

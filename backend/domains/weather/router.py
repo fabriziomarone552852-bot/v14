@@ -21,7 +21,7 @@ router = APIRouter(prefix="/weather", tags=["weather"])
 @router.get(
     "/forecast",
     response_model=WeatherForecastResponse,
-    summary="Recupera le previsioni meteo per coordinate (Open-Meteo con cache in RAM, pubblico)",
+    summary="Recupera le previsioni meteo per coordinate (Open-Meteo con cache persistente, autenticato)",
 )
 async def get_forecast(
     lat: float = Query(..., ge=-90.0, le=90.0, description="Latitudine (-90 a 90)"),
@@ -29,6 +29,7 @@ async def get_forecast(
     city_name: Optional[str] = Query(None, description="Nome opzionale della città/località"),
     days: int = Query(16, ge=1, le=16, description="Numero di giorni di previsione (1-16)"),
     past_days: int = Query(7, ge=0, le=14, description="Numero di giorni passati da includere (0-14)"),
+    current_user: User = Depends(get_current_app_user),
 ) -> WeatherForecastResponse:
     return await service.get_weather_forecast(
         lat=lat,
@@ -42,13 +43,14 @@ async def get_forecast(
 @router.get(
     "/history",
     response_model=WeatherHistoryResponse,
-    summary="Recupera i dati meteo storici on-demand per un intervallo di date passate",
+    summary="Recupera i dati meteo storici on-demand per un intervallo di date passate (autenticato)",
 )
 async def get_history(
     lat: float = Query(..., ge=-90.0, le=90.0, description="Latitudine (-90 a 90)"),
     lon: float = Query(..., ge=-180.0, le=180.0, description="Longitudine (-180 a 180)"),
     start_date: str = Query(..., min_length=10, max_length=10, description="Data inizio YYYY-MM-DD"),
     end_date: str = Query(..., min_length=10, max_length=10, description="Data fine YYYY-MM-DD"),
+    current_user: User = Depends(get_current_app_user),
 ) -> WeatherHistoryResponse:
     return await service.get_weather_history(
         lat=lat,

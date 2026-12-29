@@ -55,33 +55,11 @@ function toRelPosix(fullPath: string): string {
 }
 
 /**
- * ALLOWLIST ESPLICITE E MOTIVATE (v15.9.19 Blocco 5)
- * Qualsiasi nuovo file fuori da queste liste fa fallire immediatamente i test.
+ * ALLOWLIST ESPLICITE E MOTIVATE (v15.9.19 Blocco 5, ripulita in v15.9.20)
+ * Nota v15.9.20 (UI-LEGACY-001): ZERO eccezioni ammesse per `<input type="number">`
+ * e per dialoghi nativi del browser (`window.alert`/`window.confirm`/`window.prompt`
+ * e chiamate globali `alert`/`prompt`/`confirm("...")`).
  */
-const ALLOWED_LEGACY_INTEGER_NUMBER_INPUTS = new Set<string>([
-  'components/admin/codes/AdminCodeCreateModal.tsx', // sort_order intero legacy
-  'components/admin/users/AdminUserEditModal.tsx', // max_subtask_depth intero legacy
-  'components/archive/shopping/ShoppingPriceFilterModal.tsx', // filtro legacy desktop
-  'components/settings/TaskHierarchySection.tsx', // profondità intera 1..10 legacy
-  'components/shared/utils/RecurrenceEditor.tsx', // intervallo/conteggio intero RRULE legacy
-  'mobile/components/modals/event/MobileEventRecurrenceFrequencyRow.tsx', // intervallo intero RRULE legacy
-  'mobile/components/trackers/shared/stats/MobileStatsMonthlyTrendCard.tsx', // selettore anno intero legacy
-]);
-
-const ALLOWED_LEGACY_WINDOW_DIALOGS = new Set<string>([
-  'components/admin/categories/useAdminCategoriesLogic.ts',
-  'components/admin/shopping/useAdminShoppingMergeLogic.ts',
-  'components/archive/shopping/price/ShoppingEditBatchModal.tsx',
-  'components/shared/shopping/group/useShoppingGroupDetailLogic.ts',
-  'components/shared/shopping/ShoppingGroupMembersModal.tsx',
-  'hooks/shopping/useShoppingGroupActions.ts',
-  'mobile/components/modals/shopping/group/useMobileShoppingGroupDetailLogic.ts',
-  'mobile/components/modals/MobileCountdownHubModal.tsx',
-  'mobile/components/shopping/picker/useMobileShoppingListPickerLogic.ts',
-  'mobile/hooks/useMobileDaySelection.ts',
-  'mobile/hooks/useMobileHomeLogic.ts',
-]);
-
 const ALLOWED_LOADING_SUBCOMPONENTS_PARENT_HANDLES_RETRY = new Set<string>([
   'components/admin/AdminReceiptQuickEntrySection.tsx',
   'components/admin/broadcast/AdminBroadcastSection.tsx',
@@ -139,12 +117,12 @@ describe('v15.9.19 Blocco 5 — Guardie Automatiche Regole Frontend (Prestazioni
     (f) => !f.includes('.test.')
   );
 
-  it('vieta nuovi <input type="number"> in tutto frontend/src/', () => {
+  it('vieta qualsiasi <input type="number"> in tutto frontend/src/ (zero eccezioni)', () => {
     const violations: string[] = [];
     for (const file of appTsxFiles) {
       const rel = toRelPosix(file);
       const src = fs.readFileSync(file, 'utf-8');
-      if (/type=["']number["']/.test(src) && !ALLOWED_LEGACY_INTEGER_NUMBER_INPUTS.has(rel)) {
+      if (/type=["']number["']/.test(src)) {
         violations.push(rel);
       }
     }
@@ -176,7 +154,7 @@ describe('v15.9.19 Blocco 5 — Guardie Automatiche Regole Frontend (Prestazioni
     expect(missingCancel).toEqual([]);
   });
 
-  it('vieta nuovi window.alert() / window.confirm() nativi', () => {
+  it('vieta qualsiasi window.alert/confirm/prompt o alert/confirm nativo in tutto frontend/src/ (zero eccezioni)', () => {
     const violations: string[] = [];
     for (const file of appAllFiles) {
       const rel = toRelPosix(file);
@@ -185,10 +163,10 @@ describe('v15.9.19 Blocco 5 — Guardie Automatiche Regole Frontend (Prestazioni
         .split('\n')
         .filter((line) => !line.trim().startsWith('*') && !line.trim().startsWith('//'))
         .join('\n');
-      if (
-        /\bwindow\.(alert|confirm)\s*\(/.test(withoutLineComments) &&
-        !ALLOWED_LEGACY_WINDOW_DIALOGS.has(rel)
-      ) {
+      const hasWindowNativeDialog = /\bwindow\.(alert|confirm|prompt)\s*\(/.test(withoutLineComments);
+      const hasBareAlertOrPrompt = /(^|[^a-zA-Z0-9_.])(alert|prompt)\s*\(/.test(withoutLineComments);
+      const hasBareStringConfirm = /(^|[^a-zA-Z0-9_.])confirm\s*\(\s*['"`]/.test(withoutLineComments);
+      if (hasWindowNativeDialog || hasBareAlertOrPrompt || hasBareStringConfirm) {
         violations.push(rel);
       }
     }

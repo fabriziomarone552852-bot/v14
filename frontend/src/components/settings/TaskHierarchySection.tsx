@@ -1,5 +1,6 @@
 // src/components/settings/TaskHierarchySection.tsx
 import React from 'react';
+import { sanitizeIntegerString } from '@/utils/decimalUtils';
 
 interface TaskHierarchySectionProps {
   maxDepth: number | '';
@@ -65,17 +66,16 @@ export const TaskHierarchySection: React.FC<TaskHierarchySectionProps> = ({
           <div className="flex items-center gap-3">
             <input
               id="settings-max-depth"
-              type="number"
-              min={MIN_LIMIT}
-              max={MAX_LIMIT}
-              value={maxDepth}
+              type="text"
+              inputMode="numeric"
+              value={maxDepth === '' ? '' : String(maxDepth)}
               disabled={disabled}
               onChange={(e) => {
-                const val = e.target.value;
-                if (val === '') {
+                const digits = sanitizeIntegerString(e.target.value);
+                if (digits === '') {
                   onMaxDepthChange('');
                 } else {
-                  const n = Number(val);
+                  const n = parseInt(digits, 10);
                   if (n >= MIN_LIMIT && n <= MAX_LIMIT) {
                     onMaxDepthChange(n);
                   }

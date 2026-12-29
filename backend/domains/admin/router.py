@@ -555,7 +555,7 @@ def download_seeds_zip_by_admin(
     db: Session = Depends(deps.get_db),
     current_user: User = Depends(deps.require_backup_admin),
 ):
-    """Genera e scarica direttamente un archivio ZIP contenente tutti i file di seed attuali."""
+    """Genera e scarica direttamente in memoria (zero scritture su disco) un archivio ZIP con tutti i seed attuali."""
     from fastapi.responses import StreamingResponse
     from backend.core.seed_exporter import create_seeds_zip_in_memory
 

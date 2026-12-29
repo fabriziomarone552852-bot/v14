@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import type { SystemConfigCodeItem } from '@/api/adminApi';
 import { createSystemCode, deactivateSystemCode, updateSystemCode } from '@/api/adminApi';
+import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { extractErrorMessage } from '@/utils/errorUtils';
 
 interface UseAdminCodesLogicProps {
@@ -81,7 +82,9 @@ export const useAdminCodesLogic = ({ codes, onRefresh }: UseAdminCodesLogicProps
       }
       await onRefresh();
     } catch (err: unknown) {
-      alert(extractErrorMessage(err, "Errore nell'aggiornamento stato"));
+      const errMsg = extractErrorMessage(err, "Errore nell'aggiornamento stato");
+      setMessage({ text: errMsg, type: 'error' });
+      showTrackerToast(errMsg, 'warning', 4000);
     }
   };
 

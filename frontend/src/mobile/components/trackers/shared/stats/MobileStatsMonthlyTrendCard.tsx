@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { EditIcon } from '@/components/shared/utils/Icons';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
+import { sanitizeIntegerString } from '@/utils/decimalUtils';
 
 export interface MonthlyTrendEntry {
   period: string;
@@ -82,11 +83,12 @@ export const MobileStatsMonthlyTrendCard: React.FC<MobileStatsMonthlyTrendCardPr
             {isEditingGoal ? (
               <input
                 autoFocus
-                type="number"
-                min={1}
+                type="text"
+                inputMode="numeric"
+                aria-label="Obiettivo annuale"
                 className="w-12 px-1 py-0.5 border border-blue-300 rounded text-xs text-center focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
                 value={goalInputValue}
-                onChange={(e) => setGoalInputValue(e.target.value)}
+                onChange={(e) => setGoalInputValue(sanitizeIntegerString(e.target.value))}
                 onBlur={handleCommitGoal}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleCommitGoal();

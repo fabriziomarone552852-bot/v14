@@ -1,5 +1,6 @@
 // src/components/admin/shopping/useAdminShoppingMergeLogic.ts
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useConfirm } from '@/context/ConfirmContext';
 import type { ShoppingProductOption } from '@/types/shopping';
 import {
   fetchShoppingProducts,
@@ -26,6 +27,7 @@ export interface UseAdminShoppingMergeLogicReturn {
 }
 
 export const useAdminShoppingMergeLogic = (): UseAdminShoppingMergeLogicReturn => {
+  const { confirm } = useConfirm();
   const [products, setProducts] = useState<ShoppingProductOption[]>([]);
   const [sourceProductId, setSourceProductId] = useState<number | ''>('');
   const [targetProductId, setTargetProductId] = useState<number | ''>('');
@@ -91,35 +93,41 @@ export const useAdminShoppingMergeLogic = (): UseAdminShoppingMergeLogicReturn =
 
     const sName = (sourceProduct?.displayName || sourceProduct?.nameNormalized) || `#${sourceProductId}`;
     const tName = (targetProduct?.displayName || targetProduct?.nameNormalized) || `#${targetProductId}`;
+    const sourceIdNum = Number(sourceProductId);
+    const targetIdNum = Number(targetProductId);
 
-    const confirmMsg = `ATTENZIONE: Stai per unire il prodotto duplicato "${sName}" (con ${sourceBatchesCount} registrazioni) nel prodotto master "${tName}".\n\nTutti gli acquisti storici e le liste della spesa verranno riassegnati a "${tName}", e "${sName}" verrà eliminato definitivamente dal catalogo.\n\nConfermi l'operazione?`;
+    confirm({
+      title: 'Unisci Prodotti Duplicati',
+      message: `Stai per unire il prodotto duplicato "${sName}" (con ${sourceBatchesCount} registrazioni) nel prodotto master "${tName}". Tutti gli acquisti storici e le liste della spesa verranno riassegnati a "${tName}", e "${sName}" verrà eliminato definitivamente dal catalogo.`,
+      confirmText: 'Conferma Fusione',
+      isDestructive: true,
+      onConfirm: async () => {
+        setMerging(true);
+        setMessage(null);
+        try {
+          const res = await mergeShoppingProducts({
+            sourceProductId: sourceIdNum,
+            targetProductId: targetIdNum,
+          });
 
-    if (!window.confirm(confirmMsg)) return;
+          setMessage({
+            type: 'success',
+            text: res.message || `Fusione completata con successo in "${tName}"!`,
+          });
 
-    setMerging(true);
-    setMessage(null);
-    try {
-      const res = await mergeShoppingProducts({
-        sourceProductId: Number(sourceProductId),
-        targetProductId: Number(targetProductId),
-      });
-
-      setMessage({
-        type: 'success',
-        text: res.message || `Fusione completata con successo in "${tName}"!`,
-      });
-
-      setSourceProductId('');
-      await loadData();
-    } catch (err: unknown) {
-      setMessage({
-        type: 'error',
-        text: extractErrorMessage(err, 'Errore durante la fusione dei prodotti.'),
-      });
-    } finally {
-      setMerging(false);
-    }
-  }, [sourceProductId, targetProductId, sourceProduct, targetProduct, sourceBatchesCount, loadData]);
+          setSourceProductId('');
+          await loadData();
+        } catch (err: unknown) {
+          setMessage({
+            type: 'error',
+            text: extractErrorMessage(err, 'Errore durante la fusione dei prodotti.'),
+          });
+        } finally {
+          setMerging(false);
+        }
+      },
+    });
+  }, [sourceProductId, targetProductId, sourceProduct, targetProduct, sourceBatchesCount, loadData, confirm]);
 
   return {
     products,

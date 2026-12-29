@@ -2,6 +2,7 @@
 import React from 'react';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import { EditIcon } from '@/components/shared/utils/Icons';
+import { useConfirm } from '@/context/ConfirmContext';
 import type {
   ConfigOption,
   ItemBatchRecord,
@@ -59,6 +60,7 @@ export const ShoppingEditBatchModal: React.FC<ShoppingEditBatchModalProps> = ({
   onSave,
   onDelete,
 }) => {
+  const { confirm } = useConfirm();
   const {
     isMobile,
     formData,
@@ -88,6 +90,21 @@ export const ShoppingEditBatchModal: React.FC<ShoppingEditBatchModalProps> = ({
   });
 
   if (!isOpen || !batch) return null;
+
+  const handleDeleteClick = () => {
+    if (!onDelete) return;
+    const batchId = batch.id;
+    confirm({
+      title: 'Elimina Registrazione',
+      message: 'Vuoi davvero eliminare questa registrazione?',
+      confirmText: 'Elimina',
+      isDestructive: true,
+      onConfirm: async () => {
+        await onDelete(batchId);
+        onClose();
+      },
+    });
+  };
 
   if (isMobile) {
     return (
@@ -136,11 +153,7 @@ export const ShoppingEditBatchModal: React.FC<ShoppingEditBatchModalProps> = ({
             {onDelete && (
               <button
                 type="button"
-                onClick={async () => {
-                  if (!window.confirm('Vuoi davvero eliminare questa registrazione?')) return;
-                  await onDelete(batch.id);
-                  onClose();
-                }}
+                onClick={handleDeleteClick}
                 disabled={isSubmitting}
                 className="py-3 px-4 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-2xl transition-colors cursor-pointer shrink-0"
               >
@@ -209,11 +222,7 @@ export const ShoppingEditBatchModal: React.FC<ShoppingEditBatchModalProps> = ({
           {onDelete ? (
             <button
               type="button"
-              onClick={async () => {
-                if (!window.confirm('Vuoi davvero eliminare questa registrazione?')) return;
-                await onDelete(batch.id);
-                onClose();
-              }}
+              onClick={handleDeleteClick}
               disabled={isSubmitting}
               className="px-4 py-2.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
             >

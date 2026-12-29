@@ -1,6 +1,7 @@
 // src/components/admin/users/AdminUserEditModal.tsx
 import React from 'react';
 import type { SystemUserItem } from '@/api/adminApi';
+import { sanitizeIntegerString } from '@/utils/decimalUtils';
 
 interface AdminUserEditModalProps {
   editingUser: SystemUserItem | null;
@@ -95,15 +96,15 @@ export const AdminUserEditModal: React.FC<AdminUserEditModalProps> = ({
               Imposta il limite massimo per questo account (range consentito 1–10).
             </p>
             <input
-              type="number"
-              min={1}
-              max={10}
-              value={editForm.max_subtask_depth_user}
+              type="text"
+              inputMode="numeric"
+              value={editForm.max_subtask_depth_user === '' ? '' : String(editForm.max_subtask_depth_user)}
               onChange={(e) => {
-                const v = e.target.value;
+                const digits = sanitizeIntegerString(e.target.value);
                 setEditForm((p) => ({
                   ...p,
-                  max_subtask_depth_user: v === '' ? '' : Math.max(1, Math.min(10, Number(v))),
+                  max_subtask_depth_user:
+                    digits === '' ? '' : Math.max(1, Math.min(10, parseInt(digits, 10))),
                 }));
               }}
               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 font-bold focus:border-blue-500 outline-none"

@@ -13,7 +13,7 @@ export interface ShoppingGroupMembersSectionProps {
   canInvite: boolean;
   onOpenInvite?: (group: ShoppingGroupSummary) => void;
   onRoleChange: (userId: number, newRoleCode: string) => Promise<void>;
-  onRemoveMember: (userId: number) => Promise<void>;
+  onRemoveMember: (userId: number) => void | Promise<void>;
 }
 
 const roleBadgeColor: Record<string, string> = {

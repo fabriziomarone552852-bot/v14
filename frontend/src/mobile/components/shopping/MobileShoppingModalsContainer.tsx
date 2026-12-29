@@ -118,7 +118,7 @@ export const MobileShoppingModalsContainer: React.FC<MobileShoppingModalsContain
         onOpenGroupDetail={(group) => groupActions.setDetailGroup(group)}
         onOpenListDetail={(list) => handleOpenEditList(list)}
         onDeleteList={handleDeleteList}
-        onDeleteGroup={groupActions.handleDeleteGroup}
+        onDeleteGroup={(group) => groupActions.handleDeleteGroup(group, true)}
         onArchiveGroup={groupActions.handleArchiveGroup}
         onArchiveList={(list) => handleToggleCompleteList(list, true)}
       />
@@ -245,7 +245,7 @@ export const MobileShoppingModalsContainer: React.FC<MobileShoppingModalsContain
           group={groupActions.detailGroup}
           lists={lists}
           onEditClick={(group) => groupActions.setEditingGroup(group)}
-          onDeleteClick={groupActions.handleDeleteGroup}
+          onDeleteClick={(group) => groupActions.handleDeleteGroup(group, true)}
           onArchiveClick={groupActions.handleArchiveGroup}
           onUnarchiveClick={groupActions.handleUnarchiveGroup}
           onOpenInvite={(group) => groupActions.setActiveInviteGroup(group)}

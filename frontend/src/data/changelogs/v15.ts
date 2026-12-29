@@ -3,11 +3,32 @@ import type { ChangelogItem } from './types';
 
 export const CHANGELOG_V15: ChangelogItem[] = [
   {
+    id: 'v15.9.20',
+    version: '15.9.20',
+    date: 'Dicembre 2026',
+    title: 'Autenticazione Meteo, Export Seeds in Memoria & Pulizia UI Legacy',
+    isLatest: true,
+    published: false,
+    highlights: [
+      'Tutte le chiamate meteo (`/weather/forecast` e `/weather/history`) ora richiedono il login, mantenendo piena compatibilità con i client già installati.',
+      'Lo scaricamento dello ZIP dei seed Admin avviene ora interamente in memoria senza scrivere file su disco, con contenuto identico e accesso sempre riservato agli amministratori autorizzati.',
+      'Eliminati definitivamente tutti i vecchi avvisi/conferme del browser (`window.alert`/`window.confirm`) e gli ultimi `<input type="number">`, sostituiti dai componenti di Vita con guardie automatiche a zero eccezioni.',
+    ],
+    features: [],
+    improvements: [
+      'Sicurezza Meteo (`SEC-001`): aggiunto controllo utente autenticato (`get_current_app_user`) anche su `GET /weather/forecast` e `GET /weather/history` (allineandoli a `/weather/search` e `/weather/reverse`), dopo verifica di invio del token Bearer su Web e APK già installati.',
+      'Export Seeds in Memoria (`INFRA-010`): `GET /admin/maintenance/download-seeds-zip` genera ora i 7 CSV e l\'archivio ZIP interamente in RAM (`build_seeds_csv_contents`, zero scritture su disco e parità byte-per-byte), lasciando a `POST /admin/maintenance/dump-seeds` l\'unica scrittura su filesystem (entrambi protetti da `require_backup_admin` per gli ID `1,2`).',
+      'Interfaccia Unificata (`UI-LEGACY-001`): sostituiti tutti i 16 file con dialoghi nativi del browser (`window.confirm`, `confirm`, `alert`) tramite `ConfirmDialog` (`useConfirm()`) e `TrackerToast`, blindando Annulla, tocco fuori, tasto `Escape` e tasto Indietro Android (priorità 100) così da non eseguire mai l\'azione; sostituiti tutti i 7 campi `<input type="number">` con `type="text" inputMode="numeric"` e `sanitizeIntegerString` preservando limiti, campo vuoto e valori salvati.',
+      'Qualità & Documentazione: svuotate e rimosse le allowlist legacy da `performanceRulesGuard.test.tsx` (zero eccezioni per dialoghi nativi e `<input type="number">`), aggiunti test dedicati backend/frontend ed eliminato il piano superato `v15_9_19_hardening_and_audit_plan.md`.',
+    ],
+    fixes: [],
+  },
+  {
     id: 'v15.9.19.2',
     version: '15.9.19.2',
     date: 'Dicembre 2026',
     title: 'Fix Barra Alta Android, Bordo Inferiore Trackers & Icone Barra di Stato',
-    isLatest: true,
+    isLatest: false,
     published: true,
     highlights: [
       'Eliminata la fascia bianca con titolo "Vita" e logo splash deformato in alto sull\'APK Android, mantenendo intatto lo splash all\'avvio.',

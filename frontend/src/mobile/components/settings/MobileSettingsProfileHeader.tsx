@@ -7,6 +7,7 @@ import { mediaService } from '@/api/mediaService';
 import { api } from '@/api/apiService';
 import { extractErrorMessage } from '@/utils/errorUtils';
 import { LoadingIcon } from '@/components/shared/utils/Icons';
+import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 
 interface MobileSettingsProfileHeaderProps {
   user: ReturnType<typeof useAuth>['user'];
@@ -43,7 +44,7 @@ export const MobileSettingsProfileHeader: React.FC<MobileSettingsProfileHeaderPr
       const meRes = await api.get<NonNullable<typeof user>>('/users/me');
       if (meRes) updateUser(meRes);
     } catch (err: unknown) {
-      alert(extractErrorMessage(err, "Errore durante il caricamento dell'immagine."));
+      showTrackerToast(extractErrorMessage(err, "Errore durante il caricamento dell'immagine."), 'warning', 4000);
     } finally {
       setIsUploadingImage(false);
       if (fileInputRef.current) fileInputRef.current.value = '';

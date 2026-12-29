@@ -9,6 +9,7 @@ import { useTaskMutations } from '@/hooks/mutations/useTaskMutations';
 import { useEventMutations } from '@/hooks/mutations/useEventMutations';
 import { useTaskModals } from '@/context/TaskModalContext';
 import { useEventModals } from '@/context/EventModalContext';
+import { useConfirm } from '@/context/ConfirmContext';
 import { useMobileSelection } from '../context/MobileSelectionContext';
 
 // Utility & Tipi
@@ -24,6 +25,7 @@ export type ExpandedHomeViewMode = 'none' | 'events' | 'tasks';
 
 export function useMobileHomeLogic() {
   const queryClient = useQueryClient();
+  const { confirm } = useConfirm();
   const [currentMonth] = useState<Date>(() => new Date());
   const todayStr = useMemo(() => getLocalTodayStr(), []);
   const { formattedDate } = useMemo(() => getAgendaDateLabels(new Date()), []);
@@ -138,16 +140,26 @@ export function useMobileHomeLogic() {
   }, [allEventIds, allTaskIds, isEventsSelection, isTasksSelection, updateAllIds]);
 
   const handleDeleteSelectedEvents = useCallback(
-    async (ids?: (number | string)[]) => {
+    (ids?: (number | string)[]) => {
       const targetIds = ids && ids.length > 0 ? ids.map(Number) : (selectionState.selectedIds as number[]);
       if (targetIds.length === 0) return;
-      if (!window.confirm(`Vuoi eliminare i ${targetIds.length} eventi selezionati?`)) return;
-      for (const id of targetIds) {
-        await deleteEvent(id);
-      }
-      clearSelection();
+      confirm({
+        title: 'Elimina Eventi',
+        message:
+          targetIds.length === 1
+            ? "Vuoi eliminare l'evento selezionato?"
+            : `Vuoi eliminare i ${targetIds.length} eventi selezionati?`,
+        confirmText: 'Elimina',
+        isDestructive: true,
+        onConfirm: async () => {
+          for (const id of targetIds) {
+            await deleteEvent(id);
+          }
+          clearSelection();
+        },
+      });
     },
-    [deleteEvent, selectionState.selectedIds, clearSelection]
+    [deleteEvent, selectionState.selectedIds, clearSelection, confirm]
   );
 
   const handleToggleSelectEvent = useCallback(
@@ -165,13 +177,23 @@ export function useMobileHomeLogic() {
     (ids?: (number | string)[]) => {
       const targetIds = ids && ids.length > 0 ? ids.map(Number) : (selectionState.selectedIds as number[]);
       if (targetIds.length === 0) return;
-      if (!window.confirm(`Vuoi eliminare le ${targetIds.length} task selezionate?`)) return;
-      for (const id of targetIds) {
-        deleteTask(id);
-      }
-      clearSelection();
+      confirm({
+        title: 'Elimina Task',
+        message:
+          targetIds.length === 1
+            ? 'Vuoi eliminare la task selezionata?'
+            : `Vuoi eliminare le ${targetIds.length} task selezionate?`,
+        confirmText: 'Elimina',
+        isDestructive: true,
+        onConfirm: () => {
+          for (const id of targetIds) {
+            deleteTask(id);
+          }
+          clearSelection();
+        },
+      });
     },
-    [deleteTask, selectionState.selectedIds, clearSelection]
+    [deleteTask, selectionState.selectedIds, clearSelection, confirm]
   );
 
   const handleToggleSelectTask = useCallback(

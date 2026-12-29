@@ -39,7 +39,7 @@ interface ShoppingPageModalsProps {
   groupMembersRefreshKey: number;
   handleCreateGroup: (data: ShoppingGroupCreatePayload) => Promise<unknown>;
   handleUpdateGroup: (data: ShoppingGroupCreatePayload) => Promise<unknown>;
-  handleDeleteGroup: (group: ShoppingGroupSummary) => Promise<void>;
+  handleDeleteGroup: (group: ShoppingGroupSummary, skipConfirm?: boolean) => Promise<void>;
   handleArchiveGroup: (group: ShoppingGroupSummary) => Promise<void>;
   handleUnarchiveGroup: (group: ShoppingGroupSummary) => Promise<void>;
   handleInviteMembers: (invites: PendingGroupInvite[]) => Promise<void>;
@@ -88,7 +88,7 @@ export const ShoppingPageModals: React.FC<ShoppingPageModalsProps> = ({
           group={detailGroup}
           lists={lists}
           onEditClick={(group) => setEditingGroup(group)}
-          onDeleteClick={handleDeleteGroup}
+          onDeleteClick={(group) => handleDeleteGroup(group, true)}
           onArchiveClick={handleArchiveGroup}
           onUnarchiveClick={handleUnarchiveGroup}
           onOpenInvite={(group) => setActiveInviteGroup(group)}

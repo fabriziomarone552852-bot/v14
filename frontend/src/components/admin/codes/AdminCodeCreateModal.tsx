@@ -1,5 +1,6 @@
 // src/components/admin/codes/AdminCodeCreateModal.tsx
 import React from 'react';
+import { sanitizeIntegerString } from '@/utils/decimalUtils';
 
 interface AdminCodeCreateModalProps {
   isOpen: boolean;
@@ -86,9 +87,15 @@ export const AdminCodeCreateModal: React.FC<AdminCodeCreateModalProps> = ({
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">Ordinamento (`sort_order`)</label>
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={form.sort_order}
-              onChange={(e) => setForm((p) => ({ ...p, sort_order: e.target.value }))}
+              onChange={(e) =>
+                setForm((p) => ({
+                  ...p,
+                  sort_order: sanitizeIntegerString(e.target.value, { allowNegative: true }),
+                }))
+              }
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-400"
             />
           </div>

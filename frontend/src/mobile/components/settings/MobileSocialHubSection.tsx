@@ -5,6 +5,7 @@ import { useConfirm } from '@/context/ConfirmContext';
 import { LoadingIcon } from '@/components/shared/utils/Icons';
 import { UserProfileModal } from '@/components/social/UserProfileModal';
 import { UserAvatar } from '@/components/shared/utils/UserAvatar';
+import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import type { FriendStatusResponse } from '@/types/social';
 import { Search } from 'lucide-react';
 
@@ -27,10 +28,10 @@ export const MobileSocialHubSection: React.FC = () => {
         if (res && res.length > 0) {
           setFoundUser(res[0]);
         } else {
-          alert('Utente non trovato');
+          showTrackerToast('Utente non trovato', 'info', 3000);
         }
       },
-      onError: () => alert('Errore durante la ricerca')
+      onError: () => showTrackerToast('Errore durante la ricerca', 'warning', 3500)
     });
   };
 

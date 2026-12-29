@@ -16,12 +16,11 @@ from __future__ import annotations
 import csv
 import io
 import os
-import shutil
 import zipfile
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -40,6 +39,16 @@ SEEDS_DIR = BACKEND_DIR / "seeds"
 # Cartella di backup su NAS o percorso configurato
 BACKUPS_BASE_DIR = Path(os.environ.get("BACKUP_STORAGE_DIR", str(BACKEND_DIR.parent / "backups")))
 BACKUPS_CSV_DIR = BACKUPS_BASE_DIR / "csv"
+
+SEED_FILENAMES: Tuple[str, ...] = (
+    "config.csv",
+    "config_codes.csv",
+    "user_categories.csv",
+    "shopping_suppliers.csv",
+    "shopping_products.csv",
+    "shopping_product_brands.csv",
+    "inventory_batch.csv",
+)
 
 
 def _format_val(val: Any) -> str:
@@ -90,19 +99,11 @@ def _format_quantity(val: Any) -> str:
 
 
 
-def dump_all_seeds_from_db(db: Session) -> Dict[str, Any]:
+def build_seeds_csv_contents(db: Session) -> Tuple[Dict[str, str], Dict[str, int]]:
     """
-    Estrae tutti i dati attuali dalle tabelle e ricrea da zero i 7 file CSV in backend/seeds/,
-    archiviando contestualmente uno snapshot nella cartella di backup del NAS e generando
-    il conteggio esatto dei record esportati.
+    Estrae i 7 file CSV di seed interamente in memoria dallo stato corrente del DB,
+    senza eseguire alcuna operazione su disco.
     """
-    SEEDS_DIR.mkdir(parents=True, exist_ok=True)
-    BACKUPS_CSV_DIR.mkdir(parents=True, exist_ok=True)
-
-    timestamp_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    snapshot_dir = BACKUPS_CSV_DIR / f"snapshot_{timestamp_str}"
-    snapshot_dir.mkdir(parents=True, exist_ok=True)
-
     counts: Dict[str, int] = {}
     csv_contents: Dict[str, str] = {}
 
@@ -273,23 +274,42 @@ def dump_all_seeds_from_db(db: Session) -> Dict[str, Any]:
     csv_contents["inventory_batch.csv"] = out.getvalue()
     counts["inventory_batch"] = len(batches)
 
-    # Scrittura su filesystem (utf-8-sig) sia in backend/seeds che nello snapshot su NAS
-    for fname, content in csv_contents.items():
+    return csv_contents, counts
+
+
+def dump_all_seeds_from_db(db: Session) -> Dict[str, Any]:
+    """
+    Estrae tutti i dati attuali dalle tabelle e ricrea da zero i 7 file CSV in backend/seeds/,
+    archiviando contestualmente uno snapshot nella cartella di backup del NAS e generando
+    il conteggio esatto dei record esportati.
+    """
+    csv_contents, counts = build_seeds_csv_contents(db)
+
+    SEEDS_DIR.mkdir(parents=True, exist_ok=True)
+    BACKUPS_CSV_DIR.mkdir(parents=True, exist_ok=True)
+
+    timestamp_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    snapshot_dir = BACKUPS_CSV_DIR / f"snapshot_{timestamp_str}"
+    snapshot_dir.mkdir(parents=True, exist_ok=True)
+
+    # Scrittura su filesystem (utf-8-sig, LF esplicito) sia in backend/seeds che nello snapshot su NAS
+    for fname in SEED_FILENAMES:
+        content = csv_contents[fname]
         # Scrivi in seeds/
         target_seed_file = SEEDS_DIR / fname
-        with open(target_seed_file, "w", encoding="utf-8-sig") as f:
+        with open(target_seed_file, "w", encoding="utf-8-sig", newline="") as f:
             f.write(content)
 
         # Scrivi nello snapshot su NAS
         target_snapshot_file = snapshot_dir / fname
-        with open(target_snapshot_file, "w", encoding="utf-8-sig") as f:
+        with open(target_snapshot_file, "w", encoding="utf-8-sig", newline="") as f:
             f.write(content)
 
     # Genera anche uno zip compresso nello snapshot per facilitare il download immediato
     zip_path = snapshot_dir / f"seeds_{timestamp_str}.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for fname, content in csv_contents.items():
-            zf.writestr(fname, content.encode("utf-8-sig"))
+        for fname in SEED_FILENAMES:
+            zf.writestr(fname, csv_contents[fname].encode("utf-8-sig"))
 
     return {
         "timestamp": timestamp_str,
@@ -301,24 +321,13 @@ def dump_all_seeds_from_db(db: Session) -> Dict[str, Any]:
 
 
 def create_seeds_zip_in_memory(db: Session) -> io.BytesIO:
-    """Restituisce un archivio ZIP in memoria con i 7 file CSV pronti per il download."""
-    # Prima ci assicuriamo che i file siano generati/aggiornati
-    res = dump_all_seeds_from_db(db)
-    
+    """Restituisce un archivio ZIP generato interamente in memoria (0 scritture su disco)."""
+    csv_contents, _ = build_seeds_csv_contents(db)
+
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        for fname in [
-            "config.csv",
-            "config_codes.csv",
-            "user_categories.csv",
-            "shopping_suppliers.csv",
-            "shopping_products.csv",
-            "shopping_product_brands.csv",
-            "inventory_batch.csv",
-        ]:
-            fpath = SEEDS_DIR / fname
-            if fpath.is_file():
-                zf.write(fpath, arcname=fname)
-                
+        for fname in SEED_FILENAMES:
+            zf.writestr(fname, csv_contents[fname].encode("utf-8-sig"))
+
     zip_buffer.seek(0)
     return zip_buffer

@@ -7,6 +7,7 @@ import { UserProfileModal } from '@/components/social/UserProfileModal';
 import type { FriendStatusResponse } from '@/types/social';
 import { useConfirm } from '@/context/ConfirmContext';
 import { UserAvatar } from '@/components/shared/utils/UserAvatar';
+import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 
 export const ProfileSocialHub: React.FC = () => {
   const { user } = useAuth();
@@ -27,10 +28,10 @@ export const ProfileSocialHub: React.FC = () => {
         if (res && res.length > 0) {
           setFoundUser(res[0]);
         } else {
-          alert('Utente non trovato');
+          showTrackerToast('Utente non trovato', 'info', 3000);
         }
       },
-      onError: () => alert('Errore durante la ricerca')
+      onError: () => showTrackerToast('Errore durante la ricerca', 'warning', 3500)
     });
   };
 

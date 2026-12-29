@@ -1,6 +1,7 @@
 // src/components/admin/categories/useAdminCategoriesLogic.ts
 import { useState, useMemo, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useConfirm } from '@/context/ConfirmContext';
 import {
   fetchAdminCategories,
   updateAdminCategory,
@@ -16,6 +17,7 @@ import type {
 
 export const useAdminCategoriesLogic = () => {
   const queryClient = useQueryClient();
+  const { confirm } = useConfirm();
   const [subTab, setSubTab] = useState<AdminCategorySubTab>('all');
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -197,11 +199,15 @@ export const useAdminCategoriesLogic = () => {
 
   const handleDelete = useCallback(
     (id: number, name: string) => {
-      if (window.confirm(`Sei sicuro di voler eliminare la categoria/tag "${name}"? Le task ed eventi collegati non verranno eliminati ma solo scollegati.`)) {
-        deleteMutation.mutate(id);
-      }
+      confirm({
+        title: 'Elimina Categoria / Tag',
+        message: `Sei sicuro di voler eliminare la categoria/tag "${name}"? Le task ed eventi collegati non verranno eliminati ma solo scollegati.`,
+        confirmText: 'Elimina',
+        isDestructive: true,
+        onConfirm: () => deleteMutation.mutate(id),
+      });
     },
-    [deleteMutation]
+    [confirm, deleteMutation]
   );
 
   return {

@@ -26,12 +26,27 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     setMounted(true);
   }, []);
 
-  useBackHandler(isOpen && mounted, onCancel, 10);
+  useBackHandler(isOpen && mounted, onCancel, 100);
+
+  useEffect(() => {
+    if (!isOpen || !mounted) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, mounted, onCancel]);
 
   if (!isOpen || !mounted) return null;
 
   return createPortal(
     <div 
+      role="dialog"
+      aria-modal="true"
       className="fixed inset-0 bg-gray-900/60 backdrop-blur-md flex items-center justify-center z-[10090] safe-dialog-viewport pointer-events-auto"
       onClick={(e) => { e.stopPropagation(); onCancel(); }}
     >

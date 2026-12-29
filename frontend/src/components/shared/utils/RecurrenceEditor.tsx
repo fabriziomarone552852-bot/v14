@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import DatePicker from './DatePicker/DatePicker'; 
 import { CloseFillIcon } from './Icons';
+import { sanitizeIntegerString } from '@/utils/decimalUtils';
 
 interface RecurrenceEditorProps {
   isRecurrent?: boolean;
@@ -56,10 +57,25 @@ export const RecurrenceEditor: React.FC<RecurrenceEditorProps> = ({
           
           {/* Input Intervallo */}
           <input 
-            type="number" 
-            min="1" 
+            type="text"
+            inputMode="numeric"
+            aria-label="Intervallo di ripetizione"
             value={interval} 
-            onChange={e => onIntervalChange(e.target.value)} 
+            onChange={(e) => {
+              const digits = sanitizeIntegerString(e.target.value);
+              if (digits === '') {
+                onIntervalChange('');
+                return;
+              }
+              const parsed = parseInt(digits, 10);
+              onIntervalChange(parsed >= 1 ? String(parsed) : '');
+            }}
+            onBlur={() => {
+              const parsed = parseInt(interval, 10);
+              if (!interval || Number.isNaN(parsed) || parsed < 1) {
+                onIntervalChange('1');
+              }
+            }}
             className="w-14 px-2 py-1.5 border border-gray-200 rounded-lg text-center focus:outline-none focus:border-blue-500 font-bold" 
           />
           

@@ -1,5 +1,5 @@
 // src/context/ConfirmContext.tsx
-import React, { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import ConfirmDialog from '@/components/shared/dialog/ConfirmDialog';
 
 interface ConfirmOptions {
@@ -23,32 +23,52 @@ const ConfirmContext = createContext<ConfirmContextType | undefined>(undefined);
 export const ConfirmProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
+  const autoCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isConfirmingRef = useRef(false);
+
+  const clearAutoCloseTimer = useCallback(() => {
+    if (autoCloseTimerRef.current !== null) {
+      clearTimeout(autoCloseTimerRef.current);
+      autoCloseTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearAutoCloseTimer, [clearAutoCloseTimer]);
 
   // La funzione che useremo nei vari componenti per "chiamare" il dialog
   const confirm = useCallback((newOptions: ConfirmOptions) => {
+    clearAutoCloseTimer();
+    isConfirmingRef.current = false;
     setOptions(newOptions);
     setIsOpen(true);
 
     if (newOptions.autoCloseMs) {
-      setTimeout(() => {
+      autoCloseTimerRef.current = setTimeout(() => {
         setIsOpen(false);
+        autoCloseTimerRef.current = null;
       }, newOptions.autoCloseMs);
     }
-  }, []);
+  }, [clearAutoCloseTimer]);
 
-  const handleConfirm = async () => {
+  const handleConfirm = useCallback(async () => {
+    if (isConfirmingRef.current) return;
+    isConfirmingRef.current = true;
+    clearAutoCloseTimer();
     try {
       if (options?.onConfirm) {
         await options.onConfirm();
       }
     } finally {
+      isConfirmingRef.current = false;
       setIsOpen(false);
     }
-  };
+  }, [options, clearAutoCloseTimer]);
 
-  const handleCancel = () => {
+  const handleCancel = useCallback(() => {
+    clearAutoCloseTimer();
+    isConfirmingRef.current = false;
     setIsOpen(false);
-  };
+  }, [clearAutoCloseTimer]);
 
   return (
     <ConfirmContext.Provider value={{ confirm }}>

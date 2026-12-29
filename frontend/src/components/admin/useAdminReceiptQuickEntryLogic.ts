@@ -1,5 +1,6 @@
 // src/components/admin/useAdminReceiptQuickEntryLogic.ts
 import { useEffect, useState, useRef, useMemo, useCallback } from 'react';
+import { useConfirm } from '@/context/ConfirmContext';
 import { fetchShoppingProducts, saveProductBrandPreference } from '@/api/shopping/shoppingConfigApi';
 import { fetchShoppingSuppliers, fetchShoppingBrands } from '@/api/shopping/shoppingSuppliersApi';
 import { createQuickPriceBatch } from '@/api/shopping/shoppingInventoryApi';
@@ -33,6 +34,7 @@ export const createEmptyReceiptRow = (): ReceiptItemRow => ({
 });
 
 export const useAdminReceiptQuickEntryLogic = () => {
+  const { confirm } = useConfirm();
   // Catalogo per autocompletamento in memoria
   const [products, setProducts] = useState<ShoppingProductOption[]>([]);
   const [brands, setBrands] = useState<ShoppingSupplierOption[]>([]);
@@ -288,15 +290,22 @@ export const useAdminReceiptQuickEntryLogic = () => {
   };
 
   const handleResetForm = () => {
-    if (!confirm('Vuoi davvero cancellare tutti i dati inseriti per questo scontrino?')) return;
-    setRows([
-      createEmptyReceiptRow(),
-      createEmptyReceiptRow(),
-      createEmptyReceiptRow(),
-    ]);
-    setSelectedSupplierId('');
-    setCustomSupplierName('');
-    setMessage(null);
+    confirm({
+      title: 'Svuota Scontrino',
+      message: 'Vuoi davvero cancellare tutti i dati inseriti per questo scontrino?',
+      confirmText: 'Cancella tutto',
+      isDestructive: true,
+      onConfirm: () => {
+        setRows([
+          createEmptyReceiptRow(),
+          createEmptyReceiptRow(),
+          createEmptyReceiptRow(),
+        ]);
+        setSelectedSupplierId('');
+        setCustomSupplierName('');
+        setMessage(null);
+      },
+    });
   };
 
   return {

@@ -11,6 +11,7 @@ import { useImageUpload } from '@/hooks/useImageUpload';
 import { api } from '@/api/apiService';
 import { resolveImageUrl } from '@/utils/imageUtils';
 import { extractErrorMessage } from '@/utils/errorUtils';
+import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 
 interface ProfileSectionProps {
   settings: UserServerSettings;
@@ -46,11 +47,11 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
         const meRes = await api.get<UserResponse>('/users/me');
         if (meRes) updateUser(meRes);
       } catch (err: unknown) {
-        alert(extractErrorMessage(err, "Errore durante l'aggiornamento del profilo."));
+        showTrackerToast(extractErrorMessage(err, "Errore durante l'aggiornamento del profilo."), 'warning', 4000);
       }
     },
     onError: (err) => {
-      alert(extractErrorMessage(err, "Errore durante il caricamento dell'immagine."));
+      showTrackerToast(extractErrorMessage(err, "Errore durante il caricamento dell'immagine."), 'warning', 4000);
     },
   });
 

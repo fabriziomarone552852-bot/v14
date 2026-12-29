@@ -7,6 +7,7 @@ import { CountdownIcon, PlusIcon } from '@/components/shared/utils/Icons';
 import { useCurrentTime } from '@/hooks/useCurrentTime';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import MobileSelectionHeader from '@/mobile/components/MobileSelectionHeader';
+import { useConfirm } from '@/context/ConfirmContext';
 import { useBackHandler } from '@/utils/backButtonManager';
 import { MobileCountdownHubRow } from './countdown/MobileCountdownHubRow';
 
@@ -28,6 +29,7 @@ export const MobileCountdownHubModal: React.FC<MobileCountdownHubModalProps> = (
   onDeleteCountdown,
 }) => {
   const now = useCurrentTime(1000);
+  const { confirm } = useConfirm();
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
   const activeCountdowns = useMemo(() => {
@@ -49,14 +51,25 @@ export const MobileCountdownHubModal: React.FC<MobileCountdownHubModalProps> = (
     );
   }, [activeCountdowns]);
 
-  const handleDeleteSelected = useCallback(async () => {
+  const handleDeleteSelected = useCallback(() => {
     if (selectedIds.length === 0 || !onDeleteCountdown) return;
-    if (!window.confirm(`Vuoi eliminare i ${selectedIds.length} countdown selezionati?`)) return;
-    for (const id of selectedIds) {
-      await onDeleteCountdown(id);
-    }
-    setSelectedIds([]);
-  }, [selectedIds, onDeleteCountdown]);
+    const idsToDelete = [...selectedIds];
+    confirm({
+      title: 'Elimina Countdown',
+      message:
+        idsToDelete.length === 1
+          ? 'Vuoi eliminare il countdown selezionato?'
+          : `Vuoi eliminare i ${idsToDelete.length} countdown selezionati?`,
+      confirmText: 'Elimina',
+      isDestructive: true,
+      onConfirm: async () => {
+        for (const id of idsToDelete) {
+          await onDeleteCountdown(id);
+        }
+        setSelectedIds([]);
+      },
+    });
+  }, [selectedIds, onDeleteCountdown, confirm]);
 
   // Chiudi selezione con tasto Back hardware (LIFO)
   useBackHandler(selectedIds.length > 0, () => {

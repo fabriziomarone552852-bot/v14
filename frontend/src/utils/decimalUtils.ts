@@ -63,6 +63,24 @@ export const parseDecimalValue = (
 };
 
 /**
+ * Sanitizza una stringa intera rimuovendo qualsiasi carattere non numerico.
+ * Se `allowNegative` è true consente un solo segno '-' esclusivamente in prima posizione.
+ */
+export const sanitizeIntegerString = (
+  raw: string,
+  options?: { allowNegative?: boolean }
+): string => {
+  if (!raw) return '';
+  if (options?.allowNegative) {
+    const trimmed = raw.trim();
+    const isNegative = trimmed.startsWith('-');
+    const digits = trimmed.replace(/[^0-9]/g, '');
+    return isNegative ? `-${digits}` : digits;
+  }
+  return raw.replace(/[^0-9]/g, '');
+};
+
+/**
  * Formatta un numero o valore decimale per la visualizzazione all'utente.
  */
 export const formatDecimalDisplay = (val: number | null | undefined, decimals = 2): string => {

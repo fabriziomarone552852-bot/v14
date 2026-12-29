@@ -2,6 +2,7 @@
 import React from 'react';
 import DatePicker from '@/components/shared/utils/DatePicker/DatePicker';
 import { CancelIcon, DropdownIcon } from '@/components/shared/utils/Icons';
+import { sanitizeIntegerString } from '@/utils/decimalUtils';
 import { FREQ_OPTIONS } from './MobileEventFrequencyPickerModal';
 
 export interface MobileEventRecurrenceFrequencyRowProps {
@@ -36,10 +37,25 @@ export const MobileEventRecurrenceFrequencyRow: React.FC<MobileEventRecurrenceFr
       <div className="flex items-center gap-1.5 w-full flex-nowrap">
         <span className="font-bold text-gray-700 shrink-0">Ripeti ogni</span>
         <input
-          type="number"
-          min="1"
+          type="text"
+          inputMode="numeric"
+          aria-label="Intervallo di ripetizione"
           value={rruleInterval}
-          onChange={(e) => setRruleInterval(e.target.value)}
+          onChange={(e) => {
+            const digits = sanitizeIntegerString(e.target.value);
+            if (digits === '') {
+              setRruleInterval('');
+              return;
+            }
+            const parsed = parseInt(digits, 10);
+            setRruleInterval(parsed >= 1 ? String(parsed) : '');
+          }}
+          onBlur={() => {
+            const parsed = parseInt(rruleInterval, 10);
+            if (!rruleInterval || Number.isNaN(parsed) || parsed < 1) {
+              setRruleInterval('1');
+            }
+          }}
           className="w-9 px-1 py-1.5 border border-gray-300 rounded-lg text-center font-extrabold bg-white text-gray-800 focus:outline-none focus:border-blue-500 shadow-2xs shrink-0"
         />
         <button

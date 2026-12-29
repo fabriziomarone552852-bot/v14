@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
+import { useConfirm } from '@/context/ConfirmContext';
 import {
   createShoppingGroup,
   updateShoppingGroup,
@@ -20,6 +21,7 @@ interface UseShoppingGroupActionsOptions {
 }
 
 export function useShoppingGroupActions({ refreshGroups, refreshLists, queryClient }: UseShoppingGroupActionsOptions) {
+  const { confirm } = useConfirm();
   const [isGroupCreateOpen, setIsGroupCreateOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<ShoppingGroupSummary | null>(null);
   const [detailGroup, setDetailGroup] = useState<ShoppingGroupSummary | null>(null);
@@ -66,15 +68,26 @@ export function useShoppingGroupActions({ refreshGroups, refreshLists, queryClie
     }
   };
 
-  const handleDeleteGroup = async (group: ShoppingGroupSummary) => {
-    if (!window.confirm(`Sei sicuro di voler eliminare il gruppo spesa "${group.name}"?`)) {
-      return;
-    }
+  const executeDeleteGroup = async (group: ShoppingGroupSummary) => {
     await deleteShoppingGroup(group.id);
     await Promise.all([refreshGroups(), refreshLists()]);
     if (detailGroup && detailGroup.id === group.id) {
       setDetailGroup(null);
     }
+  };
+
+  const handleDeleteGroup = async (group: ShoppingGroupSummary, skipConfirm = false) => {
+    if (skipConfirm) {
+      await executeDeleteGroup(group);
+      return;
+    }
+    confirm({
+      title: 'Elimina Gruppo Spesa',
+      message: `Sei sicuro di voler eliminare il gruppo spesa "${group.name}"?`,
+      confirmText: 'Elimina',
+      isDestructive: true,
+      onConfirm: () => executeDeleteGroup(group),
+    });
   };
 
   const handleArchiveGroup = async (group: ShoppingGroupSummary) => {

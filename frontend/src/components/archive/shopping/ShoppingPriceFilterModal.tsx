@@ -1,8 +1,9 @@
 // src/components/archive/shopping/ShoppingPriceFilterModal.tsx
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import { SearchIcon, CalendarIcon, UndoIcon } from '@/components/shared/utils/Icons';
 import LookbackUnitSelect, { type LookbackUnit } from '@/components/shared/shopping/LookbackUnitSelect';
+import { sanitizeIntegerString } from '@/utils/decimalUtils';
 
 export type { LookbackUnit };
 
@@ -29,6 +30,23 @@ export const ShoppingPriceFilterModal: React.FC<ShoppingPriceFilterModalProps> =
   onReset,
   hasActiveFilters,
 }) => {
+  const [lookbackInput, setLookbackInput] = useState<string>(String(filters.lookbackValue));
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setLookbackInput((prev) => {
+      if (prev === '' && filters.lookbackValue === 1) return prev;
+      return String(filters.lookbackValue);
+    });
+  }, [filters.lookbackValue, isOpen]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setLookbackInput(String(filters.lookbackValue));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleFieldChange = <K extends keyof ShoppingPriceFilterState>(
@@ -41,11 +59,16 @@ export const ShoppingPriceFilterModal: React.FC<ShoppingPriceFilterModalProps> =
     });
   };
 
+  const handleResetClick = () => {
+    setLookbackInput('1');
+    onReset();
+  };
+
   const modalFooter = (
     <div className="flex items-center justify-between gap-3 w-full">
       <button
         type="button"
-        onClick={onReset}
+        onClick={handleResetClick}
         disabled={!hasActiveFilters}
         className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
           hasActiveFilters
@@ -108,16 +131,26 @@ export const ShoppingPriceFilterModal: React.FC<ShoppingPriceFilterModalProps> =
           <div className="flex items-center gap-2 pt-1">
             <span className="text-slate-600 font-medium shrink-0">Considera gli ultimi</span>
             <input
-              type="number"
-              min={1}
-              max={999}
-              value={filters.lookbackValue}
-              onChange={(e) =>
-                handleFieldChange(
-                  'lookbackValue',
-                  Math.max(1, parseInt(e.target.value, 10) || 1)
-                )
-              }
+              type="text"
+              inputMode="numeric"
+              aria-label="Numero unità periodo di calcolo"
+              value={lookbackInput}
+              onChange={(e) => {
+                const digits = sanitizeIntegerString(e.target.value);
+                if (digits === '') {
+                  setLookbackInput('');
+                  handleFieldChange('lookbackValue', 1);
+                  return;
+                }
+                const clamped = Math.max(1, Math.min(999, parseInt(digits, 10) || 1));
+                setLookbackInput(String(clamped));
+                handleFieldChange('lookbackValue', clamped);
+              }}
+              onBlur={() => {
+                if (lookbackInput === '') {
+                  setLookbackInput(String(Math.max(1, Math.min(999, filters.lookbackValue || 1))));
+                }
+              }}
               className="w-16 px-2.5 py-1.5 text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg text-center focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
             <LookbackUnitSelect

@@ -1,5 +1,6 @@
 // src/mobile/hooks/useMobileDaySelection.ts
 import { useEffect, useCallback, useMemo } from 'react';
+import { useConfirm } from '@/context/ConfirmContext';
 import { useMobileSelection } from '../context/MobileSelectionContext';
 import type { CalendarEvent, UITask } from '@/types';
 import type { RoutineItem } from '@/components/day/RoutineColumn';
@@ -21,6 +22,7 @@ export function useMobileDaySelection({
   deleteTask,
   deleteHabit,
 }: UseMobileDaySelectionProps) {
+  const { confirm } = useConfirm();
   const {
     state: selectionState,
     isSelectionActive,
@@ -45,24 +47,43 @@ export function useMobileDaySelection({
   }, [allEventIds, allTaskIds, allRoutineIds, isEventsSelection, isTasksSelection, isRoutinesSelection, updateAllIds]);
 
   // Utility batch delete: confirm → loop → clearSelection
-  // Nota: non usa useCallback perché è una factory che crea funzioni (non un hook)
-  const batchDelete = (
-    label: string,
-    deleteFn: (id: number) => void | Promise<unknown>
-  ) =>
-    async (ids?: (number | string)[]) => {
+  const executeBatchDelete = useCallback(
+    (
+      title: string,
+      label: string,
+      deleteFn: (id: number) => void | Promise<unknown>,
+      ids?: (number | string)[]
+    ) => {
       const targetIds = ids && ids.length > 0 ? ids.map(Number) : (selectionState.selectedIds as number[]);
       if (targetIds.length === 0) return;
-      if (!window.confirm(`Vuoi eliminare ${targetIds.length} ${label}?`)) return;
-      for (const id of targetIds) {
-        await deleteFn(id);
-      }
-      clearSelection();
-    };
+      confirm({
+        title,
+        message: `Vuoi eliminare ${targetIds.length} ${label}?`,
+        confirmText: 'Elimina',
+        isDestructive: true,
+        onConfirm: async () => {
+          for (const id of targetIds) {
+            await deleteFn(id);
+          }
+          clearSelection();
+        },
+      });
+    },
+    [confirm, selectionState.selectedIds, clearSelection]
+  );
 
-  const handleDeleteSelectedEvents = useCallback(batchDelete('eventi selezionati', deleteEvent), [deleteEvent, selectionState.selectedIds, clearSelection]);
-  const handleDeleteSelectedTasks = useCallback(batchDelete('task selezionate', deleteTask), [deleteTask, selectionState.selectedIds, clearSelection]);
-  const handleDeleteSelectedRoutines = useCallback(batchDelete('routine selezionate', deleteHabit), [deleteHabit, selectionState.selectedIds, clearSelection]);
+  const handleDeleteSelectedEvents = useCallback(
+    (ids?: (number | string)[]) => executeBatchDelete('Elimina Eventi', 'eventi selezionati', deleteEvent, ids),
+    [executeBatchDelete, deleteEvent]
+  );
+  const handleDeleteSelectedTasks = useCallback(
+    (ids?: (number | string)[]) => executeBatchDelete('Elimina Task', 'task selezionate', deleteTask, ids),
+    [executeBatchDelete, deleteTask]
+  );
+  const handleDeleteSelectedRoutines = useCallback(
+    (ids?: (number | string)[]) => executeBatchDelete('Elimina Routine', 'routine selezionate', deleteHabit, ids),
+    [executeBatchDelete, deleteHabit]
+  );
 
 
   const handleToggleSelectEvent = useCallback(

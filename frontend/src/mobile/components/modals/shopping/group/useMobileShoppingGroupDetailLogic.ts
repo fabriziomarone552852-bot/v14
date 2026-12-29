@@ -1,6 +1,7 @@
 // src/mobile/components/modals/shopping/group/useMobileShoppingGroupDetailLogic.ts
 import { useState, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useConfirm } from '@/context/ConfirmContext';
 import type { ShoppingGroupSummary, ShoppingGroupMember } from '@/types/shopping';
 import { fetchGroupMembers, updateGroupMemberRole, removeGroupMember, shoppingQueryKeys } from '@/api/shoppingApi';
 import { extractErrorMessage } from '@/utils/errorUtils';
@@ -19,6 +20,7 @@ export function useMobileShoppingGroupDetailLogic({
   onClose,
 }: UseMobileShoppingGroupDetailLogicProps) {
   const queryClient = useQueryClient();
+  const { confirm } = useConfirm();
   const [memberError, setMemberError] = useState<string | null>(null);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [filterListStatus, setFilterListStatus] = useState<'all' | 'open' | 'completed'>('all');
@@ -57,26 +59,34 @@ export function useMobileShoppingGroupDetailLogic({
   );
 
   const handleRemoveMember = useCallback(
-    async (userId: number) => {
+    (userId: number) => {
       if (!group) return;
-      if (!window.confirm('Sei sicuro di voler rimuovere questo collaboratore dal gruppo?')) return;
-      setMemberError(null);
-      queryClient.setQueriesData<ShoppingGroupMember[]>(
-        { queryKey: shoppingQueryKeys.groupMembers(group.id) },
-        (old) => (old || []).filter((m) => m.userId !== userId)
-      );
-      try {
-        await removeGroupMember(group.id, userId);
-      } catch (err: unknown) {
-        setMemberError(extractErrorMessage(err, 'Errore nella rimozione del membro.'));
-      } finally {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.groupMembers(group.id) }),
-          queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.groups() }),
-        ]);
-      }
+      const targetGroupId = group.id;
+      confirm({
+        title: 'Rimuovi Collaboratore',
+        message: 'Sei sicuro di voler rimuovere questo collaboratore dal gruppo?',
+        confirmText: 'Rimuovi',
+        isDestructive: true,
+        onConfirm: async () => {
+          setMemberError(null);
+          queryClient.setQueriesData<ShoppingGroupMember[]>(
+            { queryKey: shoppingQueryKeys.groupMembers(targetGroupId) },
+            (old) => (old || []).filter((m) => m.userId !== userId)
+          );
+          try {
+            await removeGroupMember(targetGroupId, userId);
+          } catch (err: unknown) {
+            setMemberError(extractErrorMessage(err, 'Errore nella rimozione del membro.'));
+          } finally {
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.groupMembers(targetGroupId) }),
+              queryClient.invalidateQueries({ queryKey: shoppingQueryKeys.groups() }),
+            ]);
+          }
+        },
+      });
     },
-    [group, queryClient]
+    [group, queryClient, confirm]
   );
 
   const handleDeleteConfirm = useCallback(() => {
