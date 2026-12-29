@@ -8,7 +8,7 @@
 >   - Nel tag pubblicato **`v15.9.20`** (commit `cbe3a291`), [`featureFlags.ts`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/frontend/src/config/featureFlags.ts) aveva **`ENABLE_BOOKS_TRACKER = false`**.
 >   - **Produzione `family-smart`** (`SQL_ASCII`): `book_catalog = 0`, `user_book_tracking = 0`, `book_user_logs = 0`, `book_reading_sessions = 0`, `tracker_book_quotes = 0`, `media_list_items (book) = 0`, `tracker_review_tags (book) = 0`.
 >   - **Test `test-smart`** (`vita_test`, `SHOW server_encoding = SQL_ASCII`): tutte e 7 le tabelle/query Libri = **`0`**.
-> - **Flusso su `main` a blocchi piccoli** ([`AGENTS.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/AGENTS.md) §5.3): lavoro solo nella cartella principale su `main` (niente `git worktree`), diviso in **15 blocchi piccoli** (`1`, `2A`, `2B`, `3`, `4A`, `4B`, `4C`, `5`, `6`, `7A`, `7B`, `7C`, `8A`, `8B`, `9`). Dopo ogni blocco: test automatici verdi → report semplice → elenco file → messaggio commit suggerito → **STOP**.
+> - **Flusso su `main` a blocchi piccoli** ([`AGENTS.md`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/AGENTS.md) §5.3): lavoro solo nella cartella principale su `main` (niente `git worktree`), diviso in **16 blocchi piccoli** (`1`, `2A`, `2B`, `3`, `4A`, `4B`, `4C-1`, `4C-2`, `4D`, `5`, `6`, `7A`, `7B`, `7C`, `8A`, `8B`, `9`). Dopo ogni blocco: test automatici verdi → report semplice → elenco file → messaggio commit suggerito → **STOP**.
 > - **Sezione spenta fino al Blocco 9 + anteprima solo-sviluppo blindata**: `BOOKS_RELEASE_ENABLED = false` nei Blocchi `1..8B` + `import.meta.env.DEV && import.meta.env.VITE_DEV_PREVIEW_BOOKS === 'true'` eliminata staticamente a compile-time da tutte le build di pubblicazione (`vite build` / `vite build --mode mobile` / Docker) e presidiata da `checkSync.js` + test `vitest`.
 > - **Invarianti intoccabili**: `user_series_progress`, `user_series_progress_dirty`, gli 8 trigger Serie TV, `series_progress_mismatch_log`, `series_progress_check_runs` e i criteri di promozione `shadow → table` non vengono mai toccati. `SECRET_KEY` resta immutabile; `GOOGLE_BOOKS_API_KEY` e `BIG_BOOK_API_KEY` vivono solo in `.env` / `/opt/vita/.env` (`chmod 600`), mai in chat, log o Git.
 
@@ -231,8 +231,12 @@ erDiagram
   - `PUT /trackers/books/{work_id}/ownership`, `DELETE /trackers/books/{work_id}/ownership/{owned_format}`
   - `GET /trackers/books/sagas-summary`, `GET /trackers/books/sagas/{saga_id}`, `POST /trackers/books/sagas`, `POST /trackers/books/sagas/{saga_id}/works`, `PATCH /trackers/books/sagas/{saga_id}` (Admin), `DELETE /trackers/books/sagas/{saga_id}/works/{work_id}` (Admin), `GET /trackers/books/sagas/{saga_id}/delete-preview` (Admin), `DELETE /trackers/books/sagas/{saga_id}` (Admin)
   - `GET /trackers/books/quotes` (paginato a cursore `0 OFFSET`, sostituisce la vecchia rotta provvisoria), `GET /trackers/books/quotes/daily` (risposta leggera `O(1)` Citazione del giorno), `POST /trackers/books/{work_id}/quotes`, `PATCH /trackers/books/quotes/{quote_id}`, `DELETE /trackers/books/quotes/{quote_id}`
-- **Rotte pianificate nei blocchi successivi (le vecchie versioni di scrittura sono RIMOSSE nel Blocco 4A così nulla scrive più su `book_catalog`)**:
-  - **Blocco 4C-2**: `GET /trackers/books/{work_id}/friends-reviews`, commenti e notifiche recensioni libri, liste personali (`book_work_id`), tag recensioni e pulizia vecchi file legacy
+- **Rotte sostituite / pianificate**:
+  - **Blocco 4C-2**: commenti e notifiche recensioni libri su `BookWork`, liste personali (`book_work_id`), estensione `tag_reviews_service.py` e pulizia vecchi file legacy. *(La rotta provvisoria `GET /trackers/books/{work_id}/friends-reviews` — mai pubblicata — viene rimossa e sostituita nel **Blocco 4D** dalle rotte unificate sotto `/trackers/friends/...`.)*
+  - **Blocco 4D (Sezione Amici Unificata — Film, Serie TV, Puntate e Libri)**:
+    - `GET /trackers/friends/{media_type}/{target_id}` (`def`, `media_type ∈ {movie, series, episode, book}`, `limit: 1..200`) — **Livello 1**: elenco riassuntivo 1 riga/amico + media riquadro `"AMICI"` calcolata come **media delle medie dei singoli amici** (ogni amico pesa 1 volta). Aggregazioni interamente in SQL, numero di query costante `O(1)`.
+    - `GET /trackers/friends/{media_type}/{target_id}/{friend_id}` (`def`, `cursor`, `limit: 1..50`, `focus_log_id` opzionale) — **Livello 2**: dettaglio on-demand di tutte le visioni/letture di quell'amico dal più recente, paginato a cursore keyset opaco cifrato (`0 OFFSET`, `cursor_reset: true` su cursore alterato/scaduto).
+    - **Rotte legacy Film, Serie TV e Puntate (`GET /trackers/movies/{tmdb_id}/friends-reviews`, `GET /trackers/series/{tmdb_id}/friends-reviews`, `GET /trackers/episodes/{episode_id}/friends-reviews`)**: lasciate **100% identiche** nel formato finché restano attivi APK `< v15.10.0`; deprecazione pianificata dopo la migrazione completa degli utenti a `v15.10.0+` (insieme alla pulizia `TRACKERS-065`).
   - **Blocco 5**: `GET /trackers/books/stats`, `GET /trackers/books/full-stats` (rimaste in sola lettura fino al Blocco 5; come per Film e Serie TV, le statistiche contano solo i libri presenti in `user_book_tracking`), `GET /trackers/books/reading-calendar`, obiettivi lettura
 - **Admin**: `GET /admin/books/purge-source-content/preview` + `POST /admin/books/purge-source-content` (`require_superuser`, `confirm=true`, mai `manual`/copertine utente), `merge`/`split`/`revert`, `italy-release-date`.
 - `private_notes` **mai** inviata ad amici (nemmeno con recensione `public`) né agli Admin (test canarino su tutti gli endpoint); `reversal_snapshot` solo ID/valori minimi, mai testi personali e mai esposto dalle API; `performed_by_user_id` nullable con `ON DELETE SET NULL`.
@@ -254,9 +258,118 @@ erDiagram
 | `frontend/src/types/books.ts`, `hooks/queries/useBookQueries.ts`, `hooks/mutations/useBookMutations.ts`, `views/BookPage.tsx`, `components/trackers/books/*`, `mobile/**/books/*`, `mobile/views/MobileBookView.tsx` | Frontend Libri (spento dietro `BOOKS_RELEASE_ENABLED = false`) | **Blocchi 6, 7A, 7B, 7C, 8A, 8B** |
 | `frontend/src/components/trackers/shared/detail/TrackerList*`, `useMediaListAndPlatformMutations.ts`, `trackerListUtils.ts`, `notificationUtils.ts` | Condivisi liste/notifiche con campi opzionali `book_id` | **Blocchi 6 e 9** (estensione a `book_work_id` mantenendo TV/Film intatti) |
 
+### 3.4 Blocco 4D — Sezione Amici Unificata (Film, Serie TV, Puntate e Libri)
+
+#### A. Verifica dello Stato Attuale sui 4 Domini (Passo 1 — Nessun Cambio Schema)
+| Media | Tabelle e colonne reali | Più voti / più visioni possibili oggi? | Cosa vedono oggi gli amici | Schermate Web & Mobile che usano le rotte attuali | Cosa è possibile oggi / cosa manca senza toccare lo schema |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Film** (`movie`) | `user_movie_tracking` (`status`, `added_at`, `updated_at`) + `movie_user_logs` (`rating` 1..10, `notes`, `review_visibility`, `watched_at`, `created_at`, `updated_at`, `viewing_platform_id`) + `tracker_review_tags.movie_log_id` + `interactions (MOVIE_REVIEW_COMMENT)`. | **Sì (N righe)**: nessun `UNIQUE` su `(user_id, movie_tmdb_id)`. Ogni visione/ri-visione è una riga. | Backend ritorna `UserMovieTracking LEFT JOIN UserMovieLog`, ma il frontend (`ratingUtils.ts:263`) scarta chi ha `rating == null` e `notes` vuote → chi ha solo segnato "Visto" sparisce da *Recensioni Amici*. Inoltre il riquadro `AMICI` media tutti i singoli log (chi vota 10 volte pesa 10×). | Web: `MovieReviewTab.tsx` (`useMovieReviewTabLogic.ts`); Mobile: `MobileMovieReviewTab.tsx`, `MobileTrackerFriendsDrawer.tsx` (`GET /trackers/movies/{tmdb_id}/friends-reviews`). | **Tutto completo oggi**: N visioni, N voti, piattaforma, tag, commenti, data in `Europe/Rome`. |
+| **Serie TV** (`series`) | `user_series_tracking` (`status`, `is_rewatching`, `added_at`, `updated_at`) + `tv_user_series_logs` (`rating` 1..10, `notes`, `review_visibility`, `watched_at`, `created_at`, `updated_at`) + `tracker_review_tags.series_log_id` + `interactions (SERIES_REVIEW_COMMENT)`. Visioni complete derivate da `tmdb_episodes` (`season_number > 0`) + `tv_user_episode_logs`. | **Sì (N righe)** per voti/recensioni in `tv_user_series_logs` (nessun `UNIQUE`). Visioni complete calcolate dagli episodi (`MIN(watch_count)` su tutti gli episodi regolari disponibili; `0` se in corso o incompleta). | Backend ritorna `UserSeriesTracking LEFT JOIN UserSeriesLog`, frontend scarta chi non ha voto/testo; `AMICI` faceva già media delle medie ma arrotondata a mezzo punto senza decimale preciso (`"4,2"`). | Web: `SeriesReviewTab.tsx` (`useSeriesReviewTabLogic.ts`); Mobile: `MobileSeriesReviewTab.tsx`, `MobileTrackerFriendsDrawer.tsx` (`GET /trackers/series/{tmdb_id}/friends-reviews`). | **Possibile oggi**: N voti/recensioni serie (separati dalle puntate), visioni complete reali (`MIN` episodi regolari disponibili) e stato `watching`/`completed`/`on_hold`/`dropped`/`plan_to_watch`. **Manca senza toccare lo schema**: `viewing_platform_id` su `tv_user_series_logs` (non previsto per la scheda serie) e un eventuale legame esplicito recensione ↔ numero ciclo di rewatch (in futuro basterebbe 1 colonna opzionale additiva). |
+| **Singole Puntate** (`episode`) | `tv_user_episode_logs` (`rating` 1..10, `notes`, `review_visibility`, `watched_at` nullable per "Visto nel passato", `viewing_platform_id`) + `interactions (EPISODE_REVIEW_COMMENT)` + `user_series_tracking` (libreria serie padre). | **Sì (N righe)**: nessun `UNIQUE` su `(user_id, episode_id)`. Ogni visione della puntata è una riga. | `get_friends_episode_logs` legge `tv_user_episode_logs` (senza filtrare se la serie è stata rimossa dalla libreria); `AMICI` faceva media delle medie ma senza decimale preciso (`"4,2"`). | Web: `EpisodeDetailView.tsx` (`useEpisodeDetailLogic.ts`); Mobile: `MobileEpisodeDetailView.tsx` (`GET /trackers/episodes/{episode_id}/friends-reviews`). | **Possibile oggi**: N visioni, N voti, recensioni, commenti, piattaforma, data `watched_at` (o `null` se "Visto nel passato"). **Manca senza toccare lo schema**: colonne `created_at`/`updated_at` su `tv_user_episode_logs` (l'ordine usa `watched_at DESC, id DESC`) e supporto `tracker_review_tags` (oggi assente sugli episodi). |
+| **Libri** (`book`) | `user_book_tracking` (`work_id`, `status`, `preferred_format`, `added_at`, `updated_at`) + `book_user_logs` (`cycle_number`, `rating` 1..10, `notes`, `private_notes`, `review_visibility`, `reading_format`, `finished_rome_date`, `finished_year`, `finished_date_precision`, `finished_at`, `updated_at`) + `tracker_review_tags.book_log_id` + `interactions (BOOK_REVIEW_COMMENT)`. | **Sì (N righe)**: ogni lettura/rilettura completata è 1 riga in `book_user_logs`; i tentativi abbandonati vivono in `book_abandoned_attempts` e **non contano mai** come letture. | Nel Blocco 4C-2 la rotta provvisoria `/trackers/books/{work_id}/friends-reviews` (mai pubblicata) mostrava solo il voto/recensione più recente per amico. Rimossa e sostituita nel 4D. | Web/Mobile Libri spenti dietro `BOOKS_RELEASE_ENABLED = false` (collegamento ai nuovi endpoint 4D nei Blocchi 6, 7B e 8A). | **Tutto completo oggi**: N letture/riletture, esclusione abbandoni, formato, edizioni diverse e redirect automatico su Opere unite, blindatura totale `private_notes`. |
+
+- **Spiegazione del badge `"1"` accanto a `"Recensioni & Citazioni"`** (osservato negli screenshot *Avengers* e *Ti presento i Fotter*): in `useMovieDetailModalLogic.tsx:355-357`, `reviewsCount` è calcolato come `logs.length` (tutti i record in `movie_user_logs`), che include anche il log creato automaticamente quando si segna un film come **"Visto"** senza voto né recensione testuale. Per questo compare `1` anche con `0` voti, `0` testi e `0` citazioni. Nei Blocchi 7B/8A il badge andrà allineato contando solo le recensioni con voto/testo + citazioni (oppure etichettato chiaramente).
+- **Cambiamento nel riquadro `"AMICI"`**: per **Film** passa da media piatta di tutti i log (dove chi votava 10 volte pesava 10×) a **media delle medie dei singoli amici** (ogni amico pesa 1 volta); per **Serie TV** e **Puntate** conserva il peso uguale per amico e aggiunge il numero preciso a 1 decimale (es. `"4,2"`) accanto alle stelle a mezzo punto; per **Libri** considera la media di tutti i voti di tutte le letture dell'amico invece del solo ultimo voto.
+
+#### B. Regole del Backend Unificato (`friends_section_*`)
+- **Unico formato di risposta e unica logica condivisa** per `movie`, `series`, `episode`, `book` (`friends_section_schemas.py`, `friends_section_queries.py`, `friends_section_service.py`, `friends_section_router.py`).
+- **Livello 1 (`GET /trackers/friends/{media_type}/{target_id}`)**: 1 riga per amico accettato (`Friendship.status == 'accepted'`, utente attivo `deleted_at IS NULL`) che ha il titolo in libreria (`UserMovieTracking` / `UserSeriesTracking` / `UserBookTracking`; per `episode`: `UserEpisodeLog` unito a `UserSeriesTracking` della serie padre così chi rimuove la serie sparisce coerentemente). Include anche amici che hanno visto/letto senza votare né recensire (`average_rating = null`, `display_stars = null` → `"Nessun voto"`, mai `0`). Aggregazioni `AVG`/`COUNT`/`MAX` in SQL (`O(1)` query costanti con 1 o 25 amici).
+- **Livello 2 (`GET /trackers/friends/{media_type}/{target_id}/{friend_id}`)**: caricato on-demand al tocco sull'amico, paginato a cursore keyset opaco cifrato (`HKDF-SHA256` + Fernet, `0 OFFSET`, `cursor_reset: true` su cursore alterato/scaduto). Query costanti `O(1)` (1 pagina log + 1 batch tag + 1 batch commenti solo sui log non privati) con 1 o 50 visioni. Supporta `focus_log_id` opzionale per l'apertura diretta dalla notifica verso l'amico e la recensione esatta.
+- **Privacy rigorosa su `review_visibility == 'private'`**:
+  - Livello 1: il voto entra nella media e `ratings_count`, la visione/lettura entra in `activity_count`, ma **`last_visible_activity_date` ignora totalmente i log privati** (`NULL` se l'amico ha solo recensioni private).
+  - Livello 2: la riga privata compare con `is_private: true`, `display_note: "Recensione privata"`, `notes: null`, `activity_date: null`, `activity_year: null`, `activity_date_precision: null`, `platform_name: null`, `format: null`, `tags: []`, `comments: []`, `comments_count: 0`, mantenendo visibile solo l'eventuale `rating` (`stars`/`rounded_half_stars`).
+  - `private_notes` (Libri) è assente dagli schemi: mai esposta a nessuno oltre al proprietario.
+  - Non-amici e SuperUser non amici ricevono lista vuota al Livello 1 e `403 Forbidden` al Livello 2.
+
+#### C. Bozza Grafica Condivisa Web & Mobile (Passo 3 — Da Realizzare nei Blocchi 7B e 8A)
+Un **unico componente condiviso** (`UnifiedFriendsSection` in `frontend/src/components/trackers/shared/friends/`) usato da Film, Serie TV, Singole Puntate e Libri sia su Desktop sia su Mobile, senza introdurre nuovi stili o nuovi token visivi:
+
+- **Componenti esistenti da riusare integralmente**: `StarRating` (stelle a mezzo punto), `UserAvatar` (avatar con bordo colore stato), `EmptyState`, `QueryLoadIssueBanner` + `useQueryLoadGuard` (overlay `0px` shift con `"Riprova"` anche in `paused` offline), `FriendsReviewsListView` (evolutivo), `ReviewCommentsThread` / `ReviewTagChips`, `MobileFullscreenModalShell` / `useFadeScrollbar` (`.fade-scrollbar`), pulsante indietro con freccia circolare grigia già presente negli screenshot.
+- **Cache client (Blocco 6)**: escludere la chiave `['trackers', 'friends-section', ...]` da `indexedDbPersister.ts` (`shouldPersistQuery`, esattamente come `'friends-reviews'`), `enabled: isOpen` sul Livello 2 (zero chiamate finché non si tocca un amico) e `AbortSignal` (`signal`) collegato.
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│  WEB DESKTOP (stessa area destra degli screenshot del modale)        │
+├──────────────────────────────────────────────────────────────────────┤
+│  [1] Scheda Panoramica / Tab "Recensioni & Citazioni"                │
+│  ┌────────────────────────────────────────────────────────────────┐  │
+│  │    TMDB/FONTE        │        AMICI         │   IL TUO VOTO    │  │
+│  │   ★★★½☆  3,5         │   ★★★★☆  4,2  (3)    │    ★★★★½  4,5    │  │
+│  └────────────────────────────────────────────────────────────────┘  │
+│  (Click su riquadro AMICI -> apre Livello 1 nella stessa colonna)    │
+│                                                                      │
+│  [2] LIVELLO 1 — Elenco Amici (1 riga per amico)                     │
+│  ←  Recensioni Amici  [3]                                            │
+│  ──────────────────────────────────────────────────────────────────  │
+│  ┌────────────────────────────────────────────────────────────────┐  │
+│  │ (Avatar)  Mario Rossi                  ★★★★☆  4,2  (6 voti)   │  │
+│  │           Visto 10 volte · Ultima attività: 18/12/2026     ›  │  │
+│  ├────────────────────────────────────────────────────────────────┤  │
+│  │ (Avatar)  Lucia Bianchi                Nessun voto            │  │
+│  │           Visto 1 volta · 02/11/2026                       ›  │  │
+│  ├────────────────────────────────────────────────────────────────┤  │
+│  │ (Avatar)  Paolo Verdi                  ★★★½☆  3,5  (1 voto)   │  │
+│  │           Letto 1 volta                                    ›  │  │
+│  │           (solo recensione privata -> nessuna data mostrata)  │  │
+│  └────────────────────────────────────────────────────────────────┘  │
+│                                                                      │
+│  [3] LIVELLO 2 — Dettaglio di un Amico (caricato al tocco, cursore)  │
+│  ←  (Avatar) Mario Rossi · Visto 10 volte · ★★★★☆ 4,2                │
+│  ──────────────────────────────────────────────────────────────────  │
+│  ┌────────────────────────────────────────────────────────────────┐  │
+│  │ ★★★★½  4,5   ·  18/12/2026  ·  [Disney+]                      │  │
+│  │ "Rivisto in 4K, ritmo perfetto dall'inizio alla fine..."      │  │
+│  │ [Espandi testo]  #azione #cult   💬 2 commenti                │  │
+│  ├────────────────────────────────────────────────────────────────┤  │
+│  │ ★★★★☆  4,0   ·  🔒 Recensione privata                         │  │
+│  │ (nessuna data, nessun testo, nessun tag, nessun commento)     │  │
+│  ├────────────────────────────────────────────────────────────────┤  │
+│  │ Nessun voto  ·  10/05/2024  ·  [Cinema]                       │  │
+│  │ (visione registrata senza voto né testo)                      │  │
+│  └────────────────────────────────────────────────────────────────┘  │
+│                 [ Carica visioni precedenti ] (cursore)              │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+```text
+┌─────────────────────────────────────┐
+│  MOBILE ANDROID (stesso percorso)   │
+├─────────────────────────────────────┤
+│  Header fisso in alto (safe-area):  │
+│  ←  Recensioni Amici [3]            │
+│  (Tasto Back Android / swipe back   │
+│   gestiti dal BackHandler esistente:│
+│   Livello 2 -> Livello 1 -> Scheda) │
+├─────────────────────────────────────┤
+│  Lista scorrevole (.fade-scrollbar) │
+│  Card full-width compatte:          │
+│  • Riga 1: Avatar + Nome + ›        │
+│  • Riga 2: Stato / "Visto 10 volte" │
+│  • Riga 3: ★★★★☆ 4,2 (6) o          │
+│            "Nessun voto" + data     │
+├─────────────────────────────────────┤
+│  Tap su amico -> Livello 2          │
+│  Header fisso: ← Avatar + Nome      │
+│  + pill riepilogo (media + volte)   │
+│  Timeline verticale visioni/letture │
+│  + "Carica altre" a cursore         │
+│  + Apertura diretta da notifica     │
+│    su (friend_id, focus_log_id)     │
+└─────────────────────────────────────┘
+```
+
+- **Stati gestiti in modo uniforme (Web & Mobile)**:
+  - **Caricamento**: cerchio discreto in sovraimpressione (`0px` layout shift, nessun falso `"0"` o `"--"` prima della risposta).
+  - **Errore / offline (`paused`)**: `QueryLoadIssueBanner` con pulsante `"Riprova"` esplicito.
+  - **Nessun amico**: `EmptyState` (*"Nessun amico ha ancora tracciato questo film/serie/puntata/libro."*).
+  - **Visto/letto senza voto**: riga visibile con `"Nessun voto"` (mai `0` stelle), conteggio (`"Visto 1 volta"` / `"Letto 1 volta"` / `"In corso"`) e data visibile se presente.
+  - **Recensione privata**: nel Livello 1 contribuisce a media/conteggio senza esporre data; nel Livello 2 card neutra con badge lucchetto `"Recensione privata"` e solo l'eventuale voto.
+  - **Testo lungo**: anteprima troncata a 4 righe (`line-clamp-4`) con toggle locale `"Mostra tutto"` / `"Mostra meno"` a `0ms`.
+  - **Stelle e numero preciso**: `StarRating` usa `rounded_half_stars` per disegnare le stelle a mezzo punto, affiancato dal numero preciso formattato in italiano con 1 decimale (`display_stars`, es. `"4,2"`).
+
 ---
 
-## 4. Piano Esecutivo in 15 Blocchi Piccoli (Con Test, Report, Commit & STOP)
+## 4. Piano Esecutivo in 16 Blocchi Piccoli (Con Test, Report, Commit & STOP)
 
 | Blocco | Contenuto Sintetico | Test Obbligatori Prima dello STOP & Commit Utente |
 | :---: | :--- | :--- |
@@ -267,7 +380,8 @@ erDiagram
 | **4A** | Rimozione `GET /trackers/books` legacy, `GET /summary` (`4` query `O(1)`), `GET /{work_id}` dettaglio on-demand, `GET /{work_id}/google-overview` separato, `GET /{work_id}/sessions` a cursore keyset (`0 OFFSET`) e ordine rotte statiche prima di `/{work_id}`. | • Anti-N+1 (`N=3` vs `N=25` → 4 query su `/summary`); test ordine rotte (nessun `422`); cursore sessioni + `cursor_reset: true`; endpoint `google-overview` separato con `Cache-Control` fedele. |
 | **4B** | Progressi 3 formati (valore originale + `%`), cambio edizione a tratti, **`"Riprendi"` vs `"Ricomincia da capo"` (`book_abandoned_attempts` + `current_cycle_number`)**, `"L'ho letto"` con `Data di inizio (facoltativa)` e validazione `inizio <= fine`. | • `150/300 → 210/420 → 360`, doppio cambio, `Carta → Audiolibro → Carta`, eBook `%` senza pagine;<br>• **`100` pag → abbandono → ricomincio → `300` pag finite = `400` pag e `1` libro** (anche senza sessioni e con 2 abbandoni); `"Riprendi"` continua dalla stessa pagina; `inizio > fine` → `422`. |
 | **4C-1** | Possesso *"Ce l'ho"* multi-formato (`user_media_ownerships`), Saghe N:M (`1.5`, multi-saga, prossimo volume/abbandonati/mancanti, `sagas-summary` `6` query `O(1)`; aggiunta tutti, modifica/scollega/elimina solo Admin) e Citazioni Libri a cursore (`0 OFFSET`) + `/quotes/daily` leggero. | • Più formati insieme, copie, ultimo formato tolto, doppio tocco PG17;<br>• Volumi `1, 1.5, 2, 4` = manca `3`, posizioni uguali/assenti, libro in 2 saghe, abbandonato, totale noto/ignoto, 2 utenti stessa saga, `403` non-Admin, query costanti `3` vs `25` saghe;<br>• Citazioni UTF-8/non-latini `SQL_ASCII`, cursore, `/quotes/daily`, merge/revert Admin. |
-| **4C-2** | Recensioni amici (`friends-reviews` con `private` = voto visibile, blindatura `private_notes`), commenti e notifiche recensioni libri su `BookWork`, liste personali (`book_work_id`), estensione `tag_reviews_service.py` e pulizia vecchi file legacy. | • **Test canarino `private_notes`** su tutti gli endpoint (amici anche su `public` + Admin = `0` leak); privacy recensione `private`; commenti, notifiche, liste e tag Libri; pulizia vecchi file senza rompere Film/Serie TV. |
+| **4C-2** | Commenti e notifiche recensioni libri su `BookWork`, liste personali (`book_work_id`), estensione `tag_reviews_service.py` e pulizia vecchi file legacy. | • **Test canarino `private_notes`** su tutti gli endpoint (amici anche su `public` + Admin = `0` leak); privacy recensione `private`; commenti, notifiche, liste e tag Libri; pulizia vecchi file senza rompere Film/Serie TV. |
+| **4D** | **Sezione Amici Unificata** (Film, Serie TV, Puntate, Libri — solo backend + bozza grafica nel piano): Livello 1 (`GET /trackers/friends/{media_type}/{target_id}` con aggregazioni SQL `O(1)` e media `AMICI` a peso uguale per amico) + Livello 2 on-demand a cursore keyset opaco (`GET /trackers/friends/{media_type}/{target_id}/{friend_id}`, `0 OFFSET`, supporto `focus_log_id`), rimozione rotta provvisoria `/trackers/books/{work_id}/friends-reviews`, rotte legacy Film/TV intatte. | • Film visto 10 volte / 6 voti, peso uguale `10 vs 1` nel riquadro `AMICI`, visto senza voto, solo private, miste, divenuta privata, amicizia terminata;<br>• Equivalenti per Serie TV, Puntate e Libri (riletture, abbandono escluso, edizioni diverse, Opere unite);<br>• 4 ruoli + test canarino testi privati in elenco, dettaglio, conteggi, notifiche e log; query costanti `1 vs 25` amici e `1 vs 50` visioni; rotte legacy Film/TV identiche. |
 | **5** | Statistiche SQL `O(1)` in `Europe/Rome` senza doppi conteggi, media giornaliera su giorni distinti coperti, inclusione `book_abandoned_attempts` nelle pagine (mai nei libri/riletture/recensioni), `/reading-calendar` mensile e obiettivi (*Libri/Pagine/Entrambi*). | • **5 test media giornaliera** (`300` pag `1..10` gen = `30/gg`, due libri sovrapposti, cavallo due anni con filtro, sessioni+residuo, senza data inizio) + **`100` abbandonato + `300` ricominciato = `400` pag e `1` libro** (anche senza sessioni e 2 abbandoni) + ora legale `Europe/Rome`. |
 | **6** | Frontend Core TypeScript strict (`0 any`): `types/books.ts`, `bookKeys.ts`, LRU 25 offline 7gg su `book-detail` (**esclusi** `google-overview` e `similar-live`), `AbortSignal`, `bookProgressQueue.ts` (`0ms` ottimistico + `0 GET`). | • `vitest` su `bookProgressQueue`, LRU IndexedDB, esclusione totale di `google-overview` e `similar-live` dalla cache offline, budget `≤ 3` GET all'avvio. |
 | **7A–7C** | Web Desktop in 3 passi: **7A** Libreria, Header obiettivi, Top Cards, Ricerca anti-doppioni e Inserimento manuale; **7B** Dettaglio (`< 300` righe/file, ordine copertine, link Apple/Google/OL, `google-overview` offline-safe, *"Altri libri simili"* effimero, *"Riprendi"* vs *"Ricomincia da capo"*, *"L'ho letto"* con data inizio, *"Ce l'ho"*, Saghe); **7C** Statistiche 5 tab + Calendario + Pannello Admin Libri (merge/split/revert, saghe, purge per fonte). | • Test `vitest` mirati per ogni sottopasso (`7A`, `7B`, `7C`) + `npm run build` (testabile dal PC su `test-smart` in `vite dev` con `VITE_DEV_PREVIEW_BOOKS=true`). |

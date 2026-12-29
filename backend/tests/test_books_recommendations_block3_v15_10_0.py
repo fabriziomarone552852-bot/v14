@@ -64,8 +64,14 @@ from backend.tests.sql_query_counter import count_sql_queries
 import_all_models()
 
 
-def _make_sqlite_db():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+def _make_sqlite_db(db_path: Any = None):
+    if db_path is not None:
+        engine = create_engine(
+            f"sqlite:///{db_path}",
+            connect_args={"check_same_thread": False, "timeout": 30},
+        )
+    else:
+        engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(bind=engine)
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     return engine, SessionLocal
@@ -266,8 +272,8 @@ def test_block3_saga_1_5_two_sagas_ordering_no_genre_and_empty_catalog():
     engine.dispose()
 
 
-def test_block3_bigbook_errors_quota_restart_utc_rollover_concurrency_canary_and_zero_auto_calls(caplog):
-    engine, SL = _make_sqlite_db()
+def test_block3_bigbook_errors_quota_restart_utc_rollover_concurrency_canary_and_zero_auto_calls(caplog, tmp_path):
+    engine, SL = _make_sqlite_db(tmp_path / "bigbook_block3.db")
     with SL() as db:
         u1 = User(id=1, username="u1", email="u1@ex.it", password_hash="h", is_superuser=False)
         db.add(u1)

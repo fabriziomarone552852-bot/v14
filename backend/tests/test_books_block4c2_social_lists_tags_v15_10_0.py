@@ -41,7 +41,10 @@ from backend.domains.notifications.models import Interaction
 from backend.domains.social.models import Friendship
 from backend.domains.trackers import media_lists_service, review_tag_service, service as tracker_service, tag_reviews_service
 from backend.domains.trackers.book_detail_service import get_book_work_detail_sync
-from backend.domains.trackers.book_friends_service import get_friends_book_reviews_sync
+from backend.domains.trackers.friends_section_service import (
+    get_friend_section_detail_sync,
+    get_friends_section_summary_sync,
+)
 from backend.domains.trackers.book_logs_write_service import complete_book_read_sync, update_book_log_sync
 from backend.domains.trackers.book_models import BookQuote, UserBookLog, UserBookReadingSession, UserBookTracking
 from backend.domains.trackers.book_ownership_service import upsert_book_ownership_sync
@@ -355,25 +358,37 @@ def test_block4c2_four_roles_three_visibilities_canary_and_removed_book(db_sessi
     assert own_det.logs[0].private_notes == canary_priv_notes
     assert own_det.logs[0].notes == canary_priv_rev
 
-    # Verifica Amico su public, friends_only, private
-    fr_pub = get_friends_book_reviews_sync(db_session, current_user_id=friend.id, work_id=w_pub.id)
-    assert len(fr_pub) == 1
-    assert fr_pub[0].rating == 9.0 and fr_pub[0].reads_count == 2 and fr_pub[0].format == "ebook"
-    assert fr_pub[0].notes == "Seconda lettura ancora migliore"
-    assert fr_pub[0].comments_count == 1 and len(fr_pub[0].tags) == 1
+    # Verifica Amico su public, friends_only, private (tramite nuova Sezione Amici Unificata 4D)
+    fr_pub_sum = get_friends_section_summary_sync(db_session, current_user_id=friend.id, media_type="book", target_id=w_pub.id)
+    assert fr_pub_sum.friends_count == 1
+    assert fr_pub_sum.friends[0].activity_count == 2 and fr_pub_sum.friends[0].ratings_count == 2
+    fr_pub_det = get_friend_section_detail_sync(db_session, current_user_id=friend.id, media_type="book", target_id=w_pub.id, friend_id=owner.id)
+    assert len(fr_pub_det.items) == 2
+    latest_pub = fr_pub_det.items[0]
+    assert latest_pub.rating == 9.0 and latest_pub.format == "ebook"
+    assert latest_pub.notes == "Seconda lettura ancora migliore"
+    assert latest_pub.comments_count == 1 and len(latest_pub.tags) == 1
 
-    fr_frd = get_friends_book_reviews_sync(db_session, current_user_id=friend.id, work_id=w_frd.id)
-    assert len(fr_frd) == 1 and fr_frd[0].notes == "Recensione amici ok" and len(fr_frd[0].tags) == 1
+    fr_frd_det = get_friend_section_detail_sync(db_session, current_user_id=friend.id, media_type="book", target_id=w_frd.id, friend_id=owner.id)
+    assert len(fr_frd_det.items) == 1 and fr_frd_det.items[0].notes == "Recensione amici ok" and len(fr_frd_det.items[0].tags) == 1
 
-    fr_prv = get_friends_book_reviews_sync(db_session, current_user_id=friend.id, work_id=w_prv.id)
-    assert len(fr_prv) == 1
-    assert fr_prv[0].status == "read" and fr_prv[0].rating == 8.5
-    assert fr_prv[0].notes is None and fr_prv[0].tags == [] and fr_prv[0].comments == [] and fr_prv[0].comments_count == 0
+    fr_prv_sum = get_friends_section_summary_sync(db_session, current_user_id=friend.id, media_type="book", target_id=w_prv.id)
+    assert fr_prv_sum.friends_count == 1 and fr_prv_sum.friends[0].status == "read" and fr_prv_sum.friends[0].average_rating == 8.5
+    assert fr_prv_sum.friends[0].last_visible_activity_date is None
+    fr_prv_det = get_friend_section_detail_sync(db_session, current_user_id=friend.id, media_type="book", target_id=w_prv.id, friend_id=owner.id)
+    assert len(fr_prv_det.items) == 1
+    prv_entry = fr_prv_det.items[0]
+    assert prv_entry.is_private is True and prv_entry.rating == 8.5
+    assert prv_entry.notes is None and prv_entry.display_note == "Recensione privata"
+    assert prv_entry.activity_date is None and prv_entry.tags == [] and prv_entry.comments == [] and prv_entry.comments_count == 0
 
-    # Verifica Non amico e SuperUser non amico -> lista vuota ovunque!
+    # Verifica Non amico e SuperUser non amico -> lista vuota al Livello 1 e 403 al Livello 2!
     for u_out in (stranger, admin_nf):
         for w in (w_pub, w_frd, w_prv):
-            assert get_friends_book_reviews_sync(db_session, current_user_id=u_out.id, work_id=w.id) == []
+            assert get_friends_section_summary_sync(db_session, current_user_id=u_out.id, media_type="book", target_id=w.id).friends == []
+            with pytest.raises(HTTPException) as exc_nf:
+                get_friend_section_detail_sync(db_session, current_user_id=u_out.id, media_type="book", target_id=w.id, friend_id=owner.id)
+            assert exc_nf.value.status_code == 403
 
     # Verifica Admin citazioni: testo altrui mascherato "***"
     adm_quotes = [q for q in list_admin_media_quotes_masked(db_session, viewer_user_id=admin_nf.id) if q["media_type"] == "book"]
@@ -382,9 +397,10 @@ def test_block4c2_four_roles_three_visibilities_canary_and_removed_book(db_sessi
     # TEST CANARINO GLOBALE su tutte le risposte altrui, notifiche, push simulati e log!
     dump_blob = json.dumps(
         {
-            "fr_pub": [x.model_dump(mode="json") for x in fr_pub],
-            "fr_frd": [x.model_dump(mode="json") for x in fr_frd],
-            "fr_prv": [x.model_dump(mode="json") for x in fr_prv],
+            "fr_pub": fr_pub_det.model_dump(mode="json"),
+            "fr_frd": fr_frd_det.model_dump(mode="json"),
+            "fr_prv_sum": fr_prv_sum.model_dump(mode="json"),
+            "fr_prv_det": fr_prv_det.model_dump(mode="json"),
             "friend_notifs": [n.model_dump(mode="json") for n in notif_service.list_interactions(db_session, friend)],
             "owner_notifs": [n.model_dump(mode="json") for n in notif_service.list_interactions(db_session, owner)],
             "stranger_notifs": [n.model_dump(mode="json") for n in notif_service.list_interactions(db_session, stranger)],
@@ -397,13 +413,13 @@ def test_block4c2_four_roles_three_visibilities_canary_and_removed_book(db_sessi
     for canary in (canary_priv_rev, canary_priv_notes, canary_quote):
         assert canary not in dump_blob, f"Canarino trapelato: {canary}"
 
-    # Libro rimosso dalla libreria dall'amico -> scompare subito da friends-reviews (come Film/Serie TV)
+    # Libro rimosso dalla libreria dall'amico -> scompare subito dalla sezione amici (come Film/Serie TV)
     remove_book_from_library_sync(db_session, user_id=owner.id, work_id=w_pub.id, confirm=True, purge_history=False)
-    assert get_friends_book_reviews_sync(db_session, current_user_id=friend.id, work_id=w_pub.id) == []
+    assert get_friends_section_summary_sync(db_session, current_user_id=friend.id, media_type="book", target_id=w_pub.id).friends == []
 
 
 def test_block4c2_friends_reviews_constant_query_count_1_vs_25(db_session: Session):
-    """Numero di query costante su `friends-reviews` tra 1 e 25 amici."""
+    """Numero di query costante sulla sezione amici unificata Libri tra 1 e 25 amici."""
     viewer = _mk_user(db_session, "viewer_q")
     w, ed = _mk_work(db_session, "Libro Query O1")
     now = datetime(2026, 10, 15, 12, 0, tzinfo=timezone.utc)
@@ -414,8 +430,8 @@ def test_block4c2_friends_reviews_constant_query_count_1_vs_25(db_session: Sessi
     db_session.commit()
     complete_book_read_sync(db_session, user_id=f1.id, work_id=w.id, payload=BookReadCompleteRequest(finished_rome_date=date(2026, 10, 1), rating=8.0, notes="Ok 0"), now_utc=now)
 
-    q1, res1 = _count_queries(db_session, lambda: get_friends_book_reviews_sync(db_session, current_user_id=viewer.id, work_id=w.id))
-    assert len(res1) == 1
+    q1, res1 = _count_queries(db_session, lambda: get_friends_section_summary_sync(db_session, current_user_id=viewer.id, media_type="book", target_id=w.id))
+    assert res1.friends_count == 1
 
     for i in range(1, 25):
         fi = _mk_user(db_session, f"fr_q_{i}")
@@ -424,8 +440,8 @@ def test_block4c2_friends_reviews_constant_query_count_1_vs_25(db_session: Sessi
         db_session.commit()
         complete_book_read_sync(db_session, user_id=fi.id, work_id=w.id, payload=BookReadCompleteRequest(finished_rome_date=date(2026, 10, 1), rating=7.5, notes=f"Ok {i}"), now_utc=now)
 
-    q25, res25 = _count_queries(db_session, lambda: get_friends_book_reviews_sync(db_session, current_user_id=viewer.id, work_id=w.id))
-    assert len(res25) == 25
+    q25, res25 = _count_queries(db_session, lambda: get_friends_section_summary_sync(db_session, current_user_id=viewer.id, media_type="book", target_id=w.id))
+    assert res25.friends_count == 25
     assert q1 == q25, f"Query non costanti: 1 amico={q1}, 25 amici={q25}"
 
 

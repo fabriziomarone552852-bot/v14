@@ -42,6 +42,7 @@ from backend.domains.planning.router import router as daily_entries_router
 from backend.domains.shopping.router import router as shopping_router
 from backend.domains.sync.router import router as sync_router
 from backend.domains.tasks.router import router as tasks_router
+from backend.domains.trackers.friends_section_router import router as friends_section_router
 from backend.domains.trackers.router import router as trackers_router
 from backend.domains.trackers.movie_router import router as movies_router
 from backend.domains.trackers.book_router import router as books_router
@@ -177,6 +178,7 @@ app.include_router(bingo_router)
 app.include_router(notifications_router)
 app.include_router(media_router)
 app.include_router(feedback_router)
+app.include_router(friends_section_router)
 app.include_router(trackers_router)
 app.include_router(movies_router)
 app.include_router(books_router)
