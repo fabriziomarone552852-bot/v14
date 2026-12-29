@@ -105,7 +105,7 @@ def test_search_complete_calls_only_pending_sources_and_reuses_background_cache(
     engine, SessionLocal = _make_sqlite_session()
 
     async def _run():
-        _ = book_providers._get_shared_http_client()
+        book_providers.startup_book_providers()
         with SessionLocal() as db:
             db.add(
                 BookWork(
@@ -186,7 +186,7 @@ def test_search_complete_google_non_cacheable_calls_only_google_and_never_repeat
     engine, SessionLocal = _make_sqlite_session()
 
     async def _run():
-        _ = book_providers._get_shared_http_client()
+        book_providers.startup_book_providers()
         with SessionLocal() as db, patch.object(httpx.AsyncClient, "get", new=_mock_get):
             first = await book_search_service.search_books_unified(
                 db,
@@ -249,7 +249,7 @@ def test_search_complete_endpoint_route_ordering_validation_and_cancellation():
         return _FakeResp(200, {"docs": []})
 
     async def _run_cancel():
-        _ = book_providers._get_shared_http_client()
+        book_providers.startup_book_providers()
         with SessionLocal() as db, patch.object(httpx.AsyncClient, "get", new=_slow_get):
             task = asyncio.create_task(
                 book_search_service.complete_pending_books_search(

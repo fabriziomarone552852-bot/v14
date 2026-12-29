@@ -17,6 +17,7 @@ from backend.domains.trackers.book_read_schemas import (
     BookOwnershipItem,
     BookSummaryItem,
 )
+from backend.domains.trackers.schemas import TrackerReviewTagItem
 
 BookOwnedFormatLiteral = Literal["paper", "ebook", "audiobook"]
 
@@ -102,6 +103,7 @@ class BookSagaNextVolumeInfo(BaseModel):
     position: Optional[str] = None
     user_status: Optional[str] = None
     status_label: str
+    display_label: Optional[str] = None
     is_reading: bool = False
     is_abandoned: bool = False
 
@@ -121,6 +123,8 @@ class BookSagaSummaryItem(BaseModel):
     # `None` se `total_planned_volumes` non è noto (mai dichiarare completa una saga senza totale previsto!)
     is_complete: Optional[bool] = None
     next_volume: Optional[BookSagaNextVolumeInfo] = None
+    # Valorizzato quando `next_volume` è abbandonato: indica il volume successivo leggibile (es. "Prossimo possibile: 2")
+    next_readable_volume: Optional[BookSagaNextVolumeInfo] = None
     abandoned_volumes: List[BookSagaNextVolumeInfo] = Field(default_factory=list)
     # Solo numeri interi certi (buchi nella numerazione o fino a `total_planned_volumes`), mai titoli inventati
     missing_volumes: List[int] = Field(default_factory=list)
@@ -207,3 +211,43 @@ class BookQuoteMutationResponse(BaseModel):
     deleted_quote_id: Optional[int] = None
     summary_item: Optional[BookSummaryItem] = None
     stats_delta: Optional[Dict[str, Any]] = None
+
+
+# ============================================================================
+# D) RECENSIONI DEGLI AMICI (BLOCCO 4C-2A)
+# ============================================================================
+
+class FriendBookReviewCommentItem(BaseModel):
+    """Commento sotto una recensione libro visibile agli amici."""
+
+    id: str
+    author_id: str
+    author_name: str
+    author_avatar: Optional[str] = None
+    text: str
+    created_at: str
+
+
+class FriendBookReviewItem(BaseModel):
+    """
+    Scheda recensione di un amico accettato su un'Opera.
+    `private_notes` è intenzionalmente ASSENTE dallo schema.
+    """
+
+    id: int
+    work_id: int
+    friend_id: int
+    friend_name: str
+    friend_avatar: Optional[str] = None
+    status: str
+    format: Optional[str] = None
+    reads_count: int = 0
+    rating: Optional[float] = None
+    notes: Optional[str] = None
+    review_visibility: str = "friends_only"
+    finished_rome_date: Optional[date] = None
+    finished_year: Optional[int] = None
+    updated_at: str = ""
+    comments: List[FriendBookReviewCommentItem] = Field(default_factory=list)
+    comments_count: int = 0
+    tags: List[TrackerReviewTagItem] = Field(default_factory=list)

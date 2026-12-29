@@ -225,7 +225,7 @@ def test_o1_queries_3_vs_25_and_max_2_external_calls_per_source():
             return _MockResp()
 
         async def _run_ext():
-            _ = book_providers._get_shared_http_client()
+            book_providers.startup_book_providers()
             with sl3() as d3, patch.object(httpx.AsyncClient, "get", new=_count_get):
                 await book_recs_service.get_work_recommendations_default(
                     d3, user_id=1, work_id=id3, limit=6, include_external=True, use_persistent_db=False

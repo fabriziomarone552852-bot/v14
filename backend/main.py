@@ -102,6 +102,12 @@ async def lifespan(app: FastAPI):
     os.makedirs(settings_obj.upload_dir, exist_ok=True)
     ensure_database_schema_compat()
     ensure_shopping_seed_data()
+    from backend.domains.trackers.book_providers import (
+        shutdown_book_providers,
+        startup_book_providers,
+    )
+
+    startup_book_providers()
     scheduler_task = asyncio.create_task(reminder_scheduler_loop())
     try:
         yield
@@ -111,8 +117,6 @@ async def lifespan(app: FastAPI):
             await scheduler_task
         except asyncio.CancelledError:
             pass
-        from backend.domains.trackers.book_providers import shutdown_book_providers
-
         await shutdown_book_providers()
 
 

@@ -53,6 +53,7 @@ def hydrate_interactions_batch(
     season_log_ids: Set[int] = set()
     movie_log_ids: Set[int] = set()
     book_log_ids: Set[int] = set()
+    book_viewer_ids: Set[int] = set()
     shopping_list_ids: Set[int] = set()
     shopping_viewer_ids: Set[int] = set()
     task_ids: Set[int] = set()
@@ -75,6 +76,9 @@ def hydrate_interactions_batch(
             movie_log_ids.add(ref_id)
         elif itype in _BOOK_TYPES:
             book_log_ids.add(ref_id)
+            eff_viewer = viewer_user_id if viewer_user_id is not None else int_obj.recipient_id
+            if eff_viewer is not None:
+                book_viewer_ids.add(eff_viewer)
         elif itype == "SHOPPING_GROUP_NEW_LIST":
             shopping_list_ids.add(ref_id)
             eff_viewer = viewer_user_id if viewer_user_id is not None else int_obj.recipient_id
@@ -94,6 +98,7 @@ def hydrate_interactions_batch(
         season_log_ids=season_log_ids,
         movie_log_ids=movie_log_ids,
         book_log_ids=book_log_ids,
+        book_viewer_ids=book_viewer_ids,
     )
     load_shopping_and_agenda_contexts(
         db,
@@ -139,11 +144,27 @@ def hydrate_interactions_batch(
                 if _can_view_review_context(owner_id, vis, eff_viewer):
                     int_dict["context_title"] = ctx_title
                     int_dict["movie_tmdb_id"] = tmdb_id
-            elif itype in _BOOK_TYPES and ref_id in ctx.books:
-                ctx_title, bid, owner_id, vis = ctx.books[ref_id]
-                if _can_view_review_context(owner_id, vis, eff_viewer):
-                    int_dict["context_title"] = ctx_title
-                    int_dict["book_id"] = bid
+            elif itype in _BOOK_TYPES:
+                if ref_id not in ctx.books:
+                    int_dict["context_unavailable_reason"] = (
+                        "Questa recensione o il libro non sono più disponibili."
+                    )
+                else:
+                    ctx_title, bid, owner_id, vis, cov_url, is_work = ctx.books[ref_id]
+                    can_view_book = owner_id == eff_viewer or (
+                        _can_view_review_context(owner_id, vis, eff_viewer)
+                        and (owner_id, eff_viewer) in ctx.accepted_friend_pairs
+                    )
+                    if can_view_book:
+                        int_dict["context_title"] = ctx_title
+                        int_dict["context_cover_url"] = cov_url
+                        int_dict["book_id"] = bid
+                        if is_work:
+                            int_dict["book_work_id"] = bid
+                    else:
+                        int_dict["context_unavailable_reason"] = (
+                            "Non hai più accesso a questa recensione."
+                        )
             elif itype == "SHOPPING_GROUP_NEW_LIST":
                 if ctx.shopping_single_viewer is not None and ref_id in ctx.shopping_single:
                     name, allowed = ctx.shopping_single[ref_id]

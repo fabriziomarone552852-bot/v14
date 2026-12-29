@@ -117,6 +117,7 @@ def build_sagas_summary_for_ids(
         work_items: List[BookSagaWorkItem] = []
         abandoned_vols: List[BookSagaNextVolumeInfo] = []
         next_vol: Optional[BookSagaNextVolumeInfo] = None
+        next_readable_vol: Optional[BookSagaNextVolumeInfo] = None
         present_ints: Set[int] = set()
         read_ints: Set[int] = set()
         read_cnt, reading_cnt, abandoned_cnt, owned_cnt = 0, 0, 0, 0
@@ -187,6 +188,7 @@ def build_sagas_summary_for_ids(
                         position=pos_str,
                         user_status=u_status,
                         status_label="Abbandonato",
+                        display_label=f"Abbandonato: {pos_str}" if pos_str else "Abbandonato",
                         is_reading=False,
                         is_abandoned=True,
                     )
@@ -194,14 +196,39 @@ def build_sagas_summary_for_ids(
 
             if next_vol is None and not is_read:
                 lbl = "In lettura" if is_reading else ("Abbandonato" if is_abandoned else ("Da leggere" if in_lib else "Non in libreria"))
+                if is_abandoned:
+                    disp = f"Abbandonato: {pos_str}" if pos_str else "Abbandonato"
+                elif is_reading:
+                    disp = f"In lettura: {pos_str}" if pos_str else "In lettura"
+                else:
+                    disp = f"Prossimo: {pos_str}" if pos_str else lbl
                 next_vol = BookSagaNextVolumeInfo(
                     work_id=work.id,
                     canonical_title=work.canonical_title,
                     position=pos_str,
                     user_status=u_status,
                     status_label=lbl,
+                    display_label=disp,
                     is_reading=is_reading,
                     is_abandoned=is_abandoned,
+                )
+            elif (
+                next_vol is not None
+                and next_vol.is_abandoned
+                and next_readable_vol is None
+                and not is_read
+                and not is_abandoned
+            ):
+                lbl = "In lettura" if is_reading else ("Da leggere" if in_lib else "Non in libreria")
+                next_readable_vol = BookSagaNextVolumeInfo(
+                    work_id=work.id,
+                    canonical_title=work.canonical_title,
+                    position=pos_str,
+                    user_status=u_status,
+                    status_label=lbl,
+                    display_label=f"Prossimo possibile: {pos_str}" if pos_str else "Prossimo possibile",
+                    is_reading=is_reading,
+                    is_abandoned=False,
                 )
 
         upper = max(max(present_ints, default=0), int(saga.total_planned_volumes or 0))
@@ -225,6 +252,7 @@ def build_sagas_summary_for_ids(
                 owned_count=owned_cnt,
                 is_complete=is_complete,
                 next_volume=next_vol,
+                next_readable_volume=next_readable_vol,
                 abandoned_volumes=abandoned_vols,
                 missing_volumes=missing_vols,
                 works=work_items,

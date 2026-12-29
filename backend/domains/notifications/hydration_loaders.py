@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, Optional, Set, Tuple
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, desc, or_, select
 from sqlalchemy.orm import Session
 
 from backend.domains.users.models import User
@@ -17,7 +17,9 @@ class HydrationContextMaps:
     episodes: Dict[int, Tuple[str, int, int, int, Optional[str]]] = field(default_factory=dict)
     seasons: Dict[int, Tuple[str, int, int, int, Optional[str]]] = field(default_factory=dict)
     movies: Dict[int, Tuple[str, int, int, Optional[str]]] = field(default_factory=dict)
-    books: Dict[int, Tuple[str, int, int, Optional[str]]] = field(default_factory=dict)
+    # log_id -> (title, canonical_work_or_book_id, owner_id, visibility, cover_url, is_work_id)
+    books: Dict[int, Tuple[str, int, int, Optional[str], Optional[str], bool]] = field(default_factory=dict)
+    accepted_friend_pairs: Set[Tuple[int, int]] = field(default_factory=set)
     shopping_single_viewer: Optional[int] = None
     shopping_single: Dict[int, Tuple[str, bool]] = field(default_factory=dict)
     shopping_multi: Dict[int, Tuple[str, int, Optional[int], Optional[int]]] = field(default_factory=dict)
@@ -44,6 +46,7 @@ def load_review_contexts(
     season_log_ids: Set[int],
     movie_log_ids: Set[int],
     book_log_ids: Set[int],
+    book_viewer_ids: Optional[Set[int]] = None,
 ) -> None:
     if series_log_ids:
         from backend.domains.trackers.models import TMDBSeries, UserSeriesLog
@@ -118,20 +121,106 @@ def load_review_contexts(
         ctx.movies = {lid: (t, tid, oid, vis) for lid, t, tid, oid, vis in rows}
 
     if book_log_ids:
+        from backend.domains.social.models import Friendship
+        from backend.domains.trackers.book_cover_utils import resolve_book_cover
         from backend.domains.trackers.book_models import BookCatalog, UserBookLog
+        from backend.domains.trackers.book_work_models import BookEdition, BookWork
 
         rows = db.execute(
             select(
                 UserBookLog.id,
-                BookCatalog.title,
-                BookCatalog.id,
+                UserBookLog.work_id,
+                UserBookLog.book_id,
                 UserBookLog.user_id,
                 UserBookLog.review_visibility,
+                BookCatalog.title,
+                BookCatalog.cover_url,
             )
-            .join(BookCatalog, BookCatalog.id == UserBookLog.book_id)
+            .outerjoin(BookCatalog, BookCatalog.id == UserBookLog.book_id)
             .where(UserBookLog.id.in_(book_log_ids))
         ).all()
-        ctx.books = {lid: (t, bid, oid, vis) for lid, t, bid, oid, vis in rows}
+
+        # Risolve in batch le Opere canoniche seguendo eventuali catene `merged_into_work_id`
+        raw_work_ids: Set[int] = {int(r[1]) for r in rows if r[1] is not None}
+        works_by_id: Dict[int, BookWork] = {}
+        frontier = set(raw_work_ids)
+        for _ in range(8):
+            missing = frontier - set(works_by_id.keys())
+            if not missing:
+                break
+            batch = db.execute(select(BookWork).where(BookWork.id.in_(missing))).scalars().all()
+            next_frontier: Set[int] = set()
+            for w in batch:
+                works_by_id[w.id] = w
+                if w.merged_into_work_id is not None:
+                    next_frontier.add(int(w.merged_into_work_id))
+            frontier = next_frontier
+
+        def _resolve_canonical(wid: int) -> Optional[BookWork]:
+            cur_id = wid
+            seen: Set[int] = set()
+            while cur_id in works_by_id and cur_id not in seen:
+                seen.add(cur_id)
+                w_obj = works_by_id[cur_id]
+                if w_obj.merged_into_work_id is None:
+                    return w_obj
+                cur_id = int(w_obj.merged_into_work_id)
+            return works_by_id.get(wid)
+
+        canonical_work_ids: Set[int] = set()
+        for r in rows:
+            if r[1] is not None:
+                cw = _resolve_canonical(int(r[1]))
+                if cw is not None:
+                    canonical_work_ids.add(cw.id)
+
+        editions_by_work: Dict[int, BookEdition] = {}
+        if canonical_work_ids:
+            for ed in db.execute(
+                select(BookEdition)
+                .where(BookEdition.work_id.in_(canonical_work_ids))
+                .order_by(desc(BookEdition.is_default_italian), BookEdition.id.asc())
+            ).scalars().all():
+                if ed.work_id not in editions_by_work:
+                    editions_by_work[ed.work_id] = ed
+
+        owner_ids: Set[int] = set()
+        for lid, wid, bid, oid, vis, leg_title, leg_cov in rows:
+            owner_ids.add(int(oid))
+            if wid is not None:
+                cw = _resolve_canonical(int(wid))
+                if cw is None:
+                    continue
+                ed = editions_by_work.get(cw.id)
+                use_work_default = bool(cw.default_cover_url)
+                cov_url, _ = resolve_book_cover(
+                    edition_cover_url=None if use_work_default else (ed.cover_url if ed else None),
+                    edition_cover_source=None if use_work_default else (ed.cover_source if ed else None),
+                    edition_openlibrary_cover_id=None if use_work_default else (ed.openlibrary_cover_id if ed else None),
+                    edition_openlibrary_edition_key=None if use_work_default else (ed.openlibrary_edition_key if ed else None),
+                    work_default_cover_url=cw.default_cover_url,
+                    work_cover_source=cw.cover_source,
+                    edition_google_books_id=ed.google_books_id if ed else None,
+                )
+                ctx.books[int(lid)] = (cw.canonical_title, cw.id, int(oid), vis, cov_url, True)
+            elif bid is not None and leg_title is not None:
+                ctx.books[int(lid)] = (str(leg_title), int(bid), int(oid), vis, leg_cov, False)
+
+        # Carica in 1 sola query le amicizie accettate tra proprietari recensioni e destinatari/viewer
+        viewers = {v for v in (book_viewer_ids or set()) if v is not None}
+        if owner_ids and viewers:
+            f_rows = db.execute(
+                select(Friendship.requester_id, Friendship.addressee_id).where(
+                    Friendship.status == "accepted",
+                    or_(
+                        and_(Friendship.requester_id.in_(owner_ids), Friendship.addressee_id.in_(viewers)),
+                        and_(Friendship.addressee_id.in_(owner_ids), Friendship.requester_id.in_(viewers)),
+                    ),
+                )
+            ).all()
+            for r_id, a_id in f_rows:
+                ctx.accepted_friend_pairs.add((int(r_id), int(a_id)))
+                ctx.accepted_friend_pairs.add((int(a_id), int(r_id)))
 
 
 def load_shopping_and_agenda_contexts(

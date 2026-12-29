@@ -23,7 +23,7 @@ from backend.domains.trackers.book_detail_service import resolve_canonical_work_
 from backend.domains.trackers.book_provider_runtime import (
     PROVIDER_HTTP_TIMEOUT,
     VITA_BOOK_USER_AGENT,
-    get_shared_http_client,
+    acquire_book_http_client,
 )
 from backend.domains.trackers.book_read_schemas import BookGoogleOverviewResponse
 from backend.domains.trackers.book_work_models import BookEdition
@@ -77,8 +77,8 @@ async def fetch_google_book_overview_live(
 
     url = GOOGLE_VOLUME_BY_ID_URL.format(gb_id=gb_id)
     try:
-        client = get_shared_http_client()
-        resp = await client.get(url, headers=headers, timeout=PROVIDER_HTTP_TIMEOUT)
+        async with acquire_book_http_client() as client:
+            resp = await client.get(url, headers=headers, timeout=PROVIDER_HTTP_TIMEOUT)
         resp.raise_for_status()
         data = resp.json()
     except Exception:

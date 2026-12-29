@@ -448,6 +448,7 @@ def get_media_lists(db: Session, user_id: int) -> Sequence[MediaList]:
             selectinload(MediaList.items).selectinload(MediaListItem.series),
             selectinload(MediaList.items).selectinload(MediaListItem.movie),
             selectinload(MediaList.items).selectinload(MediaListItem.book),
+            selectinload(MediaList.items).selectinload(MediaListItem.book_work),
         )
         .order_by(MediaList.created_at.desc())
     )
@@ -461,6 +462,7 @@ def get_media_list(db: Session, list_id: int, user_id: int) -> Optional[MediaLis
             selectinload(MediaList.items).selectinload(MediaListItem.series),
             selectinload(MediaList.items).selectinload(MediaListItem.movie),
             selectinload(MediaList.items).selectinload(MediaListItem.book),
+            selectinload(MediaList.items).selectinload(MediaListItem.book_work),
         )
     )
     return db.execute(stmt).scalar_one_or_none()

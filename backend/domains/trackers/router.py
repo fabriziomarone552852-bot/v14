@@ -498,7 +498,18 @@ def delete_quote(
     service.delete_quote(db, current_user, quote_id)
 
 # --- Media Lists ---
-from backend.domains.trackers.schemas import MediaListCreate, MediaListUpdate, MediaListResponse, MediaListItemCreate, MediaListItemResponse
+from backend.domains.trackers import media_lists_service
+from backend.domains.trackers.schemas import (
+    MediaListCopyRequest,
+    MediaListCreate,
+    MediaListExportResponse,
+    MediaListItemCreate,
+    MediaListItemResponse,
+    MediaListItemUpdate,
+    MediaListReorderRequest,
+    MediaListResponse,
+    MediaListUpdate,
+)
 
 @router.get("/lists", response_model=List[MediaListResponse])
 def get_media_lists(
@@ -548,6 +559,50 @@ async def add_item_to_list(
     current_user: User = Depends(get_current_app_user),
 ):
     return await service.add_item_to_media_list(db, current_user, list_id, payload)
+
+@router.patch("/lists/{list_id}/items/{item_id}", response_model=MediaListItemResponse)
+def update_media_list_item(
+    list_id: int,
+    item_id: int,
+    payload: MediaListItemUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    return media_lists_service.update_media_list_item_order_sync(
+        db, current_user=current_user, list_id=list_id, item_id=item_id, payload=payload
+    )
+
+@router.post("/lists/{list_id}/reorder", response_model=MediaListResponse)
+def reorder_media_list(
+    list_id: int,
+    payload: MediaListReorderRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    return media_lists_service.reorder_media_list_items_sync(
+        db, current_user=current_user, list_id=list_id, payload=payload
+    )
+
+@router.post("/lists/{list_id}/copy", response_model=MediaListResponse, status_code=status.HTTP_201_CREATED)
+def copy_media_list(
+    list_id: int,
+    payload: Optional[MediaListCopyRequest] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    return media_lists_service.copy_media_list_sync(
+        db, current_user=current_user, list_id=list_id, payload=payload
+    )
+
+@router.get("/lists/{list_id}/export", response_model=MediaListExportResponse)
+def export_media_list(
+    list_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    return media_lists_service.export_media_list_sync(
+        db, current_user=current_user, list_id=list_id
+    )
 
 @router.delete("/lists/{list_id}/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_item_from_list(

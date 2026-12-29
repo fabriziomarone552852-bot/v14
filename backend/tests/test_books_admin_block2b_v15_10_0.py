@@ -183,7 +183,7 @@ def test_part1_local_fast_search_soft_budget_shutdown_and_isbn_9788845292613_sin
 
         async def _run_soft_and_shutdown():
             # Pre-crea il client condiviso (esclude il caricamento certificati SSL Windows dalla misura soft budget)
-            _ = book_providers._get_shared_http_client()
+            book_providers.startup_book_providers()
             with patch.object(httpx.AsyncClient, "get", new=_mock_soft):
                 t0 = time.perf_counter()
                 res = await book_search_service.search_books_unified(
@@ -214,7 +214,7 @@ def test_part1_local_fast_search_soft_budget_shutdown_and_isbn_9788845292613_sin
             return _FakeResp(200, {"items": [], "docs": []})
 
         async def _run_wait_past_soft():
-            _ = book_providers._get_shared_http_client()
+            book_providers.startup_book_providers()
             with patch.object(httpx.AsyncClient, "get", new=_mock_all_slightly_slow):
                 res = await book_search_service.search_books_unified(
                     db,

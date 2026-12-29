@@ -37,11 +37,14 @@ class InteractionResponse(ORMBaseModel):
     author_name: Optional[str] = None
     author_avatar: Optional[str] = None
     context_title: Optional[str] = None
+    context_cover_url: Optional[str] = None
+    context_unavailable_reason: Optional[str] = None
     series_tmdb_id: Optional[int] = None
     season_number: Optional[int] = None
     episode_id: Optional[int] = None
     movie_tmdb_id: Optional[int] = None
     book_id: Optional[int] = None
+    book_work_id: Optional[int] = None
     target_date: Optional[str] = None
 
 

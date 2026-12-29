@@ -5,7 +5,7 @@ Schemi Pydantic per progressi, cambio edizione, "L'ho letto", stati, correzioni 
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Dict, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -84,6 +84,7 @@ class BookReadCompleteRequest(StrictBaseModel):
     as_reread: bool = False
     edition_id: Optional[int] = Field(default=None, ge=1)
     reading_format: Optional[BookFormatLiteral] = None
+    tag_ids: Optional[List[int]] = None
     idempotency_key: Optional[str] = Field(default=None, max_length=120)
 
 
@@ -140,6 +141,7 @@ class BookLogUpdateRequest(StrictBaseModel):
     review_visibility: Optional[BookVisibilityLiteral] = None
     reading_format: Optional[BookFormatLiteral] = None
     edition_id: Optional[int] = Field(default=None, ge=1)
+    tag_ids: Optional[List[int]] = None
 
 
 class BookLogRecalculateRequest(StrictBaseModel):

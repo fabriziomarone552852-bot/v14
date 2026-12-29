@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import zlib
 from typing import List, Optional
 
 from fastapi import HTTPException, status
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from backend.domains.notifications import policy
@@ -125,6 +127,32 @@ def create_interaction(
         effective_recipient_id = review_ctx.owner_id
 
     now_utc = datetime.now(timezone.utc)
+    if payload.interaction_type == "BOOK_REVIEW_COMMENT" and payload.reference_id is not None:
+        # Lock leggero + guardia doppio tocco su PG17/SQLite: evita commenti e notifiche doppie
+        if db.bind is not None and db.bind.dialect.name == "postgresql":
+            k1 = zlib.crc32(f"book_comment:{current_user.id}".encode("utf-8")) & 0x7FFFFFFF
+            k2 = int(payload.reference_id) & 0x7FFFFFFF
+            db.execute(text("SELECT pg_advisory_xact_lock(:k1, :k2)"), {"k1": k1, "k2": k2})
+        recent_cutoff = now_utc - timedelta(seconds=10)
+        dup_comment = (
+            db.execute(
+                select(Interaction)
+                .where(
+                    Interaction.interaction_type == "BOOK_REVIEW_COMMENT",
+                    Interaction.author_id == current_user.id,
+                    Interaction.reference_id == payload.reference_id,
+                    Interaction.content == payload.content,
+                    Interaction.created_at >= recent_cutoff,
+                )
+                .order_by(Interaction.id.desc())
+                .limit(1)
+            )
+            .scalars()
+            .first()
+        )
+        if dup_comment is not None:
+            return _hydrate_interaction(db, dup_comment, viewer_user_id=current_user.id)
+
     interaction = Interaction(
         interaction_type=payload.interaction_type,
         author_id=current_user.id,
@@ -136,7 +164,7 @@ def create_interaction(
     )
     result = repo.add(db, interaction)
 
-    if effective_recipient_id is not None:
+    if effective_recipient_id is not None and effective_recipient_id != current_user.id:
         try:
             hydrated_for_recipient = _hydrate_interaction(
                 db, result, viewer_user_id=effective_recipient_id
@@ -146,6 +174,10 @@ def create_interaction(
             pass
 
     if payload.interaction_type in policy.REVIEW_COMMENT_TYPES and review_ctx is not None:
+        notified_user_ids = {current_user.id}
+        if effective_recipient_id is not None:
+            notified_user_ids.add(effective_recipient_id)
+
         mentioned_usernames = list(set(re.findall(r"@([\w.-]+)", payload.content)))
         if mentioned_usernames:
             mentioned_users = (
@@ -165,6 +197,7 @@ def create_interaction(
             created_mentions: List[Interaction] = []
 
             for user in authorized_mentions:
+                notified_user_ids.add(user.id)
                 mention_int = Interaction(
                     interaction_type=mention_type,
                     author_id=current_user.id,
@@ -189,6 +222,59 @@ def create_interaction(
                         push_service.notify_interaction_async(db, hydrated_mention)
                     except Exception:
                         pass
+
+        # Notifica agli altri partecipanti del thread Libri solo se possono ancora vedere la recensione
+        if payload.interaction_type == "BOOK_REVIEW_COMMENT" and review_ctx.visibility != "private":
+            from backend.domains.social.permissions import get_accepted_friend_ids
+
+            prior_author_ids = [
+                int(uid)
+                for uid in db.execute(
+                    select(Interaction.author_id)
+                    .where(
+                        Interaction.interaction_type == "BOOK_REVIEW_COMMENT",
+                        Interaction.reference_id == payload.reference_id,
+                        Interaction.author_id.is_not(None),
+                        Interaction.id != result.id,
+                    )
+                    .distinct()
+                ).scalars().all()
+                if uid is not None and int(uid) not in notified_user_ids
+            ]
+            if prior_author_ids:
+                active_ids = set(
+                    db.execute(
+                        select(User.id).where(User.id.in_(prior_author_ids), User.deleted_at.is_(None))
+                    ).scalars().all()
+                )
+                owner_friends = get_accepted_friend_ids(db, review_ctx.owner_id, list(active_ids))
+                thread_recipients = [
+                    uid for uid in prior_author_ids
+                    if uid in active_ids and (uid == review_ctx.owner_id or uid in owner_friends)
+                ]
+                created_thread_notifs: List[Interaction] = []
+                for uid in thread_recipients:
+                    tn = Interaction(
+                        interaction_type="BOOK_REVIEW_COMMENT_THREAD",
+                        author_id=current_user.id,
+                        recipient_id=uid,
+                        reference_id=payload.reference_id,
+                        parent_interaction_id=result.id,
+                        content="Ha risposto a un commento sulla recensione",
+                        created_at=now_utc,
+                        read_at=None,
+                    )
+                    db.add(tn)
+                    created_thread_notifs.append(tn)
+                if created_thread_notifs:
+                    db.commit()
+                    for tn in created_thread_notifs:
+                        try:
+                            db.refresh(tn)
+                            hydrated_tn = _hydrate_interaction(db, tn, viewer_user_id=tn.recipient_id)
+                            push_service.notify_interaction_async(db, hydrated_tn)
+                        except Exception:
+                            pass
 
     return _hydrate_interaction(db, result, viewer_user_id=current_user.id)
 

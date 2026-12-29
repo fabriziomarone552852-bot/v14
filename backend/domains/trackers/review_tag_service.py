@@ -66,6 +66,7 @@ def sync_review_tags(
     series_log_id: Optional[int] = None,
     movie_log_id: Optional[int] = None,
     book_log_id: Optional[int] = None,
+    commit: bool = True,
 ) -> None:
     """
     Sincronizza i tag associati a una recensione Serie TV, Film o Libro.
@@ -111,7 +112,10 @@ def sync_review_tags(
                 )
             )
 
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
 
 
 def _get_tags_map(

@@ -1528,16 +1528,13 @@ def get_dashboard_stats(
 
 from backend.domains.trackers.schemas import MediaListCreate, MediaListUpdate, MediaListResponse, MediaListItemCreate, MediaListItemResponse, MediaListItemUpdate, TMDBSeriesSimpleResponse, TMDBMovieSimpleResponse, BookSimpleResponse
 from backend.domains.trackers.models import MediaList, MediaListItem
+from backend.domains.trackers import media_lists_service
 
 def get_user_media_lists(db: Session, current_user: User) -> List[MediaListResponse]:
-    lists = repository.get_media_lists(db, current_user.id)
-    return [_build_media_list_response(l) for l in lists]
+    return media_lists_service.get_user_media_lists_sync(db, current_user)
 
 def get_media_list(db: Session, current_user: User, list_id: int) -> MediaListResponse:
-    lst = repository.get_media_list(db, list_id, current_user.id)
-    if not lst:
-        raise HTTPException(status_code=404, detail="Lista non trovata")
-    return _build_media_list_response(lst)
+    return media_lists_service.get_media_list_sync(db, current_user, list_id)
 
 def create_media_list(db: Session, current_user: User, payload: MediaListCreate) -> MediaListResponse:
     lst = MediaList(
@@ -1547,7 +1544,7 @@ def create_media_list(db: Session, current_user: User, payload: MediaListCreate)
         visibility=payload.visibility
     )
     lst = repository.create_media_list(db, lst)
-    return _build_media_list_response(lst)
+    return media_lists_service.build_media_list_response(db, lst)
 
 def update_media_list(db: Session, current_user: User, list_id: int, payload: MediaListUpdate) -> MediaListResponse:
     lst = repository.get_media_list(db, list_id, current_user.id)
@@ -1560,7 +1557,7 @@ def update_media_list(db: Session, current_user: User, list_id: int, payload: Me
     if payload.visibility is not None:
         lst.visibility = payload.visibility
     lst = repository.update_media_list(db, lst)
-    return _build_media_list_response(lst)
+    return media_lists_service.build_media_list_response(db, lst)
 
 def delete_media_list(db: Session, current_user: User, list_id: int) -> None:
     lst = repository.get_media_list(db, list_id, current_user.id)
@@ -1574,8 +1571,21 @@ async def add_item_to_media_list(db: Session, current_user: User, list_id: int, 
         raise HTTPException(status_code=404, detail="Lista non trovata")
 
     media_type = payload.media_type or (
-        "book" if payload.book_id else ("movie" if payload.movie_tmdb_id else "tv")
+        "book"
+        if (payload.book_work_id is not None or payload.book_id is not None)
+        else ("movie" if payload.movie_tmdb_id else "tv")
     )
+
+    if media_type == "book":
+        if payload.book_work_id is not None:
+            return media_lists_service.add_book_work_to_media_list_sync(
+                db,
+                current_user=current_user,
+                lst=lst,
+                raw_work_id=payload.book_work_id,
+                sort_order=payload.sort_order or 0,
+            )
+        raise HTTPException(status_code=422, detail="Specifica book_work_id per aggiungere un libro alla lista.")
 
     # Se aggiungiamo una Serie TV, assicurati che esista nel catalogo locale
     if payload.series_tmdb_id and media_type == "tv":
@@ -1583,10 +1593,9 @@ async def add_item_to_media_list(db: Session, current_user: User, list_id: int, 
         if not series:
             await sync_tmdb_series_lazy(db, payload.series_tmdb_id)
 
-        # Evita duplicati della stessa serie nella lista
         existing = next((x for x in lst.items if x.series_tmdb_id == payload.series_tmdb_id and x.media_type == "tv"), None)
         if existing:
-            return _build_media_list_item_response(existing)
+            return media_lists_service.build_media_list_item_response(existing)
 
     # Se aggiungiamo un Film, assicurati che esista nel catalogo locale
     if payload.movie_tmdb_id and media_type == "movie":
@@ -1596,33 +1605,23 @@ async def add_item_to_media_list(db: Session, current_user: User, list_id: int, 
         if not movie:
             await sync_tmdb_movie_metadata(db, payload.movie_tmdb_id)
 
-        # Evita duplicati dello stesso film nella lista
         existing = next((x for x in lst.items if x.movie_tmdb_id == payload.movie_tmdb_id and x.media_type == "movie"), None)
         if existing:
-            return _build_media_list_item_response(existing)
-
-    # Se aggiungiamo un Libro, verifica esistenza nel catalogo locale ed evita duplicati
-    if payload.book_id and media_type == "book":
-        from backend.domains.trackers.book_repository import get_book_catalog
-        book = get_book_catalog(db, payload.book_id)
-        if not book:
-            raise HTTPException(status_code=404, detail="Libro non trovato nel catalogo")
-        existing = next((x for x in lst.items if x.book_id == payload.book_id and x.media_type == "book"), None)
-        if existing:
-            return _build_media_list_item_response(existing)
+            return media_lists_service.build_media_list_item_response(existing)
 
     item = MediaListItem(
         list_id=list_id,
         series_tmdb_id=payload.series_tmdb_id if media_type == "tv" else None,
         movie_tmdb_id=payload.movie_tmdb_id if media_type == "movie" else None,
-        book_id=payload.book_id if media_type == "book" else None,
+        book_id=None,
+        book_work_id=None,
         media_type=media_type,
         sort_order=payload.sort_order or 0,
     )
     item = repository.add_item_to_media_list(db, item)
     lst = repository.get_media_list(db, list_id, current_user.id)
     added = next((x for x in lst.items if x.id == item.id), item)
-    return _build_media_list_item_response(added)
+    return media_lists_service.build_media_list_item_response(added)
 
 def remove_item_from_media_list(db: Session, current_user: User, list_id: int, item_id: int) -> None:
     lst = repository.get_media_list(db, list_id, current_user.id)
@@ -1634,55 +1633,10 @@ def remove_item_from_media_list(db: Session, current_user: User, list_id: int, i
     repository.delete_item_from_media_list(db, item)
 
 def _build_media_list_item_response(item: MediaListItem) -> MediaListItemResponse:
-    series_resp = None
-    if item.series:
-        series_resp = TMDBSeriesSimpleResponse(
-            tmdb_id=item.series.tmdb_id,
-            title=item.series.title,
-            poster_path=item.series.poster_path,
-            backdrop_path=item.series.backdrop_path,
-            genres=item.series.genres
-        )
-
-    movie_resp = None
-    if item.movie:
-        movie_resp = TMDBMovieSimpleResponse(
-            tmdb_id=item.movie.tmdb_id,
-            title=item.movie.title,
-            poster_path=item.movie.poster_path,
-            backdrop_path=item.movie.backdrop_path,
-            release_date=item.movie.release_date,
-            genres=item.movie.genres
-        )
-
-    book_resp = None
-    if item.book:
-        book_resp = BookSimpleResponse(
-            id=item.book.id,
-            title=item.book.title,
-            poster_path=item.book.cover_url,
-            cover_url=item.book.cover_url,
-            authors_text=item.book.authors_text,
-            published_year=item.book.published_year,
-            genres=item.book.genres,
-        )
-
-    return MediaListItemResponse(
-        id=item.id,
-        list_id=item.list_id,
-        series_tmdb_id=item.series_tmdb_id,
-        movie_tmdb_id=item.movie_tmdb_id,
-        book_id=item.book_id,
-        media_type=item.media_type or ("book" if item.book_id else ("movie" if item.movie_tmdb_id else "tv")),
-        sort_order=item.sort_order,
-        added_at=item.added_at,
-        series=series_resp,
-        movie=movie_resp,
-        book=book_resp,
-    )
+    return media_lists_service.build_media_list_item_response(item)
 
 def _build_media_list_response(lst: MediaList) -> MediaListResponse:
-    items = sorted([_build_media_list_item_response(i) for i in lst.items], key=lambda x: x.sort_order)
+    items = sorted([media_lists_service.build_media_list_item_response(i) for i in lst.items], key=lambda x: (x.sort_order, x.id))
     return MediaListResponse(
         id=lst.id,
         user_id=lst.user_id,

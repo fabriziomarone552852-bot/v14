@@ -342,11 +342,12 @@ def _build_interaction_push_payload(
         return (title, body, CHANNEL_SOCIAL, data)
 
     if itype in ("BOOK_REVIEW_COMMENT", "BOOK_REVIEW_COMMENT_THREAD", "BOOK_REVIEW_MENTION"):
-        if hydrated.reference_id is not None and not ctx:
+        if hydrated.context_unavailable_reason or (hydrated.reference_id is not None and not ctx):
             return None
-        if hydrated.book_id:
+        target_wid = hydrated.book_work_id or hydrated.book_id
+        if target_wid:
             data["route"] = (
-                f"/trackers/libri?book_id={hydrated.book_id}"
+                f"/trackers/libri?work_id={target_wid}"
                 f"&open_review=true&open_review_log_id={hydrated.reference_id or ''}"
             )
         title = f"📚 {author} ti ha menzionato" if itype.endswith("_MENTION") else f"📚 Commento libro da {author}"

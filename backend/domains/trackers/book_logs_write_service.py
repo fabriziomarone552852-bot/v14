@@ -11,6 +11,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import desc, select, update
 from sqlalchemy.orm import Session
 
+from backend.domains.trackers import review_tag_service
 from backend.domains.trackers.book_logs_manage_service import (
     delete_book_log_sync,
     preview_delete_book_log_sync,
@@ -256,6 +257,11 @@ def complete_book_read_sync(
     db.add(new_log)
     db.flush()
 
+    if payload.tag_ids is not None:
+        review_tag_service.sync_review_tags(
+            db, user_id, payload.tag_ids, book_log_id=new_log.id, commit=False
+        )
+
     if sess_count > 0:
         db.execute(
             update(UserBookReadingSession)
@@ -353,6 +359,11 @@ def update_book_log_sync(
         log.finished_year = fin_y
         log.finished_at = fin_utc
         log.started_rome_date = res_start
+
+    if "tag_ids" in fields and payload.tag_ids is not None:
+        review_tag_service.sync_review_tags(
+            db, user_id, payload.tag_ids, book_log_id=log.id, commit=False
+        )
 
     log.updated_at = ref_now
     db.commit()

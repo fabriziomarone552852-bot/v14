@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from backend.core.deps import get_current_app_user, get_db, require_superuser
+from backend.domains.trackers import book_friends_service as friends_service
 from backend.domains.trackers import book_ownership_service as ownership_service
 from backend.domains.trackers import book_quotes_service as quotes_service
 from backend.domains.trackers import book_saga_service as saga_service
@@ -31,6 +32,7 @@ from backend.domains.trackers.book_social_schemas import (
     BookSagaMutationResponse,
     BookSagaSummaryItem,
     BookSagaUpdateRequest,
+    FriendBookReviewItem,
 )
 from backend.domains.users.models import User
 
@@ -208,6 +210,19 @@ def delete_book_ownership(
     """Rimuove un formato posseduto 'Ce l'ho' (se era l'ultimo, il libro non risulta più posseduto)."""
     return ownership_service.delete_book_ownership_sync(
         db, user_id=current_user.id, work_id=work_id, owned_format=owned_format
+    )
+
+
+@social_work_router.get("/{work_id}/friends-reviews", response_model=List[FriendBookReviewItem])
+def get_friends_book_reviews(
+    work_id: int,
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Recensioni degli amici accettati sull'Opera (tra edizioni diverse e Opere unite)."""
+    return friends_service.get_friends_book_reviews_sync(
+        db, current_user_id=current_user.id, work_id=work_id, limit=limit
     )
 
 

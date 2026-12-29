@@ -471,6 +471,7 @@ class TMDBMovieSimpleResponse(ORMBaseModel):
 
 class BookSimpleResponse(ORMBaseModel):
     id: int
+    work_id: Optional[int] = None
     title: str
     poster_path: Optional[str] = None
     cover_url: Optional[str] = None
@@ -482,11 +483,37 @@ class MediaListItemCreate(BaseModel):
     series_tmdb_id: Optional[int] = None
     movie_tmdb_id: Optional[int] = None
     book_id: Optional[int] = None
-    media_type: Optional[str] = "tv"
+    book_work_id: Optional[int] = None
+    media_type: Optional[str] = None
     sort_order: Optional[int] = 0
 
 class MediaListItemUpdate(BaseModel):
     sort_order: Optional[int] = None
+
+class MediaListReorderRequest(BaseModel):
+    item_ids: List[int] = Field(default_factory=list)
+
+class MediaListCopyRequest(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=150)
+    visibility: Optional[str] = "private"
+
+class MediaListExportItem(BaseModel):
+    media_type: str
+    title: str
+    series_tmdb_id: Optional[int] = None
+    movie_tmdb_id: Optional[int] = None
+    book_work_id: Optional[int] = None
+    authors: Optional[str] = None
+    year: Optional[str] = None
+    sort_order: int = 0
+
+class MediaListExportResponse(BaseModel):
+    list_id: int
+    name: str
+    description: Optional[str] = None
+    visibility: str
+    exported_at: datetime
+    items: List[MediaListExportItem] = Field(default_factory=list)
 
 class MediaListItemResponse(ORMBaseModel):
     id: int
@@ -494,6 +521,7 @@ class MediaListItemResponse(ORMBaseModel):
     series_tmdb_id: Optional[int] = None
     movie_tmdb_id: Optional[int] = None
     book_id: Optional[int] = None
+    book_work_id: Optional[int] = None
     media_type: str = "tv"
     sort_order: int
     added_at: datetime

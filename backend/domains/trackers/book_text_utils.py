@@ -11,6 +11,7 @@ interamente in Python tramite questi helper.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime
 import re
 import unicodedata
 from typing import Iterable, Optional, Tuple
@@ -243,3 +244,29 @@ def sanitize_secret_from_text(text: str, secret: Optional[str]) -> str:
     if not text or not secret:
         return text
     return text.replace(secret, "***")
+
+
+def parse_year(date_str: Optional[str]) -> Optional[int]:
+    """Estrae un anno plausibile (1000..2100) da una stringa data bibliografica."""
+    if not date_str:
+        return None
+    match = re.search(r"(\d{4})", str(date_str))
+    if not match:
+        return None
+    year = int(match.group(1))
+    return year if 1000 <= year <= 2100 else None
+
+
+def parse_iso_date(raw: Optional[str]) -> Optional[date]:
+    """Converte una stringa ISO (`YYYY-MM-DD` o timestamp ISO) in `date`, altrimenti None."""
+    if not raw:
+        return None
+    txt = str(raw).strip()
+    try:
+        if "T" in txt:
+            return datetime.fromisoformat(txt.replace("Z", "+00:00")).date()
+        if len(txt) == 10 and txt[4] == "-" and txt[7] == "-":
+            return date.fromisoformat(txt)
+    except ValueError:
+        return None
+    return None

@@ -15,12 +15,13 @@ from backend.domains.trackers.book_cover_utils import (
     build_openlibrary_cover_url,
     upgrade_apple_artwork_url,
 )
-from backend.domains.trackers.book_enrichment_client import parse_iso_date, parse_year
 from backend.domains.trackers.book_genre_taxonomy import extract_open_library_genres
 from backend.domains.trackers.book_schemas import BookSearchResult
 from backend.domains.trackers.book_text_utils import (
     normalize_isbn_pair,
     parse_isbn_query,
+    parse_iso_date,
+    parse_year,
     validate_isbn10,
     validate_isbn13,
     visual_group_key,

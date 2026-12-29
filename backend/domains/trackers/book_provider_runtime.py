@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
+from contextlib import asynccontextmanager
 import time
-from typing import Any, Deque, Dict, Optional, Set
-from weakref import WeakKeyDictionary
+from typing import Any, AsyncIterator, Deque, Dict, Optional, Set
+from weakref import WeakKeyDictionary, WeakSet
 
 import httpx
 
@@ -76,21 +77,84 @@ provider_cooldown_until: Dict[str, float] = {
     "open_library": 0.0,
 }
 
+_managed_loops: WeakSet[asyncio.AbstractEventLoop] = WeakSet()
 _shared_clients: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = WeakKeyDictionary()
 _bg_cache_tasks: WeakKeyDictionary[asyncio.AbstractEventLoop, Set[asyncio.Task[Any]]] = WeakKeyDictionary()
 
 
-def get_shared_http_client() -> httpx.AsyncClient:
-    loop = asyncio.get_running_loop()
+def _create_book_http_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        timeout=PROVIDER_HTTP_TIMEOUT,
+        headers={"User-Agent": VITA_BOOK_USER_AGENT},
+        limits=httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=45.0),
+    )
+
+
+def _sweep_closed_loops() -> None:
+    """Rimuove dal registro eventuali loop già chiusi (difesa contro riferimenti residui)."""
+    for loop in list(_shared_clients.keys()):
+        if loop.is_closed():
+            _shared_clients.pop(loop, None)
+    for loop in list(_bg_cache_tasks.keys()):
+        if loop.is_closed():
+            _bg_cache_tasks.pop(loop, None)
+
+
+def startup_book_providers() -> Optional[httpx.AsyncClient]:
+    """
+    Registra l'event loop corrente come gestito dal `lifespan` e prepara il client HTTP condiviso.
+    Idempotente: chiamarlo due volte sullo stesso loop riusa lo stesso client senza aprirne un secondo.
+    """
+    _sweep_closed_loops()
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+    _managed_loops.add(loop)
     client = _shared_clients.get(loop)
     if client is None or client.is_closed:
-        client = httpx.AsyncClient(
-            timeout=PROVIDER_HTTP_TIMEOUT,
-            headers={"User-Agent": VITA_BOOK_USER_AGENT},
-            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=45.0),
-        )
+        client = _create_book_http_client()
         _shared_clients[loop] = client
     return client
+
+
+def is_book_provider_loop_managed() -> bool:
+    try:
+        return asyncio.get_running_loop() in _managed_loops
+    except RuntimeError:
+        return False
+
+
+def get_shared_http_client() -> Optional[httpx.AsyncClient]:
+    """Restituisce il client HTTP condiviso SOLO se il loop corrente è gestito dal `lifespan`."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+    if loop not in _managed_loops:
+        return None
+    client = _shared_clients.get(loop)
+    if client is None or client.is_closed:
+        client = _create_book_http_client()
+        _shared_clients[loop] = client
+    return client
+
+
+@asynccontextmanager
+async def acquire_book_http_client() -> AsyncIterator[httpx.AsyncClient]:
+    """
+    Restituisce il client HTTP per i provider Libri:
+    - Nel loop gestito dal `lifespan` (produzione/Uvicorn): riusa il client keep-alive condiviso
+      chiuso allo spegnimento da `shutdown_book_providers()`.
+    - Fuori dal `lifespan` (test, `ASGITransport`, script, `asyncio.run`): apre un client locale
+      che viene SEMPRE chiuso all'uscita, anche in caso di errore, timeout o cancellazione.
+    """
+    shared = get_shared_http_client()
+    if shared is not None:
+        yield shared
+        return
+    async with _create_book_http_client() as local_client:
+        yield local_client
 
 
 def get_bg_tasks_set() -> Set[asyncio.Task[Any]]:
@@ -110,20 +174,36 @@ def active_background_cache_tasks_count() -> int:
 
 
 async def shutdown_book_providers() -> None:
-    """Chiude pulitamente tutte le task cache in sottofondo e il client HTTP condiviso."""
+    """
+    Spegnimento pulito e idempotente:
+    1) Disconnette il loop dai gestiti (nessuna nuova associazione);
+    2) Ferma e attende TUTTE le attività cache in sottofondo PRIMA di chiudere il client;
+    3) Chiude il client HTTP condiviso (`aclose()`) e pulisce eventuali loop chiusi.
+    """
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
+        _sweep_closed_loops()
         return
-    bg = _bg_cache_tasks.pop(loop, None)
-    if bg:
+
+    _managed_loops.discard(loop)
+
+    # 1) Ferma e attende prima tutte le attività in sottofondo
+    while True:
+        bg = _bg_cache_tasks.pop(loop, None)
+        if not bg:
+            break
         for t in list(bg):
             if not t.done():
                 t.cancel()
         await asyncio.gather(*bg, return_exceptions=True)
+
+    # 2) Solo dopo che tutte le attività sono terminate, chiude il client condiviso
     client = _shared_clients.pop(loop, None)
     if client is not None and not client.is_closed:
         await client.aclose()
+
+    _sweep_closed_loops()
 
 
 def adopt_background_cache_task(provider: str, task: asyncio.Task[Any]) -> None:

@@ -228,6 +228,13 @@ def revert_merge_ledger_entry(
                 uid = int(item["user_id"])
                 src_state = item.get("source_state") or {}
                 tgt_before = item.get("target_before") or {}
+                tgt_tid = item.get("target_tracking_id")
+                tt = db.get(UserBookTracking, int(tgt_tid)) if tgt_tid else None
+                # Se l'utente ha rimosso il libro (o purgato lo storico) DOPO l'unione,
+                # il tracking unito non esiste più: NON far riapparire il vecchio tracking sorgente!
+                if tgt_tid and tt is None:
+                    continue
+
                 # Ricrea il tracking dell'Opera sorgente se non esiste già
                 exists_src = db.execute(
                     select(UserBookTracking).where(
@@ -242,34 +249,19 @@ def revert_merge_ledger_entry(
 
                 # Se il tracking sorgente aveva sovrascritto quello destinazione E quest'ultimo
                 # NON è stato modificato dall'utente dopo l'unione, ripristina il target precedente
-                if item.get("source_won") and item.get("target_tracking_id"):
-                    tt = db.get(UserBookTracking, int(item["target_tracking_id"]))
-                    if tt is not None and tgt_before:
-                        post_tech = item.get("target_post_merge_tech")
-                        if isinstance(post_tech, dict):
-                            cur_tech = serialize_tracking_technical(tt)
-                            cur_tech.pop("updated_at", None)
-                            tt_upd = _ensure_utc(tt.updated_at)
-                            modified_after = (cur_tech != post_tech) or (
-                                tt_upd is not None and tt_upd > performed_at_utc
-                            )
-                        else:
-                            post_sig = item.get("target_post_merge_sig")
-                            cur_sig = [
-                                tt.edition_id,
-                                tt.status,
-                                int(tt.current_cycle_number or 1),
-                                int(tt.current_page or 0),
-                                float(tt.progress_percent or 0.0),
-                                int(tt.current_minutes or 0),
-                            ]
-                            if post_sig is not None:
-                                modified_after = cur_sig != post_sig
-                            else:
-                                tt_upd = _ensure_utc(tt.updated_at)
-                                modified_after = tt_upd is not None and tt_upd > performed_at_utc
-                        if not modified_after:
-                            _apply_tracking_state(tt, tgt_before)
+                if item.get("source_won") and tt is not None and tgt_before:
+                    post_tech = item.get("target_post_merge_tech")
+                    tt_upd = _ensure_utc(tt.updated_at)
+                    if isinstance(post_tech, dict):
+                        cur_tech = serialize_tracking_technical(tt)
+                        cur_tech.pop("updated_at", None)
+                        modified_after = (cur_tech != post_tech) or (tt_upd is not None and tt_upd > performed_at_utc)
+                    else:
+                        post_sig = item.get("target_post_merge_sig")
+                        cur_sig = [tt.edition_id, tt.status, int(tt.current_cycle_number or 1), int(tt.current_page or 0), float(tt.progress_percent or 0.0), int(tt.current_minutes or 0)]
+                        modified_after = (cur_sig != post_sig) if post_sig is not None else (tt_upd is not None and tt_upd > performed_at_utc)
+                    if not modified_after:
+                        _apply_tracking_state(tt, tgt_before)
 
             # 5. Riporta citazioni
             for item in snap.get("moved_quote_ids") or []:
@@ -287,23 +279,10 @@ def revert_merge_ledger_entry(
                 lid = int(dup_li["list_id"])
                 if db.get(MediaList, lid) is None:
                     continue
-                already = db.execute(
-                    select(MediaListItem).where(
-                        MediaListItem.list_id == lid,
-                        MediaListItem.book_work_id == source_work_id,
-                    )
-                ).scalar_one_or_none()
-                if already is None:
-                    db.add(
-                        MediaListItem(
-                            list_id=lid,
-                            media_type="book",
-                            book_id=None,
-                            book_work_id=source_work_id,
-                            sort_order=int(dup_li.get("sort_order") or 0),
-                            added_at=_parse_dt(dup_li.get("added_at")) or now_utc,
-                        )
-                    )
+                if db.execute(select(MediaListItem.id).where(MediaListItem.list_id == lid, MediaListItem.book_work_id == target_work_id)).first() is None:
+                    continue
+                if db.execute(select(MediaListItem.id).where(MediaListItem.list_id == lid, MediaListItem.book_work_id == source_work_id)).first() is None:
+                    db.add(MediaListItem(list_id=lid, media_type="book", book_id=None, book_work_id=source_work_id, sort_order=int(dup_li.get("sort_order") or 0), added_at=_parse_dt(dup_li.get("added_at")) or now_utc))
 
             # 7. Riporta possessi + separa quelli combinati
             for item in snap.get("moved_ownership_ids") or []:
@@ -312,33 +291,13 @@ def revert_merge_ledger_entry(
                     own.book_work_id = source_work_id
 
             for comb in snap.get("combined_ownerships") or []:
-                uid = int(comb["user_id"])
-                fmt = str(comb["owned_format"])
-                added = int(comb.get("added_copies") or 1)
+                uid, fmt, added = int(comb["user_id"]), str(comb["owned_format"]), int(comb.get("added_copies") or 1)
                 tgt_own = db.get(UserMediaOwnership, int(comb["target_ownership_id"]))
-                if tgt_own is not None:
-                    tgt_own.copies_count = max(1, int(tgt_own.copies_count or 1) - added)
-                already_own = db.execute(
-                    select(UserMediaOwnership).where(
-                        UserMediaOwnership.user_id == uid,
-                        UserMediaOwnership.media_type == "book",
-                        UserMediaOwnership.book_work_id == source_work_id,
-                        UserMediaOwnership.owned_format == fmt,
-                    )
-                ).scalar_one_or_none()
-                if already_own is None:
-                    db.add(
-                        UserMediaOwnership(
-                            user_id=uid,
-                            media_type="book",
-                            book_work_id=source_work_id,
-                            book_edition_id=comb.get("book_edition_id"),
-                            owned_format=fmt,
-                            copies_count=added,
-                            obtained_at=_parse_dt(comb.get("obtained_at")) or now_utc,
-                            created_at=_parse_dt(comb.get("created_at")) or now_utc,
-                        )
-                    )
+                if tgt_own is None:
+                    continue
+                tgt_own.copies_count = max(1, int(tgt_own.copies_count or 1) - added)
+                if db.execute(select(UserMediaOwnership.id).where(UserMediaOwnership.user_id == uid, UserMediaOwnership.media_type == "book", UserMediaOwnership.book_work_id == source_work_id, UserMediaOwnership.owned_format == fmt)).first() is None:
+                    db.add(UserMediaOwnership(user_id=uid, media_type="book", book_work_id=source_work_id, book_edition_id=comb.get("book_edition_id"), owned_format=fmt, copies_count=added, obtained_at=_parse_dt(comb.get("obtained_at")) or now_utc, created_at=_parse_dt(comb.get("created_at")) or now_utc))
 
             # 8. Riporta saghe + ricrea i link deduplicati
             for sl_id in snap.get("moved_saga_link_ids") or []:
@@ -350,23 +309,11 @@ def revert_merge_ledger_entry(
                 sid = int(dup_sl["saga_id"])
                 if db.get(BookSaga, sid) is None:
                     continue
-                already_sl = db.execute(
-                    select(BookWorkSaga).where(
-                        BookWorkSaga.saga_id == sid,
-                        BookWorkSaga.work_id == source_work_id,
-                    )
-                ).scalar_one_or_none()
-                if already_sl is None:
+                if db.execute(select(BookWorkSaga.id).where(BookWorkSaga.saga_id == sid, BookWorkSaga.work_id == target_work_id)).first() is None:
+                    continue
+                if db.execute(select(BookWorkSaga.id).where(BookWorkSaga.saga_id == sid, BookWorkSaga.work_id == source_work_id)).first() is None:
                     pos_raw = dup_sl.get("position")
-                    db.add(
-                        BookWorkSaga(
-                            saga_id=sid,
-                            work_id=source_work_id,
-                            position=Decimal(pos_raw) if pos_raw is not None else None,
-                            position_label=dup_sl.get("position_label"),
-                            created_by_user_id=dup_sl.get("created_by_user_id"),
-                        )
-                    )
+                    db.add(BookWorkSaga(saga_id=sid, work_id=source_work_id, position=Decimal(pos_raw) if pos_raw is not None else None, position_label=dup_sl.get("position_label"), created_by_user_id=dup_sl.get("created_by_user_id")))
 
             ledger.reverted_at = now_utc
             ledger.reverted_by_user_id = admin_user_id

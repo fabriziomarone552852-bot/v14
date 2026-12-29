@@ -102,7 +102,7 @@ def test_real_nome_della_rosa_grouping_before_and_after_completion():
         from backend.domains.trackers.book_work_models import BookWork
 
         _ = get_settings()
-        _ = book_providers._get_shared_http_client()
+        book_providers.startup_book_providers()
         with SL() as db, patch.object(httpx.AsyncClient, "get", new=_mock_get):
             # Warmup mapper ORM SQLAlchemy una tantum prima della finestra soft budget di test
             db.execute(select(BookWork)).all()

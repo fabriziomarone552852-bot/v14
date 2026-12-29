@@ -41,6 +41,7 @@ from backend.domains.trackers.book_provider_runtime import (
     VITA_BOOK_USER_AGENT,
     ProviderMalformedResponseError,
     ProviderRateLimitedError,
+    acquire_book_http_client,
     active_background_cache_tasks_count,
     adopt_background_cache_task,
     apple_rate_limiter as _apple_rate_limiter,
@@ -53,6 +54,7 @@ from backend.domains.trackers.book_provider_runtime import (
     retry_after_seconds as _retry_after_seconds,
     set_cooldown as _set_cooldown,
     shutdown_book_providers,
+    startup_book_providers,
 )
 from backend.domains.trackers.book_schemas import BookSearchResult
 from backend.domains.trackers.book_text_utils import normalize_book_text, sanitize_secret_from_text
@@ -94,20 +96,20 @@ async def fetch_apple_books_results(
         if not _apple_rate_limiter.try_acquire():
             raise ProviderRateLimitedError("Limite globale Apple Books IT (~20 req/min) raggiunto")
 
-        client = _get_shared_http_client()
-        if isbn_13:
-            resp = await client.get(APPLE_ITUNES_LOOKUP_URL, params={"isbn": isbn_13, "country": "it"})
-        else:
-            resp = await client.get(
-                APPLE_ITUNES_SEARCH_URL,
-                params={
-                    "term": query.strip(),
-                    "country": "it",
-                    "media": "ebook",
-                    "entity": "ebook",
-                    "limit": min(40, page * page_size + page_size),
-                },
-            )
+        async with acquire_book_http_client() as client:
+            if isbn_13:
+                resp = await client.get(APPLE_ITUNES_LOOKUP_URL, params={"isbn": isbn_13, "country": "it"})
+            else:
+                resp = await client.get(
+                    APPLE_ITUNES_SEARCH_URL,
+                    params={
+                        "term": query.strip(),
+                        "country": "it",
+                        "media": "ebook",
+                        "entity": "ebook",
+                        "limit": min(40, page * page_size + page_size),
+                    },
+                )
         if resp.status_code in (403, 429):
             _set_cooldown("apple_books", _retry_after_seconds(resp.headers, APPLE_DEFAULT_COOLDOWN_SECONDS))
             raise ProviderRateLimitedError(f"Apple Books IT HTTP {resp.status_code}")
@@ -164,7 +166,8 @@ async def fetch_open_library_results(
         else:
             params["q"] = query.strip()
 
-        resp = await _get_shared_http_client().get(OPEN_LIBRARY_SEARCH_URL, params=params)
+        async with acquire_book_http_client() as client:
+            resp = await client.get(OPEN_LIBRARY_SEARCH_URL, params=params)
         if resp.status_code in (403, 429):
             _set_cooldown("open_library", _retry_after_seconds(resp.headers, OL_DEFAULT_COOLDOWN_SECONDS))
             raise ProviderRateLimitedError(f"Open Library HTTP {resp.status_code}")
@@ -212,7 +215,7 @@ async def fetch_google_books_results(
         cache_db=cache_db,
         user_agent=VITA_BOOK_USER_AGENT,
         http_timeout=PROVIDER_HTTP_TIMEOUT,
-        http_client_getter=_get_shared_http_client,
+        http_client_cm=acquire_book_http_client,
         is_in_cooldown=_is_in_cooldown,
         set_cooldown=_set_cooldown,
         retry_after_fn=_retry_after_seconds,

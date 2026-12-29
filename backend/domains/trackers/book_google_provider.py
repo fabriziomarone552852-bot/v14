@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, AsyncContextManager, Callable, Dict, List, Optional
 from weakref import WeakKeyDictionary
 
 import httpx
@@ -111,7 +111,7 @@ async def _execute_google_fetch_single_flight(
     cache_db: Optional[Any],
     user_agent: str,
     http_timeout: httpx.Timeout,
-    http_client_getter: Optional[Callable[[], httpx.AsyncClient]],
+    http_client_cm: Optional[Callable[[], AsyncContextManager[httpx.AsyncClient]]],
     is_in_cooldown: Callable[[str], bool],
     set_cooldown: Callable[[str, float], None],
     retry_after_fn: Callable[[httpx.Headers, float], float],
@@ -180,8 +180,9 @@ async def _execute_google_fetch_single_flight(
         return resp, items
 
     try:
-        if http_client_getter is not None:
-            resp, raw_items = await _do_http(http_client_getter())
+        if http_client_cm is not None:
+            async with http_client_cm() as client:
+                resp, raw_items = await _do_http(client)
         else:
             async with httpx.AsyncClient(timeout=http_timeout, headers=req_headers) as client:
                 resp, raw_items = await _do_http(client)
@@ -229,7 +230,7 @@ async def fetch_google_books_volumes(
     cache_db: Optional[Any],
     user_agent: str,
     http_timeout: httpx.Timeout,
-    http_client_getter: Optional[Callable[[], httpx.AsyncClient]] = None,
+    http_client_cm: Optional[Callable[[], AsyncContextManager[httpx.AsyncClient]]] = None,
     is_in_cooldown: Callable[[str], bool],
     set_cooldown: Callable[[str, float], None],
     retry_after_fn: Callable[[httpx.Headers, float], float],
@@ -263,7 +264,7 @@ async def fetch_google_books_volumes(
                 cache_db=cache_db,
                 user_agent=user_agent,
                 http_timeout=http_timeout,
-                http_client_getter=http_client_getter,
+                http_client_cm=http_client_cm,
                 is_in_cooldown=is_in_cooldown,
                 set_cooldown=set_cooldown,
                 retry_after_fn=retry_after_fn,

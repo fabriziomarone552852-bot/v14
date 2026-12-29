@@ -11,11 +11,14 @@ from typing import Dict, List, Optional
 
 from fastapi import HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from backend.domains.categories.models import CategoryGenre, UserCategory
 from backend.domains.trackers import review_tag_service
+from backend.domains.trackers.book_cover_utils import resolve_book_cover
+from backend.domains.trackers.book_models import UserBookLog, UserBookTracking
+from backend.domains.trackers.book_work_models import BookEdition, BookWork
 from backend.domains.trackers.models import (
     TMDBMovie,
     TMDBSeries,
@@ -42,8 +45,9 @@ class MediaTagReviewEntryResponse(BaseModel):
 
 
 class MediaTagTitleGroupResponse(BaseModel):
-    media_type: str  # 'movie' | 'tv'
-    tmdb_id: int
+    media_type: str  # 'movie' | 'tv' | 'book'
+    tmdb_id: int = 0
+    work_id: Optional[int] = None
     title: str
     year: Optional[str] = None
     poster_path: Optional[str] = None
@@ -57,6 +61,7 @@ class MediaTagGroupedReviewsResponse(BaseModel):
     tag_id: int
     movie_groups: List[MediaTagTitleGroupResponse] = Field(default_factory=list)
     series_groups: List[MediaTagTitleGroupResponse] = Field(default_factory=list)
+    book_groups: List[MediaTagTitleGroupResponse] = Field(default_factory=list)
     total_reviews_count: int = 0
 
 
@@ -267,15 +272,115 @@ def get_grouped_reviews_for_tag(
     for grp in series_groups_dict.values():
         grp.reviews.sort(key=lambda rv: _sort_key_dt(rv.updated_at), reverse=True)
 
+    # 3. Books having reviews with `tag_id` (only current_user's own logs on active tracked works; O(1) queries)
+    book_rows = conn.execute(
+        select(
+            BookWork.id,
+            BookWork.canonical_title,
+            BookWork.first_published_year,
+            BookWork.default_cover_url,
+            BookWork.cover_source,
+            UserBookTracking.custom_poster_path,
+            UserBookTracking.edition_id,
+            UserBookTracking.status,
+            UserBookLog.id,
+            UserBookLog.rating,
+            UserBookLog.notes,
+            UserBookLog.updated_at,
+            UserBookLog.finished_at,
+            UserBookLog.review_visibility,
+        )
+        .select_from(TrackerReviewTag)
+        .join(UserBookLog, UserBookLog.id == TrackerReviewTag.book_log_id)
+        .join(
+            UserBookTracking,
+            (UserBookTracking.user_id == UserBookLog.user_id)
+            & (UserBookTracking.work_id == UserBookLog.work_id),
+        )
+        .join(BookWork, BookWork.id == UserBookLog.work_id)
+        .where(
+            TrackerReviewTag.category_id == tag_id,
+            UserBookLog.user_id == uid,
+            BookWork.merged_into_work_id.is_(None),
+        )
+        .order_by(UserBookTracking.added_at.desc(), UserBookLog.id.desc())
+    ).all()
+
+    book_log_ids = [int(r[8]) for r in book_rows]
+    book_work_ids = sorted({int(r[0]) for r in book_rows})
+    book_tags_map: Dict[int, List[dict]] = (
+        review_tag_service.get_tags_map_for_book_logs(db, book_log_ids)
+        if book_log_ids
+        else {}
+    )
+    editions_by_work: Dict[int, List[BookEdition]] = {}
+    if book_work_ids:
+        for ed in db.execute(
+            select(BookEdition)
+            .where(BookEdition.work_id.in_(book_work_ids))
+            .order_by(desc(BookEdition.is_default_italian), BookEdition.id.asc())
+        ).scalars().all():
+            editions_by_work.setdefault(ed.work_id, []).append(ed)
+
+    book_groups_dict: "OrderedDict[int, MediaTagTitleGroupResponse]" = OrderedDict()
+    for (
+        wid_raw, b_title, b_year, b_def_cov, b_cov_src, b_custom_poster, b_ed_id, b_status,
+        blog_id_raw, bl_rating, bl_notes, bl_updated_at, bl_finished_at, bl_vis,
+    ) in book_rows:
+        wid, blid = int(wid_raw), int(blog_id_raw)
+        grp = book_groups_dict.get(wid)
+        if grp is None:
+            eds = editions_by_work.get(wid, [])
+            chosen_ed = next((e for e in eds if b_ed_id and e.id == b_ed_id), eds[0] if eds else None)
+            cov_url, _ = resolve_book_cover(
+                custom_poster_path=b_custom_poster,
+                edition_cover_url=chosen_ed.cover_url if chosen_ed else None,
+                edition_cover_source=chosen_ed.cover_source if chosen_ed else None,
+                edition_openlibrary_cover_id=chosen_ed.openlibrary_cover_id if chosen_ed else None,
+                edition_openlibrary_edition_key=chosen_ed.openlibrary_edition_key if chosen_ed else None,
+                work_default_cover_url=b_def_cov,
+                work_cover_source=b_cov_src,
+                edition_google_books_id=chosen_ed.google_books_id if chosen_ed else None,
+            )
+            grp = MediaTagTitleGroupResponse(
+                media_type="book",
+                tmdb_id=wid,
+                work_id=wid,
+                title=str(b_title),
+                year=str(b_year) if b_year is not None else None,
+                poster_path=cov_url,
+                custom_poster_path=b_custom_poster,
+                status=b_status,
+                reviews=[],
+            )
+            book_groups_dict[wid] = grp
+        grp.reviews.append(
+            MediaTagReviewEntryResponse(
+                log_id=blid,
+                rating=bl_rating,
+                notes=bl_notes or "",
+                updated_at=bl_updated_at or bl_finished_at,
+                review_visibility=str(bl_vis or "friends_only"),
+                tags=[TrackerReviewTagItem(**t) for t in book_tags_map.get(blid, [])],
+            )
+        )
+
+    for grp in book_groups_dict.values():
+        grp.reviews.sort(key=lambda rv: _sort_key_dt(rv.updated_at), reverse=True)
+
     movie_groups = list(movie_groups_dict.values())
     series_groups = list(series_groups_dict.values())
-    total_reviews = sum(len(g.reviews) for g in movie_groups) + sum(
-        len(g.reviews) for g in series_groups
+    book_groups = list(book_groups_dict.values())
+    total_reviews = (
+        sum(len(g.reviews) for g in movie_groups)
+        + sum(len(g.reviews) for g in series_groups)
+        + sum(len(g.reviews) for g in book_groups)
     )
 
     return MediaTagGroupedReviewsResponse(
         tag_id=tag_id,
         movie_groups=movie_groups,
         series_groups=series_groups,
+        book_groups=book_groups,
         total_reviews_count=total_reviews,
     )
