@@ -8,7 +8,7 @@ export const CHANGELOG_V15: ChangelogItem[] = [
     date: 'Dicembre 2026',
     title: 'Fix Barra Alta Android, Bordo Inferiore Trackers & Icone Barra di Stato',
     isLatest: true,
-    published: false,
+    published: true,
     highlights: [
       'Eliminata la fascia bianca con titolo "Vita" e logo splash deformato in alto sull\'APK Android, mantenendo intatto lo splash all\'avvio.',
       'Barra bianca dei puntini nei Trackers estesa fino al bordo inferiore dello schermo (con i puntini sopra la barra dei gesti) e gestione automatica del colore delle icone nella barra di stato.',
