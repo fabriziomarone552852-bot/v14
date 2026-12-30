@@ -1,26 +1,33 @@
 // src/components/trackers/books/BookProvisionalDetailModal.tsx
-// Scheda provvisoria del libro per il Blocco 7A: copertina, titolo, autore, trama e dati edizione.
-// Nessun pulsante rotto o finto (la scheda completa arriverà nel Blocco 7B).
+// Scheda provvisoria del libro per il Blocco 7A-BIS:
+// copertina, titolo, autore, trama, dati edizione e azione funzionante "Inizia a leggere"
+// (con data di oggi modificabile) sui libri "Da leggere". Nessun pulsante rotto (scheda completa nel 7B).
 import React, { useEffect, useState } from 'react';
-import { ExternalLink, Loader2, RefreshCw } from 'lucide-react';
+import { BookOpen, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 import BaseModal from '@/components/shared/dialog/BaseModal';
+import { DatePicker } from '@/components/shared/utils/DatePicker/DatePicker';
 import { useBookGoogleOverview, useBookWorkDetail } from '@/hooks/queries/useBookQueries';
 import { BOOK_BINDING_LABELS, getBookFormatLabel } from '@/types/books';
 import {
   formatAudioMinutes,
   getBookLanguageLabel,
   getBookSourceAttribution,
+  getTodayRomeDateString,
 } from '@/utils/bookDisplayUtils';
 import { getMediaStatusLabel } from '@/utils/mediaStatusTheme';
 
 export interface BookProvisionalDetailModalProps {
   workId: number | null;
   onClose: () => void;
+  isStartingReading?: boolean;
+  onStartReading?: (workId: number, startedRomeDate: string) => Promise<void>;
 }
 
 export const BookProvisionalDetailModal: React.FC<BookProvisionalDetailModalProps> = ({
   workId,
   onClose,
+  isStartingReading = false,
+  onStartReading,
 }) => {
   const isOpen = typeof workId === 'number' && workId > 0;
   const detailQuery = useBookWorkDetail(workId, { enabled: isOpen });
@@ -34,10 +41,16 @@ export const BookProvisionalDetailModal: React.FC<BookProvisionalDetailModalProp
   });
 
   const [imgFailed, setImgFailed] = useState(false);
+  const [startDate, setStartDate] = useState(getTodayRomeDateString());
+  const [isStartPickerOpen, setIsStartPickerOpen] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
 
   useEffect(() => {
     setImgFailed(false);
-  }, [detail?.cover_url, workId]);
+    setStartDate(getTodayRomeDateString());
+    setIsStartPickerOpen(false);
+    setStartError(null);
+  }, [detail?.cover_url, workId, isOpen]);
 
   if (!isOpen) return null;
 
@@ -58,6 +71,19 @@ export const BookProvisionalDetailModal: React.FC<BookProvisionalDetailModalProp
     activeEdition?.binding_detail === 'hardcover' || activeEdition?.binding_detail === 'paperback'
       ? BOOK_BINDING_LABELS[activeEdition.binding_detail]
       : null;
+
+  const isToRead = detail?.in_user_library && detail.tracking?.status === 'to_read';
+
+  const handleStartReadingClick = async () => {
+    if (!detail || !onStartReading) return;
+    setStartError(null);
+    try {
+      await onStartReading(detail.work_id, startDate);
+      onClose();
+    } catch (err: unknown) {
+      setStartError(err instanceof Error ? err.message : 'Impossibile avviare la lettura.');
+    }
+  };
 
   return (
     <BaseModal
@@ -112,7 +138,7 @@ export const BookProvisionalDetailModal: React.FC<BookProvisionalDetailModalProp
       ) : detail ? (
         <div className="space-y-4">
           <div className="flex gap-4">
-            <div className="w-24 h-36 shrink-0 rounded-xl overflow-hidden bg-slate-800 border border-gray-200 shadow-sm">
+            <div className="w-24 h-36 shrink-0 rounded-xl overflow-hidden bg-gray-100 border border-gray-200 shadow-sm">
               {detail.cover_url && !imgFailed ? (
                 <img
                   src={detail.cover_url}
@@ -121,16 +147,7 @@ export const BookProvisionalDetailModal: React.FC<BookProvisionalDetailModalProp
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full p-2 flex flex-col justify-center bg-gradient-to-br from-slate-700 to-slate-900 text-white">
-                  <p className="text-xs font-bold leading-snug line-clamp-4">
-                    {detail.canonical_title}
-                  </p>
-                  {detail.authors.length > 0 && (
-                    <p className="text-[10px] text-slate-300 line-clamp-2 mt-1">
-                      {detail.authors.join(', ')}
-                    </p>
-                  )}
-                </div>
+                <img src="/no-poster.png" alt="No cover" className="w-full h-full object-cover opacity-50" />
               )}
             </div>
 
@@ -164,8 +181,43 @@ export const BookProvisionalDetailModal: React.FC<BookProvisionalDetailModalProp
             </div>
           </div>
 
+          {/* Azione "Inizia a leggere" con data di oggi modificabile sui libri Da leggere */}
+          {isToRead && onStartReading && (
+            <div className="rounded-xl bg-blue-50/60 border border-blue-200 p-3.5 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <div className="flex-1 min-w-0">
+                  <label className="block text-[11px] font-bold text-blue-900 uppercase mb-1">
+                    Data di inizio lettura
+                  </label>
+                  <DatePicker
+                    value={startDate}
+                    onChange={(d) => setStartDate(d)}
+                    isOpen={isStartPickerOpen}
+                    onClose={() => setIsStartPickerOpen(false)}
+                    onToggle={() => setIsStartPickerOpen((v) => !v)}
+                    usePortal={true}
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={isStartingReading}
+                  onClick={handleStartReadingClick}
+                  className="sm:self-end inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-bold shadow-xs transition-colors cursor-pointer shrink-0"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  {isStartingReading ? 'Avvio...' : 'Inizia a leggere'}
+                </button>
+              </div>
+              {startError && (
+                <p role="alert" className="text-xs text-red-600 font-medium">
+                  {startError}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Trama */}
-          <div className="rounded-xl bg-gray-50 border border-gray-200 p-3.5 text-sm text-gray-700 leading-relaxed">
+          <div className="rounded-xl bg-gray-50 border border-gray-200 p-3.5 text-sm text-gray-700 leading-relaxed max-h-48 overflow-y-auto modal-scrollbar">
             {googleOverviewQuery.isFetching && !resolvedOverview ? (
               <div className="flex items-center gap-2 text-xs text-blue-600">
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -235,10 +287,6 @@ export const BookProvisionalDetailModal: React.FC<BookProvisionalDetailModalProp
               </div>
             </div>
           )}
-
-          <p className="text-[11px] text-gray-400 text-center">
-            La scheda completa con recensioni, citazioni, saghe e possesso arriverà nel prossimo aggiornamento.
-          </p>
         </div>
       ) : null}
     </BaseModal>

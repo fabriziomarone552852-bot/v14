@@ -1,8 +1,8 @@
 // src/hooks/trackers/useBookPageLogic.ts
-// Logica della pagina Desktop Libri (Blocco 7A):
+// Logica della pagina Desktop Libri (Blocco 7A-BIS):
 // - Al massimo 3 richieste Libri all'apertura (`summary`, `stats`, `dailyQuote`).
-// - Saghe e liste personali caricate solo quando si apre la finestra filtri (`enabled: isFilterModalOpen`).
-// - Filtri client-side a 0ms (accent-insensitive), contatori accurati, guardie anti-falso-zero.
+// - Saghe e liste personali partono solo all'apertura dei filtri (`enabled: isFilterModalOpen`).
+// - Distinzione libreria vs ricerca online identica a Film/Serie TV (`hasPersonalOnlyBookFilter`).
 import { useCallback, useMemo, useState } from 'react';
 import {
   useBookDailyQuote,
@@ -18,6 +18,7 @@ import {
   filterAndSortBooks,
   formatBookGoalHeader,
   hasActiveBookFilters,
+  hasPersonalOnlyBookFilter,
   type BookLibraryFilters,
   type BookLibraryTabId,
 } from '@/utils/bookDisplayUtils';
@@ -28,15 +29,12 @@ export interface BookStatusCounts {
   reading: number;
   to_read: number;
   read: number;
-  on_hold: number;
-  dropped: number;
 }
 
 export function useBookPageLogic() {
   const [filters, setFilters] = useState<BookLibraryFilters>(DEFAULT_BOOK_LIBRARY_FILTERS);
   const [activeTab, setActiveTab] = useState<BookLibraryTabId>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [isOnlineSearchActive, setIsOnlineSearchActive] = useState(false);
 
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
@@ -44,7 +42,7 @@ export function useBookPageLogic() {
   const [isManualCreateModalOpen, setIsManualCreateModalOpen] = useState(false);
   const [isQuoteExpanded, setIsQuoteExpanded] = useState(false);
 
-  // Modali operativi (Blocco 7A)
+  // Modali operativi (Blocco 7A / 7A-BIS)
   const [selectedDetailWorkId, setSelectedDetailWorkId] = useState<number | null>(null);
   const [progressBook, setProgressBook] = useState<BookSummaryItem | null>(null);
   const [readCompleteBook, setReadCompleteBook] = useState<BookSummaryItem | null>(null);
@@ -77,6 +75,7 @@ export function useBookPageLogic() {
   const books = useMemo(() => summaryQuery.data ?? [], [summaryQuery.data]);
   const stats = statsQuery.data;
   const dailyQuote = dailyQuoteQuery.data?.quote ?? null;
+  const isPageReady = summaryQuery.data !== undefined && !summaryQuery.isPending;
 
   const allowedWorkIdsByLists = useMemo<Set<number> | null>(() => {
     if (filters.listIds.length === 0) return null;
@@ -99,22 +98,12 @@ export function useBookPageLogic() {
     [books, filters, activeTab, allowedWorkIdsByLists]
   );
 
-  // Contatori sempre aggiornati sullo stato della libreria (indipendenti dal tab selezionato)
   const statusCounts = useMemo<BookStatusCounts>(() => {
-    const counts: BookStatusCounts = {
-      all: books.length,
-      reading: 0,
-      to_read: 0,
-      read: 0,
-      on_hold: 0,
-      dropped: 0,
-    };
+    const counts: BookStatusCounts = { all: books.length, reading: 0, to_read: 0, read: 0 };
     for (const b of books) {
       if (b.status === 'reading') counts.reading += 1;
       else if (b.status === 'to_read') counts.to_read += 1;
       else if (b.status === 'read') counts.read += 1;
-      else if (b.status === 'on_hold') counts.on_hold += 1;
-      else if (b.status === 'dropped') counts.dropped += 1;
     }
     return counts;
   }, [books]);
@@ -132,25 +121,28 @@ export function useBookPageLogic() {
   );
 
   const hasActiveFilters = useMemo(() => hasActiveBookFilters(filters), [filters]);
+  const isOnlineSearchActive = useMemo(
+    () => searchQuery.trim().length >= 2 && !hasPersonalOnlyBookFilter(filters),
+    [searchQuery, filters]
+  );
   const goalHeader = useMemo(() => formatBookGoalHeader(stats?.goal), [stats?.goal]);
 
   const handleSearchChange = useCallback((value: string) => {
     setSearchQuery(value);
     setFilters((prev) => ({ ...prev, keyword: value }));
-    if (value.trim().length < 2) {
-      setIsOnlineSearchActive(false);
-    }
+  }, []);
+
+  const handleFilterChange = useCallback((next: BookLibraryFilters) => {
+    setFilters(next);
+    setSearchQuery(next.keyword);
   }, []);
 
   const handleResetFilters = useCallback(() => {
-    setFilters((prev) => ({
-      ...DEFAULT_BOOK_LIBRARY_FILTERS,
-      keyword: prev.keyword,
-    }));
+    setFilters({ ...DEFAULT_BOOK_LIBRARY_FILTERS });
+    setSearchQuery('');
     setActiveTab('all');
   }, []);
 
-  // Mantiene sincronizzati i modali aperti se il summary si aggiorna
   const activeProgressBook = useMemo(() => {
     if (!progressBook) return null;
     return books.find((b) => b.work_id === progressBook.work_id) ?? progressBook;
@@ -172,12 +164,12 @@ export function useBookPageLogic() {
     sagas: sagasQuery.data ?? [],
     myLists: myListsQuery.data ?? [],
     hasData: summaryQuery.data !== undefined,
-    isInitialLoading: summaryQuery.isLoading && summaryQuery.data === undefined,
+    isPageReady,
     isRefreshing: summaryQuery.isFetching && summaryQuery.data !== undefined,
     loadGuard,
     handleRetry,
     filters,
-    setFilters,
+    handleFilterChange,
     hasActiveFilters,
     handleResetFilters,
     activeTab,
@@ -185,7 +177,6 @@ export function useBookPageLogic() {
     searchQuery,
     handleSearchChange,
     isOnlineSearchActive,
-    setIsOnlineSearchActive,
     isFilterModalOpen,
     setIsFilterModalOpen,
     isGoalModalOpen,

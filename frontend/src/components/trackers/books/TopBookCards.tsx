@@ -1,12 +1,12 @@
 // src/components/trackers/books/TopBookCards.tsx
-// 3 card in alto (Ultimo aggiunto, Ultimo posseduto, Ultimo letto) con stato vuoto onesto (Blocco 7A).
+// 3 card in alto (Ultimo aggiunto, Ultimo posseduto, Ultimo letto) allineate 1:1 a TopMovieCards:
+// solo etichetta e titolo (nessuna terza frase aggiuntiva), stesso sfondo sfocato quando c'è la copertina.
 import React, { useMemo } from 'react';
 import {
   TrackerTopCards,
   type TrackerTopCardItem,
 } from '@/components/trackers/shared/TrackerTopCards';
 import type { BookSummaryItem } from '@/types/books';
-import { formatBookStarsFromRating } from '@/utils/bookDisplayUtils';
 
 interface TopBookCardsProps {
   books: ReadonlyArray<BookSummaryItem>;
@@ -55,41 +55,22 @@ export const TopBookCards: React.FC<TopBookCardsProps> = ({ books, onOpenBook })
     {
       label: 'Ultimo aggiunto',
       title: lastAdded?.title ?? null,
-      subtitle: lastAdded?.authors.join(', ') || null,
       posterPath: lastAdded?.cover_url ?? null,
       emptyTitle: 'Nessun libro aggiunto',
-      emptySubtitle: 'Cerca un titolo per iniziare la libreria',
       onClick: lastAdded ? () => onOpenBook(lastAdded.work_id) : undefined,
     },
     {
       label: 'Ultimo posseduto',
       title: lastOwned?.title ?? null,
-      subtitle: lastOwned
-        ? lastOwned.owned_formats.length > 0
-          ? `Posseduto (${lastOwned.owned_formats.join(', ')})`
-          : 'Nella tua collezione'
-        : null,
       posterPath: lastOwned?.cover_url ?? null,
       emptyTitle: 'Nessun libro posseduto',
-      emptySubtitle: 'Nessun formato segnato come posseduto',
       onClick: lastOwned ? () => onOpenBook(lastOwned.work_id) : undefined,
     },
     {
       label: 'Ultimo letto',
       title: lastRead?.title ?? null,
-      subtitle: lastRead
-        ? [
-            lastRead.authors[0] || null,
-            formatBookStarsFromRating(lastRead.my_rating)
-              ? `★ ${formatBookStarsFromRating(lastRead.my_rating)}`
-              : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        : null,
       posterPath: lastRead?.cover_url ?? null,
       emptyTitle: 'Nessun libro letto',
-      emptySubtitle: 'Segna una lettura come finita per vederla qui',
       onClick: lastRead ? () => onOpenBook(lastRead.work_id) : undefined,
     },
   ];

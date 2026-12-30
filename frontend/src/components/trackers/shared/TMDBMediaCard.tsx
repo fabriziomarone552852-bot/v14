@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
 import { resolveTrackerImageUrl } from '@/utils/trackerImageUtils';
 
@@ -24,6 +24,13 @@ export const TMDBMediaCard: React.FC<TMDBMediaCardProps> = ({
 }) => {
   const borderColor = getMediaBorderClass(isTracked ? status : undefined, externalStatus);
   const resolvedPoster = resolveTrackerImageUrl(posterPath, 'w500');
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedPoster]);
+
+  const showPoster = Boolean(resolvedPoster) && !imgFailed;
 
   return (
     <div
@@ -33,10 +40,13 @@ export const TMDBMediaCard: React.FC<TMDBMediaCardProps> = ({
       <div
         className={`relative aspect-[2/3] w-full rounded-lg overflow-hidden bg-gray-100 shadow-sm border-[3px] transition-all duration-300 group-hover:scale-105 ${borderColor}`}
       >
-        {resolvedPoster ? (
+        {showPoster ? (
           <img
-            src={resolvedPoster}
+            src={resolvedPoster!}
             alt={title}
+            loading="lazy"
+            decoding="async"
+            onError={() => setImgFailed(true)}
             className="w-full h-full object-cover"
           />
         ) : (

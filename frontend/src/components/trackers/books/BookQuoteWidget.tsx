@@ -1,5 +1,5 @@
 // src/components/trackers/books/BookQuoteWidget.tsx
-// Widget Citazione del giorno Libri nella colonna laterale (identico nello stile a MovieQuoteWidget).
+// Widget Citazione del giorno Libri nella colonna laterale: identico a MovieQuoteWidget (altezza, margini, stile).
 import React from 'react';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import type { BookQuoteFeedItem } from '@/types/bookSocial';
@@ -17,7 +17,7 @@ export const BookQuoteWidget: React.FC<BookQuoteWidgetProps> = ({
 }) => {
   return (
     <div
-      className={`relative mt-2 mb-4 mx-2 drop-shadow-sm transition-all duration-500 z-30 cursor-pointer ${
+      className={`relative mt-2 mb-4 mx-2 drop-shadow-sm transition-all duration-500 z-50 cursor-pointer shrink-0 ${
         isQuoteExpanded ? 'h-[250px]' : 'h-[130px]'
       }`}
     >
@@ -39,7 +39,7 @@ export const BookQuoteWidget: React.FC<BookQuoteWidgetProps> = ({
             setIsQuoteExpanded(!isQuoteExpanded);
           }
         }}
-        className="bg-gray-50 border border-gray-200 rounded-2xl p-4 absolute top-0 left-0 right-0 h-full flex flex-col shadow-sm hover:shadow-md transition-all duration-500 z-10 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        className="bg-gray-50 border border-gray-200 rounded-2xl p-4 absolute top-0 left-0 right-0 h-full flex flex-col shadow-sm hover:shadow-xl transition-all duration-500 z-10 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         <div className="relative flex-1 min-h-0 custom-quote-scrollbar transition-all duration-500 overflow-hidden flex items-center justify-center p-2">
           {dailyQuote ? (
@@ -49,11 +49,11 @@ export const BookQuoteWidget: React.FC<BookQuoteWidgetProps> = ({
                   isQuoteExpanded ? 'flex-1 overflow-y-auto' : 'line-clamp-2 overflow-hidden'
                 }`}
               >
-                “{dailyQuote.quote_text}”
+                "{dailyQuote.quote_text}"
               </p>
               <div className="mt-auto shrink-0 w-full text-right transform translate-y-1">
                 <span className="text-xs text-gray-500 font-semibold">
-                  — {dailyQuote.book_title || 'Libro'}
+                  - {dailyQuote.book_title || 'Libro'}
                   {dailyQuote.page_number ? ` (p. ${dailyQuote.page_number})` : ''}
                 </span>
               </div>

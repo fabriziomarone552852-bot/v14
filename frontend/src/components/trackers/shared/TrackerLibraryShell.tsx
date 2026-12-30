@@ -44,6 +44,8 @@ export interface TrackerLibraryShellProps<T extends string = string> {
   isLibraryEmpty: boolean;
   emptyLibraryMessage?: string;
   emptyLibraryIcon?: React.ReactNode;
+  /** Facoltativo: azione discreta mostrata sotto lo stato vuoto (es. inserimento manuale Libri). */
+  emptyLibraryAction?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -70,6 +72,7 @@ export function TrackerLibraryShell<T extends string = string>({
   isLibraryEmpty,
   emptyLibraryMessage = 'Nessun elemento presente nella libreria.',
   emptyLibraryIcon,
+  emptyLibraryAction,
   children,
 }: TrackerLibraryShellProps<T>) {
   return (
@@ -171,11 +174,12 @@ export function TrackerLibraryShell<T extends string = string>({
               </div>
             )
           ) : isLibraryEmpty ? (
-            <div className="h-40 flex items-center justify-center">
+            <div className="h-40 flex flex-col items-center justify-center gap-2">
               <EmptyState
                 message={emptyLibraryMessage}
                 icon={emptyLibraryIcon}
               />
+              {emptyLibraryAction}
             </div>
           ) : (
             children

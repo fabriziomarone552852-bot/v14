@@ -14,10 +14,8 @@ export interface TrackerHeaderProps {
   randomButtonTooltip?: string;
   /** Facoltativo: nasconde il pulsante Statistiche (es. Libri 7A fino al Blocco 7C). */
   hideStatsButton?: boolean;
-  /** Facoltativo: testo personalizzato per il valore obiettivo (es. multi-unità o "Imposta obiettivo"). */
+  /** Facoltativo: testo personalizzato per il valore obiettivo (es. "Imposta obiettivo" o multi-unità). */
   goalDisplayText?: string;
-  /** Facoltativo: testo descrittivo secondario sotto la barra obiettivo. */
-  goalSubtext?: string | null;
   /** Facoltativo: righe etichetta pulsante Random (default Film/Serie TV invariato). */
   randomButtonLabelTop?: string;
   randomButtonLabelBottom?: string;
@@ -37,21 +35,20 @@ export const TrackerHeader: React.FC<TrackerHeaderProps> = ({
   randomButtonTooltip = 'Non sai cosa guardare? Scegliamo noi per te!',
   hideStatsButton = false,
   goalDisplayText,
-  goalSubtext,
   randomButtonLabelTop = 'Non sai cosa guardare?',
   randomButtonLabelBottom = 'Scegliamo noi per te!',
 }) => {
   return (
     <div className="flex flex-col md:flex-row items-center px-2 py-1 shrink-0 w-full gap-4 md:gap-0">
       {/* Colonna Sinistra (Larghezza Fissa e Rigida per azzerare lo shift) */}
-      <div className="w-full md:w-56 xl:w-64 shrink-0 flex items-center justify-start">
+      <div className="w-full md:w-44 xl:w-48 2xl:w-64 shrink-0 flex items-center justify-start">
         <h1 className="text-3xl xl:text-4xl font-extrabold text-gray-900 uppercase tracking-tight select-none whitespace-nowrap">
           {title}
         </h1>
       </div>
 
       {/* Colonna Centrale (Card Obiettivo Perfettamente Centrata) */}
-      <div className="w-full flex-1 max-w-xl mx-auto flex justify-center px-2">
+      <div className="w-full flex-1 min-w-0 max-w-xl mx-auto flex justify-center px-2">
         <div
           role="button"
           tabIndex={0}
@@ -87,11 +84,11 @@ export const TrackerHeader: React.FC<TrackerHeaderProps> = ({
             </div>
           )}
 
-          <div className="flex justify-center items-center mb-1.5 gap-3 flex-wrap">
-            <span className="text-sm md:text-base font-extrabold text-gray-600 uppercase tracking-wider text-center">
+          <div className="flex justify-center items-center mb-1.5 gap-4">
+            <span className="text-sm md:text-base font-extrabold text-gray-600 uppercase tracking-wider text-center whitespace-nowrap">
               {goalLabel}
             </span>
-            <span className="text-base md:text-lg font-bold text-blue-600">
+            <span className="text-lg font-bold text-blue-600 whitespace-nowrap">
               {goalDisplayText ??
                 (goalViewType === 'percent' ? `${goalPercent}%` : `${currentCount}/${goalTotal}`)}
             </span>
@@ -103,14 +100,11 @@ export const TrackerHeader: React.FC<TrackerHeaderProps> = ({
               style={{ width: `${Math.min(Math.max(goalPercent, 0), 100)}%` }}
             />
           </div>
-          {goalSubtext && (
-            <p className="mt-1 text-[11px] text-gray-500 text-center truncate">{goalSubtext}</p>
-          )}
         </div>
       </div>
 
       {/* Colonna Destra (Larghezza Fissa e Rigida uguale a sinistra con pulsante Random) */}
-      <div className="w-full md:w-56 xl:w-64 shrink-0 flex items-center justify-end relative h-12">
+      <div className="w-full md:w-44 xl:w-48 2xl:w-64 shrink-0 flex items-center justify-end relative h-12">
         <button
           type="button"
           onClick={onOpenRandom}

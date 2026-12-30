@@ -1,13 +1,19 @@
 // src/utils/bookDisplayUtils.ts
-// Funzioni pure di formattazione, normalizzazione e filtraggio locale per la sezione Libri (Blocco 7A).
-import type { BookFormat, BookStatus, BookSummaryItem } from '@/types/books';
+// Funzioni pure di formattazione, normalizzazione, ordinamento ricerca e filtri locali per i Libri (Blocco 7A-BIS).
+import type {
+  BookFormat,
+  BookSearchResult,
+  BookSearchVisualGroup,
+  BookStatus,
+  BookSummaryItem,
+} from '@/types/books';
 import type { BookYearlyGoalResponse } from '@/types/bookStats';
 import type { GenreFilterRule } from '@/utils/trackerFilterUtils';
 import { EMPTY_GENRE_FILTER, isGenreFilterActive, matchesGenreFilterRule } from '@/utils/trackerFilterUtils';
 
-export type BookLibraryTabId = 'all' | 'reading' | 'to_read' | 'read' | 'on_hold' | 'dropped';
+export type BookLibraryTabId = 'all' | 'reading' | 'to_read' | 'read';
 export type BookSortBy =
-  | 'updated_desc'
+  | 'last_review_desc'
   | 'added_desc'
   | 'title_asc'
   | 'rating_desc'
@@ -16,6 +22,7 @@ export type BookSortBy =
 
 export interface BookLibraryFilters {
   keyword: string;
+  globalSearch: boolean;
   statuses: BookStatus[];
   formats: BookFormat[];
   obtainedFilter: 'all' | 'obtained' | 'not_obtained';
@@ -28,6 +35,7 @@ export interface BookLibraryFilters {
 
 export const DEFAULT_BOOK_LIBRARY_FILTERS: BookLibraryFilters = {
   keyword: '',
+  globalSearch: false,
   statuses: [],
   formats: [],
   obtainedFilter: 'all',
@@ -35,7 +43,7 @@ export const DEFAULT_BOOK_LIBRARY_FILTERS: BookLibraryFilters = {
   languages: [],
   sagas: [],
   listIds: [],
-  sortBy: 'updated_desc',
+  sortBy: 'last_review_desc',
 };
 
 const LANGUAGE_LABELS: Record<string, string> = {
@@ -58,6 +66,28 @@ const SOURCE_LABELS: Record<string, string> = {
   manual: 'Inserimento manuale',
 };
 
+const STUDY_GUIDE_TITLE_PATTERNS: ReadonlyArray<RegExp> = [
+  /\banalisi\s+del\s+libro\b/i,
+  /\briassunto\b/i,
+  /\briassunto\s+e\s+analisi\b/i,
+  /\bguida\s+alla\s+lettura\b/i,
+  /\bguida\s+allo\s+studio\b/i,
+  /\bguida\s+(?:al|alla|allo|ai|alle|a)\b/i,
+  /\bguida\s+critica\b/i,
+  /\bscheda\s+di\s+lettura\b/i,
+  /\bcommento\s+e\s+analisi\b/i,
+  /\bsintesi\s+e\s+analisi\b/i,
+  /\bappunti\s+su\b/i,
+  /\bstudy\s+guide\b/i,
+  /\breading\s+guide\b/i,
+  /\bbook\s+summary\b/i,
+  /\bsummary\s*(?:&|and)\s*analysis\b/i,
+  /\bchapter\s+summary\b/i,
+  /\bkey\s+takeaways\b/i,
+  /\bquick\s+read\b/i,
+  /\(\s*(?:analisi|riassunto|guida|summary|study\s+guide)[^)]*\)/i,
+];
+
 /** Normalizza un testo per la ricerca istantanea ignorando accenti e maiuscole. */
 export function normalizeBookSearchText(value: string): string {
   return value
@@ -65,6 +95,34 @@ export function normalizeBookSearchText(value: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
+}
+
+/**
+ * Riconosce riassunti, guide alla lettura e "Analisi del libro" usando regole semplici e verificabili
+ * SOLO su titolo e sottotitolo (mai sull'autore).
+ */
+export function isBookStudyGuideOrSummary(
+  title: string,
+  subtitle?: string | null
+): boolean {
+  const combined = normalizeBookSearchText(`${title} ${subtitle || ''}`);
+  if (!combined) return false;
+  return STUDY_GUIDE_TITLE_PATTERNS.some((rx) => rx.test(combined));
+}
+
+export function pickPreferredEdition(items: ReadonlyArray<BookSearchResult>): BookSearchResult {
+  const italian = items.find((it) => (it.language || '').toLowerCase().startsWith('it'));
+  if (italian) return italian;
+  return items[0];
+}
+
+export function pickGroupCoverUrl(group: BookSearchVisualGroup): string | null {
+  const preferred = pickPreferredEdition(group.items);
+  if (preferred?.cover_url || preferred?.runtime_cover_url) {
+    return preferred.cover_url || preferred.runtime_cover_url;
+  }
+  const withCover = group.items.find((it) => Boolean(it.cover_url || it.runtime_cover_url));
+  return withCover?.cover_url || withCover?.runtime_cover_url || null;
 }
 
 export function formatAudioMinutes(minutes: number | null | undefined): string {
@@ -186,37 +244,30 @@ export function getTodayRomeDateString(): string {
 
 export interface BookGoalHeaderDisplay {
   displayText: string;
-  subtext: string | null;
   percent: number;
 }
 
+/**
+ * Formatta il valore obiettivo nella stessa singola riga e stessa altezza della testata Film:
+ * - Non configurato: "Imposta obiettivo" (mai "0/0", nessuna terza riga)
+ * - Solo libri: "8/15"
+ * - Solo pagine: "2.400/5.000 pag."
+ * - Entrambi: "8/15 · 2.400/5.000 pag." (compatta nella stessa riga)
+ */
 export function formatBookGoalHeader(goal: BookYearlyGoalResponse | undefined): BookGoalHeaderDisplay {
   if (!goal || !goal.is_configured || goal.status === 'not_set') {
-    return {
-      displayText: 'Imposta obiettivo',
-      subtext: 'Tocca qui per scegliere libri, pagine o entrambi',
-      percent: 0,
-    };
+    return { displayText: 'Imposta obiettivo', percent: 0 };
   }
 
   const booksPart =
-    goal.books_target != null
-      ? `${goal.books_current}/${goal.books_target} libri`
-      : `${goal.books_current} libri`;
+    goal.books_target != null ? `${goal.books_current}/${goal.books_target}` : `${goal.books_current}`;
   const pagesPart =
     goal.pages_target != null
       ? `${goal.pages_current.toLocaleString('it-IT')}/${goal.pages_target.toLocaleString('it-IT')} pag.`
       : `${goal.pages_current.toLocaleString('it-IT')} pag.`;
 
   if (goal.mode === 'pages') {
-    return {
-      displayText: pagesPart,
-      subtext:
-        goal.pages_exceeded_by > 0
-          ? `Superato di ${goal.pages_exceeded_by.toLocaleString('it-IT')} pag.!`
-          : null,
-      percent: Math.round(goal.pages_percentage ?? 0),
-    };
+    return { displayText: pagesPart, percent: Math.round(goal.pages_percentage ?? 0) };
   }
 
   if (goal.mode === 'both') {
@@ -226,25 +277,15 @@ export function formatBookGoalHeader(goal: BookYearlyGoalResponse | undefined): 
       pBooks != null && pPages != null
         ? Math.round((pBooks + pPages) / 2)
         : Math.round(pBooks ?? pPages ?? 0);
-    return {
-      displayText: `${booksPart} · ${pagesPart}`,
-      subtext: null,
-      percent: pct,
-    };
+    return { displayText: `${booksPart} · ${pagesPart}`, percent: pct };
   }
 
-  return {
-    displayText: booksPart,
-    subtext:
-      goal.books_exceeded_by > 0
-        ? `Obiettivo superato di ${goal.books_exceeded_by} ${goal.books_exceeded_by === 1 ? 'libro' : 'libri'}!`
-        : null,
-    percent: Math.round(goal.books_percentage ?? 0),
-  };
+  return { displayText: booksPart, percent: Math.round(goal.books_percentage ?? 0) };
 }
 
 export function hasActiveBookFilters(filters: BookLibraryFilters): boolean {
   return (
+    filters.globalSearch ||
     filters.statuses.length > 0 ||
     filters.formats.length > 0 ||
     filters.obtainedFilter !== 'all' ||
@@ -252,7 +293,21 @@ export function hasActiveBookFilters(filters: BookLibraryFilters): boolean {
     filters.languages.length > 0 ||
     filters.sagas.length > 0 ||
     filters.listIds.length > 0 ||
-    filters.sortBy !== 'updated_desc'
+    filters.sortBy !== 'last_review_desc'
+  );
+}
+
+/**
+ * Stessa regola di MovieLibrary/TVSeriesLibrary:
+ * i filtri puramente personali (liste, saghe, solo posseduti, stati nel modale) mantengono
+ * la ricerca confinata alla libreria personale invece di aprire la ricerca esterna.
+ */
+export function hasPersonalOnlyBookFilter(filters: BookLibraryFilters): boolean {
+  return (
+    filters.listIds.length > 0 ||
+    filters.sagas.length > 0 ||
+    filters.statuses.length > 0 ||
+    filters.obtainedFilter === 'obtained'
   );
 }
 
@@ -317,12 +372,12 @@ export function filterAndSortBooks(
         return (b.progress_percent ?? 0) - (a.progress_percent ?? 0) || a.title.localeCompare(b.title, 'it');
       case 'pages_desc':
         return (b.effective_total_pages ?? 0) - (a.effective_total_pages ?? 0) || a.title.localeCompare(b.title, 'it');
-      case 'updated_desc':
-      default:
-        return (
-          new Date(b.updated_at || b.added_at || 0).getTime() -
-          new Date(a.updated_at || a.added_at || 0).getTime()
-        );
+      case 'last_review_desc':
+      default: {
+        const aTime = new Date(a.last_finished_rome_date || a.updated_at || a.added_at || 0).getTime();
+        const bTime = new Date(b.last_finished_rome_date || b.updated_at || b.added_at || 0).getTime();
+        return bTime - aTime || a.title.localeCompare(b.title, 'it');
+      }
     }
   });
 

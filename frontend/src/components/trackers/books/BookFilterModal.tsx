@@ -51,7 +51,7 @@ const OBTAINED_OPTIONS = [
 ];
 
 const SORT_OPTIONS: Array<{ value: BookSortBy; label: string }> = [
-  { value: 'updated_desc', label: 'Attività recente' },
+  { value: 'last_review_desc', label: 'Data ultima recensione' },
   { value: 'added_desc', label: 'Ultimi aggiunti' },
   { value: 'title_asc', label: 'Titolo (A-Z)' },
   { value: 'rating_desc', label: 'Voto più alto' },
@@ -143,7 +143,7 @@ export const BookFilterModal: React.FC<BookFilterModalProps> = ({
     <BaseModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Filtri & Ordinamento Libri"
+      title="Ricerca & Filtri Libri"
       maxWidthClass="max-w-md"
       sidePanel={sidePanel}
       headerActions={headerActions}
@@ -215,10 +215,10 @@ export const BookFilterModal: React.FC<BookFilterModalProps> = ({
 
           <CustomSelect
             label="Ordina per"
-            value={filters.sortBy}
+            value={filters.sortBy || 'last_review_desc'}
             options={SORT_OPTIONS}
             onChange={(val: string) => updateField('sortBy', val as BookSortBy)}
-            allLabel="Attività recente"
+            allLabel="Data ultima recensione"
             showAllOption={false}
           />
         </div>

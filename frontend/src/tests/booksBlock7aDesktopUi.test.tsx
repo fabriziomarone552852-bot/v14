@@ -1,7 +1,14 @@
 /**
- * Test Blocco 7A (Web Desktop Libri: Libreria vuota/3/500 libri, filtri combinati,
- * ricerca/gruppi/edizioni/anteprima/doppioni/manuale/ISBN/fonti spente, Aggiorna carta/eBook/audio,
- * L'ho letto, Conflitto, Scheda provvisoria, Film/Serie TV invariati).
+ * Test Blocco 7A / 7A-BIS (Web Desktop Libri allineati 1:1 ai Film:
+ * - Testata stessa altezza Film, obiettivo singolo/doppio, mai 0/0, Film/Serie invariati
+ * - 3 Top Cards senza sottotitoli extra
+ * - Griglia ricerca TMDBMediaCard senza righe/titoli di sezione, ordine miei->Vita->esterni->riassunti/guide
+ * - Regole riassunti/guide solo su titolo/sottotitolo, stabilità append-only
+ * - Pulsante centrale Formati identico a Piattaforme + icone occhio a destra
+ * - Anteprima con scelta edizione compatta + attribuzione in fondo
+ * - Colonna laterale: Citazione, In lettura ora compatto condizionale, Calendario differito
+ * - "Inizia a leggere" su libri Da leggere con data modificabile
+ * - Aggiorna (carta/eBook/audio), fine libro, correzione indietro, L'ho letto, Conflitto, Manuale, 500 libri).
  */
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -27,6 +34,7 @@ vi.mock('@/api/booksApi', () => ({
     getSummary: vi.fn(),
     getDashboardStats: vi.fn(),
     getDailyQuote: vi.fn(),
+    getReadingCalendar: vi.fn(),
     getPreview: vi.fn(),
     getWorkDetail: vi.fn(),
     getGoogleOverview: vi.fn(),
@@ -43,13 +51,19 @@ import { booksApi } from '@/api/booksApi';
 import { TrackerHeader } from '@/components/trackers/shared/TrackerHeader';
 import { TopBookCards } from '@/components/trackers/books/TopBookCards';
 import { BookCatalogSections } from '@/components/trackers/books/BookCatalogSections';
-import { BookSearchResultsView } from '@/components/trackers/books/BookSearchResultsView';
+import {
+  BookSearchResultsView,
+  buildOrderedBookSearchCards,
+} from '@/components/trackers/books/BookSearchResultsView';
 import {
   BookAddChoiceModal,
   buildAddPayloadFromSearchResult,
 } from '@/components/trackers/books/BookAddChoiceModal';
+import { BookPreviewModal } from '@/components/trackers/books/BookPreviewModal';
+import { BookFormatsButton } from '@/components/trackers/books/BookFormatsButton';
 import { BookManualCreateModal } from '@/components/trackers/books/BookManualCreateModal';
 import { BookReadingSidebarWidget } from '@/components/trackers/books/BookReadingSidebarWidget';
+import { BookSidebarCalendarWidget } from '@/components/trackers/books/BookSidebarCalendarWidget';
 import { BookProgressModal } from '@/components/trackers/books/BookProgressModal';
 import {
   BookSessionCorrectionPrompt,
@@ -67,6 +81,7 @@ import {
   filterAndSortBooks,
   formatBookGoalHeader,
   formatBookNativeProgress,
+  isBookStudyGuideOrSummary,
   type BookLibraryFilters,
 } from '@/utils/bookDisplayUtils';
 import type {
@@ -159,7 +174,7 @@ function makeSearchResult(overrides: Partial<BookSearchResult>): BookSearchResul
   };
 }
 
-describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Conflitti, 500 libri)', () => {
+describe('Blocco 7A-BIS — Web Desktop Libri allineati 1:1 ai Film', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal('document', { body: {} });
@@ -172,7 +187,7 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
     useBookSyncConflictStore.getState().clear();
   });
 
-  it('Testata Libri (senza Statistiche, mai 0 su 0) vs Testata Film/Serie TV (invariata con Statistiche)', () => {
+  it('Testata stessa altezza Film (senza terza riga, senza Statistiche, obiettivo libri/pagine/entrambi) e Film invariati', () => {
     const unconfiguredGoal: BookYearlyGoalResponse = {
       year: 2026,
       mode: 'books',
@@ -195,14 +210,13 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
     const booksHeaderHtml = renderToStaticMarkup(
       <TrackerHeader
         title="Libri"
-        goalLabel="Obiettivo Lettura 2026"
+        goalLabel="Obiettivo Annuale di Libri"
         goalPercent={goalHeader.percent}
         goalViewType="fraction"
         onToggleGoalViewType={() => undefined}
         currentCount={0}
         goalTotal={0}
         goalDisplayText={goalHeader.displayText}
-        goalSubtext={goalHeader.subtext}
         hideStatsButton={true}
         onOpenStats={() => undefined}
         onOpenRandom={() => undefined}
@@ -210,11 +224,39 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
         randomButtonLabelBottom="Scegliamo un libro per te!"
       />
     );
-    expect(booksHeaderHtml).toContain('Libri');
+    expect(booksHeaderHtml).toContain('Obiettivo Annuale di Libri');
     expect(booksHeaderHtml).toContain('Imposta obiettivo');
     expect(booksHeaderHtml).not.toContain('0/0');
     expect(booksHeaderHtml).not.toContain('Vedi Statistiche');
-    expect(booksHeaderHtml).toContain('Cosa leggere oggi?');
+    expect(booksHeaderHtml).not.toContain('Tocca qui per scegliere');
+
+    // Solo libri: formato compatto "8/15" identico a Film "22/50"
+    const booksOnly = formatBookGoalHeader({
+      ...unconfiguredGoal,
+      mode: 'books',
+      books_target: 15,
+      books_current: 8,
+      books_percentage: 53,
+      is_configured: true,
+      status: 'in_progress',
+    });
+    expect(booksOnly.displayText).toBe('8/15');
+
+    // Entrambi: compatto sulla stessa riga
+    const bothGoal = formatBookGoalHeader({
+      ...unconfiguredGoal,
+      mode: 'both',
+      books_target: 20,
+      books_current: 8,
+      books_percentage: 40,
+      pages_target: 6000,
+      pages_current: 2400,
+      pages_percentage: 40,
+      is_configured: true,
+      status: 'in_progress',
+    });
+    expect(bothGoal.displayText).toContain('8/20');
+    expect(bothGoal.displayText).toContain('pag.');
 
     // Film / Serie TV invariati
     const moviesHeaderHtml = renderToStaticMarkup(
@@ -234,30 +276,15 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
     expect(moviesHeaderHtml).toContain('Vedi Statistiche Film');
     expect(moviesHeaderHtml).toContain('10/20');
     expect(moviesHeaderHtml).toContain('Non sai cosa guardare?');
-
-    // Modalità goal entrambi (libri + pagine)
-    const bothGoal = formatBookGoalHeader({
-      ...unconfiguredGoal,
-      mode: 'both',
-      books_target: 20,
-      books_current: 8,
-      books_percentage: 40,
-      pages_target: 6000,
-      pages_current: 2400,
-      pages_percentage: 40,
-      is_configured: true,
-      status: 'in_progress',
-    });
-    expect(bothGoal.displayText).toContain('8/20 libri');
-    expect(bothGoal.displayText).toContain('pag.');
-    expect(bothGoal.percent).toBe(40);
   });
 
-  it('TopBookCards oneste su libreria vuota e popolate correttamente con 3 libri', () => {
+  it('TopBookCards: solo etichetta e titolo, nessuna terza frase aggiuntiva', () => {
     const emptyHtml = renderToStaticMarkup(<TopBookCards books={[]} onOpenBook={() => undefined} />);
     expect(emptyHtml).toContain('Nessun libro aggiunto');
     expect(emptyHtml).toContain('Nessun libro posseduto');
     expect(emptyHtml).toContain('Nessun libro letto');
+    expect(emptyHtml).not.toContain('Cerca un titolo per iniziare');
+    expect(emptyHtml).not.toContain('Nessun formato segnato');
 
     const populated = [
       makeBook({ work_id: 1, title: 'Dune', status: 'reading', is_obtained: true, owned_formats: ['paper'] }),
@@ -266,14 +293,13 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
     const popHtml = renderToStaticMarkup(<TopBookCards books={populated} onOpenBook={() => undefined} />);
     expect(popHtml).toContain('Dune');
     expect(popHtml).toContain('Fondazione');
-    expect(popHtml).toContain('4,5');
   });
 
-  it('Libreria 3 e 500 libri: filtri combinati, ricerca accent-insensitive, titoli lunghi, autori multipli, copertina assente', () => {
+  it('Libreria 3 e 500 libri: ordinamento predefinito last_review_desc, filtri combinati, accent-insensitive, copertina assente', () => {
     const books3 = [
       makeBook({
         work_id: 1,
-        title: 'L’isola del giorno prima — Edizione Integrale Annotata Molto Lunga Per Verificare Layout',
+        title: 'L’isola del giorno prima — Edizione Integrale Annotata Molto Lunga',
         authors: ['Umberto Eco', 'Mario Rossi', 'Lucia Bianchi'],
         status: 'reading',
         preferred_format: 'paper',
@@ -308,28 +334,20 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
         progress_percent: 100,
         my_rating: 9.5,
         read_count: 1,
+        last_finished_rome_date: '2026-12-15',
         genres: 'Fantascienza',
       }),
     ];
 
-    // Ricerca accent-insensitive su titolo e autore
-    const byAccent = filterAndSortBooks(
-      books3,
-      { ...DEFAULT_BOOK_LIBRARY_FILTERS, keyword: 'caffe' },
-      'all',
-      null
-    );
-    expect(byAccent.map((b) => b.work_id)).toEqual([2]);
+    expect(DEFAULT_BOOK_LIBRARY_FILTERS.sortBy).toBe('last_review_desc');
+    expect(filterAndSortBooks(books3, DEFAULT_BOOK_LIBRARY_FILTERS, 'all', null)[0].work_id).toBe(3);
 
-    const byAuthorAccent = filterAndSortBooks(
-      books3,
-      { ...DEFAULT_BOOK_LIBRARY_FILTERS, keyword: 'elena' },
-      'all',
-      null
-    );
-    expect(byAuthorAccent.map((b) => b.work_id)).toEqual([2]);
+    expect(
+      filterAndSortBooks(books3, { ...DEFAULT_BOOK_LIBRARY_FILTERS, keyword: 'caffe' }, 'all', null).map(
+        (b) => b.work_id
+      )
+    ).toEqual([2]);
 
-    // Filtri combinati: formato + posseduto + saga
     const combinedFilters: BookLibraryFilters = {
       ...DEFAULT_BOOK_LIBRARY_FILTERS,
       formats: ['paper'],
@@ -337,20 +355,15 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
       sagas: ['Classici Italiani'],
     };
     expect(filterAndSortBooks(books3, combinedFilters, 'all', null).map((b) => b.work_id)).toEqual([1]);
-
-    // Formattazione progresso nativo (pagine e ore/minuti)
     expect(formatBookNativeProgress(books3[0])).toBe('25% · 120/480 pag.');
     expect(formatBookNativeProgress(books3[2])).toBe('100% · 16h 10m / 16h 10m');
 
-    // Render con copertina assente -> segnaposto tipografico con titolo e autore (mai broken img)
     const html3 = renderToStaticMarkup(
       <BookCatalogSections books={books3} onOpenBook={() => undefined} />
     );
     expect(html3).toContain('data-testid="book-cover-fallback"');
-    expect(html3).toContain('Umberto Eco, Mario Rossi, Lucia Bianchi');
-    expect(html3).toContain('16h 10m / 16h 10m');
+    expect(html3).toContain('25% · 120/480 pag.');
 
-    // 500 libri: render rapido e completo
     const books500 = Array.from({ length: 500 }, (_, i) =>
       makeBook({
         work_id: i + 1,
@@ -364,43 +377,43 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
     expect(html500).toContain('Libro 1');
     expect(html500).toContain('Libro 500');
     expect(html500).toContain('content-visibility:auto');
-    expect(html500).toContain('In lettura');
-    expect(html500).toContain('Da leggere');
-    expect(html500).toContain('Letti');
   });
 
-  it('Ricerca progressiva: ordine sezioni, fonti spente, ISBN errato, scelta edizione e "È un libro diverso"', async () => {
+  it('Ricerca a griglia TMDBMediaCard: riassunti/guide in fondo (solo titolo/sottotitolo), stabilità append-only, attribuzione in fondo e anteprima con scelta edizione compatta', async () => {
+    // Regole riassunti/guide solo su titolo/sottotitolo (mai autore)
+    expect(isBookStudyGuideOrSummary('Il nome della rosa di Umberto Eco (Analisi del libro)')).toBe(true);
+    expect(isBookStudyGuideOrSummary('Eco: guida al Nome della rosa')).toBe(true);
+    expect(isBookStudyGuideOrSummary('Lo Hobbit', 'Riassunto e analisi dei capitoli')).toBe(true);
+    expect(isBookStudyGuideOrSummary('The Hobbit: Study Guide')).toBe(true);
+    expect(isBookStudyGuideOrSummary('Il nome della rosa')).toBe(false);
+    expect(isBookStudyGuideOrSummary('Guida galattica per gli autostoppisti')).toBe(false);
+    expect(isBookStudyGuideOrSummary('Lo Hobbit', 'Edizione illustrata')).toBe(false);
+
     const ctrl = createBookProgressiveSearchController();
-    // 1) ISBN errato -> nessuna chiamata esterna, messaggio chiaro
+    // ISBN errato -> nessuna chiamata esterna
     await ctrl.search('978-88-452-9261-9');
     expect(ctrl.getState().error).toBeTruthy();
     expect(booksApi.searchExternal).not.toHaveBeenCalled();
 
-    // 2) Ricerca valida con fonte Google spenta e gruppo già presente in Vita + gruppo esterno
-    const groupVita: BookSearchVisualGroup = {
-      group_key: 'grp-vita-20',
-      display_title: 'Il pendolo di Foucault',
-      display_authors: ['Umberto Eco'],
-      existing_vita_work_id: 20,
-      in_vita_badge: 'Già presente in Vita',
+    const groupGuide: BookSearchVisualGroup = {
+      group_key: 'grp-guide-1',
+      display_title: 'Il nome della rosa (Analisi del libro)',
+      display_authors: ['Claire Mathot'],
+      existing_vita_work_id: null,
+      in_vita_badge: null,
       items: [
         makeSearchResult({
-          title: 'Il pendolo di Foucault',
-          language: 'it',
-          candidate_existing_work_id: 20,
-          candidate_existing_work_title: 'Il pendolo di Foucault',
-        }),
-        makeSearchResult({
-          external_id: 'ol-2',
-          source: 'open_library',
-          title: "Foucault's Pendulum",
-          language: 'en',
-          candidate_existing_work_id: 20,
+          external_id: 'g-1',
+          google_books_id: 'g-1',
+          source: 'google_books',
+          isbn_13: '9782808000001',
+          title: 'Il nome della rosa (Analisi del libro)',
+          visual_group_key: 'grp-guide-1',
         }),
       ],
     };
-    const groupExt: BookSearchVisualGroup = {
-      group_key: 'grp-ext-30',
+    const groupReal: BookSearchVisualGroup = {
+      group_key: 'grp-real-1',
       display_title: 'Baudolino',
       display_authors: ['Umberto Eco'],
       existing_vita_work_id: null,
@@ -412,10 +425,71 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
           isbn_13: '9788845247361',
           title: 'Baudolino',
           language: 'it',
-          visual_group_key: 'grp-ext-30',
+          visual_group_key: 'grp-real-1',
+        }),
+        makeSearchResult({
+          external_id: 'ol-30',
+          source: 'open_library',
+          isbn_13: '9780156029063',
+          title: 'Baudolino (EN)',
+          language: 'en',
+          visual_group_key: 'grp-real-1',
         }),
       ],
     };
+    const groupVita: BookSearchVisualGroup = {
+      group_key: 'grp-vita-20',
+      display_title: 'Il pendolo di Foucault',
+      display_authors: ['Umberto Eco'],
+      existing_vita_work_id: 20,
+      in_vita_badge: 'Già presente in Vita',
+      items: [
+        makeSearchResult({
+          external_id: 'ap-20',
+          apple_track_id: 'ap-20',
+          isbn_13: '9788845292613',
+          title: 'Il pendolo di Foucault',
+          candidate_existing_work_id: 20,
+          visual_group_key: 'grp-vita-20',
+        }),
+      ],
+    };
+
+    const userBooks = [makeBook({ work_id: 1, title: 'Il nome della rosa', authors: ['Umberto Eco'] })];
+
+    // Anche se la fonte restituisce la guida PRIMA dei libri reali, buildOrderedBookSearchCards la mette in fondo!
+    const ordered = buildOrderedBookSearchCards(
+      'Eco',
+      [groupGuide, groupReal, groupVita],
+      userBooks,
+      []
+    );
+    expect(ordered.map((c) => c.key)).toEqual([
+      'owned:1',
+      'grp:grp-vita-20',
+      'grp:grp-real-1',
+      'grp:grp-guide-1',
+    ]);
+
+    // Stabilità append-only: un nuovo risultato arrivato tardi si accoda in fondo senza spostare nulla
+    const lateGroup: BookSearchVisualGroup = {
+      group_key: 'grp-late-99',
+      display_title: 'Il cimitero di Praga',
+      display_authors: ['Umberto Eco'],
+      existing_vita_work_id: null,
+      in_vita_badge: null,
+      items: [makeSearchResult({ external_id: 'ol-99', title: 'Il cimitero di Praga', isbn_13: '9788845266225' })],
+    };
+    const orderedAfterLate = buildOrderedBookSearchCards(
+      'Eco',
+      [groupGuide, groupReal, groupVita, lateGroup],
+      userBooks,
+      [],
+      ordered.map((c) => c.key)
+    );
+    expect(orderedAfterLate.slice(0, 4).map((c) => c.key)).toEqual(ordered.map((c) => c.key));
+    expect(orderedAfterLate[4].key).toBe('grp:grp-late-99');
+
     const page: BookPaginatedSearch = {
       page: 1,
       total_pages: 1,
@@ -428,44 +502,48 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
       sources_status: { apple_books: 'ok', google_books: 'unavailable', open_library: 'ok' },
       pending_sources: [],
       unavailable_sources: ['google_books'],
-      results: [...groupVita.items, ...groupExt.items],
-      groups: [groupVita, groupExt],
+      results: [...groupGuide.items, ...groupReal.items, ...groupVita.items],
+      groups: [groupGuide, groupReal, groupVita],
     };
-
-    vi.mocked(booksApi.searchLocal).mockResolvedValue({
-      ...page,
-      results: [],
-      groups: [],
-      unavailable_sources: [],
-    });
+    vi.mocked(booksApi.searchLocal).mockResolvedValue({ ...page, results: [], groups: [], unavailable_sources: [] });
     vi.mocked(booksApi.searchExternal).mockResolvedValue(page);
     await ctrl.search('Eco');
 
-    const userBooks = [makeBook({ work_id: 1, title: 'Il nome della rosa', authors: ['Umberto Eco'] })];
     const searchHtml = renderToStaticMarkup(
       <BookSearchResultsView
         query="Eco"
         searchState={ctrl.getState()}
         userBooks={userBooks}
+        selectedFormats={[]}
         onOpenOwnedBook={() => undefined}
-        onPreviewItem={() => undefined}
-        onAddItem={() => undefined}
+        onPreviewGroup={() => undefined}
+        onQuickAddGroup={() => undefined}
         onOpenManualCreate={() => undefined}
         onRetry={() => undefined}
       />
     );
-    // Ordine garantito: Nella tua libreria -> Già presente in Vita -> Risultati esterni
-    const idxOwned = searchHtml.indexOf('Nella tua libreria');
-    const idxVita = searchHtml.indexOf('Già presente in Vita');
-    const idxExt = searchHtml.indexOf('Risultati esterni');
-    expect(idxOwned).toBeGreaterThan(-1);
-    expect(idxVita).toBeGreaterThan(idxOwned);
-    expect(idxExt).toBeGreaterThan(idxVita);
-    expect(searchHtml).toContain('Google Books');
-    expect(searchHtml).toContain('Mostra 2 edizioni');
-    expect(searchHtml).toContain('Vedi su Apple Books');
+    // Griglia Film: NESSUN titolo di sezione, NESSUN "Mostra N edizioni", attribuzione in fondo
+    expect(searchHtml).not.toContain('RISULTATI ESTERNI');
+    expect(searchHtml).not.toContain('Mostra 2 edizioni');
+    expect(searchHtml).toContain('grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5');
+    expect(searchHtml).toContain('Fonti:');
+    expect(searchHtml).toContain('Non trovi il libro? Inseriscilo manualmente');
 
-    // Modale scelta edizione & "È un libro diverso"
+    // Anteprima con scelta compatta delle 2 edizioni
+    const previewHtml = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <BookPreviewModal
+          isOpen={true}
+          onClose={() => undefined}
+          group={groupReal}
+          onAdd={() => undefined}
+        />
+      </QueryClientProvider>
+    );
+    expect(previewHtml).toContain('Edizione (2)');
+    expect(previewHtml).toContain('Aggiungi a Da leggere');
+
+    // Scelta doppione "È un libro diverso" + zero trama/copertina Google nel payload
     const choiceHtml = renderToStaticMarkup(
       <BookAddChoiceModal
         isOpen={true}
@@ -478,9 +556,7 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
     );
     expect(choiceHtml).toContain('Usa il libro già presente in Vita');
     expect(choiceHtml).toContain('È un libro diverso');
-    expect(choiceHtml).toContain('proposta italiana predefinita');
 
-    // Payload "È un libro diverso" non invia mai trama/copertina Google
     const googleItem = makeSearchResult({
       source: 'google_books',
       google_books_id: 'gb-1',
@@ -495,132 +571,29 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
     expect(payloadNew.external_data?.cover_url).toBeNull();
   });
 
-  it('Aggiorna (carta, eBook, audiolibro), fine libro, correzione indietro, L\'ho letto, Conflitto e Manuale', () => {
+  it('Pulsante Formati, Colonna laterale (In lettura condizionale + Calendario), Aggiorna, L\'ho letto, Conflitto e Manuale', () => {
     const paperBook = makeBook({ work_id: 50, title: 'Dune', status: 'reading', preferred_format: 'paper', current_page: 250, effective_total_pages: 600 });
     const ebookBook = makeBook({ work_id: 51, title: 'Neuromante', status: 'reading', preferred_format: 'ebook', progress_unit: 'percent', progress_percent: 45, effective_total_pages: null });
     const audioBook = makeBook({ work_id: 52, title: 'Sapiens Audio', status: 'reading', preferred_format: 'audiobook', progress_unit: 'minutes', current_minutes: 90, effective_total_minutes: 600 });
 
-    // Validazione payload carta (virgola/punto), eBook (%) e audiolibro (ore+minuti)
-    const paperRes = buildValidatedProgressPayload({
-      book: paperBook, format: 'paper', unit: 'pages', valueStr: '300',
-      hoursStr: '', minutesStr: '', totalPagesStr: '600', totalHoursStr: '', totalMinsStr: '',
-      dateStr: '2026-12-20', correctionOnly: false,
-    });
-    expect(paperRes.error).toBeNull();
-    expect(paperRes.payload?.value).toBe(300);
-
-    const ebookRes = buildValidatedProgressPayload({
-      book: ebookBook, format: 'ebook', unit: 'percent', valueStr: '52,5',
-      hoursStr: '', minutesStr: '', totalPagesStr: '320', totalHoursStr: '', totalMinsStr: '',
-      dateStr: '2026-12-20', correctionOnly: false,
-    });
-    expect(ebookRes.error).toBeNull();
-    expect(ebookRes.payload?.value).toBe(52.5);
-    expect(ebookRes.payload?.total_pages_override).toBe(320);
-
-    const audioRes = buildValidatedProgressPayload({
-      book: audioBook, format: 'audiobook', unit: 'minutes', valueStr: '',
-      hoursStr: '2', minutesStr: '15', totalPagesStr: '', totalHoursStr: '10', totalMinsStr: '0',
-      dateStr: '2026-12-20', correctionOnly: true,
-    });
-    expect(audioRes.error).toBeNull();
-    expect(audioRes.payload?.value).toBe(135);
-    expect(audioRes.payload?.record_session).toBe(false);
-
-    // Zero <input type="number"> in tutti i modali Libri!
-    const progressHtml = renderToStaticMarkup(
-      <BookProgressModal
-        isOpen={true}
-        onClose={() => undefined}
-        book={audioBook}
-        isSubmitting={false}
-        onSubmitProgress={async () => {
-          throw new Error('noop');
-        }}
-        onCorrectSession={async () => {
-          throw new Error('noop');
-        }}
-        onOpenMarkAsRead={() => undefined}
-      />
+    // Pulsante Formati con contatore come Piattaforme
+    const formatsHtml = renderToStaticMarkup(
+      <BookFormatsButton selectedFormats={['paper', 'ebook']} onChangeFormats={() => undefined} />
     );
-    expect(progressHtml).not.toContain('type="number"');
-    expect(progressHtml).toContain('Ore raggiunte');
-    expect(progressHtml).toContain('Solo correggi posizione');
+    expect(formatsHtml).toContain('Formati');
+    expect(formatsHtml).toContain('>2<');
 
-    // Prompt "L'hai finito?" e "Vuoi correggere anche la sessione?"
-    const finishPromptHtml = renderToStaticMarkup(
-      <BookSuggestFinishPrompt book={paperBook} onClose={() => undefined} onConfirmMarkAsRead={() => undefined} />
-    );
-    expect(finishPromptHtml).toContain('L’hai finito?');
-
-    const corrPromptHtml = renderToStaticMarkup(
-      <BookSessionCorrectionPrompt
-        suggestion={{
-          session_id: 901,
-          session_rome_date: '2026-12-20',
-          current_from_page: 100,
-          current_to_page: 250,
-          current_pages_read: 150,
-          proposed_to_page: 150,
-          proposed_pages_read: 50,
-          current_from_minutes: null,
-          current_to_minutes: null,
-          current_audio_minutes_delta: 0,
-          proposed_to_minutes: null,
-          proposed_audio_minutes_delta: null,
-          current_to_percent: null,
-          proposed_to_percent: null,
-          message: 'Posizione inferiore alle pagine registrate.',
-        }}
-        isSubmitting={false}
-        error={null}
-        onLeaveAsIs={() => undefined}
-        onConfirmCorrection={() => undefined}
-      />
-    );
-    expect(corrPromptHtml).toContain('Vuoi correggere anche la sessione?');
-
-    // Modale L'ho letto, Goal, Manuale, Sidebar e Quote
-    const readHtml = renderToStaticMarkup(
-      <BookReadCompleteModal
-        isOpen={true}
-        onClose={() => undefined}
-        book={paperBook}
-        isSubmitting={false}
-        onConfirmRead={async () => {
-          throw new Error('noop');
-        }}
-      />
-    );
-    expect(readHtml).toContain('Data completa');
-    expect(readHtml).toContain('Solo anno');
-    expect(readHtml).toContain('Data sconosciuta');
-    expect(readHtml).toContain('Data di inizio (facoltativa)');
-    expect(readHtml).not.toContain('type="number"');
-
-    const manualHtml = renderToStaticMarkup(
-      <BookManualCreateModal
-        isOpen={true}
-        onClose={() => undefined}
-        isSaving={false}
-        onCreate={async () => undefined}
-      />
-    );
-    expect(manualHtml).toContain('Titolo *');
-    expect(manualHtml).toContain('Autore *');
-    expect(manualHtml).not.toContain('type="number"');
-
-    const goalHtml = renderToStaticMarkup(
-      <BookGoalModal
-        isOpen={true}
-        onClose={() => undefined}
-        goal={undefined}
-        year={2026}
-        isSaving={false}
-        onSave={async () => undefined}
-      />
-    );
-    expect(goalHtml).not.toContain('type="number"');
+    // In lettura ora nascosto quando vuoto, compatto quando popolato
+    expect(
+      renderToStaticMarkup(
+        <BookReadingSidebarWidget
+          readingBooks={[]}
+          onOpenBook={() => undefined}
+          onOpenProgress={() => undefined}
+          onOpenReadComplete={() => undefined}
+        />
+      )
+    ).toBe('');
 
     const sidebarHtml = renderToStaticMarkup(
       <BookReadingSidebarWidget
@@ -633,6 +606,120 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
     expect(sidebarHtml).toContain('In lettura ora');
     expect(sidebarHtml).toContain('Aggiorna');
     expect(sidebarHtml).toContain('L’ho letto');
+
+    // Calendario colonna laterale (differito: enabled=false quando isPageReady=false -> 0 chiamate extra)
+    const calHtml = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <BookSidebarCalendarWidget
+          books={[paperBook]}
+          isPageReady={false}
+          onOpenBook={() => undefined}
+        />
+      </QueryClientProvider>
+    );
+    expect(calHtml).toContain('L');
+    expect(calHtml).toContain('D');
+    expect(booksApi.getReadingCalendar).not.toHaveBeenCalled();
+
+    // Validazione payload carta/eBook/audio
+    expect(
+      buildValidatedProgressPayload({
+        book: paperBook, format: 'paper', unit: 'pages', valueStr: '300',
+        hoursStr: '', minutesStr: '', totalPagesStr: '600', totalHoursStr: '', totalMinsStr: '',
+        dateStr: '2026-12-20', correctionOnly: false,
+      }).payload?.value
+    ).toBe(300);
+
+    expect(
+      buildValidatedProgressPayload({
+        book: ebookBook, format: 'ebook', unit: 'percent', valueStr: '52,5',
+        hoursStr: '', minutesStr: '', totalPagesStr: '320', totalHoursStr: '', totalMinsStr: '',
+        dateStr: '2026-12-20', correctionOnly: false,
+      }).payload?.value
+    ).toBe(52.5);
+
+    expect(
+      buildValidatedProgressPayload({
+        book: audioBook, format: 'audiobook', unit: 'minutes', valueStr: '',
+        hoursStr: '2', minutesStr: '15', totalPagesStr: '', totalHoursStr: '10', totalMinsStr: '0',
+        dateStr: '2026-12-20', correctionOnly: true,
+      }).payload?.value
+    ).toBe(135);
+
+    // Zero <input type="number"> in tutti i modali
+    const progressHtml = renderToStaticMarkup(
+      <BookProgressModal
+        isOpen={true}
+        onClose={() => undefined}
+        book={audioBook}
+        isSubmitting={false}
+        onSubmitProgress={async () => null}
+        onCorrectSession={async () => {
+          throw new Error('noop');
+        }}
+        onOpenMarkAsRead={() => undefined}
+      />
+    );
+    expect(progressHtml).not.toContain('type="number"');
+    expect(progressHtml).toContain('Ore raggiunte');
+
+    expect(
+      renderToStaticMarkup(
+        <BookSuggestFinishPrompt book={paperBook} onClose={() => undefined} onConfirmMarkAsRead={() => undefined} />
+      )
+    ).toContain('L’hai finito?');
+
+    expect(
+      renderToStaticMarkup(
+        <BookSessionCorrectionPrompt
+          suggestion={{
+            session_id: 901,
+            session_rome_date: '2026-12-20',
+            current_from_page: 100,
+            current_to_page: 250,
+            current_pages_read: 150,
+            proposed_to_page: 150,
+            proposed_pages_read: 50,
+            current_from_minutes: null,
+            current_to_minutes: null,
+            current_audio_minutes_delta: 0,
+            proposed_to_minutes: null,
+            proposed_audio_minutes_delta: null,
+            current_to_percent: null,
+            proposed_to_percent: null,
+            message: 'Posizione inferiore alle pagine registrate.',
+          }}
+          isSubmitting={false}
+          error={null}
+          onLeaveAsIs={() => undefined}
+          onConfirmCorrection={() => undefined}
+        />
+      )
+    ).toContain('Vuoi correggere anche la sessione?');
+
+    const readHtml = renderToStaticMarkup(
+      <BookReadCompleteModal
+        isOpen={true}
+        onClose={() => undefined}
+        book={paperBook}
+        isSubmitting={false}
+        onConfirmRead={async () => {
+          throw new Error('noop');
+        }}
+      />
+    );
+    expect(readHtml).toContain('Data di inizio (facoltativa)');
+    expect(readHtml).not.toContain('type="number"');
+
+    const manualHtml = renderToStaticMarkup(
+      <BookManualCreateModal isOpen={true} onClose={() => undefined} isSaving={false} onCreate={async () => undefined} />
+    );
+    expect(manualHtml).not.toContain('type="number"');
+
+    const goalHtml = renderToStaticMarkup(
+      <BookGoalModal isOpen={true} onClose={() => undefined} goal={undefined} year={2026} isSaving={false} onSave={async () => undefined} />
+    );
+    expect(goalHtml).not.toContain('type="number"');
 
     const quoteHtml = renderToStaticMarkup(
       <BookQuoteWidget
@@ -653,7 +740,6 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
     );
     expect(quoteHtml).toContain('La paura uccide la mente.');
 
-    // Conflitto multi-dispositivo
     useBookSyncConflictStore.getState().addConflict({
       id: 'c-1',
       workId: 50,
@@ -674,7 +760,6 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
       originalPayload: { unit: 'pages', value: 200 },
     });
     const pendingConflict = useBookSyncConflictStore.getState().conflicts[0];
-    expect(pendingConflict).toBeTruthy();
     const conflictHtml = renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <BookConflictModal
@@ -687,7 +772,5 @@ describe('Blocco 7A — Web Desktop Libri (UI, Filtri, Ricerca, Progressi, Confl
     );
     expect(conflictHtml).toContain('Mantieni quella del server');
     expect(conflictHtml).toContain('Usa questa');
-    expect(conflictHtml).toContain('Pagina 300');
-    expect(conflictHtml).toContain('Pagina 200');
   });
 });

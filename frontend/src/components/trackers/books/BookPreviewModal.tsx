@@ -1,31 +1,71 @@
 // src/components/trackers/books/BookPreviewModal.tsx
-// Anteprima in sola lettura di un risultato di ricerca (NON salva mai nel DB).
+// Anteprima in sola lettura di un gruppo/libro dai risultati di ricerca (NON salva mai nel DB):
+// include la scelta compatta dell'edizione e l'attribuzione precisa della fonte.
 import React, { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Loader2, Plus, RefreshCw } from 'lucide-react';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import { useBookPreview } from '@/hooks/queries/useBookQueries';
-import { getBookFormatLabel, type BookSearchResult } from '@/types/books';
+import {
+  getBookFormatLabel,
+  type BookFormat,
+  type BookSearchResult,
+  type BookSearchVisualGroup,
+} from '@/types/books';
 import {
   getBookLanguageLabel,
   getBookSourceAttribution,
   getBookSourceHumanName,
+  pickPreferredEdition,
 } from '@/utils/bookDisplayUtils';
 
 export interface BookPreviewModalProps {
   isOpen: boolean;
   onClose: () => void;
-  item: BookSearchResult | null;
+  group: BookSearchVisualGroup | null;
+  preferredFormats?: ReadonlyArray<BookFormat>;
   isAdding?: boolean;
-  onAdd: (item: BookSearchResult) => void;
+  onAdd: (group: BookSearchVisualGroup, selectedItem: BookSearchResult) => void;
+}
+
+function formatEditionOptionLabel(ed: BookSearchResult): string {
+  const parts = [
+    getBookFormatLabel(ed.format) || 'Carta',
+    getBookLanguageLabel(ed.language),
+    ed.publisher || null,
+    ed.published_year ? String(ed.published_year) : null,
+    ed.page_count ? `${ed.page_count} pag.` : null,
+    getBookSourceHumanName(ed.source),
+  ].filter(Boolean);
+  return parts.join(' · ');
 }
 
 export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
   isOpen,
   onClose,
-  item,
+  group,
+  preferredFormats = [],
   isAdding = false,
   onAdd,
 }) => {
+  const [selectedIndex, setSelectedIndex] = useState(0);
+
+  useEffect(() => {
+    if (!isOpen || !group || group.items.length === 0) return;
+    const formatMatched =
+      preferredFormats.length > 0
+        ? group.items.filter((it) => {
+            const f = it.format === 'ebook' || it.format === 'audiobook' ? it.format : 'paper';
+            return preferredFormats.includes(f);
+          })
+        : group.items;
+    const pool = formatMatched.length > 0 ? formatMatched : group.items;
+    const preferred = pickPreferredEdition(pool);
+    const idx = group.items.indexOf(preferred);
+    setSelectedIndex(idx >= 0 ? idx : 0);
+  }, [isOpen, group, preferredFormats]);
+
+  const item = group?.items[selectedIndex] ?? group?.items[0] ?? null;
+
   const previewParams = useMemo(() => {
     if (!item) return null;
     return {
@@ -55,7 +95,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
     setCoverFailed(false);
   }, [coverUrl]);
 
-  if (!item) return null;
+  if (!group || !item) return null;
 
   const title = data?.title || item.title;
   const authors = data?.authors?.length ? data.authors : item.authors;
@@ -97,7 +137,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
             <button
               type="button"
               disabled={isAdding}
-              onClick={() => onAdd(item)}
+              onClick={() => onAdd(group, item)}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-xl cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -109,7 +149,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
     >
       <div className="space-y-4">
         <div className="flex gap-4">
-          <div className="w-24 h-36 shrink-0 rounded-xl overflow-hidden bg-slate-800 border border-gray-200 shadow-sm">
+          <div className="w-24 h-36 shrink-0 rounded-xl overflow-hidden bg-gray-100 border border-gray-200 shadow-sm">
             {coverUrl && !coverFailed ? (
               <img
                 src={coverUrl}
@@ -118,12 +158,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-full h-full p-2 flex flex-col justify-center bg-gradient-to-br from-slate-700 to-slate-900 text-white">
-                <p className="text-xs font-bold leading-snug line-clamp-4">{title}</p>
-                {authors.length > 0 && (
-                  <p className="text-[10px] text-slate-300 line-clamp-2 mt-1">{authors.join(', ')}</p>
-                )}
-              </div>
+              <img src="/no-poster.png" alt="No cover" className="w-full h-full object-cover opacity-50" />
             )}
           </div>
 
@@ -152,7 +187,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
               )}
               {(data?.page_count || item.page_count) && (
                 <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
-                  {data?.page_count || item.page_count} pagine
+                  {data?.page_count || item.page_count} pag.
                 </span>
               )}
             </div>
@@ -174,8 +209,32 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
           </div>
         </div>
 
+        {/* Scelta compatta dell'edizione (solo se il gruppo ha più edizioni) */}
+        {group.items.length > 1 && (
+          <div className="flex items-center gap-2.5 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
+            <label
+              htmlFor="preview-edition-select"
+              className="text-xs font-bold text-gray-600 shrink-0"
+            >
+              Edizione ({group.items.length})
+            </label>
+            <select
+              id="preview-edition-select"
+              value={selectedIndex}
+              onChange={(e) => setSelectedIndex(Number(e.target.value))}
+              className="flex-1 min-w-0 bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+            >
+              {group.items.map((ed, idx) => (
+                <option key={`${ed.source}-${ed.external_id}-${idx}`} value={idx}>
+                  {formatEditionOptionLabel(ed)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Trama */}
-        <div className="rounded-xl bg-gray-50 border border-gray-200 p-3.5 text-sm text-gray-700 leading-relaxed">
+        <div className="rounded-xl bg-gray-50 border border-gray-200 p-3.5 text-sm text-gray-700 leading-relaxed max-h-52 overflow-y-auto modal-scrollbar">
           {previewQuery.isError && !overview ? (
             <div className="flex items-center justify-between gap-2 text-xs text-red-700">
               <span>Impossibile completare l’anteprima in questo momento.</span>
@@ -197,7 +256,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
             <p className="whitespace-pre-line">{overview}</p>
           ) : data?.google_overview_deferred ? (
             <p className="text-xs text-gray-500 italic">
-              La trama di Google Books verrà caricata direttamente all’apertura della scheda del libro.
+              La trama di Google Books verrà caricata all’apertura della scheda del libro.
             </p>
           ) : (
             <p className="text-xs text-gray-500 italic">Nessuna trama disponibile per questa edizione.</p>
