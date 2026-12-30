@@ -54,9 +54,9 @@ Prima di scrivere qualsiasi UI per un nuovo tracker, riutilizzare sempre i matto
    - Avviene esclusivamente tramite il **tasto quadrato `+` / `✓`**:
      - Sulla card del risultato di ricerca.
      - Sopra la copertina/locandina nella sidebar del Dettaglio Desktop (o nella card azione rapida su Mobile).
-4. **Identificazione & Separazione Edizioni**:
-   - Nel match tra risultati esterni e catalogo locale, abbinare tramite **ID esterni univoci** (TMDB ID, Google Books ID, ISBN-13/10, Open Library Key o `cover_url` identica).
-   - **Mai** abbinare ciecamente edizioni diverse sul solo titolo quando sono presenti identificativi di edizione differenti.
+4. **Opera Unica & Edizioni Multiple (Libri)**:
+   - Nel dominio Libri un libro è rappresentato da **una sola Opera condivisa** (`BookWork`) collegata a **più Edizioni concrete** (`BookEdition`: formato Carta/eBook/Audiolibro, lingua, editore, pagine/durata, ISBN).
+   - Nel match tra risultati esterni e catalogo locale, l'abbinamento automatico avviene **solo** tramite **ID univoci** (ISBN-13/10, Google Books ID, Apple Track ID, Open Library Edition/Work Key). Stesso titolo e autore senza ID in comune si raggruppano solo visivamente e chiedono conferma esplicita all'aggiunta (*Opera esistente* vs *È un libro diverso*).
 
 ---
 
@@ -70,9 +70,10 @@ Prima di scrivere qualsiasi UI per un nuovo tracker, riutilizzare sempre i matto
 ### B. Menu dei Tre Puntini (`⋮`) — Voci e Terminologia Standard
 - **Terminologia Unificata Possesso**: usare sempre **"Segna come posseduto"** / **"Rimuovi da posseduti"** (mai *"ottenuto"*).
 - **Voci Standard nel Menu `⋮`** (solo per elementi già in libreria):
-  - `Segna come posseduto` / `Rimuovi da posseduti`
+  - `Segna come posseduto` / `Rimuovi da posseduti` *(per i Libri apre la scelta multi-formato: Carta, eBook, Audiolibro, anche combinati insieme)*
   - `Inserimento Storico` (segna come completato nel passato senza data)
-  - `Personalizza edizione` *(se applicabile al tracker — mai pulsanti "Personalizza" sparsi dentro la scheda Panoramica)*
+  - `Personalizza edizione` *(per i Libri: cambio edizione con posizione proposta, aggiungi edizione, totale personale pagine/minuti e uscita italiana personale — mai pulsanti "Personalizza" sparsi dentro la scheda Panoramica)*
+  - `Aggiungi a una saga` *(per i Libri; modifica/scollegamento/eliminazione saghe riservati agli Admin)*
   - `Metti in pausa` / `Riprendi` e `Abbandona` / `Riprendi`
   - `Cambia copertina` (su Mobile; su Desktop si apre cliccando la copertina in sidebar)
 - **Divieti Espliciti**:
@@ -82,9 +83,9 @@ Prima di scrivere qualsiasi UI per un nuovo tracker, riutilizzare sempre i matto
 ### C. Sidebar & Schede (Tabs)
 - **Sidebar Desktop**: copertina `aspect-[2/3]` sovrapposta al banner con tasto quadrato `+`/`✓` e azione rapida completamento, seguita dai tab verticali:
   1. `Panoramica`
-  2. Tab di progresso dedicata *(solo per media progressivi: es. `Episodi` per Serie TV, `Lettura` per Libri — sempre separata da Panoramica)*
-  3. `Recensioni` (con badge conteggio)
-  4. `Saga` *(solo se esistono più elementi nella stessa saga/collezione)*
+  2. Tab di progresso dedicata *(solo per media progressivi: es. `Stagioni ed Episodi` per Serie TV, `Lettura` per Libri — visibile solo se in libreria e sempre separata da Panoramica: azioni per stato, sessioni a pagine, letture passate e tentativi abbandonati)*
+  3. `Saga` *(solo se esistono più elementi nella stessa saga/collezione)*
+  4. `Recensioni & Citazioni` *(con badge conteggio — solo proprie voci con voto o testo più citazioni, nascosto se 0)*
 
 ### D. Tab `Panoramica`
 - **Desktop a 2 colonne**:

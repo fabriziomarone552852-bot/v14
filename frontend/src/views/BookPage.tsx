@@ -1,9 +1,7 @@
 // src/views/BookPage.tsx
-// Pagina Web Desktop Libri allineata 1:1 a MoviePage (Blocco 7A-BIS):
-// - Testata identica ai Film (senza pulsante Statistiche fino al 7C, stessa altezza)
-// - 3 Card superiori pulite (solo etichetta + titolo, sfondo sfocato copertina)
-// - Libreria & Ricerca in griglia TMDBMediaCard + pulsante centrale Formati + icone occhio
-// - Colonna laterale allineata: Citazione, "In lettura ora" compatto (solo se attivo) e Calendario
+// Pagina Web Desktop Libri allineata 1:1 a MoviePage (Blocco 7A-BIS / 7B-1):
+// - Unica scheda unificata BookDetailModal per libreria, ricerca, 3 card in alto,
+//   "In lettura ora", calendario, consigliati e "Cosa leggere oggi?".
 import React, { useCallback, useMemo, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -19,7 +17,6 @@ import { BookReadingSidebarWidget } from '@/components/trackers/books/BookReadin
 import { BookSidebarCalendarWidget } from '@/components/trackers/books/BookSidebarCalendarWidget';
 import { BookGoalModal } from '@/components/trackers/books/BookGoalModal';
 import { BookFilterModal } from '@/components/trackers/books/BookFilterModal';
-import { BookPreviewModal } from '@/components/trackers/books/BookPreviewModal';
 import {
   BookAddChoiceModal,
   buildAddPayloadFromSearchResult,
@@ -28,7 +25,7 @@ import { BookManualCreateModal } from '@/components/trackers/books/BookManualCre
 import { BookProgressModal } from '@/components/trackers/books/BookProgressModal';
 import { BookReadCompleteModal } from '@/components/trackers/books/BookReadCompleteModal';
 import { BookConflictModal } from '@/components/trackers/books/BookConflictModal';
-import { BookProvisionalDetailModal } from '@/components/trackers/books/BookProvisionalDetailModal';
+import { BookDetailModal } from '@/components/trackers/books/detail/BookDetailModal';
 import { useBookPageLogic } from '@/hooks/trackers/useBookPageLogic';
 import { useBookProgressiveSearch } from '@/hooks/queries/useBookProgressiveSearch';
 import { useBookMutations } from '@/hooks/mutations/useBookMutations';
@@ -51,20 +48,18 @@ const BookPage: React.FC = () => {
   const logic = useBookPageLogic();
   const mutations = useBookMutations();
 
-  // Ricerca progressiva online attiva automaticamente quando si digita (come nei Film)
+  // Ricerca progressiva online attiva automaticamente quando si digita (anche con Formati scelti!)
   const searchState = useBookProgressiveSearch(logic.searchQuery, {
     enabled: logic.isOnlineSearchActive,
     lang: 'it',
     debounceMs: 250,
   });
 
-  const [previewGroup, setPreviewGroup] = useState<BookSearchVisualGroup | null>(null);
   const [addChoiceState, setAddChoiceState] = useState<{
     group: BookSearchVisualGroup;
     initialItem: BookSearchResult;
   } | null>(null);
   const [previouslyReadBanner, setPreviouslyReadBanner] = useState<string | null>(null);
-  const [isStartingReading, setIsStartingReading] = useState(false);
 
   const handleIngestResultFeedback = useCallback((res: BookWorkIngestResponse) => {
     if (res.previously_read) {
@@ -86,17 +81,11 @@ const BookPage: React.FC = () => {
     [mutations, handleIngestResultFeedback]
   );
 
-  // "+" aggiunge subito l'edizione italiana proposta; chiede solo se esiste già in Vita con stesso titolo e autore
-  const handleAddGroupOrItem = useCallback(
+  // "+" aggiunge subito l'edizione proposta rispettando gli eventuali Formati scelti e preferendo l'italiano
+  const handleQuickAddGroup = useCallback(
     (group: BookSearchVisualGroup, explicitItem?: BookSearchResult) => {
-      const pool =
-        logic.filters.formats.length > 0
-          ? group.items.filter((it) => {
-              const f = it.format === 'ebook' || it.format === 'audiobook' ? it.format : 'paper';
-              return logic.filters.formats.includes(f);
-            })
-          : group.items;
-      const selectedItem = explicitItem ?? pickPreferredEdition(pool.length > 0 ? pool : group.items);
+      const selectedItem =
+        explicitItem ?? pickPreferredEdition(group.items, logic.filters.formats);
 
       const hasVitaCandidateChoice =
         selectedItem.candidate_existing_work_id != null ||
@@ -123,22 +112,6 @@ const BookPage: React.FC = () => {
       }
     },
     [mutations, handleIngestResultFeedback]
-  );
-
-  const handleStartReading = useCallback(
-    async (workId: number, startedRomeDate: string) => {
-      setIsStartingReading(true);
-      try {
-        await mutations.patchTrackingAsync({
-          workId,
-          payload: { status: 'reading', started_rome_date: startedRomeDate },
-        });
-        showTrackerToast('Lettura avviata! Trovi il libro in "In lettura ora".', 'success', 3000);
-      } finally {
-        setIsStartingReading(false);
-      }
-    },
-    [mutations]
   );
 
   const randomItems = useMemo<RandomBookItem[]>(
@@ -186,7 +159,6 @@ const BookPage: React.FC = () => {
         </div>
       )}
 
-      {/* Testata identica a Film (stessa altezza, nessuna terza riga, nessun tasto Statistiche fino al 7C) */}
       <TrackerHeader
         title="Libri"
         goalLabel="Obiettivo Annuale di Libri"
@@ -221,10 +193,8 @@ const BookPage: React.FC = () => {
         </div>
       )}
 
-      {/* 3 Card superiori identiche a Film */}
-      <TopBookCards books={logic.books} onOpenBook={(id) => logic.setSelectedDetailWorkId(id)} />
+      <TopBookCards books={logic.books} onOpenBook={logic.handleOpenBookById} />
 
-      {/* Corpo principale: Libreria (8 colonne) + Colonna laterale (4 colonne) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 flex-1 min-h-0">
         <BookLibrary
           searchQuery={logic.searchQuery}
@@ -242,13 +212,12 @@ const BookPage: React.FC = () => {
           onTabChange={logic.setActiveTab}
           allBooks={logic.books}
           displayBooks={logic.displayBooks}
-          onOpenBook={(id) => logic.setSelectedDetailWorkId(id)}
-          onPreviewGroup={(grp) => setPreviewGroup(grp)}
-          onQuickAddGroup={(grp) => handleAddGroupOrItem(grp)}
+          onOpenBook={logic.handleOpenBookById}
+          onPreviewGroup={logic.handleOpenPreviewGroup}
+          onQuickAddGroup={(grp) => handleQuickAddGroup(grp)}
           onOpenManualCreate={() => logic.setIsManualCreateModalOpen(true)}
         />
 
-        {/* Colonna laterale (4 colonne, stessa larghezza e allineamento mx-2 di Film) */}
         <div className="xl:col-span-4 flex flex-col gap-4 h-[600px] xl:h-full min-h-0 overflow-y-auto overscroll-x-none no-scrollbar pr-2">
           <BookQuoteWidget
             dailyQuote={logic.dailyQuote}
@@ -258,7 +227,7 @@ const BookPage: React.FC = () => {
 
           <BookReadingSidebarWidget
             readingBooks={logic.currentlyReadingBooks}
-            onOpenBook={(id) => logic.setSelectedDetailWorkId(id)}
+            onOpenBook={logic.handleOpenBookById}
             onOpenProgress={(book) => logic.setProgressBook(book)}
             onOpenReadComplete={(book) => logic.setReadCompleteBook(book)}
           />
@@ -267,13 +236,12 @@ const BookPage: React.FC = () => {
             <BookSidebarCalendarWidget
               books={logic.books}
               isPageReady={logic.isPageReady}
-              onOpenBook={(id) => logic.setSelectedDetailWorkId(id)}
+              onOpenBook={logic.handleOpenBookById}
             />
           </div>
         </div>
       </div>
 
-      {/* MODALI */}
       <BookGoalModal
         isOpen={logic.isGoalModalOpen}
         onClose={() => logic.setIsGoalModalOpen(false)}
@@ -294,7 +262,7 @@ const BookPage: React.FC = () => {
         unstartedOnly={true}
         unstartedButtonTitle="ESTRAI TRA I LIBRI DA LEGGERE"
         unstartedButtonSubtitle="Sceglie casualmente tra i libri nella tua lista Da leggere"
-        onItemClick={(item) => logic.setSelectedDetailWorkId(item.workId)}
+        onItemClick={(item) => logic.handleOpenBookById(item.workId)}
       />
 
       <BookFilterModal
@@ -307,18 +275,6 @@ const BookPage: React.FC = () => {
         books={logic.books}
         sagas={logic.sagas}
         myLists={logic.myLists}
-      />
-
-      <BookPreviewModal
-        isOpen={Boolean(previewGroup)}
-        onClose={() => setPreviewGroup(null)}
-        group={previewGroup}
-        preferredFormats={logic.filters.formats}
-        isAdding={mutations.isAddingBook}
-        onAdd={(grp, item) => {
-          setPreviewGroup(null);
-          handleAddGroupOrItem(grp, item);
-        }}
       />
 
       <BookAddChoiceModal
@@ -373,11 +329,17 @@ const BookPage: React.FC = () => {
         }}
       />
 
-      <BookProvisionalDetailModal
-        workId={logic.selectedDetailWorkId}
-        onClose={() => logic.setSelectedDetailWorkId(null)}
-        isStartingReading={isStartingReading}
-        onStartReading={handleStartReading}
+      {/* UNICA SCHEDA LIBRO (modalità anteprima o scheda normale) */}
+      <BookDetailModal
+        isOpen={Boolean(logic.detailTarget)}
+        target={logic.detailTarget}
+        allUserBooks={logic.books}
+        preferredFormats={logic.filters.formats}
+        onClose={() => logic.setDetailTarget(null)}
+        onGenreClick={logic.handleFilterByGenre}
+        onAuthorClick={logic.handleFilterByAuthor}
+        onSearchInVita={logic.handleSearchInVita}
+        onPreviouslyReadNotice={(msg) => setPreviouslyReadBanner(msg)}
       />
     </div>
   );

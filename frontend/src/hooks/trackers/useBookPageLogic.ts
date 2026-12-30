@@ -22,7 +22,8 @@ import {
   type BookLibraryFilters,
   type BookLibraryTabId,
 } from '@/utils/bookDisplayUtils';
-import type { BookSummaryItem } from '@/types/books';
+import type { BookSearchVisualGroup, BookSummaryItem } from '@/types/books';
+import type { BookDetailTarget } from '@/components/trackers/books/detail/BookDetailModal';
 
 export interface BookStatusCounts {
   all: number;
@@ -42,8 +43,8 @@ export function useBookPageLogic() {
   const [isManualCreateModalOpen, setIsManualCreateModalOpen] = useState(false);
   const [isQuoteExpanded, setIsQuoteExpanded] = useState(false);
 
-  // Modali operativi (Blocco 7A / 7A-BIS)
-  const [selectedDetailWorkId, setSelectedDetailWorkId] = useState<number | null>(null);
+  // Unica scheda unificata Libro (modalità work o anteprima) + modali rapidi barra laterale
+  const [detailTarget, setDetailTarget] = useState<BookDetailTarget | null>(null);
   const [progressBook, setProgressBook] = useState<BookSummaryItem | null>(null);
   const [readCompleteBook, setReadCompleteBook] = useState<BookSummaryItem | null>(null);
 
@@ -129,7 +130,48 @@ export function useBookPageLogic() {
 
   const handleSearchChange = useCallback((value: string) => {
     setSearchQuery(value);
-    setFilters((prev) => ({ ...prev, keyword: value }));
+    setFilters((prev) => ({
+      ...prev,
+      keyword: value,
+      authorFilter: value.trim() === '' ? '' : prev.authorFilter,
+    }));
+  }, []);
+
+  const handleOpenBookById = useCallback(
+    (workId: number) => {
+      const initialSummary = books.find((b) => b.work_id === workId) ?? null;
+      setDetailTarget({ mode: 'work', workId, initialSummary });
+    },
+    [books]
+  );
+
+  const handleOpenPreviewGroup = useCallback((group: BookSearchVisualGroup) => {
+    setDetailTarget({ mode: 'preview', group });
+  }, []);
+
+  const handleFilterByGenre = useCallback((genre: string) => {
+    setActiveTab('all');
+    setSearchQuery('');
+    setFilters({
+      ...DEFAULT_BOOK_LIBRARY_FILTERS,
+      genres: { include: [genre], exclude: [], mode: 'OR' },
+    });
+  }, []);
+
+  const handleFilterByAuthor = useCallback((author: string) => {
+    setActiveTab('all');
+    setSearchQuery(author);
+    setFilters({
+      ...DEFAULT_BOOK_LIBRARY_FILTERS,
+      keyword: author,
+      authorFilter: author,
+    });
+  }, []);
+
+  const handleSearchInVita = useCallback((queryText: string) => {
+    setActiveTab('all');
+    setFilters({ ...DEFAULT_BOOK_LIBRARY_FILTERS, keyword: queryText });
+    setSearchQuery(queryText);
   }, []);
 
   const handleFilterChange = useCallback((next: BookLibraryFilters) => {
@@ -187,8 +229,13 @@ export function useBookPageLogic() {
     setIsManualCreateModalOpen,
     isQuoteExpanded,
     setIsQuoteExpanded,
-    selectedDetailWorkId,
-    setSelectedDetailWorkId,
+    detailTarget,
+    setDetailTarget,
+    handleOpenBookById,
+    handleOpenPreviewGroup,
+    handleFilterByGenre,
+    handleFilterByAuthor,
+    handleSearchInVita,
     progressBook: activeProgressBook,
     setProgressBook,
     readCompleteBook: activeReadCompleteBook,

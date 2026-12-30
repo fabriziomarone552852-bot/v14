@@ -1,0 +1,371 @@
+// src/components/trackers/books/detail/useBookDetailModalLogic.ts
+// Hook di stato, stack di navigazione e azioni per la scheda unificata BookDetailModal (Blocco 7B-1).
+// Le query TanStack sono delegate a `useBookDetailQueries.ts`.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/context/AuthContext';
+import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
+import { useBookMutations } from '@/hooks/mutations/useBookMutations';
+import { bookKeys } from '@/hooks/queries/bookKeys';
+import { pickPreferredEdition } from '@/utils/bookDisplayUtils';
+import { buildAddPayloadFromSearchResult } from '@/components/trackers/books/BookAddChoiceModal';
+import type {
+  BookDatePrecision,
+  BookFormat,
+  BookLogDetailItem,
+  BookSearchResult,
+  BookSearchVisualGroup,
+  BookSessionPageItem,
+  BookSummaryItem,
+  BookWorkAddRequest,
+  BookWorkRecommendationItem,
+} from '@/types/books';
+import type { BookDetailTabType } from './BookDetailSidebar';
+import { buildPreviewGroupFromRecommendation } from './bookRecommendationTargetUtils';
+import { useBookDetailActions } from './useBookDetailActions';
+import { useBookDetailQueries } from './useBookDetailQueries';
+
+export type BookDetailTarget =
+  | { mode: 'work'; workId: number; initialSummary?: BookSummaryItem | null }
+  | { mode: 'preview'; group: BookSearchVisualGroup };
+
+interface NavStackEntry {
+  target: BookDetailTarget;
+  activeTab: BookDetailTabType;
+  scrollTop: number;
+}
+
+export interface UseBookDetailModalLogicParams {
+  isOpen: boolean;
+  initialTarget: BookDetailTarget | null;
+  allUserBooks: ReadonlyArray<BookSummaryItem>;
+  preferredFormats?: ReadonlyArray<BookFormat>;
+  onCloseRoot: () => void;
+  onSearchInVita?: (query: string) => void;
+  onPreviouslyReadNotice?: (msg: string) => void;
+}
+
+export function useBookDetailModalLogic({
+  isOpen,
+  initialTarget,
+  allUserBooks,
+  preferredFormats = [],
+  onCloseRoot,
+  onSearchInVita,
+  onPreviouslyReadNotice,
+}: UseBookDetailModalLogicParams) {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const mutations = useBookMutations();
+
+  const [navStack, setNavStack] = useState<NavStackEntry[]>([]);
+  const [currentTarget, setCurrentTarget] = useState<BookDetailTarget | null>(initialTarget);
+  const [activeTab, setActiveTab] = useState<BookDetailTabType>('overview');
+  const [selectedPreviewIdx, setSelectedPreviewIdx] = useState(0);
+  const [pendingRestoreScroll, setPendingRestoreScroll] = useState<number | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  // Stato effimero Big Book (scartato alla chiusura o cambio libro)
+  const [similarLiveItems, setSimilarLiveItems] = useState<BookWorkRecommendationItem[] | null>(null);
+  const [similarLiveMessage, setSimilarLiveMessage] = useState<string | null>(null);
+  const [similarLiveAttrUrl, setSimilarLiveAttrUrl] = useState<string | null>(null);
+
+  // Modali & Drawer secondari
+  const [showListsPanel, setShowListsPanel] = useState(false);
+  const [isListManagerOpen, setIsListManagerOpen] = useState(false);
+  const [listDetailId, setListDetailId] = useState<number | null>(null);
+  const [isImageModalOpen, setIsImageModalOpen] = useState(false);
+  const [isOwnershipModalOpen, setIsOwnershipModalOpen] = useState(false);
+  const [isCustomizeEditionOpen, setIsCustomizeEditionOpen] = useState(false);
+  const [isSagaLinkOpen, setIsSagaLinkOpen] = useState(false);
+  const [isRemoveConfirmOpen, setIsRemoveConfirmOpen] = useState(false);
+  const [isProgressModalOpen, setIsProgressModalOpen] = useState(false);
+  const [readCompleteState, setReadCompleteState] = useState<{
+    open: boolean;
+    precision: BookDatePrecision;
+  }>({ open: false, precision: 'day' });
+  const [editingSession, setEditingSession] = useState<BookSessionPageItem | null>(null);
+  const [editingLog, setEditingLog] = useState<BookLogDetailItem | null>(null);
+  const [addChoiceState, setAddChoiceState] = useState<{
+    group: BookSearchVisualGroup;
+    initialItem: BookSearchResult;
+  } | null>(null);
+  const [positionMismatchNotice, setPositionMismatchNotice] = useState<string | null>(null);
+  const [isActionBusy, setIsActionBusy] = useState(false);
+
+  const [isPressing, setIsPressing] = useState(false);
+  const pressTimerRef = useRef<number | null>(null);
+  const didLongPressRef = useRef(false);
+
+  const resetEphemeralState = useCallback(() => {
+    setSimilarLiveItems(null);
+    setSimilarLiveMessage(null);
+    setSimilarLiveAttrUrl(null);
+    setPositionMismatchNotice(null);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || !initialTarget) {
+      setNavStack([]);
+      setCurrentTarget(null);
+      setActiveTab('overview');
+      resetEphemeralState();
+      return;
+    }
+    setNavStack([]);
+    setCurrentTarget(initialTarget);
+    setActiveTab('overview');
+    resetEphemeralState();
+  }, [isOpen, initialTarget, resetEphemeralState]);
+
+  useEffect(() => {
+    if (currentTarget?.mode !== 'preview' || currentTarget.group.items.length === 0) {
+      setSelectedPreviewIdx(0);
+      return;
+    }
+    const pref = pickPreferredEdition(currentTarget.group.items, preferredFormats);
+    const idx = currentTarget.group.items.indexOf(pref);
+    setSelectedPreviewIdx(idx >= 0 ? idx : 0);
+  }, [currentTarget, preferredFormats]);
+
+  useLayoutEffect(() => {
+    if (pendingRestoreScroll !== null && scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = pendingRestoreScroll;
+      setPendingRestoreScroll(null);
+    }
+  }, [pendingRestoreScroll, currentTarget, activeTab]);
+
+  const previewItem: BookSearchResult | null =
+    currentTarget?.mode === 'preview'
+      ? currentTarget.group.items[selectedPreviewIdx] ?? currentTarget.group.items[0] ?? null
+      : null;
+
+  const queries = useBookDetailQueries({
+    isOpen,
+    currentTarget,
+    previewItem,
+    activeTab,
+    isSagaLinkOpen,
+    allUserBooks,
+  });
+
+  useEffect(() => {
+    if (!queries.isTracked && activeTab === 'reading') {
+      setActiveTab('overview');
+    }
+  }, [queries.isTracked, activeTab]);
+
+  const pushTarget = useCallback(
+    (nextTarget: BookDetailTarget) => {
+      if (currentTarget) {
+        setNavStack((prev) => [
+          ...prev,
+          {
+            target: currentTarget,
+            activeTab,
+            scrollTop: scrollContainerRef.current?.scrollTop ?? 0,
+          },
+        ]);
+      }
+      setCurrentTarget(nextTarget);
+      setActiveTab('overview');
+      resetEphemeralState();
+      if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
+    },
+    [currentTarget, activeTab, resetEphemeralState]
+  );
+
+  const handleCloseOrPop = useCallback(() => {
+    if (navStack.length > 0) {
+      const prevEntry = navStack[navStack.length - 1];
+      setNavStack((prev) => prev.slice(0, -1));
+      setCurrentTarget(prevEntry.target);
+      setActiveTab(prevEntry.activeTab);
+      setPendingRestoreScroll(prevEntry.scrollTop);
+      resetEphemeralState();
+      return;
+    }
+    onCloseRoot();
+  }, [navStack, onCloseRoot, resetEphemeralState]);
+
+  const executeAddFromPreview = useCallback(
+    async (payload: BookWorkAddRequest) => {
+      const res = await mutations.addBookWorkAsync(payload);
+      if (res && typeof res === 'object' && 'work_id' in res) {
+        if (res.previously_read) {
+          const msg = res.previously_read_notice || `Hai già letto questo libro (${res.canonical_title}).`;
+          onPreviouslyReadNotice?.(msg);
+          showTrackerToast(msg, 'info', 5500);
+        } else {
+          showTrackerToast(`“${res.canonical_title}” aggiunto a Da leggere`, 'success', 3000);
+        }
+        setCurrentTarget({ mode: 'work', workId: res.work_id });
+        void queryClient.invalidateQueries({
+          queryKey: bookKeys.detail(res.work_id),
+          refetchType: 'active',
+        });
+      }
+    },
+    [mutations, onPreviouslyReadNotice, queryClient]
+  );
+
+  const handleClickTrack = useCallback(() => {
+    if (didLongPressRef.current) {
+      didLongPressRef.current = false;
+      return;
+    }
+    if (queries.isTracked) {
+      setIsRemoveConfirmOpen(true);
+      return;
+    }
+    if (currentTarget?.mode === 'preview' && previewItem) {
+      const hasCandidateChoice =
+        previewItem.candidate_existing_work_id != null ||
+        (currentTarget.group.existing_vita_work_id != null && previewItem.existing_edition_id == null);
+      if (hasCandidateChoice) {
+        setAddChoiceState({ group: currentTarget.group, initialItem: previewItem });
+        return;
+      }
+      const payload = buildAddPayloadFromSearchResult(previewItem, {
+        existingWorkId: previewItem.existing_work_id ?? undefined,
+      });
+      void executeAddFromPreview(payload);
+      return;
+    }
+    if (queries.canonicalWorkId) {
+      void executeAddFromPreview({ existing_work_id: queries.canonicalWorkId, status: 'to_read' });
+    }
+  }, [queries.isTracked, queries.canonicalWorkId, currentTarget, previewItem, executeAddFromPreview]);
+
+  const clearPressTimer = useCallback(() => {
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+    setIsPressing(false);
+  }, []);
+
+  const startLongPress = useCallback(() => {
+    if (!queries.isTracked || !queries.canonicalWorkId) return;
+    didLongPressRef.current = false;
+    setIsPressing(true);
+    pressTimerRef.current = window.setTimeout(() => {
+      didLongPressRef.current = true;
+      setIsPressing(false);
+      setReadCompleteState({ open: true, precision: 'day' });
+    }, 650);
+  }, [queries.isTracked, queries.canonicalWorkId]);
+
+  useEffect(() => () => clearPressTimer(), [clearPressTimer]);
+
+  const handleSelectRecommendation = useCallback(
+    (rec: BookWorkRecommendationItem) => {
+      if (rec.action_mode === 'search_in_vita') {
+        const q = rec.search_query || `${rec.title} ${rec.authors[0] ?? ''}`.trim();
+        onCloseRoot();
+        onSearchInVita?.(q);
+        return;
+      }
+      if (rec.open_work_id && rec.open_work_id > 0) {
+        if (rec.open_work_id === queries.canonicalWorkId) return;
+        pushTarget({ mode: 'work', workId: rec.open_work_id });
+        return;
+      }
+      pushTarget({ mode: 'preview', group: buildPreviewGroupFromRecommendation(rec) });
+    },
+    [queries.canonicalWorkId, onCloseRoot, onSearchInVita, pushTarget]
+  );
+
+  const handleFetchSimilarLive = useCallback(async () => {
+    if (!queries.canonicalWorkId) return;
+    try {
+      const res = await mutations.fetchSimilarLiveBigBookAsync({
+        workId: queries.canonicalWorkId,
+        limit: 6,
+      });
+      setSimilarLiveItems(res.recommendations);
+      setSimilarLiveMessage(
+        res.message ||
+          (res.recommendations.length === 0 ? 'Nessun altro libro simile trovato.' : null)
+      );
+      setSimilarLiveAttrUrl(res.attribution_url);
+    } catch (err: unknown) {
+      setSimilarLiveItems([]);
+      setSimilarLiveMessage(
+        err instanceof Error ? err.message : 'Impossibile cercare altri libri simili al momento.'
+      );
+    }
+  }, [queries.canonicalWorkId, mutations]);
+
+  const runBusyAction = useCallback(async (fn: () => Promise<void>) => {
+    setIsActionBusy(true);
+    try {
+      await fn();
+    } finally {
+      setIsActionBusy(false);
+    }
+  }, []);
+
+  const detailActions = useBookDetailActions({
+    canonicalWorkId: queries.canonicalWorkId,
+    mutations,
+    setPositionMismatchNotice,
+  });
+
+  return {
+    user,
+    mutations,
+    ...queries,
+    ...detailActions,
+    currentTarget,
+    canGoBackInStack: navStack.length > 0,
+    activeTab,
+    setActiveTab,
+    scrollContainerRef,
+    selectedPreviewIdx,
+    setSelectedPreviewIdx,
+    previewItem,
+    similarLiveItems,
+    similarLiveMessage,
+    similarLiveAttrUrl,
+    showListsPanel,
+    setShowListsPanel,
+    isListManagerOpen,
+    setIsListManagerOpen,
+    listDetailId,
+    setListDetailId,
+    isImageModalOpen,
+    setIsImageModalOpen,
+    isOwnershipModalOpen,
+    setIsOwnershipModalOpen,
+    isCustomizeEditionOpen,
+    setIsCustomizeEditionOpen,
+    isSagaLinkOpen,
+    setIsSagaLinkOpen,
+    isRemoveConfirmOpen,
+    setIsRemoveConfirmOpen,
+    isProgressModalOpen,
+    setIsProgressModalOpen,
+    readCompleteState,
+    setReadCompleteState,
+    editingSession,
+    setEditingSession,
+    editingLog,
+    setEditingLog,
+    addChoiceState,
+    setAddChoiceState,
+    positionMismatchNotice,
+    setPositionMismatchNotice,
+    isActionBusy,
+    runBusyAction,
+    isPressing,
+    startLongPress,
+    clearPressTimer,
+    handleClickTrack,
+    handleCloseOrPop,
+    pushTarget,
+    executeAddFromPreview,
+    handleSelectRecommendation,
+    handleFetchSimilarLive,
+  };
+}

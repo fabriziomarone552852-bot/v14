@@ -16,6 +16,7 @@ interface AddToListVariables {
     series_tmdb_id?: number;
     movie_tmdb_id?: number;
     book_id?: number;
+    book_work_id?: number;
     media_type?: 'tv' | 'movie' | 'book';
   };
 }
@@ -82,7 +83,10 @@ export const useMediaListAndPlatformMutations = () => {
         series_tmdb_id: payload.series_tmdb_id ?? null,
         movie_tmdb_id: payload.movie_tmdb_id ?? null,
         book_id: payload.book_id ?? null,
-        media_type: payload.media_type ?? (payload.book_id ? 'book' : payload.movie_tmdb_id ? 'movie' : 'tv'),
+        book_work_id: payload.book_work_id ?? null,
+        media_type:
+          payload.media_type ??
+          (payload.book_work_id || payload.book_id ? 'book' : payload.movie_tmdb_id ? 'movie' : 'tv'),
         sort_order: 0,
         added_at: new Date().toISOString(),
       };
@@ -96,6 +100,7 @@ export const useMediaListAndPlatformMutations = () => {
             (it) =>
               (payload.series_tmdb_id && it.series_tmdb_id === payload.series_tmdb_id) ||
               (payload.movie_tmdb_id && it.movie_tmdb_id === payload.movie_tmdb_id) ||
+              (payload.book_work_id && (it.book_work_id === payload.book_work_id || it.book_id === payload.book_work_id)) ||
               (payload.book_id && it.book_id === payload.book_id)
           );
           if (alreadyExists) return list;

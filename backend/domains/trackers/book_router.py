@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from backend.core.deps import get_current_app_user, get_db
 from backend.domains.trackers import book_detail_service as detail_service
+from backend.domains.trackers import book_edition_create_service as edition_create_service
 from backend.domains.trackers import book_google_overview_service as google_overview_service
 from backend.domains.trackers import book_ingest_service as ingest_service
 from backend.domains.trackers import book_recs_service as work_recs_service
@@ -36,6 +37,7 @@ from backend.domains.trackers.book_social_router import (
     social_work_router,
 )
 from backend.domains.trackers.book_read_schemas import (
+    BookEditionDetailItem,
     BookGoogleOverviewResponse,
     BookSessionsPageResponse,
     BookSummaryItem,
@@ -53,6 +55,7 @@ from backend.domains.trackers.book_stats_schemas import (
 from backend.domains.trackers.book_work_schemas import (
     BookPreviewResponse,
     BookWorkAddRequest,
+    BookWorkEditionCreateRequest,
     BookWorkIngestResponse,
     BookWorkManualCreateRequest,
 )
@@ -306,6 +309,19 @@ async def get_work_similar_live(
         user_id=current_user.id,
         work_id=work_id,
         limit=limit,
+    )
+
+
+@router.post("/{work_id}/editions", response_model=BookEditionDetailItem, status_code=status.HTTP_201_CREATED)
+def add_edition_to_book_work(
+    work_id: int,
+    payload: BookWorkEditionCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Aggiunge una nuova edizione a un'Opera esistente senza alterare lo stato o il progresso di lettura."""
+    return edition_create_service.create_edition_for_work_sync(
+        db, user_id=current_user.id, work_id=work_id, payload=payload
     )
 
 

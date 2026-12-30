@@ -5,6 +5,7 @@ import { api } from './apiService';
 import { booksProgressApi } from './booksProgressApi';
 import { booksSocialApi } from './booksSocialApi';
 import type {
+  BookEditionDetailItem,
   BookGoogleOverviewResponse,
   BookPaginatedSearch,
   BookPreviewResponse,
@@ -12,6 +13,7 @@ import type {
   BookSummaryItem,
   BookWorkAddRequest,
   BookWorkDetailResponse,
+  BookWorkEditionCreateRequest,
   BookWorkIngestResponse,
   BookWorkManualCreateRequest,
   BookWorkRecommendationsResponse,
@@ -192,6 +194,18 @@ export const booksApi = {
       payload
     );
     if (!res) throw new Error('Impossibile creare il libro manuale.');
+    return res;
+  },
+
+  addEditionToWork: async (
+    workId: number,
+    payload: BookWorkEditionCreateRequest
+  ): Promise<BookEditionDetailItem> => {
+    const res = await api.post<BookEditionDetailItem, BookWorkEditionCreateRequest>(
+      `/trackers/books/${workId}/editions`,
+      payload
+    );
+    if (!res) throw new Error("Impossibile aggiungere l'edizione.");
     return res;
   },
 

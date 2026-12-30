@@ -9,6 +9,7 @@ import {
   applyCanonicalBookMutation,
   invalidateBookDerivedAggregates,
   isOfflineQueuedBookResponse,
+  removeSessionFromCaches,
 } from './bookCacheUpdates';
 import { enqueueBookProgressUpdate } from './bookProgressQueue';
 import { useBookSocialMutations } from './useBookSocialMutations';
@@ -23,6 +24,8 @@ import type {
   BookSummaryItem,
   BookTrackingPatchRequest,
   BookWorkAddRequest,
+  BookWorkDetailResponse,
+  BookWorkEditionCreateRequest,
   BookWorkManualCreateRequest,
 } from '@/types/books';
 
@@ -58,6 +61,39 @@ export function useBookMutations() {
     onError: (err: unknown) => {
       showTrackerToast(
         err instanceof Error ? err.message : 'Errore durante la creazione manuale del libro.',
+        'warning'
+      );
+    },
+  });
+
+  const addEditionToWorkMutation = useMutation({
+    mutationFn: ({ workId, payload }: { workId: number; payload: BookWorkEditionCreateRequest }) =>
+      booksApi.addEditionToWork(workId, payload),
+    onSuccess: (createdEd, { workId }) => {
+      if (!createdEd || isOfflineQueuedBookResponse(createdEd)) return;
+      queryClient.setQueryData<BookWorkDetailResponse | undefined>(
+        bookKeys.detail(workId),
+        (prev) => {
+          if (!prev) return prev;
+          const exists = prev.editions.some((e) => e.id === createdEd.id);
+          return {
+            ...prev,
+            editions: exists
+              ? prev.editions.map((e) => (e.id === createdEd.id ? createdEd : e))
+              : [...prev.editions, createdEd],
+          };
+        }
+      );
+      if (createdEd.work_id !== workId) {
+        void queryClient.invalidateQueries({
+          queryKey: bookKeys.detail(createdEd.work_id),
+          refetchType: 'active',
+        });
+      }
+    },
+    onError: (err: unknown) => {
+      showTrackerToast(
+        err instanceof Error ? err.message : "Impossibile aggiungere l'edizione.",
         'warning'
       );
     },
@@ -215,11 +251,16 @@ export function useBookMutations() {
 
   const deleteSessionMutation = useMutation({
     mutationFn: (sessionId: number) => booksApi.deleteSession(sessionId),
-    onSuccess: (res) => {
+    onSuccess: (res, sessionId) => {
       applyCanonicalBookMutation(queryClient, res);
       if (res && !isOfflineQueuedBookResponse(res)) {
+        removeSessionFromCaches(queryClient, res.work_id, sessionId);
         void queryClient.invalidateQueries({
           queryKey: bookKeys.detail(res.work_id),
+          refetchType: 'active',
+        });
+        void queryClient.invalidateQueries({
+          queryKey: bookKeys.sessions(res.work_id),
           refetchType: 'active',
         });
       }
@@ -246,6 +287,10 @@ export function useBookMutations() {
       if (res && !isOfflineQueuedBookResponse(res)) {
         void queryClient.invalidateQueries({
           queryKey: bookKeys.detail(res.work_id),
+          refetchType: 'active',
+        });
+        void queryClient.invalidateQueries({
+          queryKey: bookKeys.sessions(res.work_id),
           refetchType: 'active',
         });
       }
@@ -281,6 +326,8 @@ export function useBookMutations() {
     createManualBookWork: createManualBookWorkMutation.mutate,
     createManualBookWorkAsync: createManualBookWorkMutation.mutateAsync,
     isCreatingManual: createManualBookWorkMutation.isPending,
+    addEditionToWorkAsync: addEditionToWorkMutation.mutateAsync,
+    isAddingEdition: addEditionToWorkMutation.isPending,
     fetchSimilarLiveBigBookAsync: fetchSimilarLiveBigBookMutation.mutateAsync,
     isFetchingSimilarLive: fetchSimilarLiveBigBookMutation.isPending,
     updateProgress: updateProgressMutation.mutate,

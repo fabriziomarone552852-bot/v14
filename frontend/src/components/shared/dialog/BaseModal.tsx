@@ -1,7 +1,7 @@
-import React, { type ReactNode } from 'react';
+import React, { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CloseIcon, LoadingIcon } from '@/components/shared/utils/Icons';
-import { useBackHandler } from '@/utils/backButtonManager';
+import { isTopBackHandler, useBackHandlerRef } from '@/utils/backButtonManager';
 
 interface BaseModalProps {
   isOpen: boolean;
@@ -37,8 +37,20 @@ const BaseModal: React.FC<BaseModalProps> = ({
   isLoading = false, loadingText = 'Salvataggio...', overflowVisible = false,
   zIndexClass = 'z-[9999]'
 }) => {
-  // Registra la chiusura automatica con il tasto Back hardware/sistema
-  useBackHandler(isOpen && !isLoading, onClose, 10);
+  // Registra la chiusura automatica con il tasto Back hardware/sistema (LIFO) e tasto Esc sul modale in cima
+  const handlerIdRef = useBackHandlerRef(isOpen && !isLoading, onClose, 10);
+
+  useEffect(() => {
+    if (!isOpen || isLoading) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (!isTopBackHandler(handlerIdRef.current)) return;
+      e.preventDefault();
+      onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isLoading, onClose, handlerIdRef]);
 
   if (!isOpen) return null;
 

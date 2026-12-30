@@ -220,6 +220,33 @@ class BookWorkManualCreateRequest(StrictBaseModel):
         return value or None
 
 
+class BookWorkEditionCreateRequest(StrictBaseModel):
+    """Aggiunta di una nuova edizione concreta a un'Opera esistente (senza alterare lo stato di lettura)."""
+
+    title: Optional[str] = Field(default=None, max_length=300)
+    publisher: Optional[str] = Field(default=None, max_length=255)
+    published_year: Optional[int] = Field(default=None, ge=1000, le=2100)
+    language: Optional[str] = Field(default="it", max_length=16)
+    format: str = Field(default="paper")
+    binding_detail: Optional[str] = None
+    page_count: Optional[int] = Field(default=None, ge=1)
+    audio_duration_minutes: Optional[int] = Field(default=None, ge=1)
+    isbn_10: Optional[str] = Field(default=None, max_length=32)
+    isbn_13: Optional[str] = Field(default=None, max_length=32)
+
+    @field_validator("format")
+    @classmethod
+    def validate_format(cls, value: str) -> str:
+        return normalize_book_format_input(value) or "paper"
+
+    @field_validator("binding_detail")
+    @classmethod
+    def validate_binding(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and value != "" and value not in VALID_BINDING_DETAILS:
+            raise ValueError("Rilegatura non valida. Valori ammessi: paperback, hardcover.")
+        return value or None
+
+
 class BookWorkIngestResponse(ORMBaseModel):
     """Risposta canonica della creazione/aggiunta Opera + Edizione + Tracking utente."""
 

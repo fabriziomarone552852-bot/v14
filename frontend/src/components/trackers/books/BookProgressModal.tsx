@@ -37,6 +37,7 @@ export interface BookProgressModalProps {
     payload: BookSessionUpdateRequest
   ) => Promise<BookMutationResponse>;
   onOpenMarkAsRead: (book: BookSummaryItem) => void;
+  zIndexClass?: string;
 }
 
 export const BookProgressModal: React.FC<BookProgressModalProps> = ({
@@ -47,6 +48,7 @@ export const BookProgressModal: React.FC<BookProgressModalProps> = ({
   onSubmitProgress,
   onCorrectSession,
   onOpenMarkAsRead,
+  zIndexClass = 'z-[10050]',
 }) => {
   const format = book ? getBookEffectiveFormat(book) : 'paper';
   const defaultUnitForBook: BookProgressUnit = !book
@@ -198,6 +200,7 @@ export const BookProgressModal: React.FC<BookProgressModalProps> = ({
       onClose={onClose}
       title={`Aggiorna progresso — ${book.title}`}
       maxWidthClass="max-w-md"
+      zIndexClass={zIndexClass}
       footer={
         suggestMarkRead || sessionSuggestion ? null : (
           <div className="flex justify-end gap-2">

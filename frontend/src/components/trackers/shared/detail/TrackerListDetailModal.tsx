@@ -71,7 +71,7 @@ export const TrackerListDetailModal: React.FC<TrackerListDetailModalProps> = ({
             </div>
           ) : (
             list.items.map((item: MediaListItem) => {
-              const isBook = item.media_type === 'book' || Boolean(item.book_id);
+              const isBook = item.media_type === 'book' || Boolean(item.book_work_id || item.book_id);
               const isMovie = !isBook && (item.media_type === 'movie' || Boolean(item.movie_tmdb_id));
               const title = isBook
                 ? item.book?.title || 'Libro'

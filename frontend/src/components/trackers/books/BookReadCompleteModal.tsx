@@ -22,6 +22,8 @@ export interface BookReadCompleteModalProps {
     workId: number,
     payload: BookReadCompleteRequest
   ) => Promise<BookMutationResponse>;
+  defaultPrecision?: BookDatePrecision;
+  zIndexClass?: string;
 }
 
 const PRECISION_OPTIONS: ReadonlyArray<{ id: BookDatePrecision; label: string }> = [
@@ -36,6 +38,8 @@ export const BookReadCompleteModal: React.FC<BookReadCompleteModalProps> = ({
   book,
   isSubmitting,
   onConfirmRead,
+  defaultPrecision = 'day',
+  zIndexClass = 'z-[10050]',
 }) => {
   const [precision, setPrecision] = useState<BookDatePrecision>('day');
   const [finishedDate, setFinishedDate] = useState(getTodayRomeDateString());
@@ -48,15 +52,15 @@ export const BookReadCompleteModal: React.FC<BookReadCompleteModalProps> = ({
 
   useEffect(() => {
     if (!isOpen || !book) return;
-    setPrecision('day');
+    setPrecision(defaultPrecision);
     setFinishedDate(getTodayRomeDateString());
-    setStartedDate(book.started_rome_date || '');
+    setStartedDate(defaultPrecision === 'day' ? book.started_rome_date || '' : '');
     setFinishedYearStr(String(new Date().getFullYear()));
     setStars(book.my_rating ? Math.round((book.my_rating / 2) * 2) / 2 : 0);
     setIsFinishPickerOpen(false);
     setIsStartPickerOpen(false);
     setError(null);
-  }, [isOpen, book]);
+  }, [isOpen, book, defaultPrecision]);
 
   if (!book) return null;
 
@@ -102,6 +106,7 @@ export const BookReadCompleteModal: React.FC<BookReadCompleteModalProps> = ({
       onClose={onClose}
       title={`L’ho letto — ${book.title}`}
       maxWidthClass="max-w-md"
+      zIndexClass={zIndexClass}
       footer={
         <div className="flex justify-end gap-2">
           <button

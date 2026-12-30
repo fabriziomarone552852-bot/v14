@@ -12,13 +12,15 @@ import { BookIcon } from '@/components/shared/utils/Icons';
 import type { ProgressiveBookSearchState } from '@/hooks/queries/useBookProgressiveSearch';
 import type { BookFormat, BookSearchVisualGroup, BookSummaryItem } from '@/types/books';
 import {
-  getBookEffectiveFormat,
+  getExplicitBookFormat,
   getBookSourceAttribution,
   getBookSourceHumanName,
+  groupMatchesSelectedFormats,
   isBookStudyGuideOrSummary,
   normalizeBookSearchText,
   pickGroupCoverUrl,
   pickPreferredEdition,
+  sortSearchGroupsByRelevanceAndLanguage,
 } from '@/utils/bookDisplayUtils';
 
 export interface BookSearchResultsViewProps {
@@ -37,27 +39,19 @@ export type OrderedBookSearchCard =
   | { kind: 'owned'; key: string; book: BookSummaryItem }
   | { kind: 'group'; key: string; group: BookSearchVisualGroup; matchedOwned: BookSummaryItem | null };
 
-function groupMatchesFormats(
+function isGroupStudyGuide(
   group: BookSearchVisualGroup,
   selectedFormats: ReadonlyArray<BookFormat>
 ): boolean {
-  if (selectedFormats.length === 0) return true;
-  return group.items.some((it) => {
-    const f = it.format === 'ebook' || it.format === 'audiobook' ? it.format : 'paper';
-    return selectedFormats.includes(f);
-  });
-}
-
-function isGroupStudyGuide(group: BookSearchVisualGroup): boolean {
-  const primary = pickPreferredEdition(group.items);
+  const primary = pickPreferredEdition(group.items, selectedFormats);
   return isBookStudyGuideOrSummary(group.display_title, primary?.subtitle);
 }
 
 /**
  * Ordina i risultati in una griglia unica senza titoli di sezione:
  * 1) miei libri che corrispondono alla query;
- * 2) libri già presenti in Vita;
- * 3) libri esterni reali;
+ * 2) libri già presenti in Vita (ordinati per pertinenza titolo -> edizione italiana -> ordine originale);
+ * 3) libri esterni reali (pertinenza titolo -> edizione italiana -> ordine originale);
  * 4) riassunti, guide e "Analisi del libro" in fondo (mai eliminati).
  * Se `previousKeysOrder` è fornito, le card già visibili mantengono la posizione esatta
  * e i nuovi arrivi si accodano in fondo senza spostare nulla.
@@ -78,8 +72,11 @@ export function buildOrderedBookSearchCards(
 
   if (normQuery) {
     for (const book of userBooks) {
-      if (selectedFormats.length > 0 && !selectedFormats.includes(getBookEffectiveFormat(book))) {
-        continue;
+      if (selectedFormats.length > 0) {
+        const explicitFmt = getExplicitBookFormat(book.preferred_format || book.edition_format);
+        if (explicitFmt !== null && !selectedFormats.includes(explicitFmt)) {
+          continue;
+        }
       }
       const hay = normalizeBookSearchText(`${book.title} ${book.authors.join(' ')}`);
       if (hay.includes(normQuery)) {
@@ -89,13 +86,14 @@ export function buildOrderedBookSearchCards(
     }
   }
 
-  const inVitaReal: OrderedBookSearchCard[] = [];
-  const inVitaGuides: OrderedBookSearchCard[] = [];
-  const externalReal: OrderedBookSearchCard[] = [];
-  const externalGuides: OrderedBookSearchCard[] = [];
+  type GroupCardEntry = Extract<OrderedBookSearchCard, { kind: 'group' }>;
+  const inVitaReal: GroupCardEntry[] = [];
+  const inVitaGuides: GroupCardEntry[] = [];
+  const externalReal: GroupCardEntry[] = [];
+  const externalGuides: GroupCardEntry[] = [];
 
   for (const grp of groups) {
-    if (!groupMatchesFormats(grp, selectedFormats)) continue;
+    if (!groupMatchesSelectedFormats(grp, selectedFormats)) continue;
 
     const matchedOwned =
       grp.existing_vita_work_id != null ? ownedByWorkId.get(grp.existing_vita_work_id) ?? null : null;
@@ -104,14 +102,14 @@ export function buildOrderedBookSearchCards(
       continue;
     }
 
-    const card: OrderedBookSearchCard = {
+    const card: GroupCardEntry = {
       kind: 'group',
       key: `grp:${grp.group_key}`,
       group: grp,
       matchedOwned,
     };
 
-    const isGuide = isGroupStudyGuide(grp);
+    const isGuide = isGroupStudyGuide(grp, selectedFormats);
     if (matchedOwned) {
       ownedMatches.push(card);
     } else if (grp.existing_vita_work_id != null) {
@@ -125,10 +123,10 @@ export function buildOrderedBookSearchCards(
 
   const freshOrdered: OrderedBookSearchCard[] = [
     ...ownedMatches,
-    ...inVitaReal,
-    ...externalReal,
-    ...inVitaGuides,
-    ...externalGuides,
+    ...sortSearchGroupsByRelevanceAndLanguage(inVitaReal, query),
+    ...sortSearchGroupsByRelevanceAndLanguage(externalReal, query),
+    ...sortSearchGroupsByRelevanceAndLanguage(inVitaGuides, query),
+    ...sortSearchGroupsByRelevanceAndLanguage(externalGuides, query),
   ];
 
   if (!previousKeysOrder || previousKeysOrder.length === 0) {
@@ -275,7 +273,7 @@ export const BookSearchResultsView: React.FC<BookSearchResultsViewProps> = ({
           }
 
           const { group, matchedOwned } = entry;
-          const coverUrl = matchedOwned?.cover_url || pickGroupCoverUrl(group);
+          const coverUrl = matchedOwned?.cover_url || pickGroupCoverUrl(group, selectedFormats);
 
           return (
             <TMDBMediaCard

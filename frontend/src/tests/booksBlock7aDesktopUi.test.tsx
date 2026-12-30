@@ -59,7 +59,7 @@ import {
   BookAddChoiceModal,
   buildAddPayloadFromSearchResult,
 } from '@/components/trackers/books/BookAddChoiceModal';
-import { BookPreviewModal } from '@/components/trackers/books/BookPreviewModal';
+import { BookOverviewTab } from '@/components/trackers/books/detail/BookOverviewTab';
 import { BookFormatsButton } from '@/components/trackers/books/BookFormatsButton';
 import { BookManualCreateModal } from '@/components/trackers/books/BookManualCreateModal';
 import { BookReadingSidebarWidget } from '@/components/trackers/books/BookReadingSidebarWidget';
@@ -529,19 +529,32 @@ describe('Blocco 7A-BIS — Web Desktop Libri allineati 1:1 ai Film', () => {
     expect(searchHtml).toContain('Fonti:');
     expect(searchHtml).toContain('Non trovi il libro? Inseriscilo manualmente');
 
-    // Anteprima con scelta compatta delle 2 edizioni
+    // Anteprima nella scheda unificata: scelta compatta delle 2 edizioni senza pulsanti di stato/formato
     const previewHtml = renderToStaticMarkup(
-      <QueryClientProvider client={new QueryClient()}>
-        <BookPreviewModal
-          isOpen={true}
-          onClose={() => undefined}
-          group={groupReal}
-          onAdd={() => undefined}
-        />
-      </QueryClientProvider>
+      <BookOverviewTab
+        title={groupReal.display_title}
+        authors={groupReal.display_authors}
+        overview="Trama di prova"
+        isLoadingDetails={false}
+        isLoadingOverview={false}
+        editionMeta={null}
+        previewEditions={groupReal.items}
+        selectedPreviewEditionIdx={0}
+        onSelectPreviewEdition={() => undefined}
+        isPreviewMode={true}
+        recommendations={[]}
+        isLoadingRecommendations={false}
+        onSelectRecommendation={() => undefined}
+        canFetchSimilarLive={false}
+        similarLiveItems={null}
+        similarLiveMessage={null}
+        similarLiveAttributionUrl={null}
+        isFetchingSimilarLive={false}
+        onFetchSimilarLive={() => undefined}
+      />
     );
     expect(previewHtml).toContain('Edizione (2)');
-    expect(previewHtml).toContain('Aggiungi a Da leggere');
+    expect(previewHtml).toContain('Baudolino');
 
     // Scelta doppione "È un libro diverso" + zero trama/copertina Google nel payload
     const choiceHtml = renderToStaticMarkup(

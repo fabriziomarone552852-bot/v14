@@ -13,7 +13,8 @@ interface TrackerListManagerModalProps {
   onClose: () => void;
   seriesId?: number; // L'ID della serie che stiamo cercando di aggiungere
   movieId?: number; // L'ID del film che stiamo cercando di aggiungere
-  bookId?: number; // L'ID del libro che stiamo cercando di aggiungere
+  bookId?: number; // Legacy ID libro
+  bookWorkId?: number; // ID Opera libro (v15.10.0)
   zIndexClass?: string;
 }
 
@@ -23,8 +24,10 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
   seriesId,
   movieId,
   bookId,
+  bookWorkId,
   zIndexClass = 'z-[10050]'
 }) => {
+  const isBookTarget = Boolean(bookWorkId || bookId);
   const [selectedListId, setSelectedListId] = useState<number | 'new' | null>(null);
   const [isPrivacyDropdownOpen, setIsPrivacyDropdownOpen] = useState(false);
   const [listPrivacy, setListPrivacy] = useState('private');
@@ -42,11 +45,15 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
       selectedList?.items?.some((it: MediaListItem) =>
         (seriesId && it.series_tmdb_id === seriesId) ||
         (movieId && it.movie_tmdb_id === movieId) ||
+        (bookWorkId && (it.book_work_id === bookWorkId || it.book_id === bookWorkId)) ||
         (bookId && it.book_id === bookId)
       )
   );
 
   const getItemPayload = () => {
+    if (bookWorkId) {
+      return { book_work_id: bookWorkId, media_type: 'book' as const };
+    }
     if (bookId) {
       return { book_id: bookId, media_type: 'book' as const };
     }
@@ -57,7 +64,7 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
   };
 
   const handleSave = () => {
-    const hasTarget = Boolean(seriesId || movieId || bookId);
+    const hasTarget = Boolean(seriesId || movieId || bookWorkId || bookId);
     if (selectedListId === 'new') {
       if (!newListName.trim()) {
         showTrackerToast("Inserisci un nome per la lista", "warning");
@@ -114,7 +121,7 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
             <span>
-              {bookId
+              {isBookTarget
                 ? 'Questo libro è già presente in questa lista.'
                 : movieId
                 ? 'Questo film è già presente in questa lista.'
@@ -129,7 +136,7 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
             <div className="p-4 bg-gray-50 border border-dashed border-gray-300 rounded-xl text-center text-sm text-gray-500">
               La lista è vuota.{' '}
               {selectedListId !== 'new' &&
-                (bookId
+                (isBookTarget
                   ? 'Il libro verrà aggiunto salvando.'
                   : movieId
                   ? 'Il film verrà aggiunto salvando.'
@@ -138,7 +145,7 @@ export const TrackerListManagerModal: React.FC<TrackerListManagerModalProps> = (
           ) : (
             <div className="space-y-2">
               {selectedList.items.map((item: MediaListItem) => {
-                const isBookItem = item.media_type === 'book' || Boolean(item.book_id);
+                const isBookItem = item.media_type === 'book' || Boolean(item.book_work_id || item.book_id);
                 const isMovieItem = !isBookItem && (item.media_type === 'movie' || Boolean(item.movie_tmdb_id));
                 const title = isBookItem
                   ? item.book?.title || 'Libro'

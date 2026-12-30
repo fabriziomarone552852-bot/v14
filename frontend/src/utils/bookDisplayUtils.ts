@@ -2,8 +2,6 @@
 // Funzioni pure di formattazione, normalizzazione, ordinamento ricerca e filtri locali per i Libri (Blocco 7A-BIS).
 import type {
   BookFormat,
-  BookSearchResult,
-  BookSearchVisualGroup,
   BookStatus,
   BookSummaryItem,
 } from '@/types/books';
@@ -22,6 +20,7 @@ export type BookSortBy =
 
 export interface BookLibraryFilters {
   keyword: string;
+  authorFilter?: string;
   globalSearch: boolean;
   statuses: BookStatus[];
   formats: BookFormat[];
@@ -35,6 +34,7 @@ export interface BookLibraryFilters {
 
 export const DEFAULT_BOOK_LIBRARY_FILTERS: BookLibraryFilters = {
   keyword: '',
+  authorFilter: '',
   globalSearch: false,
   statuses: [],
   formats: [],
@@ -66,27 +66,17 @@ const SOURCE_LABELS: Record<string, string> = {
   manual: 'Inserimento manuale',
 };
 
-const STUDY_GUIDE_TITLE_PATTERNS: ReadonlyArray<RegExp> = [
-  /\banalisi\s+del\s+libro\b/i,
-  /\briassunto\b/i,
-  /\briassunto\s+e\s+analisi\b/i,
-  /\bguida\s+alla\s+lettura\b/i,
-  /\bguida\s+allo\s+studio\b/i,
-  /\bguida\s+(?:al|alla|allo|ai|alle|a)\b/i,
-  /\bguida\s+critica\b/i,
-  /\bscheda\s+di\s+lettura\b/i,
-  /\bcommento\s+e\s+analisi\b/i,
-  /\bsintesi\s+e\s+analisi\b/i,
-  /\bappunti\s+su\b/i,
-  /\bstudy\s+guide\b/i,
-  /\breading\s+guide\b/i,
-  /\bbook\s+summary\b/i,
-  /\bsummary\s*(?:&|and)\s*analysis\b/i,
-  /\bchapter\s+summary\b/i,
-  /\bkey\s+takeaways\b/i,
-  /\bquick\s+read\b/i,
-  /\(\s*(?:analisi|riassunto|guida|summary|study\s+guide)[^)]*\)/i,
-];
+export {
+  getExplicitBookFormat,
+  getBookTitleRelevanceTier,
+  groupHasItalianEdition,
+  groupMatchesSelectedFormats,
+  isBookStudyGuideOrSummary,
+  isItalianLanguage,
+  pickGroupCoverUrl,
+  pickPreferredEdition,
+  sortSearchGroupsByRelevanceAndLanguage,
+} from './bookSearchDisplayUtils';
 
 /** Normalizza un testo per la ricerca istantanea ignorando accenti e maiuscole. */
 export function normalizeBookSearchText(value: string): string {
@@ -95,34 +85,6 @@ export function normalizeBookSearchText(value: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
-}
-
-/**
- * Riconosce riassunti, guide alla lettura e "Analisi del libro" usando regole semplici e verificabili
- * SOLO su titolo e sottotitolo (mai sull'autore).
- */
-export function isBookStudyGuideOrSummary(
-  title: string,
-  subtitle?: string | null
-): boolean {
-  const combined = normalizeBookSearchText(`${title} ${subtitle || ''}`);
-  if (!combined) return false;
-  return STUDY_GUIDE_TITLE_PATTERNS.some((rx) => rx.test(combined));
-}
-
-export function pickPreferredEdition(items: ReadonlyArray<BookSearchResult>): BookSearchResult {
-  const italian = items.find((it) => (it.language || '').toLowerCase().startsWith('it'));
-  if (italian) return italian;
-  return items[0];
-}
-
-export function pickGroupCoverUrl(group: BookSearchVisualGroup): string | null {
-  const preferred = pickPreferredEdition(group.items);
-  if (preferred?.cover_url || preferred?.runtime_cover_url) {
-    return preferred.cover_url || preferred.runtime_cover_url;
-  }
-  const withCover = group.items.find((it) => Boolean(it.cover_url || it.runtime_cover_url));
-  return withCover?.cover_url || withCover?.runtime_cover_url || null;
 }
 
 export function formatAudioMinutes(minutes: number | null | undefined): string {
@@ -286,6 +248,7 @@ export function formatBookGoalHeader(goal: BookYearlyGoalResponse | undefined): 
 export function hasActiveBookFilters(filters: BookLibraryFilters): boolean {
   return (
     filters.globalSearch ||
+    Boolean(filters.authorFilter?.trim()) ||
     filters.statuses.length > 0 ||
     filters.formats.length > 0 ||
     filters.obtainedFilter !== 'all' ||
@@ -304,6 +267,7 @@ export function hasActiveBookFilters(filters: BookLibraryFilters): boolean {
  */
 export function hasPersonalOnlyBookFilter(filters: BookLibraryFilters): boolean {
   return (
+    Boolean(filters.authorFilter?.trim()) ||
     filters.listIds.length > 0 ||
     filters.sagas.length > 0 ||
     filters.statuses.length > 0 ||
@@ -349,6 +313,12 @@ export function filterAndSortBooks(
 
     if (allowedWorkIdsByLists !== null && !allowedWorkIdsByLists.has(book.work_id)) {
       return false;
+    }
+
+    if (filters.authorFilter?.trim()) {
+      const normAuthor = normalizeBookSearchText(filters.authorFilter);
+      const bookAuthors = normalizeBookSearchText(book.authors.join(' '));
+      if (!bookAuthors.includes(normAuthor)) return false;
     }
 
     if (normQuery) {
