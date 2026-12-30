@@ -426,6 +426,8 @@ Un **unico componente condiviso** (`UnifiedFriendsSection` in `frontend/src/comp
 `BOOKS_RELEASE_ENABLED` resta `false` in ogni build di rilascio (`vite build` e `vite build --mode mobile` eliminano `VITE_DEV_PREVIEW_BOOKS` a compile-time: è impossibile includerlo per errore in produzione o nell'APK).
 
 Per provarla in locale dal tuo PC contro il database `test-smart`:
+- **Modo rapido (consigliato)**: avvia semplicemente **`test.bat`** dalla cartella principale (`c:\Users\Fabrizio\Desktop\app\smart\v14\test.bat`). Imposta in automatico `APP_ENV=test`, `VITE_API_BASE_URL=http://localhost:8014` e `VITE_DEV_PREVIEW_BOOKS=true` solo per quella finestra (`setlocal`), apre il backend e lancia `npm run dev`. Poi apri `http://localhost:5173/trackers/libri`.
+- **In alternativa manuale (2 terminali PowerShell)**:
 1. **Avvia il backend di test** in un primo terminale PowerShell dalla cartella `c:\Users\Fabrizio\Desktop\app\smart\v14`:
    ```powershell
    $env:APP_ENV='test'
