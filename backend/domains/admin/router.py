@@ -257,7 +257,12 @@ def update_user_by_admin(
         db_user.must_change_password = user_in.must_change_password
 
     if user_in.module_preferences is not None:
-        db_user.module_preferences = user_in.module_preferences
+        from sqlalchemy.orm.attributes import flag_modified
+
+        merged_prefs = dict(db_user.module_preferences or {})
+        merged_prefs.update(user_in.module_preferences)
+        db_user.module_preferences = merged_prefs
+        flag_modified(db_user, "module_preferences")
 
     db.commit()
     db.refresh(db_user)

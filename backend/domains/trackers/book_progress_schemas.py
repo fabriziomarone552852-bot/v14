@@ -37,6 +37,10 @@ class BookProgressUpdateRequest(StrictBaseModel):
     note: Optional[str] = Field(default=None, max_length=2000)
     total_pages_override: Optional[int] = Field(default=None, ge=1, le=50000)
     total_minutes_override: Optional[int] = Field(default=None, ge=1, le=500000)
+    # Campi facoltativi per la rilevazione dei conflitti multi-dispositivo / coda offline (Blocco 6D, zero modifiche DB)
+    client_base_updated_at: Optional[datetime] = None
+    expected_cycle_number: Optional[int] = Field(default=None, ge=1)
+    allow_stale_override: bool = False
 
 
 class BookEditionSwitchPreviewResponse(BaseModel):

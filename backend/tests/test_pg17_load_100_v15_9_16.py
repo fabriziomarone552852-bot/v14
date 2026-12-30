@@ -18,6 +18,7 @@ from typing import Any
 from unittest.mock import patch
 
 import httpx
+import pytest
 from sqlalchemy import event, select, text
 
 import backend.core.database as core_db
@@ -28,10 +29,13 @@ import_all_models()
 
 from backend.domains.users.models import User
 from backend.main import app
+from backend.tests.pg17_load_guard import require_pg17_load_process
 from backend.tests.test_pg17_double_tap_v15_9_16 import require_pg17_test_smart
 
 
+@pytest.mark.load_pg17
 def test_pg17_100_concurrent_mixed_requests_with_slow_series_tmdb_and_fast_health() -> None:
+    require_pg17_load_process()
     require_pg17_test_smart()
 
     with core_db.SessionLocal() as db:

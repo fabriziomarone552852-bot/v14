@@ -18,6 +18,7 @@ from backend.domains.trackers.book_edition_switch_service import (
 from backend.domains.trackers.book_models import UserBookReadingSession
 from backend.domains.trackers.book_progress_helpers import (
     acquire_user_work_lock,
+    assert_no_stale_offline_progress_conflict,
     build_session_page_item,
     compute_percent_from_position,
     ensure_not_future_rome_date,
@@ -78,6 +79,17 @@ def update_book_progress_sync(
 
     acquire_user_work_lock(db, user_id=user_id, work_id=cid)
     tracking = load_tracking_for_update(db, user_id=user_id, work_id=cid)
+
+    assert_no_stale_offline_progress_conflict(
+        tracking=tracking,
+        work_id=cid,
+        unit=payload.unit,
+        value=payload.value,
+        session_rome_date=payload.session_rome_date,
+        client_base_updated_at=payload.client_base_updated_at,
+        expected_cycle_number=payload.expected_cycle_number,
+        allow_stale_override=payload.allow_stale_override,
+    )
 
     if tracking.status == "read":
         raise HTTPException(

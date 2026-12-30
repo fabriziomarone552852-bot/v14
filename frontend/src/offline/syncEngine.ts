@@ -8,7 +8,14 @@ import type { OutboxItem } from './types';
 import { invalidateAllViews } from '@/utils/queryCacheUtils';
 import { resetAndInvalidateSeriesBulk } from '@/hooks/mutations/seriesCacheUpdates';
 import { resetAndInvalidateMoviesBulk } from '@/hooks/mutations/movieCacheUpdates';
+import { resetAndInvalidateBooksBulk } from '@/hooks/mutations/bookCacheUpdates';
+import { useBookSyncConflictStore } from './bookSyncConflictStore';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
+import {
+  isStaleProgressConflictDetail,
+  type BookProgressUpdateRequest,
+  type BookStaleProgressConflictDetail,
+} from '@/types/bookMutations';
 
 export interface OfflineSyncRejectionDetail {
   id: string;
@@ -29,13 +36,16 @@ function extractTouchedSeriesTargets(item: OutboxItem): {
   seriesTmdbId?: number;
   episodeId?: number;
   movieTmdbId?: number;
+  bookWorkId?: number;
 } {
   const seriesMatch = item.url.match(/\/trackers\/series\/(\d+)/);
   const episodeMatch = item.url.match(/\/trackers\/episodes\/(\d+)/);
   const movieMatch = item.url.match(/\/trackers\/movies\/(\d+)/);
+  const bookMatch = item.url.match(/\/trackers\/books\/(\d+)/);
   let seriesTmdbId = seriesMatch ? Number(seriesMatch[1]) : undefined;
   let episodeId = episodeMatch ? Number(episodeMatch[1]) : undefined;
   let movieTmdbId = movieMatch ? Number(movieMatch[1]) : undefined;
+  let bookWorkId = bookMatch ? Number(bookMatch[1]) : undefined;
 
   if (typeof item.data === 'object' && item.data !== null) {
     const payload = item.data as {
@@ -43,6 +53,8 @@ function extractTouchedSeriesTargets(item: OutboxItem): {
       movie_tmdb_id?: unknown;
       tmdb_id?: unknown;
       episode_id?: unknown;
+      work_id?: unknown;
+      existing_work_id?: unknown;
     };
     if (!seriesTmdbId && typeof payload.series_tmdb_id === 'number') {
       seriesTmdbId = payload.series_tmdb_id;
@@ -59,9 +71,15 @@ function extractTouchedSeriesTargets(item: OutboxItem): {
     if (!episodeId && typeof payload.episode_id === 'number') {
       episodeId = payload.episode_id;
     }
+    if (!bookWorkId && typeof payload.work_id === 'number') {
+      bookWorkId = payload.work_id;
+    }
+    if (!bookWorkId && typeof payload.existing_work_id === 'number') {
+      bookWorkId = payload.existing_work_id;
+    }
   }
 
-  return { seriesTmdbId, episodeId, movieTmdbId };
+  return { seriesTmdbId, episodeId, movieTmdbId, bookWorkId };
 }
 
 /**
@@ -114,9 +132,12 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
     typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
 
   let touchedTrackers = false;
+  let touchedBooks = false;
+  let authExpired = false;
   const touchedSeriesTmdbIds = new Set<number>();
   const touchedEpisodeIds = new Set<number>();
   const touchedMovieTmdbIds = new Set<number>();
+  const touchedBookWorkIds = new Set<number>();
 
   const attemptedIds = new Set<string>();
 
@@ -162,10 +183,14 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
       processed++;
       if (item.url.includes('/trackers/')) {
         touchedTrackers = true;
-        const { seriesTmdbId, episodeId, movieTmdbId } = extractTouchedSeriesTargets(item);
+        const { seriesTmdbId, episodeId, movieTmdbId, bookWorkId } = extractTouchedSeriesTargets(item);
         if (seriesTmdbId && seriesTmdbId > 0) touchedSeriesTmdbIds.add(seriesTmdbId);
         if (episodeId && episodeId > 0) touchedEpisodeIds.add(episodeId);
         if (movieTmdbId && movieTmdbId > 0) touchedMovieTmdbIds.add(movieTmdbId);
+        if (item.url.includes('/trackers/books')) {
+          touchedBooks = true;
+          if (bookWorkId && bookWorkId > 0) touchedBookWorkIds.add(bookWorkId);
+        }
       } else if (qc) {
         // Per i Trackers (spunte in raffica offline) rimandiamo l'unico riallineamento alla fine del loop
         // per evitare ricaricamenti intermedi durante lo svuotamento della coda.
@@ -196,15 +221,72 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
         break;
       } else {
         failed++;
-        const errMsg =
+        const status = isAxiosError && err.response ? err.response.status : 0;
+        const rawDetail =
           isAxiosError &&
           err.response?.data &&
           typeof err.response.data === 'object' &&
           'detail' in err.response.data
-            ? String((err.response.data as { detail: unknown }).detail)
-            : 'Errore durante la richiesta';
+            ? (err.response.data as { detail: unknown }).detail
+            : undefined;
+        const errMsg =
+          typeof rawDetail === 'string'
+            ? rawDetail
+            : rawDetail &&
+                typeof rawDetail === 'object' &&
+                'message' in rawDetail &&
+                typeof (rawDetail as { message?: unknown }).message === 'string'
+              ? String((rawDetail as { message: string }).message)
+              : 'Errore durante la richiesta';
 
-        const status = isAxiosError && err.response ? err.response.status : 0;
+        // 401 Sessione scaduta: NON cancellare le azioni offline in coda!
+        // Rimetti in stato pending, notifica l'utente di riaccedere e ferma il loop.
+        if (status === 401) {
+          authExpired = true;
+          await outboxStore.updateItem(item.id, {
+            status: 'pending',
+            errorMessage: 'Sessione scaduta: accedi di nuovo per sincronizzare.',
+          });
+          showTrackerToast(
+            'Sessione scaduta: accedi di nuovo per inviare le modifiche salvate offline.',
+            'warning',
+            5000
+          );
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new Event('offline-sync-auth-expired'));
+          }
+          break;
+        }
+
+        // 409 STALE_PROGRESS_CONFLICT (Libri multi-dispositivo):
+        // Rimuovi dalla coda per evitare retry infiniti e registra la scelta per l'utente.
+        if (status === 409 && isStaleProgressConflictDetail(rawDetail)) {
+          await outboxStore.dequeue(item.id);
+          const conflictDetail: BookStaleProgressConflictDetail = rawDetail;
+          const origPayload =
+            item.data && typeof item.data === 'object'
+              ? (item.data as BookProgressUpdateRequest)
+              : { unit: conflictDetail.client_unit, value: conflictDetail.client_value };
+          useBookSyncConflictStore.getState().addConflict({
+            id: item.id,
+            workId: conflictDetail.work_id,
+            conflict: conflictDetail,
+            originalPayload: origPayload,
+          });
+          touchedTrackers = true;
+          touchedBooks = true;
+          touchedBookWorkIds.add(conflictDetail.work_id);
+          showTrackerToast(conflictDetail.message, 'warning', 5000);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent<BookStaleProgressConflictDetail>('offline-book-progress-conflict', {
+                detail: conflictDetail,
+              })
+            );
+          }
+          continue;
+        }
+
         const isInventoryBatchUrl = /\/shopping\/inventory-batches\//.test(item.url);
         const hasNegativeTempIdInUrl =
           !isInventoryBatchUrl && /\/-\d+(?:[/?#]|$)/.test(item.url);
@@ -271,6 +353,9 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
           Array.from(touchedEpisodeIds)
         );
         await resetAndInvalidateMoviesBulk(qc, Array.from(touchedMovieTmdbIds));
+        if (touchedBooks || touchedBookWorkIds.size > 0) {
+          await resetAndInvalidateBooksBulk(qc, Array.from(touchedBookWorkIds));
+        }
       }
     }
     if (succeeded > 0 && typeof window !== 'undefined') {
@@ -282,7 +367,12 @@ export async function processOutboxQueue(customQueryClient?: QueryClient): Promi
     }
   }
 
-  if (remainingPending.length > 0) {
+  if (authExpired) {
+    networkStore.setSyncState(
+      'error',
+      'Sessione scaduta: accedi di nuovo per sincronizzare le modifiche in attesa'
+    );
+  } else if (remainingPending.length > 0) {
     const hasOnlyFailed = remainingPending.every((i) => i.status === 'failed');
     networkStore.setSyncState(
       hasOnlyFailed ? 'error' : 'idle',

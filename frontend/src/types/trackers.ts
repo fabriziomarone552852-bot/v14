@@ -1,5 +1,6 @@
 import type { UserMovieLog, FriendMovieLog } from './movies';
-import type { UserBookLog, FriendBookLog } from './books';
+import type { BookLogDetailItem } from './books';
+import type { FriendMediaLogEntry } from './friendsSection';
 import type { MediaCreditMember, ResolvedPersonRef } from './people';
 
 export interface TMDBEpisode {
@@ -612,8 +613,8 @@ export type AnyReviewLog =
   | FriendEpisodeLog
   | UserMovieLog
   | FriendMovieLog
-  | UserBookLog
-  | FriendBookLog;
+  | BookLogDetailItem
+  | FriendMediaLogEntry;
 
 export interface UnifiedReviewData<TLog extends AnyReviewLog = AnyReviewLog> {
   id: string | number;

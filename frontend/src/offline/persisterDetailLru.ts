@@ -16,8 +16,10 @@ export interface ManagedPerKeyStorage extends AsyncStorage<PersistedQuery> {
 export const PER_QUERY_IDB_PREFIX = 'vita_rq_v15';
 export const SERIES_DETAIL_KEY_SUBSTRING = '"series-detail"';
 export const MOVIE_DETAIL_KEY_SUBSTRING = '"movie-detail"';
+export const BOOK_DETAIL_KEY_SUBSTRING = '"book-detail"';
 export const MAX_PERSISTED_SERIES_DETAILS = 25;
 export const MAX_PERSISTED_MOVIE_DETAILS = 25;
+export const MAX_PERSISTED_BOOK_DETAILS = 25;
 
 async function pruneDetailLruBySubstring(
   kv: PersisterKvAdapter,
@@ -52,6 +54,10 @@ export async function pruneSeriesDetailLru(kv: PersisterKvAdapter): Promise<void
 
 export async function pruneMovieDetailLru(kv: PersisterKvAdapter): Promise<void> {
   await pruneDetailLruBySubstring(kv, MOVIE_DETAIL_KEY_SUBSTRING, MAX_PERSISTED_MOVIE_DETAILS);
+}
+
+export async function pruneBookDetailLru(kv: PersisterKvAdapter): Promise<void> {
+  await pruneDetailLruBySubstring(kv, BOOK_DETAIL_KEY_SUBSTRING, MAX_PERSISTED_BOOK_DETAILS);
 }
 
 function persistedSeriesDetailMatchesEviction(
@@ -160,6 +166,75 @@ export async function evictMovieDetailsFromStorages(
       ) {
         await storage.removeItem(key);
       }
+    }
+  }
+}
+
+function persistedBookDetailMatchesEviction(
+  persisted: PersistedQuery | undefined,
+  workIdSet: Set<number>,
+  evictAll: boolean
+): boolean {
+  if (evictAll) return true;
+  const qk = persisted?.queryKey;
+  if (Array.isArray(qk) && qk[0] === 'trackers' && qk[1] === 'book-detail') {
+    const keyWorkId = Number(qk[2]);
+    if (Number.isFinite(keyWorkId) && workIdSet.has(keyWorkId)) {
+      return true;
+    }
+  }
+  const data = persisted?.state?.data as { work_id?: number } | undefined;
+  if (data && typeof data.work_id === 'number' && workIdSet.has(data.work_id)) {
+    return true;
+  }
+  return false;
+}
+
+export async function evictBookDetailsFromStorages(
+  storages: ReadonlyArray<ManagedPerKeyStorage>,
+  options?: {
+    workIds?: ReadonlyArray<number>;
+  }
+): Promise<void> {
+  const workIdSet = new Set<number>(options?.workIds ?? []);
+  const evictAll = options === undefined || workIdSet.size === 0;
+
+  for (const storage of storages) {
+    const allEntries = await storage.entries();
+    for (const [key, persisted] of allEntries) {
+      if (
+        typeof key === 'string' &&
+        key.startsWith(`${PER_QUERY_IDB_PREFIX}-`) &&
+        key.includes(BOOK_DETAIL_KEY_SUBSTRING) &&
+        persistedBookDetailMatchesEviction(persisted, workIdSet, evictAll)
+      ) {
+        await storage.removeItem(key);
+      }
+    }
+  }
+}
+
+export async function clearPersistedEntriesFromStoragesAndKv(
+  storages: ReadonlyArray<ManagedPerKeyStorage>,
+  kv: PersisterKvAdapter,
+  outboxKey: string,
+  legacyCacheKey: string
+): Promise<void> {
+  for (const storage of storages) {
+    const storageEntries = await storage.entries();
+    for (const [k] of storageEntries) {
+      if (k !== outboxKey && k.startsWith(`${PER_QUERY_IDB_PREFIX}-`)) {
+        await storage.removeItem(k);
+      }
+    }
+  }
+  const allEntries = await kv.entries();
+  for (const [k] of allEntries) {
+    if (
+      k !== outboxKey &&
+      (k.startsWith(`${PER_QUERY_IDB_PREFIX}-`) || k === legacyCacheKey)
+    ) {
+      await kv.del(k);
     }
   }
 }

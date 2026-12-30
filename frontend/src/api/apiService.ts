@@ -4,41 +4,63 @@ import axios, { AxiosError, type AxiosRequestConfig, type AxiosResponse } from '
 
 // Interfaccia per gli errori di FastAPI o risposte standard di errore
 export interface ApiErrorData {
-  detail?: string | { loc: (string | number)[]; msg: string; type: string }[];
+  detail?:
+    | string
+    | { loc: (string | number)[]; msg: string; type: string }[]
+    | { code?: string; message?: string; [key: string]: unknown };
   message?: string;
+}
+
+export class ApiHttpError extends Error {
+  public readonly status: number;
+  public readonly detail: unknown;
+
+  constructor(message: string, status: number, detail: unknown = undefined) {
+    super(message);
+    this.name = 'ApiHttpError';
+    this.status = status;
+    this.detail = detail;
+  }
 }
 
 // Funzione centralizzata per la gestione degli errori (Pura e Type-Safe)
 const handleAxiosError = (error: unknown): never => {
   if (axios.isAxiosError(error)) {
     const axiosError = error as AxiosError<ApiErrorData>;
-    
+
     if (axiosError.response) {
       const errorData = axiosError.response.data;
-      let errorMessage = `Errore API: ${axiosError.response.status}`;
+      const status = axiosError.response.status;
+      let errorMessage = `Errore API: ${status}`;
 
       // Gestione errore 422 di FastAPI
       if (Array.isArray(errorData?.detail)) {
         errorMessage = errorData.detail
           .map((err) => `${err.loc.join(' -> ')}: ${err.msg}`)
           .join(' | ');
-      } 
-      else if (typeof errorData?.detail === 'string') {
+      } else if (typeof errorData?.detail === 'string') {
         errorMessage = errorData.detail;
-      } 
-      else if (errorData?.message) {
+      } else if (
+        errorData?.detail &&
+        typeof errorData.detail === 'object' &&
+        'message' in errorData.detail &&
+        typeof errorData.detail.message === 'string'
+      ) {
+        errorMessage = errorData.detail.message;
+      } else if (errorData?.message) {
         errorMessage = errorData.message;
       }
 
-      throw new Error(errorMessage);
+      throw new ApiHttpError(errorMessage, status, errorData?.detail);
     }
   }
-  
-  const message = error instanceof Error 
-    ? error.message 
-    : typeof error === 'string' 
-      ? error 
-      : 'Errore di rete o server non raggiungibile';
+
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : 'Errore di rete o server non raggiungibile';
   throw new Error(message);
 };
 

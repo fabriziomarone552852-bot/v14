@@ -71,9 +71,12 @@ def update_settings(
         current_user.default_startup_page = data["default_startup_page"]
 
     if "module_preferences" in data and data["module_preferences"] is not None:
+        from sqlalchemy.orm.attributes import flag_modified
+
         current_prefs = dict(current_user.module_preferences or {})
         current_prefs.update(data["module_preferences"])
         current_user.module_preferences = current_prefs
+        flag_modified(current_user, "module_preferences")
 
     if "streaming_providers" in data:
         current_user.streaming_providers = data["streaming_providers"]

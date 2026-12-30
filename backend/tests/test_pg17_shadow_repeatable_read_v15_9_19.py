@@ -20,6 +20,7 @@ from typing import Any
 from unittest.mock import patch
 
 import httpx
+import pytest
 from sqlalchemy import delete, event, select, text
 
 import backend.core.database as core_db
@@ -46,6 +47,7 @@ from backend.domains.trackers.series_progress_store import (
 )
 from backend.domains.users.models import User
 from backend.main import app
+from backend.tests.pg17_load_guard import require_pg17_load_process
 from backend.tests.test_pg17_double_tap_v15_9_16 import require_pg17_test_smart
 
 CONFIG_KEY_SHADOW_SKIPPED = "series_progress_shadow_skipped"
@@ -403,8 +405,10 @@ def test_pg17_shadow_stale_dirty_is_error_and_concurrent_burst_is_skipped_and_co
             set_series_progress_mode(clean_db, orig_mode)
 
 
+@pytest.mark.load_pg17
 def test_pg17_100_concurrent_requests_in_shadow_mode_pool_safe() -> None:
     """Precisazione 3: 100 richieste contemporanee con modalita' `shadow` attiva e TMDB lento simulato."""
+    require_pg17_load_process()
     require_pg17_test_smart()
 
     with core_db.SessionLocal() as db:

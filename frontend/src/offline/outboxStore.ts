@@ -91,6 +91,27 @@ const inferEntitySummary = (method: OutboxHttpMethod, url: string, data?: unknow
       summary: `${methodLabel} countdown`,
     };
   }
+  if (url.includes('/trackers/books')) {
+    if (url.includes('/progress')) {
+      return { entityName: 'Progresso libro', summary: 'Aggiornamento avanzamento lettura' };
+    }
+    if (url.includes('/read-complete')) {
+      return { entityName: 'Lettura libro', summary: 'Registrazione libro letto' };
+    }
+    if (url.includes('/quotes')) {
+      return { entityName: 'Citazione libro', summary: `${methodLabel} citazione libro` };
+    }
+    if (url.includes('/ownership')) {
+      return { entityName: 'Possesso libro', summary: `${methodLabel} formato posseduto` };
+    }
+    if (url.includes('/goal')) {
+      return { entityName: 'Obiettivo libri', summary: 'Aggiornamento obiettivo annuale libri' };
+    }
+    if (url.includes('/sagas')) {
+      return { entityName: 'Saga libri', summary: `${methodLabel} saga libri` };
+    }
+    return { entityName: 'Libro', summary: `${methodLabel} libro in libreria` };
+  }
   if (url.includes('/categories')) {
     return {
       entityName: 'Categoria',

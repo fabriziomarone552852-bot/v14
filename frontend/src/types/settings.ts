@@ -3,6 +3,7 @@
 import type { UserStreamingProvider } from './auth';
 import type { WeatherLocationPreference } from '@/types/weather';
 import type { HoroscopePreference } from '@/types/horoscope';
+import type { BookGoalMode } from '@/types/bookStats';
 
 export type SettingsTabId = 'profile' | 'preferences' | 'tasks' | 'integrations' | 'memory' | 'danger';
 
@@ -12,6 +13,7 @@ export interface UserModulePreferences {
   trackers?: boolean;
   weather?: WeatherLocationPreference;
   horoscope?: HoroscopePreference;
+  books_goal_mode?: BookGoalMode;
   [key: string]: unknown;
 }
 

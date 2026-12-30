@@ -1,310 +1,337 @@
 // src/hooks/queries/useBookQueries.ts
-import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
-import { api } from '@/api/apiService';
+// Hook TanStack Query definitivi per il dominio Libri (`v15.10.0` Blocco 6).
+// - AbortSignal ovunque, enabled solo quando visibile + feature flag rispettato, staleTime espliciti.
+// - All'apertura sezione partono al massimo 3 richieste (`summary`, `stats`, `dailyQuote`);
+//   `full-stats`, `sagas-summary`, `reading-calendar` e dettaglio partono solo on-demand o a schermata pronta.
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { booksApi, type BookPreviewQueryParams } from '@/api/booksApi';
+import { ENABLE_BOOKS_TRACKER } from '@/config/featureFlags';
+import { bookKeys } from './bookKeys';
 import type {
-  Book,
-  BookDashboardStats,
-  BookFullStats,
-  BookPaginatedSearch,
-  BookPreviewEnrichment,
-  BookQuote,
-  BookRecommendationItem,
-  BookRecommendationsResponse,
-  BookSearchResult,
-  FriendBookLog,
+  BookGoogleOverviewResponse,
+  BookPreviewResponse,
+  BookSessionsPageResponse,
+  BookSummaryItem,
+  BookWorkDetailResponse,
+  BookWorkRecommendationsResponse,
 } from '@/types/books';
+import type {
+  BookDailyQuoteResponse,
+  BookQuotesCursorPageResponse,
+  BookSagaSummaryItem,
+} from '@/types/bookSocial';
+import type {
+  BookDashboardStatsResponse,
+  BookFullStatsResponse,
+  BookReadingCalendarMonthResponse,
+  BookYearlyGoalResponse,
+} from '@/types/bookStats';
 import type { StatsPeriodRange } from '@/types/statsPeriod';
 
-export const BOOKS_QUERY_KEY = ['trackers', 'books'] as const;
-export const BOOK_STATS_QUERY_KEY = ['trackers', 'books', 'stats'] as const;
-export const BOOK_FULL_STATS_QUERY_KEY = ['trackers', 'books', 'full-stats'] as const;
-export const BOOK_QUOTES_QUERY_KEY = ['trackers', 'books', 'quotes'] as const;
+export const BOOKS_SUMMARY_STALE_MS = 1000 * 60 * 15; // 15 min (mutazioni aggiornano 0ms/0 GET)
+export const BOOK_DETAIL_STALE_MS = 1000 * 60 * 5;
+export const BOOK_STATS_STALE_MS = 1000 * 60 * 3;
+export const BOOK_FULL_STATS_STALE_MS = 1000 * 60 * 5;
+export const BOOK_CALENDAR_STALE_MS = 1000 * 60 * 5;
+export const BOOK_SAGAS_STALE_MS = 1000 * 60 * 10;
+export const BOOK_QUOTES_STALE_MS = 1000 * 60 * 5;
+export const BOOK_RECS_STALE_MS = 1000 * 60 * 15;
+export const BOOK_PREVIEW_STALE_MS = 1000 * 60 * 10;
 
-export const useMyBooks = () => {
-  return useQuery<Book[]>({
-    queryKey: BOOKS_QUERY_KEY,
-    queryFn: async () => {
-      const res = await api.get<Book[]>('/trackers/books');
-      return res || [];
-    },
-    staleTime: 1000 * 60 * 15, // 15 minuti (le mutazioni aggiornano ottimisticamente a 0ms)
+export interface BookQueryGateOptions {
+  enabled?: boolean;
+  /** Permette ai test unitari/preview di forzare l'abilitazione anche se il flag di rilascio è false. */
+  bypassFeatureFlag?: boolean;
+}
+
+function isBookQueryActive(options?: BookQueryGateOptions): boolean {
+  const flagOk = Boolean(options?.bypassFeatureFlag) || ENABLE_BOOKS_TRACKER;
+  return flagOk && (options?.enabled ?? true);
+}
+
+/**
+ * 1/3 all'apertura sezione: libreria leggera 1:1 (`GET /trackers/books/summary`).
+ */
+export function useBooksSummary(options?: BookQueryGateOptions) {
+  return useQuery<BookSummaryItem[]>({
+    queryKey: bookKeys.summary(),
+    queryFn: ({ signal }) => booksApi.getSummary(signal),
+    enabled: isBookQueryActive(options),
+    staleTime: BOOKS_SUMMARY_STALE_MS,
     refetchOnWindowFocus: false,
   });
-};
+}
 
-export const useBookDetail = (bookId: number | null | undefined, enabled = true) => {
-  return useQuery<Book>({
-    queryKey: ['trackers', 'books', 'detail', bookId],
-    queryFn: async () => {
-      const res = await api.get<Book>(`/trackers/books/${bookId}`);
-      if (!res) throw new Error('Libro non trovato');
-      return res;
-    },
-    enabled: Boolean(bookId) && enabled,
-    staleTime: 1000 * 60 * 2,
+/**
+ * 2/3 all'apertura sezione: contatori sintetici e obiettivo (`GET /trackers/books/stats`).
+ */
+export function useBookDashboardStats(
+  year?: number | null,
+  options?: BookQueryGateOptions
+) {
+  return useQuery<BookDashboardStatsResponse>({
+    queryKey: bookKeys.stats(year),
+    queryFn: ({ signal }) => booksApi.getDashboardStats({ year, signal }),
+    enabled: isBookQueryActive(options),
+    staleTime: BOOK_STATS_STALE_MS,
+    refetchOnWindowFocus: false,
   });
-};
+}
 
-export const useBookDashboardStats = () => {
-  return useQuery<BookDashboardStats>({
-    queryKey: BOOK_STATS_QUERY_KEY,
-    queryFn: async () => {
-      const res = await api.get<BookDashboardStats>('/trackers/books/stats');
-      return (
-        res || {
-          books_read_this_year: 0,
-          pages_read_this_year: 0,
-          total_books_tracked: 0,
-          books_currently_reading: 0,
-          books_to_read: 0,
-        }
-      );
-    },
-    staleTime: 1000 * 60 * 2,
+/**
+ * 3/3 all'apertura sezione: citazione del giorno leggera (`GET /trackers/books/quotes/daily`).
+ */
+export function useBookDailyQuote(options?: BookQueryGateOptions) {
+  return useQuery<BookDailyQuoteResponse>({
+    queryKey: bookKeys.dailyQuote(),
+    queryFn: ({ signal }) => booksApi.getDailyQuote(signal),
+    enabled: isBookQueryActive(options),
+    staleTime: BOOK_QUOTES_STALE_MS,
+    refetchOnWindowFocus: false,
   });
-};
+}
 
-export const useBookFullStats = (period?: StatsPeriodRange) => {
+/**
+ * Scheda completa Opera (`['trackers', 'book-detail', workId]`, fuori dal prefisso catalogo).
+ * Se il server risponde con un'Opera canonica diversa perché unita (`redirected_from_work_id`),
+ * aggiorna subito la chiave canonica e rimuove il duplicato della vecchia chiave unita.
+ */
+export function useBookWorkDetail(
+  workId: number | null | undefined,
+  options?: BookQueryGateOptions
+) {
+  const queryClient = useQueryClient();
+  const active = Boolean(workId && workId > 0) && isBookQueryActive(options);
+
+  return useQuery<BookWorkDetailResponse>({
+    queryKey: bookKeys.detail(workId),
+    queryFn: async ({ signal }) => {
+      const requestedId = workId as number;
+      const detail = await booksApi.getWorkDetail(requestedId, signal);
+      if (detail.work_id !== requestedId) {
+        queryClient.setQueryData<BookWorkDetailResponse>(bookKeys.detail(detail.work_id), detail);
+        // Rimuove il vecchio workId unito dalla cache summary e dalla cache detail per non lasciare doppioni
+        queryClient.setQueryData<BookSummaryItem[]>(bookKeys.summary(), (old) => {
+          if (!old) return old;
+          const hasCanonical = old.some((item) => item.work_id === detail.work_id);
+          if (hasCanonical) {
+            return old.filter((item) => item.work_id !== requestedId);
+          }
+          return old.map((item) =>
+            item.work_id === requestedId ? { ...item, work_id: detail.work_id } : item
+          );
+        });
+        queueMicrotask(() => {
+          queryClient.removeQueries({
+            queryKey: bookKeys.detail(requestedId),
+            exact: true,
+          });
+        });
+      }
+      return detail;
+    },
+    enabled: active,
+    staleTime: BOOK_DETAIL_STALE_MS,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Paginazione sessioni di lettura a cursore (`0 OFFSET`). Solo la 1ª pagina viene salvata in IndexedDB.
+ */
+export function useBookSessionsInfinite(
+  workId: number | null | undefined,
+  options?: BookQueryGateOptions & { limit?: number }
+) {
+  const active = Boolean(workId && workId > 0) && isBookQueryActive(options);
+  return useInfiniteQuery<BookSessionsPageResponse>({
+    queryKey: bookKeys.sessions(workId),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) =>
+      booksApi.getSessionsPage(workId as number, {
+        cursor: typeof pageParam === 'string' ? pageParam : null,
+        limit: options?.limit ?? 30,
+        signal,
+      }),
+    getNextPageParam: (lastPage) =>
+      lastPage.has_more && lastPage.next_cursor ? lastPage.next_cursor : undefined,
+    enabled: active,
+    staleTime: BOOK_DETAIL_STALE_MS,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Trama Google Books on-demand: chiamata separata, MAI salvata in IndexedDB.
+ * Offline restituisce subito un messaggio pulito senza errori né cache persistente.
+ */
+export function useBookGoogleOverview(
+  workId: number | null | undefined,
+  options?: BookQueryGateOptions
+) {
+  const active = Boolean(workId && workId > 0) && isBookQueryActive(options);
+  return useQuery<BookGoogleOverviewResponse>({
+    queryKey: bookKeys.googleOverview(workId),
+    queryFn: async ({ signal }) => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return {
+          work_id: workId as number,
+          google_books_id: null,
+          overview: null,
+          attribution_label: 'Powered by Google',
+          source_url: null,
+          available: false,
+          message: 'Trama non disponibile senza connessione',
+        };
+      }
+      return booksApi.getGoogleOverview(workId as number, signal);
+    },
+    enabled: active,
+    staleTime: 0,
+    gcTime: 1000 * 60 * 5,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Consigliati del Motore di Vita predefinito (zero chiamate a Big Book, mai persistiti offline).
+ */
+export function useBookRecommendations(
+  workId: number | null | undefined,
+  options?: BookQueryGateOptions & { limit?: number; includeExternal?: boolean }
+) {
+  const limit = options?.limit ?? 6;
+  const active = Boolean(workId && workId > 0) && isBookQueryActive(options);
+  return useQuery<BookWorkRecommendationsResponse>({
+    queryKey: bookKeys.recommendations(workId, limit),
+    queryFn: ({ signal }) =>
+      booksApi.getRecommendations(workId as number, {
+        limit,
+        includeExternal: options?.includeExternal ?? true,
+        signal,
+      }),
+    enabled: active,
+    staleTime: BOOK_RECS_STALE_MS,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Anteprima in sola lettura di un risultato ricerca (zero scritture DB, mai persistita offline).
+ */
+export function useBookPreview(
+  params: BookPreviewQueryParams | null,
+  options?: BookQueryGateOptions
+) {
+  const previewKey = params
+    ? `${params.source ?? 'any'}:${params.isbn_13 ?? ''}:${params.apple_track_id ?? ''}:${params.google_books_id ?? ''}:${params.openlibrary_edition_key ?? ''}:${params.title}`
+    : '';
+  const active = Boolean(params && params.title.trim()) && isBookQueryActive(options);
+  return useQuery<BookPreviewResponse>({
+    queryKey: bookKeys.preview(previewKey),
+    queryFn: ({ signal }) => booksApi.getPreview(params as BookPreviewQueryParams, signal),
+    enabled: active,
+    staleTime: BOOK_PREVIEW_STALE_MS,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Statistiche complete: abilitate solo a schermata pronta / apertura modale statistiche (`enabled` default `false`).
+ */
+export function useBookFullStats(
+  period?: StatsPeriodRange,
+  options?: BookQueryGateOptions
+) {
   const startDate = period?.startDate ?? null;
   const endDate = period?.endDate ?? null;
-
-  return useQuery<BookFullStats>({
-    queryKey: [...BOOK_FULL_STATS_QUERY_KEY, startDate, endDate],
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      if (startDate) params.set('start_date', startDate);
-      if (endDate) params.set('end_date', endDate);
-      const qs = params.toString();
-      const res = await api.get<BookFullStats>(`/trackers/books/full-stats${qs ? `?${qs}` : ''}`);
-      if (!res) throw new Error('Errore caricamento statistiche libri');
-      return res;
-    },
-    staleTime: 1000 * 60 * 2,
+  return useQuery<BookFullStatsResponse>({
+    queryKey: bookKeys.fullStats(startDate, endDate),
+    queryFn: ({ signal }) => booksApi.getFullStats({ startDate, endDate, signal }),
+    enabled: isBookQueryActive({ ...options, enabled: options?.enabled ?? false }),
+    staleTime: BOOK_FULL_STATS_STALE_MS,
+    refetchOnWindowFocus: false,
   });
-};
+}
 
-export const useBookQuotes = () => {
-  return useQuery<BookQuote[]>({
-    queryKey: BOOK_QUOTES_QUERY_KEY,
-    queryFn: async () => {
-      const res = await api.get<BookQuote[]>('/trackers/books/quotes');
-      return res || [];
-    },
-    staleTime: 1000 * 60 * 5,
+/**
+ * Calendario mensile lettura (`Europe/Rome`): abilitato solo quando aperto (`enabled` default `false`).
+ */
+export function useBookReadingCalendar(
+  year: number,
+  month: number,
+  options?: BookQueryGateOptions
+) {
+  return useQuery<BookReadingCalendarMonthResponse>({
+    queryKey: bookKeys.readingCalendar(year, month),
+    queryFn: ({ signal }) => booksApi.getReadingCalendar(year, month, signal),
+    enabled: isBookQueryActive({ ...options, enabled: options?.enabled ?? false }),
+    staleTime: BOOK_CALENDAR_STALE_MS,
+    refetchOnWindowFocus: false,
   });
-};
+}
 
-export const useBookFriendsReviews = (bookId: number | null | undefined, enabled = true) => {
-  return useQuery<FriendBookLog[]>({
-    queryKey: ['trackers', 'books', 'friends-reviews', bookId],
-    queryFn: async () => {
-      const res = await api.get<FriendBookLog[]>(`/trackers/books/${bookId}/friends-reviews`);
-      return res || [];
-    },
-    enabled: Boolean(bookId) && enabled,
-    staleTime: 1000 * 60 * 2,
+export function useBookYearlyGoal(
+  year?: number | null,
+  options?: BookQueryGateOptions
+) {
+  return useQuery<BookYearlyGoalResponse>({
+    queryKey: bookKeys.goal(year),
+    queryFn: ({ signal }) => booksApi.getYearlyGoal({ year, signal }),
+    enabled: isBookQueryActive(options),
+    staleTime: BOOK_STATS_STALE_MS,
+    refetchOnWindowFocus: false,
   });
-};
+}
 
-export const useInfiniteSearchBooks = (query: string, enabled = true) => {
-  const trimmed = query.trim();
-  return useInfiniteQuery<BookPaginatedSearch>({
-    queryKey: ['trackers', 'books', 'search', trimmed],
-    initialPageParam: 1,
-    queryFn: async ({ pageParam }) => {
-      const params = new URLSearchParams();
-      params.set('query', trimmed);
-      params.set('page', String(pageParam || 1));
-      params.set('lang', 'it');
-      const res = await api.get<BookPaginatedSearch>(`/trackers/books/search?${params.toString()}`);
-      return (
-        res || {
-          page: 1,
-          results: [],
-          total_pages: 0,
-          total_results: 0,
-          provider: 'google_books',
-        }
-      );
-    },
+/**
+ * Saghe dell'utente: parte solo a schermata pronta / apertura tab Saghe (`enabled` default `false`).
+ */
+export function useBookSagasSummary(options?: BookQueryGateOptions) {
+  return useQuery<BookSagaSummaryItem[]>({
+    queryKey: bookKeys.sagasSummary(),
+    queryFn: ({ signal }) => booksApi.getSagasSummary(signal),
+    enabled: isBookQueryActive({ ...options, enabled: options?.enabled ?? false }),
+    staleTime: BOOK_SAGAS_STALE_MS,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useBookSagaDetail(
+  sagaId: number | null | undefined,
+  options?: BookQueryGateOptions
+) {
+  const active = Boolean(sagaId && sagaId > 0) && isBookQueryActive(options);
+  return useQuery<BookSagaSummaryItem>({
+    queryKey: bookKeys.sagaDetail(sagaId),
+    queryFn: ({ signal }) => booksApi.getSagaDetail(sagaId as number, signal),
+    enabled: active,
+    staleTime: BOOK_SAGAS_STALE_MS,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Elenco citazioni a cursore keyset (`0 OFFSET`). Solo la 1ª pagina viene salvata in IndexedDB.
+ */
+export function useBookQuotesInfinite(
+  options?: BookQueryGateOptions & { workId?: number | null; limit?: number }
+) {
+  return useInfiniteQuery<BookQuotesCursorPageResponse>({
+    queryKey: bookKeys.quotes(options?.workId ?? null),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) =>
+      booksApi.getQuotesPage({
+        cursor: typeof pageParam === 'string' ? pageParam : null,
+        limit: options?.limit ?? 30,
+        workId: options?.workId ?? null,
+        signal,
+      }),
     getNextPageParam: (lastPage) =>
-      lastPage.page < lastPage.total_pages ? lastPage.page + 1 : undefined,
-    enabled: enabled && trimmed.length >= 2,
-    staleTime: 1000 * 60 * 5,
+      lastPage.has_more && lastPage.next_cursor ? lastPage.next_cursor : undefined,
+    enabled: isBookQueryActive({ ...options, enabled: options?.enabled ?? false }),
+    staleTime: BOOK_QUOTES_STALE_MS,
+    refetchOnWindowFocus: false,
   });
-};
-
-export const useBookRecommendations = (bookId: number | null | undefined, enabled = true) => {
-  return useQuery<BookRecommendationsResponse>({
-    queryKey: ['trackers', 'books', 'recommendations', bookId],
-    queryFn: async () => {
-      const res = await api.get<BookRecommendationsResponse>(
-        `/trackers/books/${bookId}/recommendations`
-      );
-      return (
-        res || {
-          book_id: bookId || 0,
-          provider: 'none',
-          recommendations: [],
-          cached: false,
-        }
-      );
-    },
-    enabled: Boolean(bookId) && enabled,
-    staleTime: 1000 * 60 * 30,
-  });
-};
-
-export const usePreviewBookRecommendations = (
-  target: BookSearchResult | null,
-  enabled = true
-) => {
-  const title = target?.title?.trim() || '';
-  const genres = target?.genres?.trim() || '';
-  const author = target?.authors?.[0]?.trim() || '';
-
-  return useQuery<BookRecommendationsResponse>({
-    queryKey: [
-      'trackers',
-      'books',
-      'recommendations-preview',
-      target?.external_id ?? null,
-      title,
-      genres,
-    ],
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      params.set('title', title);
-      if (genres) params.set('genres', genres);
-      if (author) params.set('author', author);
-      if (target?.google_books_id) params.set('google_books_id', target.google_books_id);
-      if (target?.isbn_13) params.set('isbn_13', target.isbn_13);
-      const res = await api.get<BookRecommendationsResponse>(
-        `/trackers/books/recommendations/preview?${params.toString()}`
-      );
-      return (
-        res || {
-          book_id: 0,
-          provider: 'genre_cascade_preview',
-          recommendations: [],
-          cached: false,
-        }
-      );
-    },
-    enabled: Boolean(target && title) && enabled,
-    staleTime: 1000 * 60 * 30,
-  });
-};
-
-const GENERIC_GENRE_TOKENS = new Set([
-  'fiction',
-  'juvenile fiction',
-  'general',
-  'nonfiction',
-  'non-fiction',
-  'juvenile nonfiction',
-  'books',
-  'libri',
-  'ebook',
-  'ebooks',
-]);
-
-const hasGenericOrMissingGenres = (genres?: string | null): boolean => {
-  if (!genres || !genres.trim()) return true;
-  const parts = genres
-    .split(/[,/]/)
-    .map((p) => p.trim().toLowerCase())
-    .filter(Boolean);
-  return parts.length === 0 || parts.every((p) => GENERIC_GENRE_TOKENS.has(p));
-};
-
-export const useEnrichBookPreview = (
-  target: BookSearchResult | null,
-  enabled = true
-) => {
-  const hasHdCover = Boolean(
-    target?.cover_url &&
-      (target.cover_url.includes('mzstatic.com') || target.cover_url.includes('covers.openlibrary.org'))
-  );
-  const needsGenres = hasGenericOrMissingGenres(target?.genres);
-  const needsEnrichment = Boolean(
-    target &&
-      (!hasHdCover ||
-        !target.page_count ||
-        !target.publisher ||
-        !target.italy_release_date ||
-        !target.isbn_13 ||
-        needsGenres)
-  );
-
-  return useQuery<BookPreviewEnrichment | null>({
-    queryKey: [
-      'trackers',
-      'books',
-      'enrich-preview',
-      target?.external_id ?? null,
-      target?.title ?? '',
-      target?.isbn_13 ?? null,
-      target?.genres ?? null,
-    ],
-    queryFn: async () => {
-      if (!target) return null;
-      const params = new URLSearchParams();
-      params.set('title', target.title);
-      if (target.authors?.[0]) params.set('author', target.authors[0]);
-      if (target.isbn_13) params.set('isbn_13', target.isbn_13);
-      if (target.isbn_10) params.set('isbn_10', target.isbn_10);
-      if (target.cover_url) params.set('cover_url', target.cover_url);
-      if (target.published_date) params.set('published_date', target.published_date);
-      if (target.publisher) params.set('publisher', target.publisher);
-      if (target.page_count) params.set('page_count', String(target.page_count));
-      if (target.genres) params.set('genres', target.genres);
-      const res = await api.get<BookPreviewEnrichment>(
-        `/trackers/books/enrich-preview?${params.toString()}`
-      );
-      return res || null;
-    },
-    enabled: Boolean(target) && enabled && needsEnrichment,
-    staleTime: 1000 * 60 * 30,
-  });
-};
-
-export const useResolveBookPreview = (
-  rec: BookRecommendationItem | null,
-  enabled = true
-) => {
-  const needsRemoteHydration = Boolean(
-    rec &&
-      (!rec.overview ||
-        rec.authors.length === 0 ||
-        !rec.page_count ||
-        !rec.publisher ||
-        !rec.cover_url)
-  );
-
-  return useQuery<BookSearchResult | null>({
-    queryKey: [
-      'trackers',
-      'books',
-      'resolve-preview',
-      rec?.id ?? null,
-      rec?.title ?? '',
-      rec?.google_books_id ?? null,
-      rec?.isbn_13 ?? null,
-    ],
-    queryFn: async () => {
-      if (!rec) return null;
-      const params = new URLSearchParams();
-      params.set('title', rec.title);
-      if (rec.authors.length > 0) params.set('author', rec.authors[0]);
-      if (rec.isbn_13) params.set('isbn_13', rec.isbn_13);
-      if (rec.google_books_id) params.set('google_books_id', rec.google_books_id);
-      const res = await api.get<BookSearchResult | null>(
-        `/trackers/books/resolve-preview?${params.toString()}`
-      );
-      return res || null;
-    },
-    enabled: Boolean(rec) && enabled && needsRemoteHydration,
-    staleTime: 1000 * 60 * 30,
-  });
-};
+}

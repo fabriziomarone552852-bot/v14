@@ -1,10 +1,12 @@
 """
-Servizio Obiettivi Annuali Libri (`GET/PUT /trackers/books/goal`, Blocco 5).
+Servizio Obiettivi Annuali Libri (`GET/PUT /trackers/books/goal`, Blocco 5 / rifinitura Blocco 6).
 
-Riusa al 100% la tabella esistente `user_yearly_goals` senza modifiche allo schema:
-- `tracker_type = 'books'` -> obiettivo numero libri per quell'anno (compatibile con `/users/me/yearly-goals/books`)
-- `tracker_type = 'books_pages'` -> obiettivo pagine per quell'anno
-- `tracker_type = 'books_goal_mode'` -> modalità scelta (`1` = books, `2` = pages, `3` = both; default `'books'`)
+Separazione pulita senza alcuna modifica allo schema DB:
+- `user_yearly_goals`: conserva SOLO i valori target numerici annuali:
+  - `tracker_type = 'books'` -> obiettivo numero libri per quell'anno (compatibile con `/users/me/yearly-goals/books`)
+  - `tracker_type = 'books_pages'` -> obiettivo pagine per quell'anno
+- `users.module_preferences["books_goal_mode"]`: conserva la preferenza di modalità scelta dall'utente
+  (`'books'`, `'pages'` o `'both'`; default `'books'`).
 
 Garanzie:
 - Un obiettivo distinto per ogni anno (nessuna ereditarietà silenziosa che falsi "0 su 0").
@@ -14,11 +16,11 @@ Garanzie:
 """
 from __future__ import annotations
 
-from datetime import date
-from typing import Dict, Optional, Tuple
+from typing import Optional, Tuple
 
 from sqlalchemy import Connection, and_, delete, select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from backend.domains.trackers.book_stats_schemas import (
     BookGoalModeLiteral,
@@ -26,30 +28,55 @@ from backend.domains.trackers.book_stats_schemas import (
     BookYearlyGoalResponse,
     BookYearlyGoalUpdateRequest,
 )
-from backend.domains.users.models import UserYearlyGoal
+from backend.domains.users.models import User, UserYearlyGoal
 
 GOAL_KEY_BOOKS = "books"
 GOAL_KEY_PAGES = "books_pages"
-GOAL_KEY_MODE = "books_goal_mode"
+PREF_KEY_GOAL_MODE = "books_goal_mode"
+_VALID_GOAL_MODES = ("books", "pages", "both")
 
-_MODE_TO_INT: Dict[BookGoalModeLiteral, int] = {"books": 1, "pages": 2, "both": 3}
-_INT_TO_MODE: Dict[int, BookGoalModeLiteral] = {1: "books", 2: "pages", 3: "both"}
+
+def _extract_goal_mode_from_prefs(prefs: object) -> BookGoalModeLiteral:
+    if isinstance(prefs, dict):
+        raw = prefs.get(PREF_KEY_GOAL_MODE)
+        if raw in _VALID_GOAL_MODES:
+            return raw  # type: ignore[return-value]
+    return "books"
 
 
 def fetch_raw_book_goals_for_year(
     conn: Connection, user_id: int, year: int
 ) -> Tuple[BookGoalModeLiteral, Optional[int], Optional[int]]:
-    """Legge in 1 sola query SQL Core `(mode, books_target, pages_target)` per l'anno esatto."""
+    """
+    Legge in 1 sola query SQL Core `(mode, books_target, pages_target)` per l'anno esatto:
+    - `mode` da `users.module_preferences.books_goal_mode` (default `'books'`);
+    - `books_target` e `pages_target` da `user_yearly_goals` (`'books'` e `'books_pages'`).
+    """
     rows = conn.execute(
-        select(UserYearlyGoal.tracker_type, UserYearlyGoal.goal_value).where(
-            UserYearlyGoal.user_id == user_id,
-            UserYearlyGoal.year == year,
-            UserYearlyGoal.tracker_type.in_((GOAL_KEY_BOOKS, GOAL_KEY_PAGES, GOAL_KEY_MODE)),
+        select(
+            User.module_preferences,
+            UserYearlyGoal.tracker_type,
+            UserYearlyGoal.goal_value,
         )
+        .select_from(User)
+        .outerjoin(
+            UserYearlyGoal,
+            and_(
+                UserYearlyGoal.user_id == User.id,
+                UserYearlyGoal.year == year,
+                UserYearlyGoal.tracker_type.in_((GOAL_KEY_BOOKS, GOAL_KEY_PAGES)),
+            ),
+        )
+        .where(User.id == user_id)
     ).all()
-    by_type = {str(t): int(v) for t, v in rows}
 
-    mode: BookGoalModeLiteral = _INT_TO_MODE.get(by_type.get(GOAL_KEY_MODE, 1), "books")
+    mode: BookGoalModeLiteral = "books"
+    by_type: dict[str, int] = {}
+    for prefs, tracker_type, goal_value in rows:
+        mode = _extract_goal_mode_from_prefs(prefs)
+        if tracker_type is not None and goal_value is not None:
+            by_type[str(tracker_type)] = int(goal_value)
+
     b_raw = by_type.get(GOAL_KEY_BOOKS)
     p_raw = by_type.get(GOAL_KEY_PAGES)
     books_target = b_raw if (b_raw is not None and b_raw > 0) else None
@@ -156,15 +183,17 @@ def upsert_book_yearly_goal_sync(
     books_current: int,
     pages_current: int,
 ) -> BookYearlyGoalResponse:
-    """Aggiorna modalità e/o target annuale Libri senza cancellare i valori dell'altra modalità."""
+    """
+    Aggiorna modalità (in `users.module_preferences.books_goal_mode`) e/o target annuale Libri
+    (in `user_yearly_goals`, solo `'books'` e `'books_pages'`) senza cancellare i valori dell'altra modalità.
+    """
     if payload.mode is not None:
-        _upsert_goal_row_sync(
-            db,
-            user_id=user_id,
-            year=payload.year,
-            tracker_type=GOAL_KEY_MODE,
-            value=_MODE_TO_INT[payload.mode],
-        )
+        user = db.get(User, user_id)
+        if user is not None:
+            prefs = dict(user.module_preferences or {})
+            prefs[PREF_KEY_GOAL_MODE] = payload.mode
+            user.module_preferences = prefs
+            flag_modified(user, "module_preferences")
 
     if payload.clear_books_target:
         _delete_goal_row_sync(db, user_id=user_id, year=payload.year, tracker_type=GOAL_KEY_BOOKS)

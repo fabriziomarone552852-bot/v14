@@ -8,6 +8,12 @@ import type { TokenResponse, UserResponse } from '@/types/auth';
 import { logger } from '@/utils/logger';
 import { formatAuthErrorMessage } from '@/utils/authErrorUtils';
 import { unregisterStoredPushTokenFromServer } from '@/services/pushNotificationsService';
+import { clearAllPersistedOfflineCache } from '@/offline/indexedDbPersister';
+import { useOutboxStore } from '@/offline/outboxStore';
+import { useBookSyncConflictStore } from '@/offline/bookSyncConflictStore';
+import { resetBookProgressQueues } from '@/hooks/mutations/bookProgressQueue';
+
+const LAST_USER_ID_STORAGE_KEY = 'vita_last_user_id';
 
 interface AuthContextValue {
   token: string | null;
@@ -95,41 +101,64 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const clearError = () => setError(null);
 
-  const logout = useCallback(() => {
-    const hadSession = Boolean(
-      hasActiveSessionRef.current ||
-        localStorage.getItem('token') ||
-        localStorage.getItem('refreshToken') ||
-        localStorage.getItem('user')
-    );
-
-    if (hadSession) {
-      void unregisterStoredPushTokenFromServer();
-    }
-    lastSyncedTokenRef.current = null;
-    persistTokens(null, null);
-    persistUser(null);
-    persistMustChangePassword(false);
-    clearError();
-
-    if (hadSession) {
+  const clearLocalUserDeviceData = useCallback(
+    (options: { clearOutbox: boolean }) => {
+      resetBookProgressQueues();
+      useBookSyncConflictStore.getState().clear();
+      void clearAllPersistedOfflineCache();
+      if (options.clearOutbox) {
+        void useOutboxStore.getState().clear();
+        localStorage.removeItem(LAST_USER_ID_STORAGE_KEY);
+      }
       void queryClient.cancelQueries();
       queryClient.clear();
-    }
+    },
+    [queryClient]
+  );
 
-    if (window.location.pathname !== '/login') {
-      navigateRef.current('/login');
-    }
-  }, [queryClient]);
+  const performLogout = useCallback(
+    (preserveOutboxForSameUser: boolean) => {
+      const hadSession = Boolean(
+        hasActiveSessionRef.current ||
+          localStorage.getItem('token') ||
+          localStorage.getItem('refreshToken') ||
+          localStorage.getItem('user')
+      );
+
+      if (hadSession) {
+        void unregisterStoredPushTokenFromServer();
+      }
+      lastSyncedTokenRef.current = null;
+      persistTokens(null, null);
+      persistUser(null);
+      persistMustChangePassword(false);
+      clearError();
+
+      if (hadSession) {
+        clearLocalUserDeviceData({ clearOutbox: !preserveOutboxForSameUser });
+      }
+
+      if (window.location.pathname !== '/login') {
+        navigateRef.current('/login');
+      }
+    },
+    [clearLocalUserDeviceData]
+  );
+
+  const logout = useCallback(() => {
+    performLogout(false);
+  }, [performLogout]);
 
   useEffect(() => {
     const handleForceLogout = () => {
-      logger.warn("Sessione completamente scaduta, logout forzato.");
-      logout();
+      logger.warn('Sessione completamente scaduta, logout forzato.');
+      // Pulisce subito tutta la cache locale (privacy), conservando l'outbox solo
+      // se l'utente che riaccede è lo stesso (al cambio account viene cancellata).
+      performLogout(true);
     };
     window.addEventListener('force-logout', handleForceLogout);
     return () => window.removeEventListener('force-logout', handleForceLogout);
-  }, [logout]);
+  }, [performLogout]);
 
   // Allineamento silenzioso dei dati profilo utente (es. streaming_providers aggiornati su altri dispositivi)
   useEffect(() => {
@@ -183,6 +212,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
         userData = userRes.data;
         lastSyncedTokenRef.current = tokenData.access_token;
+      }
+
+      // Se accede un account diverso dal precedente, cancella subito tutta la cache e l'outbox
+      const prevUserIdRaw = localStorage.getItem(LAST_USER_ID_STORAGE_KEY);
+      if (userData && prevUserIdRaw && Number(prevUserIdRaw) !== userData.id) {
+        clearLocalUserDeviceData({ clearOutbox: true });
+      }
+      if (userData) {
+        localStorage.setItem(LAST_USER_ID_STORAGE_KEY, String(userData.id));
       }
 
       // Impostiamo sia i token che lo user in modo sincrono prima dell'aggiornamento dello stato

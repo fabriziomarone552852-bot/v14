@@ -7,11 +7,15 @@ import {
 } from '@tanstack/react-query-persist-client';
 import { IDB_OUTBOX_KEY } from './outboxStore';
 import {
+  BOOK_DETAIL_KEY_SUBSTRING,
   MOVIE_DETAIL_KEY_SUBSTRING,
   PER_QUERY_IDB_PREFIX,
   SERIES_DETAIL_KEY_SUBSTRING,
+  clearPersistedEntriesFromStoragesAndKv,
+  evictBookDetailsFromStorages,
   evictMovieDetailsFromStorages,
   evictSeriesDetailsFromStorages,
+  pruneBookDetailLru,
   pruneMovieDetailLru,
   pruneSeriesDetailLru,
   type ManagedPerKeyStorage,
@@ -26,6 +30,8 @@ export const QUERY_CACHE_BUSTER = 'v15.9.17';
 
 const LEGACY_FULL_SERIES_PER_QUERY_KEY = `${PER_QUERY_IDB_PREFIX}-["trackers","series"]`;
 const LEGACY_FULL_MOVIES_PER_QUERY_KEY = `${PER_QUERY_IDB_PREFIX}-["trackers","movies"]`;
+const LEGACY_FULL_BOOKS_PER_QUERY_KEY = `${PER_QUERY_IDB_PREFIX}-["trackers","books"]`;
+const LEGACY_BOOKS_OLD_DETAIL_PREFIX = `${PER_QUERY_IDB_PREFIX}-["trackers","books","detail"`;
 const LEGACY_SHOPPING_ALL_BATCHES_KEY = `${PER_QUERY_IDB_PREFIX}-["shopping","batches","all"]`;
 const SHOPPING_BATCHES_KEY_PREFIX = `${PER_QUERY_IDB_PREFIX}-["shopping","batches"`;
 
@@ -50,23 +56,29 @@ const VOLATILE_ROOT_KEYS = new Set<string>([
 
 const VOLATILE_TRACKER_SEGMENTS = new Set<string>([
   'search',
+  'search-local',
+  'search-complete',
+  'preview',
   'discover',
   'extras',
   'providers',
   'friends-reviews',
+  'friends-section',
+  'friends-section-detail',
   'cinema',
   'people',
   'detail',
   'tag-reviews',
   'full-stats',
   'watch-calendar',
+  'reading-calendar',
   'collections-summary',
+  'google-overview',
+  'similar-live',
+  'recommendations',
 ]);
 
-export function shouldPersistQuery(query: Query): boolean {
-  if (query.state.status !== 'success') return false;
-
-  const key = query.queryKey;
+export function shouldPersistQueryKey(key: unknown): boolean {
   if (!Array.isArray(key) || key.length === 0) return false;
 
   const root = String(key[0]);
@@ -88,6 +100,11 @@ export function shouldPersistQuery(query: Query): boolean {
   }
 
   return true;
+}
+
+export function shouldPersistQuery(query: Query): boolean {
+  if (query.state.status !== 'success') return false;
+  return shouldPersistQueryKey(query.queryKey);
 }
 
 function scheduleIdleWrite(task: () => void): void {
@@ -137,6 +154,10 @@ function createDebouncedPerKeyIdbStorage(
         } else if (key.includes(MOVIE_DETAIL_KEY_SUBSTRING)) {
           scheduleIdleWrite(() => {
             void pruneMovieDetailLru(kv);
+          });
+        } else if (key.includes(BOOK_DETAIL_KEY_SUBSTRING)) {
+          scheduleIdleWrite(() => {
+            void pruneBookDetailLru(kv);
           });
         }
       } catch (err) {
@@ -189,6 +210,11 @@ function createDebouncedPerKeyIdbStorage(
       }
     },
     setItem: (key: string, value: PersistedQuery): void => {
+      // Difesa in profondità: anche se un chiamante invoca `persister.persistQuery` direttamente,
+      // nessuna query vietata (Google overview, Big Book, amici, ricerca, calendario) tocca mai IndexedDB.
+      if (!shouldPersistQueryKey(value?.queryKey)) {
+        return;
+      }
       const nextUpdatedAt = value.state?.dataUpdatedAt ?? 0;
       if (
         nextUpdatedAt > 0 &&
@@ -265,18 +291,41 @@ export async function evictPersistedMovieDetails(options?: {
   await evictMovieDetailsFromStorages(getTargetStorages(), options);
 }
 
+export async function evictPersistedBookDetails(options?: {
+  workIds?: ReadonlyArray<number>;
+}): Promise<void> {
+  await evictBookDetailsFromStorages(getTargetStorages(), options);
+}
+
+export async function clearAllPersistedOfflineCache(
+  kv: PersisterKvAdapter = defaultIdbKvAdapter
+): Promise<void> {
+  try {
+    await clearPersistedEntriesFromStoragesAndKv(
+      Array.from(activeStorages),
+      kv,
+      IDB_OUTBOX_KEY,
+      LEGACY_IDB_QUERY_CACHE_KEY
+    );
+  } catch {
+    // Best-effort cleanup
+  }
+}
+
 export type PerQueryIndexedDBPersister = ReturnType<
   typeof experimental_createQueryPersister<PersistedQuery>
 >;
 
 export function trimDiaryHistoryToFirstPage(persistedQuery: PersistedQuery): PersistedQuery {
   const key = persistedQuery.queryKey;
-  if (
+  const isFirstPageOnlyInfinite =
     Array.isArray(key) &&
     key[0] === 'trackers' &&
-    key[1] === 'diary' &&
-    key[2] === 'history'
-  ) {
+    ((key[1] === 'diary' && key[2] === 'history') ||
+      (key[1] === 'books' && key[2] === 'sessions') ||
+      (key[1] === 'books' && key[2] === 'quotes' && key[3] === 'list'));
+
+  if (isFirstPageOnlyInfinite) {
     const rawData = persistedQuery.state?.data as
       | { pages?: unknown[]; pageParams?: unknown[] }
       | undefined;
@@ -290,7 +339,7 @@ export function trimDiaryHistoryToFirstPage(persistedQuery: PersistedQuery): Per
             pages: rawData.pages.slice(0, 1),
             pageParams: Array.isArray(rawData.pageParams)
               ? rawData.pageParams.slice(0, 1)
-              : [''],
+              : [null],
           },
         },
       };
@@ -356,15 +405,21 @@ export async function cleanupLegacyMonolithicCache(
     await kv.del(LEGACY_IDB_QUERY_CACHE_KEY);
     await kv.del(LEGACY_FULL_SERIES_PER_QUERY_KEY);
     await kv.del(LEGACY_FULL_MOVIES_PER_QUERY_KEY);
+    await kv.del(LEGACY_FULL_BOOKS_PER_QUERY_KEY);
     await kv.del(LEGACY_SHOPPING_ALL_BATCHES_KEY);
     const allEntries = await kv.entries();
     for (const [k] of allEntries) {
-      if (k !== IDB_OUTBOX_KEY && k.startsWith(SHOPPING_BATCHES_KEY_PREFIX)) {
+      if (
+        k !== IDB_OUTBOX_KEY &&
+        (k.startsWith(SHOPPING_BATCHES_KEY_PREFIX) ||
+          k.startsWith(LEGACY_BOOKS_OLD_DETAIL_PREFIX))
+      ) {
         await kv.del(k);
       }
     }
     await pruneSeriesDetailLru(kv);
     await pruneMovieDetailLru(kv);
+    await pruneBookDetailLru(kv);
   } catch {
     // Best-effort cleanup
   }

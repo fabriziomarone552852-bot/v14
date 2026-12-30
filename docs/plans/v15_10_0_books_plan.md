@@ -409,3 +409,35 @@ Un **unico componente condiviso** (`UnifiedFriendsSection` in `frontend/src/comp
 - [ ] **5. Prova server / API esterna lenta o assente**: zero falsi `"0"`, zero caricamenti infiniti (`"Riprova"` anche in `paused`), `0px` layout shift, cache Google solo su `Cache-Control`/`Expires` (offline `"Trama non disponibile senza connessione"`), Open Library solo Cover ID/OLID + `default=false`, zero errori se Google o Big Book mancano.
 - [ ] **6. Privacy, Permessi & Test Regole**: `private_notes` mai inviata ad amici o Admin (`0` leak); recensioni `private` con voto visibile senza note/commenti/tag; `reversal_snapshot` senza testi personali e mai esposto dalle API; `italy_release_date` comune, modifica/eliminazione saghe, purge per fonte e merge/split protetti da `require_superuser`; citazioni libri altrui in Admin mascherate `"***"` (`403` modifica); guardie regole verdi.
 - [ ] **7. Database, Backup, Segreti & Post-Deploy**: **1 solo head Alembic** (`k9f0a1b2c3d4`), guardia `0` righe pre-migrazione, compatibilità rollback `v15.9.20` con `book_id IS NULL`, round-trip backup `.json.gz` / `pg_dump` / `purge-user` verificato, **prova OBBLIGATORIA prima della pubblicazione: ripristino del backup `.json.gz` su un database PostgreSQL 17 isolato e temporaneo (mai su `test-smart` o produzione) con chiavi esterne attive e `merged_into_work_id` ripristinato anche in ordine inverso**, `scan_secrets.py --all-tracked` = **`0` segreti**.
+
+---
+
+## 🔧 Aggiornamenti Operativi Blocco 6 (Preferenze, Test di Carico e Anteprima Locale su PC)
+
+### 1. Preferenza `books_goal_mode` e Test di Carico PG17 Separati
+- **`module_preferences.books_goal_mode`**: la modalità obiettivo (`"books" | "pages" | "both"`) vive in `users.module_preferences["books_goal_mode"]`; in `user_yearly_goals` restano esclusivamente i target numerici `books` e `books_pages` (verificato che né l'app attuale né `v15.9.20` elencano `books_pages` come obiettivo sconosciuto).
+- **Test di carico PG17 (`load100` e `shadow100`)**: nella suite backend normale risultano esplicitamente `SKIPPED` con il comando esatto; vanno lanciati **subito dopo** in processo dedicato e senza altri processi attivi:
+  ```powershell
+  $env:APP_ENV='test'; $env:RUN_PG17_LOAD_TESTS='1'; python -m pytest backend/tests/test_pg17_load_100_v15_9_16.py backend/tests/test_pg17_shadow_repeatable_read_v15_9_19.py -k "100_concurrent" -v
+  ```
+- **Conflitto offline multi-dispositivo (`409 STALE_PROGRESS_CONFLICT`)**: `POST /trackers/books/{work_id}/progress` accetta i campi facoltativi `client_base_updated_at`, `expected_cycle_number` e `allow_stale_override` (zero modifiche DB). Se un altro dispositivo (es. PC) è già più avanti sul server, il backend rifiuta l'aggiornamento obsoleto con `409` strutturato e il client presenta la scelta all'utente tramite `bookSyncConflictStore.ts`.
+
+### 2. Come Provare la Sezione Libri in Anteprima Locale dal PC (su `test-smart`)
+`BOOKS_RELEASE_ENABLED` resta `false` in ogni build di rilascio (`vite build` e `vite build --mode mobile` eliminano `VITE_DEV_PREVIEW_BOOKS` a compile-time: è impossibile includerlo per errore in produzione o nell'APK).
+
+Per provarla in locale dal tuo PC contro il database `test-smart`:
+1. **Avvia il backend di test** in un primo terminale PowerShell dalla cartella `c:\Users\Fabrizio\Desktop\app\smart\v14`:
+   ```powershell
+   $env:APP_ENV='test'
+   uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+   ```
+2. **Avvia il frontend con l'anteprima Libri accesa** in un secondo terminale PowerShell dalla cartella `frontend`:
+   ```powershell
+   cd c:\Users\Fabrizio\Desktop\app\smart\v14\frontend
+   $env:VITE_DEV_PREVIEW_BOOKS='true'
+   npm run dev
+   ```
+3. **Apri nel browser**: `http://localhost:5173/trackers/libri` (dopo aver fatto login con il tuo account di test su `test-smart`).
+4. **Per spegnere l'anteprima**:
+   - Premi `Ctrl+C` nei due terminali (o riavvia `npm run dev` senza `VITE_DEV_PREVIEW_BOOKS='true'`, eseguendo `Remove-Item Env:VITE_DEV_PREVIEW_BOOKS -ErrorAction SilentlyContinue` se riutilizzi lo stesso terminale).
+   - Non salvare mai `VITE_DEV_PREVIEW_BOOKS=true` in `.env` permanenti.

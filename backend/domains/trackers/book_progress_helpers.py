@@ -4,7 +4,7 @@ e lock per `(user_id, work_id)` (v15.10.0 Blocco 4B).
 """
 from __future__ import annotations
 
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 import hashlib
 from typing import Dict, Optional, Tuple
 from zoneinfo import ZoneInfo
@@ -326,3 +326,75 @@ def compute_percent_from_position(pos: int, total: Optional[int]) -> float:
     if not total or total <= 0:
         return 0.0
     return round(max(0.0, min(100.0, (pos / total) * 100.0)), 2)
+
+
+def assert_no_stale_offline_progress_conflict(
+    *,
+    tracking: UserBookTracking,
+    work_id: int,
+    unit: str,
+    value: float,
+    session_rome_date: Optional[date],
+    client_base_updated_at: Optional[datetime],
+    expected_cycle_number: Optional[int],
+    allow_stale_override: bool,
+) -> None:
+    """Impedisce a un aggiornamento offline obsoleto di riportare indietro la posizione del server (HTTP 409)."""
+    if allow_stale_override:
+        return
+    cycle_mismatch = (
+        expected_cycle_number is not None
+        and int(tracking.current_cycle_number or 1) != expected_cycle_number
+    )
+    server_newer = False
+    server_updated_iso: Optional[str] = None
+    if tracking.updated_at is not None:
+        srv_dt = (
+            tracking.updated_at
+            if tracking.updated_at.tzinfo is not None
+            else tracking.updated_at.replace(tzinfo=timezone.utc)
+        )
+        server_updated_iso = srv_dt.isoformat()
+        if client_base_updated_at is not None:
+            cli_dt = (
+                client_base_updated_at
+                if client_base_updated_at.tzinfo is not None
+                else client_base_updated_at.replace(tzinfo=timezone.utc)
+            )
+            server_newer = srv_dt > (cli_dt + timedelta(seconds=1))
+
+    if not (cycle_mismatch or server_newer):
+        return
+
+    srv_page = int(tracking.current_page or 0)
+    srv_mins = int(tracking.current_minutes or 0)
+    srv_pct = round(float(tracking.progress_percent or 0.0), 2)
+    server_ahead_or_diverged = cycle_mismatch or tracking.status in ("read", "dropped", "on_hold")
+    if not server_ahead_or_diverged:
+        if unit == "pages":
+            server_ahead_or_diverged = srv_page > int(round(value))
+        elif unit == "minutes":
+            server_ahead_or_diverged = srv_mins > int(round(value))
+        else:
+            server_ahead_or_diverged = srv_pct > round(float(value), 2)
+    if server_ahead_or_diverged:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "STALE_PROGRESS_CONFLICT",
+                "work_id": work_id,
+                "server_status": tracking.status,
+                "server_cycle_number": int(tracking.current_cycle_number or 1),
+                "server_page": srv_page,
+                "server_minutes": srv_mins,
+                "server_percent": srv_pct,
+                "server_updated_at": server_updated_iso,
+                "client_unit": unit,
+                "client_value": value,
+                "client_session_rome_date": session_rome_date.isoformat() if session_rome_date is not None else None,
+                "message": (
+                    "Sul server è già presente un avanzamento più recente (es. da un altro dispositivo). "
+                    "Scegli se mantenere la posizione del server o applicare comunque l'aggiornamento offline."
+                ),
+            },
+        )
