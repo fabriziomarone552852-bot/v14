@@ -12,6 +12,15 @@ export interface TrackerHeaderProps {
   onOpenRandom: () => void;
   statsButtonTitle?: string;
   randomButtonTooltip?: string;
+  /** Facoltativo: nasconde il pulsante Statistiche (es. Libri 7A fino al Blocco 7C). */
+  hideStatsButton?: boolean;
+  /** Facoltativo: testo personalizzato per il valore obiettivo (es. multi-unità o "Imposta obiettivo"). */
+  goalDisplayText?: string;
+  /** Facoltativo: testo descrittivo secondario sotto la barra obiettivo. */
+  goalSubtext?: string | null;
+  /** Facoltativo: righe etichetta pulsante Random (default Film/Serie TV invariato). */
+  randomButtonLabelTop?: string;
+  randomButtonLabelBottom?: string;
 }
 
 export const TrackerHeader: React.FC<TrackerHeaderProps> = ({
@@ -26,6 +35,11 @@ export const TrackerHeader: React.FC<TrackerHeaderProps> = ({
   onOpenRandom,
   statsButtonTitle = 'Vedi Statistiche',
   randomButtonTooltip = 'Non sai cosa guardare? Scegliamo noi per te!',
+  hideStatsButton = false,
+  goalDisplayText,
+  goalSubtext,
+  randomButtonLabelTop = 'Non sai cosa guardare?',
+  randomButtonLabelBottom = 'Scegliamo noi per te!',
 }) => {
   return (
     <div className="flex flex-col md:flex-row items-center px-2 py-1 shrink-0 w-full gap-4 md:gap-0">
@@ -39,45 +53,59 @@ export const TrackerHeader: React.FC<TrackerHeaderProps> = ({
       {/* Colonna Centrale (Card Obiettivo Perfettamente Centrata) */}
       <div className="w-full flex-1 max-w-xl mx-auto flex justify-center px-2">
         <div
+          role="button"
+          tabIndex={0}
           onClick={onToggleGoalViewType}
-          className="flex flex-col w-full bg-white rounded-xl shadow-xs border border-gray-200 p-3.5 cursor-pointer hover:shadow-md transition-shadow select-none relative group"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onToggleGoalViewType();
+            }
+          }}
+          className="flex flex-col w-full bg-white rounded-xl shadow-xs border border-gray-200 p-3.5 cursor-pointer hover:shadow-md transition-shadow select-none relative group focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
         >
-          <div className="absolute right-3 top-3 opacity-0 group-hover:opacity-100 transition-opacity flex gap-2">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenStats();
-              }}
-              className="bg-blue-50 text-blue-600 p-1.5 rounded-lg hover:bg-blue-100 border border-blue-200 shadow-xs transition-colors cursor-pointer"
-              title={statsButtonTitle}
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                />
-              </svg>
-            </button>
-          </div>
+          {!hideStatsButton && (
+            <div className="absolute right-3 top-3 opacity-0 group-hover:opacity-100 transition-opacity flex gap-2">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenStats();
+                }}
+                className="bg-blue-50 text-blue-600 p-1.5 rounded-lg hover:bg-blue-100 border border-blue-200 shadow-xs transition-colors cursor-pointer"
+                title={statsButtonTitle}
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+                  />
+                </svg>
+              </button>
+            </div>
+          )}
 
-          <div className="flex justify-center items-center mb-1.5 gap-4">
+          <div className="flex justify-center items-center mb-1.5 gap-3 flex-wrap">
             <span className="text-sm md:text-base font-extrabold text-gray-600 uppercase tracking-wider text-center">
               {goalLabel}
             </span>
-            <span className="text-lg font-bold text-blue-600">
-              {goalViewType === 'percent' ? `${goalPercent}%` : `${currentCount}/${goalTotal}`}
+            <span className="text-base md:text-lg font-bold text-blue-600">
+              {goalDisplayText ??
+                (goalViewType === 'percent' ? `${goalPercent}%` : `${currentCount}/${goalTotal}`)}
             </span>
           </div>
 
           <div className="h-2.5 w-full bg-gray-100 rounded-full overflow-hidden">
             <div
               className="h-full bg-blue-500 rounded-full transition-all duration-500"
-              style={{ width: `${Math.min(goalPercent, 100)}%` }}
+              style={{ width: `${Math.min(Math.max(goalPercent, 0), 100)}%` }}
             />
           </div>
+          {goalSubtext && (
+            <p className="mt-1 text-[11px] text-gray-500 text-center truncate">{goalSubtext}</p>
+          )}
         </div>
       </div>
 
@@ -90,9 +118,9 @@ export const TrackerHeader: React.FC<TrackerHeaderProps> = ({
           className="group h-12 px-3 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center text-white shadow-sm hover:shadow-md hover:scale-105 active:scale-95 transition-all z-30 cursor-pointer"
         >
           <span className="max-w-0 opacity-0 group-hover:max-w-[200px] group-hover:opacity-100 group-hover:mr-2 transition-all duration-500 ease-in-out font-bold text-xs overflow-hidden whitespace-nowrap text-left leading-tight">
-            Non sai cosa guardare?
+            {randomButtonLabelTop}
             <br />
-            Scegliamo noi per te!
+            {randomButtonLabelBottom}
           </span>
           <svg className="w-6 h-6 text-white shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path

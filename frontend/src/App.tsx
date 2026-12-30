@@ -22,8 +22,8 @@ function App() {
       <AppErrorBoundary>
         <TailscaleGate>
           <AppUpdateChecker />
-          <AuthProvider>
-            <ConfirmProvider>
+          <ConfirmProvider>
+            <AuthProvider>
               <DayProvider>
                 <CrossDeviceResumeSyncHost />
                 <EventModalProvider>
@@ -44,8 +44,8 @@ function App() {
                   </TaskModalProvider>
                 </EventModalProvider>
               </DayProvider>
-            </ConfirmProvider>
-          </AuthProvider>
+            </AuthProvider>
+          </ConfirmProvider>
         </TailscaleGate>
       </AppErrorBoundary>
     </BrowserRouter>

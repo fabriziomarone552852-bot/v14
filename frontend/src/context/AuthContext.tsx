@@ -10,10 +10,41 @@ import { formatAuthErrorMessage } from '@/utils/authErrorUtils';
 import { unregisterStoredPushTokenFromServer } from '@/services/pushNotificationsService';
 import { clearAllPersistedOfflineCache } from '@/offline/indexedDbPersister';
 import { useOutboxStore } from '@/offline/outboxStore';
+import { useNetworkStore } from '@/offline/networkManager';
+import { processOutboxQueue } from '@/offline/syncEngine';
 import { useBookSyncConflictStore } from '@/offline/bookSyncConflictStore';
 import { resetBookProgressQueues } from '@/hooks/mutations/bookProgressQueue';
+import { useOptionalConfirm } from '@/context/ConfirmContext';
 
-const LAST_USER_ID_STORAGE_KEY = 'vita_last_user_id';
+export const LAST_USER_ID_STORAGE_KEY = 'vita_last_user_id';
+
+export function countPendingOutboxItems(): number {
+  return useOutboxStore
+    .getState()
+    .items.filter(
+      (item) =>
+        !item.supersededByBulkId &&
+        (item.status === 'pending' || item.status === 'failed' || item.status === 'syncing')
+    ).length;
+}
+
+export function buildVoluntaryLogoutConfirm(
+  pendingCount: number,
+  onConfirmLogout: () => void
+) {
+  const label =
+    pendingCount === 1
+      ? 'Hai 1 modifica non ancora inviata al server.'
+      : `Hai ${pendingCount} modifiche non ancora inviate al server.`;
+  return {
+    title: 'Modifiche non ancora inviate',
+    message: `${label} Se esci adesso verranno eliminate da questo dispositivo.`,
+    cancelText: 'Resta',
+    confirmText: 'Esci e perdi le modifiche',
+    isDestructive: true,
+    onConfirm: onConfirmLogout,
+  };
+}
 
 interface AuthContextValue {
   token: string | null;
@@ -40,6 +71,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const confirmCtx = useOptionalConfirm();
   // Usiamo un ref per rendere navigate disponibile dentro useCallback
   // senza doverlo inserire nelle dipendenze (è stabile per design).
   const navigateRef = useRef(navigate);
@@ -108,6 +140,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       void clearAllPersistedOfflineCache();
       if (options.clearOutbox) {
         void useOutboxStore.getState().clear();
+        useNetworkStore.getState().setPendingCount(0);
         localStorage.removeItem(LAST_USER_ID_STORAGE_KEY);
       }
       void queryClient.cancelQueries();
@@ -146,8 +179,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const logout = useCallback(() => {
+    const pendingCount = countPendingOutboxItems();
+
+    if (pendingCount > 0 && confirmCtx) {
+      confirmCtx.confirm(
+        buildVoluntaryLogoutConfirm(pendingCount, () => {
+          performLogout(false);
+        })
+      );
+      return;
+    }
+
     performLogout(false);
-  }, [performLogout]);
+  }, [confirmCtx, performLogout]);
+
+  useEffect(() => {
+    if (user?.id) {
+      localStorage.setItem(LAST_USER_ID_STORAGE_KEY, String(user.id));
+    }
+  }, [user?.id]);
 
   useEffect(() => {
     const handleForceLogout = () => {
@@ -216,7 +266,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // Se accede un account diverso dal precedente, cancella subito tutta la cache e l'outbox
       const prevUserIdRaw = localStorage.getItem(LAST_USER_ID_STORAGE_KEY);
-      if (userData && prevUserIdRaw && Number(prevUserIdRaw) !== userData.id) {
+      const isAccountSwitch = Boolean(userData && prevUserIdRaw && Number(prevUserIdRaw) !== userData.id);
+      if (isAccountSwitch) {
         clearLocalUserDeviceData({ clearOutbox: true });
       }
       if (userData) {
@@ -227,6 +278,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       persistTokens(tokenData.access_token, tokenData.refresh_token ?? null);
       persistMustChangePassword(needsPasswordChange);
       persistUser(userData);
+
+      // Se rientra lo stesso utente dopo sessione scaduta con azioni in coda, sincronizza subito
+      if (!needsPasswordChange && !isAccountSwitch && userData) {
+        const hasPendingOutbox = useOutboxStore
+          .getState()
+          .items.some(
+            (item) => !item.supersededByBulkId && (item.status === 'pending' || item.status === 'failed')
+          );
+        if (hasPendingOutbox) {
+          void processOutboxQueue(queryClient);
+        }
+      }
 
     } catch (e: unknown) {
       const msg = formatAuthErrorMessage(e, 'Errore durante l\'accesso al server');

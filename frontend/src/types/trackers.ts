@@ -474,6 +474,7 @@ export interface MediaListItem {
   series_tmdb_id?: number | null;
   movie_tmdb_id?: number | null;
   book_id?: number | null;
+  book_work_id?: number | null;
   media_type: TrackerMediaType;
   sort_order: number;
   added_at: string;

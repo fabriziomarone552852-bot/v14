@@ -429,7 +429,7 @@ Per provarla in locale dal tuo PC contro il database `test-smart`:
 1. **Avvia il backend di test** in un primo terminale PowerShell dalla cartella `c:\Users\Fabrizio\Desktop\app\smart\v14`:
    ```powershell
    $env:APP_ENV='test'
-   uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+   python -m uvicorn backend.main:app --host 127.0.0.1 --port 8014 --reload
    ```
 2. **Avvia il frontend con l'anteprima Libri accesa** in un secondo terminale PowerShell dalla cartella `frontend`:
    ```powershell

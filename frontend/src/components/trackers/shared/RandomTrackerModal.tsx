@@ -22,6 +22,10 @@ interface RandomMediaModalProps<T extends RandomMediaItem> {
   noUnstartedMessage?: string;
   fullScreen?: boolean;
   isUnstartedItem?: (item: T) => boolean;
+  /** Facoltativo: mostra solo l'estrazione tra gli elementi "Da iniziare / Da leggere" (es. Libri). */
+  unstartedOnly?: boolean;
+  unstartedButtonTitle?: string;
+  unstartedButtonSubtitle?: string;
 }
 
 const RandomMediaModal = <T extends RandomMediaItem>({ 
@@ -34,6 +38,9 @@ const RandomMediaModal = <T extends RandomMediaItem>({
   noUnstartedMessage = "Non hai nessun elemento da iniziare nella lista!",
   fullScreen = false,
   isUnstartedItem,
+  unstartedOnly = false,
+  unstartedButtonTitle = 'ESTRAI TRA QUEGLI DA INIZIARE',
+  unstartedButtonSubtitle = 'Sceglie solo tra gli elementi in coda',
 }: RandomMediaModalProps<T>) => {
   const {
     phase,
@@ -252,15 +259,17 @@ const RandomMediaModal = <T extends RandomMediaItem>({
             </div>
           ) : phase === 'SELECTION' ? (
             <div className="z-10 flex flex-col gap-4 w-full max-w-md px-2 animate-fadeIn">
-              <button 
-                type="button"
-                onClick={() => handleStartExtraction('ALL')}
-                className="w-full bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white font-bold py-5 px-6 rounded-2xl shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all flex flex-col items-center justify-center gap-1.5 group cursor-pointer border border-white/20"
-              >
-                <span className="text-3xl group-hover:animate-spin-slow">🎲</span>
-                <span className="text-base md:text-lg font-extrabold tracking-wide">ESTRAI DA TUTTO IL TUO CATALOGO</span>
-                <span className="text-xs text-blue-100 font-normal">Sceglie casualmente da tutta la tua libreria</span>
-              </button>
+              {!unstartedOnly && (
+                <button 
+                  type="button"
+                  onClick={() => handleStartExtraction('ALL')}
+                  className="w-full bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white font-bold py-5 px-6 rounded-2xl shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all flex flex-col items-center justify-center gap-1.5 group cursor-pointer border border-white/20"
+                >
+                  <span className="text-3xl group-hover:animate-spin-slow">🎲</span>
+                  <span className="text-base md:text-lg font-extrabold tracking-wide">ESTRAI DA TUTTO IL TUO CATALOGO</span>
+                  <span className="text-xs text-blue-100 font-normal">Sceglie casualmente da tutta la tua libreria</span>
+                </button>
+              )}
 
               <button 
                 type="button"
@@ -268,8 +277,8 @@ const RandomMediaModal = <T extends RandomMediaItem>({
                 className="w-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold py-5 px-6 rounded-2xl shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all flex flex-col items-center justify-center gap-1.5 group cursor-pointer border border-white/20"
               >
                 <span className="text-3xl group-hover:scale-110 transition-transform">✨</span>
-                <span className="text-base md:text-lg font-extrabold tracking-wide">ESTRAI TRA QUEGLI DA INIZIARE</span>
-                <span className="text-xs text-emerald-100 font-normal">Sceglie solo tra gli elementi in coda</span>
+                <span className="text-base md:text-lg font-extrabold tracking-wide">{unstartedButtonTitle}</span>
+                <span className="text-xs text-emerald-100 font-normal">{unstartedButtonSubtitle}</span>
               </button>
             </div>
           ) : (

@@ -629,6 +629,8 @@ def test_pg17_concurrent_two_users_add_same_book_single_work_zero_errors():
         users = list(conn.execute(text("SELECT id, username FROM users WHERE deleted_at IS NULL ORDER BY id LIMIT 2")).all())
         if len(users) < 2:
             pytest.skip("Servono almeno 2 utenti attivi su test-smart")
+        baseline_works = int(conn.execute(text("SELECT COUNT(*) FROM book_works")).scalar() or 0)
+        baseline_tracking = int(conn.execute(text("SELECT COUNT(*) FROM user_book_tracking")).scalar() or 0)
 
     u1 = User(id=users[0][0], username=users[0][1], email="u1@tmp", password_hash="h")
     u2 = User(id=users[1][0], username=users[1][1], email="u2@tmp", password_hash="h")
@@ -691,9 +693,13 @@ def test_pg17_concurrent_two_users_add_same_book_single_work_zero_errors():
                 text("DELETE FROM user_book_tracking WHERE work_id IN (SELECT id FROM book_works WHERE canonical_title = 'Test Concorrenza PG17 Blocco 2A')")
             )
             conn.execute(
-                text("DELETE FROM book_editions WHERE isbn_13 = :i13"),
+                text("DELETE FROM book_editions WHERE isbn_13 = :i13 AND work_id IN (SELECT id FROM book_works WHERE canonical_title = 'Test Concorrenza PG17 Blocco 2A')"),
                 {"i13": test_isbn13},
             )
             conn.execute(
                 text("DELETE FROM book_works WHERE canonical_title = 'Test Concorrenza PG17 Blocco 2A'")
             )
+            post_works = int(conn.execute(text("SELECT COUNT(*) FROM book_works")).scalar() or 0)
+            post_tracking = int(conn.execute(text("SELECT COUNT(*) FROM user_book_tracking")).scalar() or 0)
+            assert post_works == baseline_works
+            assert post_tracking == baseline_tracking

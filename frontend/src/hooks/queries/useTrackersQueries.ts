@@ -284,13 +284,14 @@ export const useSeriesExtras = (tmdbId: number, enabled: boolean = true) => {
   });
 };
 
-export const useMediaLists = () => {
+export const useMediaLists = (enabled: boolean = true) => {
   return useQuery<MediaList[]>({
     queryKey: ['trackers', 'lists'],
-    queryFn: async () => {
-      const data = await api.get<MediaList[]>('/trackers/lists');
+    queryFn: async ({ signal }) => {
+      const data = await api.get<MediaList[]>('/trackers/lists', { signal });
       return data || [];
     },
+    enabled,
   });
 };
 export const useSeriesStats = () => {

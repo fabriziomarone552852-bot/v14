@@ -99,3 +99,8 @@ export const useConfirm = () => {
   if (!context) throw new Error("useConfirm deve essere usato dentro ConfirmProvider");
   return context;
 };
+
+// Variante opzionale usata da provider di alto livello (es. AuthProvider in test isolati)
+export const useOptionalConfirm = (): ConfirmContextType | null => {
+  return useContext(ConfirmContext) ?? null;
+};

@@ -29,7 +29,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import httpx
 import pytest
-from sqlalchemy import create_engine, delete, select, text
+from sqlalchemy import create_engine, delete, func, select, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -423,6 +423,11 @@ def test_block4a_pg17_500_books_5000_sessions_benchmark_and_cleanup():
         assert_test_smart_only(db)
         user = db.execute(select(User).order_by(User.id.asc()).limit(1)).scalar_one()
         uid = int(user.id)
+        baseline_user_books = int(
+            db.scalar(select(func.count()).select_from(UserBookTracking).where(UserBookTracking.user_id == uid))
+            or 0
+        )
+        baseline_total_works = int(db.scalar(select(func.count()).select_from(BookWork)) or 0)
 
         saga = BookSaga(name=f"BenchSaga_{tag}", normalized_name=f"benchsaga_{tag}")
         db.add(saga)
@@ -584,7 +589,7 @@ def test_block4a_pg17_500_books_5000_sessions_benchmark_and_cleanup():
             f"server_est={det_server_ms:.1f}ms raw={len(det_raw)/1024:.1f}KB gzip={det_gz_kb:.1f}KB"
         )
 
-        assert len(summary_rows) == 500
+        assert len(summary_rows) == baseline_user_books + 500
         assert q_sum.count == 4
         assert sum_gz_kb < 180.0
         assert sum_server_ms < 120.0
@@ -602,3 +607,10 @@ def test_block4a_pg17_500_books_5000_sessions_benchmark_and_cleanup():
             if created_saga_id is not None:
                 db.execute(delete(BookSaga).where(BookSaga.id == created_saga_id))
             db.commit()
+            post_user_books = int(
+                db.scalar(select(func.count()).select_from(UserBookTracking).where(UserBookTracking.user_id == uid))
+                or 0
+            )
+            post_total_works = int(db.scalar(select(func.count()).select_from(BookWork)) or 0)
+            assert post_user_books == baseline_user_books
+            assert post_total_works == baseline_total_works

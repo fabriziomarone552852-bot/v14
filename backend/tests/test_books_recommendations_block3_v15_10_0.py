@@ -441,8 +441,8 @@ def test_block3_bigbook_errors_quota_restart_utc_rollover_concurrency_canary_and
     assert fake_key not in all_logs
 
     # 5) Quota finita (45/45), persistenza dopo "riavvio", 2 richieste contemporanee sull'ultima (44->45) e cambio giorno UTC!
-    day_q = datetime(2026, 12, 30, 23, 59, tzinfo=timezone.utc)
-    day_next = day_q + timedelta(minutes=5)  # 2026-12-31 UTC!
+    day_q = (datetime.now(timezone.utc) + timedelta(days=2)).replace(hour=23, minute=59, second=0, microsecond=0)
+    day_next = day_q + timedelta(minutes=5)  # giorno UTC successivo!
     with SL() as db:
         # Porta la quota esattamente a 44/45
         for _ in range(44):
