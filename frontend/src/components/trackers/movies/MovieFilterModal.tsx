@@ -96,6 +96,7 @@ export const MovieFilterModal: React.FC<MovieFilterModalProps> = ({
       headerActions={headerActions}
       footer={null}
       overflowVisible={true}
+      hasUnsavedChanges={false}
     >
       <div className="space-y-4">
         {/* Toggle Ricerca Globale TMDB */}

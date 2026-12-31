@@ -162,7 +162,19 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
       close();
     };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    const handleEscCapture = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+        triggerRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleEscCapture, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEscCapture, true);
+    };
   }, [isOpen, isMobile, close]);
 
   // ── Navigazione tastiera (desktop) ────────────────────────────────────────

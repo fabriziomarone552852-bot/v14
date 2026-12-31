@@ -54,7 +54,43 @@ const LANGUAGE_LABELS: Record<string, string> = {
   de: 'Tedesco',
   pt: 'Portoghese',
   ja: 'Giapponese',
+  ru: 'Russo',
+  nl: 'Olandese',
+  pl: 'Polacco',
+  zh: 'Cinese',
+  ar: 'Arabo',
   la: 'Latino',
+};
+
+const LANGUAGE_CODES_3: Record<string, string> = {
+  it: 'ITA',
+  ita: 'ITA',
+  en: 'ENG',
+  eng: 'ENG',
+  fr: 'FRA',
+  fra: 'FRA',
+  fre: 'FRA',
+  es: 'SPA',
+  spa: 'SPA',
+  de: 'DEU',
+  deu: 'DEU',
+  ger: 'DEU',
+  pt: 'POR',
+  por: 'POR',
+  ja: 'JPN',
+  jpn: 'JPN',
+  ru: 'RUS',
+  rus: 'RUS',
+  nl: 'NLD',
+  nld: 'NLD',
+  pl: 'POL',
+  pol: 'POL',
+  zh: 'ZHO',
+  zho: 'ZHO',
+  ar: 'ARA',
+  ara: 'ARA',
+  la: 'LAT',
+  lat: 'LAT',
 };
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -153,6 +189,15 @@ export function getBookLanguageLabel(lang: string | null | undefined): string {
   if (!lang) return 'Sconosciuta';
   const norm = lang.trim().toLowerCase().slice(0, 2);
   return LANGUAGE_LABELS[norm] || lang.toUpperCase();
+}
+
+/** Restituisce il codice lingua a 3 lettere (es. ITA, ENG, FRA) o null se mancante. */
+export function getBookLanguageCode3(lang: string | null | undefined): string | null {
+  if (!lang || !lang.trim()) return null;
+  const clean = lang.trim().toLowerCase().split(/[-_]/)[0];
+  if (!clean) return null;
+  if (LANGUAGE_CODES_3[clean]) return LANGUAGE_CODES_3[clean];
+  return clean.slice(0, 3).toUpperCase();
 }
 
 export function getBookSourceHumanName(source: string | null | undefined): string {

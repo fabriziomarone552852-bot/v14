@@ -3,18 +3,18 @@
 // - Stessa griglia 2/3/4/5 colonne e stesso componente TMDBMediaCard (una copertina per libro/gruppo).
 // - Nessun titolo di sezione: ordine fisso (miei libri -> già in Vita -> esterni reali -> riassunti/guide).
 // - Stabilità append-only: i risultati in ritardo (/search/complete) si accodano in fondo senza spostare le copertine visibili.
-// - Attribuzione fonti in una riga discreta in fondo ai risultati + inserimento manuale discreto in fondo / stato vuoto.
+// - Nessuna riga "Fonti: ..." o link manuale fisso a fine risultati.
+// - Solo se la ricerca è completata, online e con ZERO risultati, mostra al centro un messaggio breve + inserimento manuale.
 import React, { useMemo, useRef } from 'react';
-import { AlertCircle, RefreshCw } from 'lucide-react';
+import { AlertCircle, Plus, RefreshCw } from 'lucide-react';
 import { TMDBMediaCard } from '@/components/trackers/shared/TMDBMediaCard';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { BookIcon } from '@/components/shared/utils/Icons';
+import { useNetworkStore } from '@/offline/networkManager';
 import type { ProgressiveBookSearchState } from '@/hooks/queries/useBookProgressiveSearch';
 import type { BookFormat, BookSearchVisualGroup, BookSummaryItem } from '@/types/books';
 import {
   getExplicitBookFormat,
-  getBookSourceAttribution,
-  getBookSourceHumanName,
   groupMatchesSelectedFormats,
   isBookStudyGuideOrSummary,
   normalizeBookSearchText,
@@ -50,11 +50,10 @@ function isGroupStudyGuide(
 /**
  * Ordina i risultati in una griglia unica senza titoli di sezione:
  * 1) miei libri che corrispondono alla query;
- * 2) libri già presenti in Vita (ordinati per pertinenza titolo -> edizione italiana -> ordine originale);
+ * 2) libri già presenti in Vita (pertinenza titolo -> edizione italiana -> ordine originale);
  * 3) libri esterni reali (pertinenza titolo -> edizione italiana -> ordine originale);
  * 4) riassunti, guide e "Analisi del libro" in fondo (mai eliminati).
- * Se `previousKeysOrder` è fornito, le card già visibili mantengono la posizione esatta
- * e i nuovi arrivi si accodano in fondo senza spostare nulla.
+ * Se `previousKeysOrder` è fornito, le card già visibili mantengono la posizione esatta.
  */
 export function buildOrderedBookSearchCards(
   query: string,
@@ -161,6 +160,9 @@ export const BookSearchResultsView: React.FC<BookSearchResultsViewProps> = ({
   onOpenManualCreate,
   onRetry,
 }) => {
+  const isStoreOnline = useNetworkStore((s) => s.isOnline !== false);
+  const isOnline =
+    isStoreOnline && (typeof navigator === 'undefined' || navigator.onLine !== false);
   const stableOrderRef = useRef<{ queryKey: string; keys: string[] }>({
     queryKey: '',
     keys: [],
@@ -186,24 +188,9 @@ export const BookSearchResultsView: React.FC<BookSearchResultsViewProps> = ({
     return nextCards;
   }, [currentQueryKey, query, searchState.groups, userBooks, selectedFormats]);
 
-  // Fonti presenti nei risultati per la singola riga di attribuzione in fondo
-  const footerAttributions = useMemo(() => {
-    const seen = new Set<string>();
-    const list: Array<{ key: string; label: string; url: string }> = [];
-    for (const grp of searchState.groups) {
-      for (const item of grp.items) {
-        if (!item.source || seen.has(item.source)) continue;
-        const attr = getBookSourceAttribution(item.source, null);
-        if (attr?.url) {
-          seen.add(item.source);
-          list.push({ key: item.source, label: attr.label, url: attr.url });
-        }
-      }
-    }
-    return list;
-  }, [searchState.groups]);
-
   const isLoading = searchState.isLoadingLocal || searchState.isLoadingExternal;
+  const isStillWaitingSources =
+    isLoading || searchState.isCompleting || searchState.pendingSources.length > 0;
   const hasVisibleCards = orderedCards.length > 0;
 
   if (searchState.error && !hasVisibleCards) {
@@ -230,27 +217,34 @@ export const BookSearchResultsView: React.FC<BookSearchResultsViewProps> = ({
     );
   }
 
-  if (!isLoading && !searchState.isCompleting && !hasVisibleCards) {
+  // Solo a ricerca completamente conclusa, con rete attiva e zero risultati: messaggio breve centrato + inserimento manuale
+  if (!isStillWaitingSources && !hasVisibleCards) {
     return (
-      <div className="py-12 flex flex-col items-center justify-center gap-3">
+      <div className="py-14 flex flex-col items-center justify-center gap-3 text-center">
         <EmptyState
-          message={`Nessun libro trovato per "${query}"`}
+          message={
+            isOnline
+              ? `Nessun libro trovato per "${query}".`
+              : 'Sei offline: impossibile completare la ricerca online.'
+          }
           icon={<BookIcon className="w-12 h-12 opacity-20" />}
         />
-        <button
-          type="button"
-          onClick={onOpenManualCreate}
-          className="text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
-        >
-          Non trovi il libro? Inseriscilo manualmente
-        </button>
+        {isOnline && (
+          <button
+            type="button"
+            onClick={onOpenManualCreate}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Inserisci manualmente
+          </button>
+        )}
       </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Griglia identica a MovieLibrary / TVSeriesLibrary */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-4 gap-y-6 content-start">
         {orderedCards.map((entry) => {
           if (entry.kind === 'owned') {
@@ -296,49 +290,6 @@ export const BookSearchResultsView: React.FC<BookSearchResultsViewProps> = ({
             />
           );
         })}
-      </div>
-
-      {/* Footer discreto (senza mai spostare la griglia sopra): stato fonti, attribuzione, manuale */}
-      <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[11px] text-gray-400">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {searchState.isCompleting && searchState.pendingSources.length > 0 && (
-            <span className="text-blue-500 font-medium">
-              Completamento da {searchState.pendingSources.map(getBookSourceHumanName).join(', ')}...
-            </span>
-          )}
-          {searchState.unavailableSources.length > 0 && (
-            <span>
-              Non disponibili:{' '}
-              {searchState.unavailableSources.map(getBookSourceHumanName).join(', ')}
-            </span>
-          )}
-          {footerAttributions.length > 0 && (
-            <span className="inline-flex flex-wrap items-center gap-x-2">
-              <span>Fonti:</span>
-              {footerAttributions.map((attr, idx) => (
-                <React.Fragment key={attr.key}>
-                  {idx > 0 && <span>·</span>}
-                  <a
-                    href={attr.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="hover:text-blue-600 hover:underline transition-colors"
-                  >
-                    {attr.label}
-                  </a>
-                </React.Fragment>
-              ))}
-            </span>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={onOpenManualCreate}
-          className="text-left sm:text-right font-semibold text-gray-500 hover:text-blue-600 hover:underline transition-colors cursor-pointer shrink-0"
-        >
-          Non trovi il libro? Inseriscilo manualmente
-        </button>
       </div>
     </div>
   );

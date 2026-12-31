@@ -1,10 +1,11 @@
 // src/components/trackers/books/BookLibrary.tsx
 // Contenitore Libreria & Ricerca Desktop Libri allineato 1:1 a MovieLibrary / TVSeriesLibrary:
 // - Nessun doppio pulsante Cerca/Libreria: stessa regola automatica dei Film.
-// - Pulsante centrale "Formati" (identico a "Piattaforme" dei Film).
-// - Pulsante rotondo a destra con le stesse icone occhio di Film / Serie TV.
-// - Inserimento manuale discreto nello stato vuoto e in fondo ai risultati.
+// - Pulsante centrale "+" per inserimento manuale (stesso stile dei pulsanti vicini, tooltip al passaggio).
+// - Filtro formati dentro la finestra Ricerca & Filtri (senza bloccare la ricerca online).
+// - Catalogo vuoto pulito identico a Film e Serie TV.
 import React, { useMemo } from 'react';
+import { Plus } from 'lucide-react';
 import {
   BookIcon,
   EyeClosedIcon,
@@ -20,7 +21,6 @@ import type { ProgressiveBookSearchState } from '@/hooks/queries/useBookProgress
 import type { BookFormat, BookSearchVisualGroup, BookSummaryItem } from '@/types/books';
 import type { BookLibraryTabId } from '@/utils/bookDisplayUtils';
 import { BookCatalogSections } from './BookCatalogSections';
-import { BookFormatsButton } from './BookFormatsButton';
 import { BookSearchResultsView } from './BookSearchResultsView';
 
 export interface BookLibraryProps {
@@ -30,7 +30,6 @@ export interface BookLibraryProps {
   searchState: ProgressiveBookSearchState;
   onRetrySearch: () => void;
   selectedFormats: ReadonlyArray<BookFormat>;
-  onChangeFormats: (next: BookFormat[]) => void;
   hasActiveFilters: boolean;
   onOpenFilterModal: () => void;
   activeTab: BookLibraryTabId;
@@ -50,7 +49,6 @@ export const BookLibrary: React.FC<BookLibraryProps> = ({
   searchState,
   onRetrySearch,
   selectedFormats,
-  onChangeFormats,
   hasActiveFilters,
   onOpenFilterModal,
   activeTab,
@@ -62,7 +60,6 @@ export const BookLibrary: React.FC<BookLibraryProps> = ({
   onQuickAddGroup,
   onOpenManualCreate,
 }) => {
-  // Stesse icone occhio di Film / Serie TV e del vecchio BookLibrary (e08a9055)
   const tabs: TrackerLibraryTab<BookLibraryTabId>[] = useMemo(
     () => [
       { id: 'read', label: 'Letti', icon: <EyeIcon className="w-4 h-4" /> },
@@ -90,10 +87,15 @@ export const BookLibrary: React.FC<BookLibraryProps> = ({
       activeTab={activeTab}
       onTabChange={onTabChange}
       centerAction={
-        <BookFormatsButton
-          selectedFormats={selectedFormats}
-          onChangeFormats={onChangeFormats}
-        />
+        <button
+          type="button"
+          onClick={onOpenManualCreate}
+          title="Inserisci un libro manualmente"
+          aria-label="Inserisci un libro manualmente"
+          className="w-10 h-10 flex items-center justify-center border border-gray-200 hover:border-blue-400 rounded-full bg-white/95 backdrop-blur-md shadow-sm text-gray-600 hover:text-blue-600 hover:bg-blue-50/60 transition-all cursor-pointer active:scale-95 shrink-0 select-none"
+        >
+          <Plus className="w-5 h-5" strokeWidth={2.4} />
+        </button>
       }
       isSearchingOrDiscovering={isOnlineSearchActive}
       isSearchLoading={isInitialSearchLoading}
@@ -115,15 +117,6 @@ export const BookLibrary: React.FC<BookLibraryProps> = ({
       isLibraryEmpty={displayBooks.length === 0}
       emptyLibraryMessage="Nessun libro trovato nella libreria."
       emptyLibraryIcon={<BookIcon className="w-12 h-12 opacity-20" />}
-      emptyLibraryAction={
-        <button
-          type="button"
-          onClick={onOpenManualCreate}
-          className="text-xs font-semibold text-gray-500 hover:text-blue-600 hover:underline transition-colors cursor-pointer"
-        >
-          Inserisci un libro manualmente
-        </button>
-      }
     >
       <BookCatalogSections books={displayBooks} onOpenBook={onOpenBook} />
     </TrackerLibraryShell>

@@ -3,7 +3,7 @@
 // - Unica scheda unificata BookDetailModal per libreria, ricerca, 3 card in alto,
 //   "In lettura ora", calendario, consigliati e "Cosa leggere oggi?".
 import React, { useCallback, useMemo, useState } from 'react';
-import { Loader2, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import PageLoadingState from '@/components/shared/feedback/PageLoadingState';
 import { QueryLoadIssueBanner } from '@/components/shared/feedback/QueryLoadIssueBanner';
@@ -66,8 +66,6 @@ const BookPage: React.FC = () => {
       const msg = res.previously_read_notice || `Hai già letto questo libro (${res.canonical_title}).`;
       setPreviouslyReadBanner(msg);
       showTrackerToast(msg, 'info', 5500);
-    } else {
-      showTrackerToast(`“${res.canonical_title}” aggiunto a Da leggere`, 'success', 3000);
     }
   }, []);
 
@@ -149,16 +147,6 @@ const BookPage: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-5 max-w-[1600px] mx-auto min-h-full xl:h-full xl:overflow-hidden relative p-2 xl:p-0">
-      {logic.isRefreshing && (
-        <div
-          aria-live="polite"
-          className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/95 border border-gray-200 shadow-md text-xs font-semibold text-blue-600"
-        >
-          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          <span>Aggiornamento...</span>
-        </div>
-      )}
-
       <TrackerHeader
         title="Libri"
         goalLabel="Obiettivo Annuale di Libri"
@@ -203,9 +191,6 @@ const BookPage: React.FC = () => {
           searchState={searchState}
           onRetrySearch={searchState.retry}
           selectedFormats={logic.filters.formats}
-          onChangeFormats={(next) =>
-            logic.handleFilterChange({ ...logic.filters, formats: next })
-          }
           hasActiveFilters={logic.hasActiveFilters}
           onOpenFilterModal={() => logic.setIsFilterModalOpen(true)}
           activeTab={logic.activeTab}

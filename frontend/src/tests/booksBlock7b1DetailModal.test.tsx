@@ -290,8 +290,7 @@ describe('Blocco 7B-1 — Parte 1 (Ricerca con Formati e Ordine Italiano) & Sche
         ownedFormats={['paper', 'ebook']}
         onOpenOwnershipModal={() => undefined}
         onMarkHistoric={() => undefined}
-        onOpenCustomizeEdition={() => undefined}
-        onOpenSagaLinkModal={() => undefined}
+        onOpenEditionAndSaga={() => undefined}
         onPauseReading={() => undefined}
         onDropBook={() => undefined}
         genres={['Giallo', 'Romanzo storico']}
@@ -424,11 +423,12 @@ describe('Blocco 7B-1 — Parte 1 (Ricerca con Formati e Ordine Italiano) & Sche
     expect(html).toContain('Edizione (12)');
     expect(html).toContain('9h');
     expect(html).toContain('Trama non disponibile senza connessione');
-    expect(html).toContain('Vedi su Apple Books');
+    expect(html).toContain('Informazioni fonte dati');
+    expect(html).not.toContain('Vedi su Apple Books');
     expect(html).toContain('Il pendolo di Foucault');
-    expect(html).toContain('Stesso autore');
+    expect(html).not.toContain('Stesso autore');
     expect(html).toContain('Altri libri simili');
-    expect(html).toContain('bigbookapi.com');
+    expect(html).not.toContain('bigbookapi.com');
 
     // Stato errore con Riprova
     const errHtml = renderToStaticMarkup(

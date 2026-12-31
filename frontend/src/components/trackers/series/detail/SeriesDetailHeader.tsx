@@ -1,4 +1,4 @@
-import React, { useRef, useState, type RefObject } from 'react';
+import React, { useEffect, useRef, useState, type RefObject } from 'react';
 import { Ban, RotateCcw, MoreVertical, History } from 'lucide-react';
 import type { MediaList, SeriesFriendDisplayItem } from '@/types/trackers';
 import type { TMDBProvidersResponse } from './useSeriesDetailModalLogic';
@@ -53,6 +53,19 @@ export const SeriesDetailHeader: React.FC<SeriesDetailHeaderProps> = ({
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc, true);
+    return () => window.removeEventListener('keydown', handleEsc, true);
+  }, [isMenuOpen]);
   return (
     <div ref={headerRef} className="relative h-48 shrink-0 bg-gray-900">
       <img

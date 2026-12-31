@@ -45,7 +45,7 @@ Prima di scrivere qualsiasi UI per un nuovo tracker, riutilizzare sempre i matto
 ## 3. Ricerca Online, Filtri & Anteprima Pre-Aggiunta (Regole Critiche)
 
 1. **Modale Ricerca & Filtri Unificato**:
-   - **Desktop**: filtri strutturati sempre con `DesktopGenreTriStateSelect` (generi a 3 stati Includi/Escludi + AND/OR), `DesktopMultiSelect` (creatori/autori/formati), `TrackerMultiYearSelect`, `TrackerFilterCustomSelect` per stato/ordinamento e **Liste Personali filtrate per gruppo media** (`listId`).
+   - **Desktop**: filtri strutturati sempre con `DesktopGenreTriStateSelect` (generi a 3 stati Includi/Escludi + AND/OR), `DesktopMultiSelect` (creatori/autori/formati), `TrackerMultiYearSelect`, `TrackerFilterCustomSelect` per stato/ordinamento e **Liste Personali filtrate per gruppo media** (`listId`). Nella barra superiore dei Libri il pulsante centrale è il tasto **`+`** per l'inserimento manuale (stesso stile dei pulsanti vicini con tooltip al passaggio del mouse), mentre il filtro per formato resta dentro la finestra Ricerca & Filtri senza bloccare la ricerca online. Nessuna riga fissa di attribuzione fonti o inserimento manuale a fine risultati: il pulsante manuale compare centrato solo quando la ricerca è completata, online e con zero risultati.
    - **Mobile**: `MobileTrackerSearchHeader` + selettori esclusivamente in modale centrato (`SelectModalDialog` / `MobileModalSelect`), mai dropdown inline.
 2. **Click su Risultato di Ricerca = SOLO Anteprima (Mai Auto-Aggiunta)**:
    - Cliccare una card nei risultati di ricerca online (Desktop o Mobile) **NON deve MAI salvare automaticamente** l'elemento nel catalogo.
@@ -72,8 +72,7 @@ Prima di scrivere qualsiasi UI per un nuovo tracker, riutilizzare sempre i matto
 - **Voci Standard nel Menu `⋮`** (solo per elementi già in libreria):
   - `Segna come posseduto` / `Rimuovi da posseduti` *(per i Libri apre la scelta multi-formato: Carta, eBook, Audiolibro, anche combinati insieme)*
   - `Inserimento Storico` (segna come completato nel passato senza data)
-  - `Personalizza edizione` *(per i Libri: cambio edizione con posizione proposta, aggiungi edizione, totale personale pagine/minuti e uscita italiana personale — mai pulsanti "Personalizza" sparsi dentro la scheda Panoramica)*
-  - `Aggiungi a una saga` *(per i Libri; modifica/scollegamento/eliminazione saghe riservati agli Admin)*
+  - `Personalizza edizione e saga` *(per i Libri — unica schermata compatta con un solo `Salva`: scelta/aggiunta edizione, pagina proposta se in lettura, totale personale pagine/minuti, uscita italiana personale e gestione saghe; modifica/scollegamento/eliminazione saghe riservati agli Admin — mai pulsanti "Personalizza" sparsi dentro la scheda Panoramica)*
   - `Metti in pausa` / `Riprendi` e `Abbandona` / `Riprendi`
   - `Cambia copertina` (su Mobile; su Desktop si apre cliccando la copertina in sidebar)
 - **Divieti Espliciti**:
@@ -93,8 +92,8 @@ Prima di scrivere qualsiasi UI per un nuovo tracker, riutilizzare sempre i matto
     1. **Riga metadati rapidi** (`text-xs text-gray-500 font-medium`): `Anno • Durata/Pagine • Emoji + Creatore cliccabile` (`🎬` Registi, `✍️` Autori, `🎮` Sviluppatori, `🎤` Artisti, sempre `not-italic`).
     2. **Titolo (`text-2xl font-extrabold`)** ed eventuale sottotitolo/tagline in corsivo discreto.
     3. **Trama / Sinossi scrollabile** (`modal-scrollbar`).
-    4. **Box dettagli edizione in sola lettura** in basso (separato da bordo sottile, senza pulsanti di modifica inline).
-  - **Colonna destra**: **Consigliati / Correlati** (poster cliccabili con spunta verde se già in libreria e modale anteprima leggera se non tracciati).
+    4. **Riga dettagli edizione in sola lettura** in basso (separata da bordo sottile, senza pulsanti di modifica inline): per i Libri una sola riga con al massimo tre voci (formato + lingua a 3 lettere es. `eBook - ITA` con tooltip nome completo, editore abbreviato con tooltip, ISBN; voci mancanti omesse senza trattini) affiancata da una piccola icona **`ⓘ`** che apre fonte e link (niente scritte *"Vedi su..."* o *"Powered by..."* fisse in Panoramica; il credito Big Book compare solo dove vengono mostrati i suoi risultati).
+  - **Colonna destra**: **Consigliati / Correlati** — componente condiviso unico per **Film, Serie TV e Libri** (`TrackerRecommendationCard`): titolo sovrapposto in basso sopra l'immagine con leggera sfumatura scura (massimo 2 righe), spunta verde se già in libreria, nessuna riga motivo sotto le copertine dei Libri.
 - **Mobile**: stessa sequenza verticale pulita, con **Consigliati / Correlati** come carosello orizzontale scrollabile in fondo alla tab `Panoramica`.
 
 ### E. Tab `Recensioni & Citazioni`

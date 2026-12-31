@@ -5,7 +5,6 @@
 // - Copertina e titolo compaiono a 0ms; dettagli in sovraimpressione senza spostamenti.
 import React, { useMemo, useRef } from 'react';
 import BaseModal from '@/components/shared/dialog/BaseModal';
-import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { TrackerDetailListsDrawer } from '@/components/trackers/shared/detail/TrackerDetailListsDrawer';
 import type { BookFormat, BookSummaryItem } from '@/types/books';
 import { BookDetailHeader } from './BookDetailHeader';
@@ -99,7 +98,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
       hideHeader={true}
       zIndexClass={zIndexClass}
     >
-      <div className="-m-6 relative flex flex-col min-h-[70vh] max-h-[85vh] rounded-2xl overflow-hidden bg-gray-50 transition-[height,min-height] duration-200">
+      <div className="-m-6 relative flex flex-col h-[80vh] min-h-[580px] max-h-[85vh] rounded-2xl overflow-hidden bg-gray-50 transition-[height,min-height] duration-200">
         <BookDetailHeader
           backdropUrl={vm.coverUrl}
           onClose={logic.handleCloseOrPop}
@@ -108,8 +107,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
           ownedFormats={vm.ownedFormats}
           onOpenOwnershipModal={() => logic.setIsOwnershipModalOpen(true)}
           onMarkHistoric={() => logic.setReadCompleteState({ open: true, precision: 'unknown' })}
-          onOpenCustomizeEdition={() => logic.setIsCustomizeEditionOpen(true)}
-          onOpenSagaLinkModal={() => logic.setIsSagaLinkOpen(true)}
+          onOpenEditionAndSaga={() => logic.setIsEditionAndSagaOpen(true)}
           onPauseReading={() => {
             if (!logic.canonicalWorkId) return;
             void logic.runBusyAction(async () => {
@@ -117,14 +115,12 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 workId: logic.canonicalWorkId!,
                 payload: { status: 'on_hold' },
               });
-              showTrackerToast('Libro messo in pausa', 'info');
             });
           }}
           onResumeReading={() => {
             if (!logic.canonicalWorkId) return;
             void logic.runBusyAction(async () => {
               await logic.mutations.resumeReadingAsync(logic.canonicalWorkId!);
-              showTrackerToast('Lettura ripresa', 'success');
             });
           }}
           onDropBook={() => {
@@ -134,7 +130,6 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 workId: logic.canonicalWorkId!,
                 payload: { status: 'dropped' },
               });
-              showTrackerToast('Libro segnato come abbandonato', 'info');
             });
           }}
           genres={vm.genres}
@@ -267,7 +262,6 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                       workId: detail.work_id,
                       payload: { status: 'reading', started_rome_date: startedDate },
                     });
-                    showTrackerToast('Lettura avviata!', 'success');
                   })
                 }
                 onOpenProgress={() => logic.setIsProgressModalOpen(true)}
@@ -277,19 +271,16 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 onResumeReading={() =>
                   logic.runBusyAction(async () => {
                     await logic.mutations.resumeReadingAsync(detail.work_id);
-                    showTrackerToast('Lettura ripresa', 'success');
                   })
                 }
                 onRestartAfterDrop={() =>
                   logic.runBusyAction(async () => {
                     await logic.mutations.restartAfterDropAsync({ workId: detail.work_id });
-                    showTrackerToast('Nuova lettura avviata da capo', 'success');
                   })
                 }
                 onStartReread={() =>
                   logic.runBusyAction(async () => {
                     await logic.mutations.startRereadAsync({ workId: detail.work_id });
-                    showTrackerToast('Rilettura avviata!', 'success');
                   })
                 }
                 onEditSession={(s) => logic.setEditingSession(s)}

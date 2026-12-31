@@ -3,6 +3,7 @@ import type { TMDBSeries, SeriesCastMember, SeriesRecommendation } from '@/types
 import type { MediaCreditPerson } from '@/types/people';
 import { useSeriesExtras } from '@/hooks/queries/useTrackersQueries';
 import { ClickableCreditsLine } from '@/components/trackers/shared/detail/ClickableCreditsLine';
+import { TrackerRecommendationCard } from '@/components/trackers/shared/detail/TrackerRecommendationCard';
 
 interface SeriesOverviewTabProps {
   tmdbSeries: TMDBSeries;
@@ -132,25 +133,15 @@ export const SeriesOverviewTab: React.FC<SeriesOverviewTabProps> = ({
             </div>
           ) : (
             recommendations.map((rec: SeriesRecommendation) => (
-              <div key={rec.tmdb_id} className="w-full shrink-0 flex flex-col cursor-pointer group" onClick={() => onSelectRecommendation && rec.tmdb_id !== undefined && onSelectRecommendation(rec)}>
-                <div className="w-full aspect-video rounded-lg overflow-hidden bg-gray-200 shadow-sm group-hover:shadow-md transition-all relative">
-                  {rec.backdrop_path ? (
-                    <img src={`https://image.tmdb.org/t/p/w500${rec.backdrop_path}`} alt={rec.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-gray-200">
-                      <span className="text-gray-400 text-[10px] font-medium leading-tight">Nessuna immagine</span>
-                    </div>
-                  )}
-                  {/* Gradiente sfumato */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-90 group-hover:opacity-100 transition-opacity"></div>
-                  {/* Titolo */}
-                  <div className="absolute bottom-0 left-0 right-0 p-2 flex items-end">
-                    <p className="font-bold text-white text-xs leading-tight line-clamp-2 drop-shadow-sm">
-                      {rec.title || rec.name}
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <TrackerRecommendationCard
+                key={rec.tmdb_id}
+                title={rec.title || rec.name || ''}
+                imageUrl={rec.backdrop_path ? `https://image.tmdb.org/t/p/w500${rec.backdrop_path}` : null}
+                aspectClass="aspect-video"
+                onClick={() =>
+                  onSelectRecommendation && rec.tmdb_id !== undefined && onSelectRecommendation(rec)
+                }
+              />
             ))
           )}
         </div>

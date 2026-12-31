@@ -76,8 +76,7 @@ export function useBookDetailModalLogic({
   const [listDetailId, setListDetailId] = useState<number | null>(null);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [isOwnershipModalOpen, setIsOwnershipModalOpen] = useState(false);
-  const [isCustomizeEditionOpen, setIsCustomizeEditionOpen] = useState(false);
-  const [isSagaLinkOpen, setIsSagaLinkOpen] = useState(false);
+  const [isEditionAndSagaOpen, setIsEditionAndSagaOpen] = useState(false);
   const [isRemoveConfirmOpen, setIsRemoveConfirmOpen] = useState(false);
   const [isProgressModalOpen, setIsProgressModalOpen] = useState(false);
   const [readCompleteState, setReadCompleteState] = useState<{
@@ -145,7 +144,7 @@ export function useBookDetailModalLogic({
     currentTarget,
     previewItem,
     activeTab,
-    isSagaLinkOpen,
+    isSagaLinkOpen: isEditionAndSagaOpen,
     allUserBooks,
   });
 
@@ -196,8 +195,6 @@ export function useBookDetailModalLogic({
           const msg = res.previously_read_notice || `Hai già letto questo libro (${res.canonical_title}).`;
           onPreviouslyReadNotice?.(msg);
           showTrackerToast(msg, 'info', 5500);
-        } else {
-          showTrackerToast(`“${res.canonical_title}” aggiunto a Da leggere`, 'success', 3000);
         }
         setCurrentTarget({ mode: 'work', workId: res.work_id });
         void queryClient.invalidateQueries({
@@ -338,10 +335,8 @@ export function useBookDetailModalLogic({
     setIsImageModalOpen,
     isOwnershipModalOpen,
     setIsOwnershipModalOpen,
-    isCustomizeEditionOpen,
-    setIsCustomizeEditionOpen,
-    isSagaLinkOpen,
-    setIsSagaLinkOpen,
+    isEditionAndSagaOpen,
+    setIsEditionAndSagaOpen,
     isRemoveConfirmOpen,
     setIsRemoveConfirmOpen,
     isProgressModalOpen,

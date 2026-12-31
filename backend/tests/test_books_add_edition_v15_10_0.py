@@ -8,16 +8,11 @@ per "Aggiungi edizione" dentro "Personalizza edizione":
 """
 from __future__ import annotations
 
-from typing import Iterator
-
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
 
+import backend.core.database as core_database
 import backend.main  # noqa: F401
-from backend.core.database import Base
 from backend.core.deps import get_current_app_user, get_db
 from backend.domains.trackers.book_models import UserBookTracking
 from backend.domains.trackers.book_work_models import BookEdition, BookWork
@@ -25,21 +20,10 @@ from backend.domains.users.models import User
 from backend.main import app
 
 
-@pytest.fixture()
-def sqlite_db_session() -> Iterator[Session]:
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(engine)
-    SessionLocal = sessionmaker(bind=engine)
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
-        engine.dispose()
+def test_sqlite_isolated_session_routes_session_local_to_sqlite(sqlite_isolated_session):
+    """Impedisce che un test SQLite isolato possa mai raggiungere PostgreSQL (test-smart) via SessionLocal()."""
+    with core_database.SessionLocal() as s:
+        assert s.get_bind().dialect.name == "sqlite"
 
 
 def _make_client_for_user(db_session, user: User) -> TestClient:
@@ -54,7 +38,8 @@ def _make_client_for_user(db_session, user: User) -> TestClient:
     return TestClient(app)
 
 
-def test_add_edition_preserves_reading_progress_and_reuses_isbn(sqlite_db_session):
+def test_add_edition_preserves_reading_progress_and_reuses_isbn(sqlite_isolated_session):
+    sqlite_db_session = sqlite_isolated_session
     user = User(
         username="ed_tester_7b1",
         email="ed_tester_7b1@example.com",

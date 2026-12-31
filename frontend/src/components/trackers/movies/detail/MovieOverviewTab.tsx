@@ -6,6 +6,7 @@ import type {
 } from '@/types/movies';
 import type { MediaCreditPerson } from '@/types/people';
 import { ClickableCreditsLine } from '@/components/trackers/shared/detail/ClickableCreditsLine';
+import { TrackerRecommendationCard } from '@/components/trackers/shared/detail/TrackerRecommendationCard';
 
 interface MovieOverviewTabProps {
   title?: string;
@@ -199,11 +200,14 @@ export const MovieOverviewTab: React.FC<MovieOverviewTabProps> = ({
                 ? `https://image.tmdb.org/t/p/w300${rec.backdrop_path}`
                 : rec.poster_path
                 ? `https://image.tmdb.org/t/p/w300${rec.poster_path}`
-                : '/no-poster.png';
+                : null;
 
               return (
-                <div
+                <TrackerRecommendationCard
                   key={rec.id}
+                  title={rec.title}
+                  imageUrl={imageUrl}
+                  aspectClass="aspect-video"
                   onClick={() =>
                     onSelectRecommendation?.({
                       tmdb_id: rec.id,
@@ -213,23 +217,7 @@ export const MovieOverviewTab: React.FC<MovieOverviewTabProps> = ({
                       release_date: rec.release_date,
                     })
                   }
-                  className="group cursor-pointer flex flex-col gap-1"
-                >
-                  <div className="aspect-video w-full rounded-lg overflow-hidden bg-gray-900 shadow-sm border border-gray-200 transition-all group-hover:shadow-md group-hover:border-blue-400">
-                    <img
-                      src={imageUrl}
-                      alt={rec.title}
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      loading="lazy"
-                    />
-                  </div>
-                  <p
-                    className="text-xs font-semibold text-gray-800 line-clamp-1 leading-tight group-hover:text-blue-600 transition-colors"
-                    title={rec.title}
-                  >
-                    {rec.title}
-                  </p>
-                </div>
+                />
               );
             })
           )}

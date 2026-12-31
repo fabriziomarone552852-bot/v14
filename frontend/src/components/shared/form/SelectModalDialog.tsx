@@ -1,5 +1,5 @@
 // src/components/shared/form/SelectModalDialog.tsx
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { CloseIcon } from '@/components/shared/utils/Icons';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
@@ -36,6 +36,19 @@ export const SelectModalDialog: React.FC<SelectModalDialogProps> = ({
   const { handleScroll, scrollbarClass } = useFadeScrollbar();
 
   useBackHandler(isOpen, onClose, 10);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleEsc, true);
+    return () => window.removeEventListener('keydown', handleEsc, true);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 

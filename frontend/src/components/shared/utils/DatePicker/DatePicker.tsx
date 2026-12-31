@@ -78,6 +78,20 @@ const DatePicker: React.FC<DatePickerProps> = ({
 
   useBackHandler(isOpen && (overlay || usePortal), onClose, 10);
 
+  // Esc chiude sempre prima il calendario DatePicker aperto, prima della finestra sottostante
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleEsc, true);
+    return () => window.removeEventListener('keydown', handleEsc, true);
+  }, [isOpen, onClose]);
+
   const popupRef = useRef<HTMLDivElement>(null);
 
   const wrapperRef = useOutsideClick<HTMLDivElement>((e: MouseEvent | TouchEvent) => {

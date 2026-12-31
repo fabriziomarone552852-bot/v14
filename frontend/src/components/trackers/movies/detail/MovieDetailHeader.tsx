@@ -1,4 +1,4 @@
-import React, { useRef, useState, type RefObject } from 'react';
+import React, { useEffect, useRef, useState, type RefObject } from 'react';
 import { MoreVertical, History, PackageCheck, Package, RotateCw } from 'lucide-react';
 import type { MediaList, SeriesFriendDisplayItem } from '@/types/trackers';
 import type { MovieProvidersResponse } from '@/hooks/queries/useMovieQueries';
@@ -56,6 +56,19 @@ export const MovieDetailHeader: React.FC<MovieDetailHeaderProps> = ({
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc, true);
+    return () => window.removeEventListener('keydown', handleEsc, true);
+  }, [isMenuOpen]);
 
   const formattedObtainedDate = obtainedAt
     ? new Date(obtainedAt).toLocaleDateString('it-IT', {

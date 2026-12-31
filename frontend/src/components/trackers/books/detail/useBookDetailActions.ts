@@ -83,7 +83,6 @@ export function useBookDetailActions(params: {
         payload: { custom_poster_path: url.trim() || null },
       });
       void queryClient.invalidateQueries({ queryKey: bookKeys.detail(canonicalWorkId) });
-      showTrackerToast(url.trim() ? 'Copertina aggiornata' : 'Copertina ripristinata', 'success');
     },
     [canonicalWorkId, mutations, queryClient]
   );

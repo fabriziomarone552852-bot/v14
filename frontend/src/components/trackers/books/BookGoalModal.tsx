@@ -172,10 +172,6 @@ export const BookGoalModal: React.FC<BookGoalModalProps> = ({
           </div>
         )}
 
-        <p className="text-xs text-gray-500">
-          Cambiare modalità conserva comunque il numero dell’altra unità. Lascia vuoto un campo per rimuovere l’obiettivo.
-        </p>
-
         {error && (
           <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
             {error}

@@ -1,24 +1,18 @@
 // src/components/trackers/books/detail/BookOverviewTab.tsx
 // Tab Panoramica della scheda Libro allineata 1:1 a MovieOverviewTab:
 // - Sinistra: riga Anno • Pagine/Durata • ✍️ autore cliccabile; titolo; selettore compatto edizione (solo in anteprima);
-//   trama scrollabile (con trama Google on-demand offline-safe); box dati edizione in sola lettura + link fonte.
-// - Destra: BookRecommendationsColumn (Motore di Vita + "Altri libri simili" discreto).
-// - Nessun pulsante di stato o formato qui.
+//   trama scrollabile; riga unica dati edizione (BookEditionMetaRow) con piccola icona ⓘ fonte.
+// - Destra: BookRecommendationsColumn condiviso (senza etichette motivo, Big Book solo su click).
 import React from 'react';
-import { ExternalLink, Loader2, RefreshCw } from 'lucide-react';
+import { Loader2, RefreshCw } from 'lucide-react';
 import {
-  BOOK_BINDING_LABELS,
   getBookFormatLabel,
   type BookEditionDetailItem,
   type BookSearchResult,
   type BookWorkRecommendationItem,
 } from '@/types/books';
-import {
-  formatAudioMinutes,
-  getBookLanguageLabel,
-  getBookSourceAttribution,
-  getBookSourceHumanName,
-} from '@/utils/bookDisplayUtils';
+import { formatAudioMinutes, getBookLanguageCode3 } from '@/utils/bookDisplayUtils';
+import { BookEditionMetaRow } from './BookEditionMetaRow';
 import { BookRecommendationsColumn } from './BookRecommendationsColumn';
 
 export interface BookOverviewEditionMeta {
@@ -50,13 +44,10 @@ export interface BookOverviewTabProps {
   hasLoadError?: boolean;
   onRetryLoad?: () => void;
   editionMeta: BookOverviewEditionMeta | null;
-  // Selettore edizione compatto (usato solo in modalità anteprima quando il gruppo ha > 1 edizione)
   previewEditions?: ReadonlyArray<BookSearchResult>;
   selectedPreviewEditionIdx?: number;
   onSelectPreviewEdition?: (idx: number) => void;
-  // Autore cliccabile
   onAuthorClick?: (author: string) => void;
-  // Consigliati + Big Book
   isPreviewMode: boolean;
   recommendations: ReadonlyArray<BookWorkRecommendationItem>;
   isLoadingRecommendations: boolean;
@@ -72,11 +63,10 @@ export interface BookOverviewTabProps {
 function formatPreviewEditionOption(ed: BookSearchResult): string {
   return [
     getBookFormatLabel(ed.format) || 'Carta',
-    getBookLanguageLabel(ed.language),
+    getBookLanguageCode3(ed.language),
     ed.publisher || null,
     ed.published_year ? String(ed.published_year) : null,
     ed.page_count ? `${ed.page_count} pag.` : null,
-    getBookSourceHumanName(ed.source),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -144,19 +134,11 @@ export const BookOverviewTab: React.FC<BookOverviewTabProps> = ({
     ? `${editionMeta.pageCount} pag.`
     : null;
 
-  const attribution = getBookSourceAttribution(editionMeta?.source, editionMeta?.sourceUrl);
-  const bindingLabel =
-    editionMeta?.bindingDetail === 'hardcover' || editionMeta?.bindingDetail === 'paperback'
-      ? BOOK_BINDING_LABELS[editionMeta.bindingDetail]
-      : null;
-
   const showMetaRow = Boolean(publishedYear || lengthLabel || authors.length > 0);
 
   return (
     <div className="flex h-full animate-fadeIn min-w-0 overflow-hidden text-left">
-      {/* Colonna Sinistra (Metadati, Titolo, Trama scrollabile, Dati Edizione in sola lettura) */}
       <div className="flex-1 flex flex-col pr-6 min-w-0">
-        {/* Riga metadati rapidi + Titolo */}
         <div className="flex flex-col gap-1 shrink-0">
           {showMetaRow && (
             <div className="flex items-center gap-2 flex-wrap text-xs text-gray-500 font-medium">
@@ -211,7 +193,6 @@ export const BookOverviewTab: React.FC<BookOverviewTabProps> = ({
             </p>
           )}
 
-          {/* Scelta compatta dell'edizione in modalità anteprima (cambia copertina e dati senza aggiungere) */}
           {previewEditions && previewEditions.length > 1 && onSelectPreviewEdition && (
             <div className="mt-2 flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-3 py-1.5 shadow-2xs">
               <label
@@ -236,7 +217,7 @@ export const BookOverviewTab: React.FC<BookOverviewTabProps> = ({
           )}
         </div>
 
-        {/* Trama Scrollabile (con gestione errore / offline pulita) */}
+        {/* Trama Scrollabile */}
         <div className="mt-4 mb-4 text-sm text-gray-700 leading-relaxed overflow-y-auto custom-scrollbar flex-1 min-h-0 pr-2">
           {hasLoadError && !overview ? (
             <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
@@ -262,74 +243,15 @@ export const BookOverviewTab: React.FC<BookOverviewTabProps> = ({
           ) : overviewNotice ? (
             <p className="italic text-gray-500">{overviewNotice}</p>
           ) : isOfflineUnavailable ? (
-            <p className="italic text-gray-500">
-              Trama non disponibile senza connessione.
-            </p>
+            <p className="italic text-gray-500">Trama non disponibile senza connessione.</p>
           ) : (
             <p className="italic text-gray-400">Nessuna trama disponibile.</p>
           )}
         </div>
 
-        {/* Dati dell'edizione in sola lettura + link fonte in basso */}
-        {editionMeta && (
-          <div className="mt-auto shrink-0 pt-3 border-t border-gray-200 flex flex-col gap-2">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1.5 text-xs">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block">
-                  Formato
-                </span>
-                <span className="font-semibold text-gray-800">
-                  {getBookFormatLabel(editionMeta.format) || 'Carta'}
-                  {bindingLabel ? ` (${bindingLabel})` : ''}
-                </span>
-              </div>
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block">
-                  Lingua
-                </span>
-                <span className="font-semibold text-gray-800">
-                  {getBookLanguageLabel(editionMeta.language)}
-                </span>
-              </div>
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block">
-                  Editore
-                </span>
-                <span className="font-semibold text-gray-800 truncate block" title={editionMeta.publisher || undefined}>
-                  {editionMeta.publisher || '—'}
-                </span>
-              </div>
-              {editionMeta.isbn13 && (
-                <div className="col-span-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block">
-                    ISBN-13
-                  </span>
-                  <span className="font-mono font-semibold text-gray-700">{editionMeta.isbn13}</span>
-                </div>
-              )}
-              {attribution && (
-                <div className={editionMeta.isbn13 ? 'flex items-end justify-end' : 'col-span-2 sm:col-span-3 flex items-center'}>
-                  {attribution.url ? (
-                    <a
-                      href={attribution.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
-                    >
-                      <span>{attribution.label}</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  ) : (
-                    <span className="text-xs text-gray-400">{attribution.label}</span>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+        {editionMeta && <BookEditionMetaRow editionMeta={editionMeta} />}
       </div>
 
-      {/* Colonna Destra: Consigliati + "Altri libri simili" */}
       <BookRecommendationsColumn
         recommendations={recommendations}
         isLoading={isLoadingRecommendations}

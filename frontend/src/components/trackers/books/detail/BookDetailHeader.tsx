@@ -2,10 +2,9 @@
 // Banner superiore della scheda Libro allineato 1:1 a MovieDetailHeader:
 // - Backdrop sfocato h-48, generi cliccabili in alto a sinistra, liste in basso a destra.
 // - Menu ⋮ visibile SOLO per libri in libreria (nascosto in anteprima), con le voci della guida.
-import React, { useRef, useState, type RefObject } from 'react';
+import React, { useEffect, useRef, useState, type RefObject } from 'react';
 import {
   Ban,
-  BookMarked,
   History,
   MoreVertical,
   Package,
@@ -27,8 +26,7 @@ export interface BookDetailHeaderProps {
   ownedFormats: ReadonlyArray<string>;
   onOpenOwnershipModal?: () => void;
   onMarkHistoric?: () => void;
-  onOpenCustomizeEdition?: () => void;
-  onOpenSagaLinkModal?: () => void;
+  onOpenEditionAndSaga?: () => void;
   onPauseReading?: () => void;
   onResumeReading?: () => void;
   onDropBook?: () => void;
@@ -48,8 +46,7 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
   ownedFormats,
   onOpenOwnershipModal,
   onMarkHistoric,
-  onOpenCustomizeEdition,
-  onOpenSagaLinkModal,
+  onOpenEditionAndSaga,
   onPauseReading,
   onResumeReading,
   onDropBook,
@@ -63,6 +60,20 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [backdropFailed, setBackdropFailed] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
+
+  // Esc chiude prima il menu ⋮ aperto, senza chiudere la scheda sottostante
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc, true);
+    return () => window.removeEventListener('keydown', handleEsc, true);
+  }, [isMenuOpen]);
 
   const isObtained = ownedFormats.length > 0;
   const isReading = status === 'reading';
@@ -159,43 +170,22 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
                     </button>
                   )}
 
-                  {/* 3. Personalizza edizione */}
-                  {onOpenCustomizeEdition && (
+                  {/* 3. Personalizza edizione e saga (unica voce compatta) */}
+                  {onOpenEditionAndSaga && (
                     <button
                       type="button"
                       role="menuitem"
                       onClick={() => {
                         setIsMenuOpen(false);
-                        onOpenCustomizeEdition();
+                        onOpenEditionAndSaga();
                       }}
                       className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-bold flex items-center gap-2.5 hover:bg-white/15 transition-colors cursor-pointer text-gray-100"
                     >
                       <SlidersHorizontal className="w-4 h-4 text-blue-400 shrink-0" />
                       <div className="flex flex-col">
-                        <span>Personalizza edizione</span>
+                        <span>Personalizza edizione e saga</span>
                         <span className="text-[10px] font-normal text-gray-400">
-                          Cambia o aggiungi edizione, pagine o uscita
-                        </span>
-                      </div>
-                    </button>
-                  )}
-
-                  {/* 4. Aggiungi a una saga */}
-                  {onOpenSagaLinkModal && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsMenuOpen(false);
-                        onOpenSagaLinkModal();
-                      }}
-                      className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-bold flex items-center gap-2.5 hover:bg-white/15 transition-colors cursor-pointer text-gray-100"
-                    >
-                      <BookMarked className="w-4 h-4 text-indigo-400 shrink-0" />
-                      <div className="flex flex-col">
-                        <span>Aggiungi a una saga</span>
-                        <span className="text-[10px] font-normal text-gray-400">
-                          Collega il libro a una saga esistente o nuova
+                          Edizione, pagine, uscita italiana e saghe
                         </span>
                       </div>
                     </button>

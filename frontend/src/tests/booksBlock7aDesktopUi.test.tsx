@@ -60,7 +60,7 @@ import {
   buildAddPayloadFromSearchResult,
 } from '@/components/trackers/books/BookAddChoiceModal';
 import { BookOverviewTab } from '@/components/trackers/books/detail/BookOverviewTab';
-import { BookFormatsButton } from '@/components/trackers/books/BookFormatsButton';
+import { BookLibrary } from '@/components/trackers/books/BookLibrary';
 import { BookManualCreateModal } from '@/components/trackers/books/BookManualCreateModal';
 import { BookReadingSidebarWidget } from '@/components/trackers/books/BookReadingSidebarWidget';
 import { BookSidebarCalendarWidget } from '@/components/trackers/books/BookSidebarCalendarWidget';
@@ -376,7 +376,7 @@ describe('Blocco 7A-BIS — Web Desktop Libri allineati 1:1 ai Film', () => {
     );
     expect(html500).toContain('Libro 1');
     expect(html500).toContain('Libro 500');
-    expect(html500).toContain('content-visibility:auto');
+    expect(html500).not.toContain('content-visibility:auto');
   });
 
   it('Ricerca a griglia TMDBMediaCard: riassunti/guide in fondo (solo titolo/sottotitolo), stabilità append-only, attribuzione in fondo e anteprima con scelta edizione compatta', async () => {
@@ -522,12 +522,12 @@ describe('Blocco 7A-BIS — Web Desktop Libri allineati 1:1 ai Film', () => {
         onRetry={() => undefined}
       />
     );
-    // Griglia Film: NESSUN titolo di sezione, NESSUN "Mostra N edizioni", attribuzione in fondo
+    // Griglia Film: NESSUN titolo di sezione, NESSUN "Mostra N edizioni", NESSUNA riga "Fonti:" o link manuale fisso
     expect(searchHtml).not.toContain('RISULTATI ESTERNI');
     expect(searchHtml).not.toContain('Mostra 2 edizioni');
     expect(searchHtml).toContain('grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5');
-    expect(searchHtml).toContain('Fonti:');
-    expect(searchHtml).toContain('Non trovi il libro? Inseriscilo manualmente');
+    expect(searchHtml).not.toContain('Fonti:');
+    expect(searchHtml).not.toContain('Non trovi il libro? Inseriscilo manualmente');
 
     // Anteprima nella scheda unificata: scelta compatta delle 2 edizioni senza pulsanti di stato/formato
     const previewHtml = renderToStaticMarkup(
@@ -584,17 +584,58 @@ describe('Blocco 7A-BIS — Web Desktop Libri allineati 1:1 ai Film', () => {
     expect(payloadNew.external_data?.cover_url).toBeNull();
   });
 
-  it('Pulsante Formati, Colonna laterale (In lettura condizionale + Calendario), Aggiorna, L\'ho letto, Conflitto e Manuale', () => {
+  it('Pulsante "+" manuale (no Formati), Colonna laterale (In lettura + Calendario), Aggiorna, L\'ho letto, Conflitto e Manuale', () => {
     const paperBook = makeBook({ work_id: 50, title: 'Dune', status: 'reading', preferred_format: 'paper', current_page: 250, effective_total_pages: 600 });
     const ebookBook = makeBook({ work_id: 51, title: 'Neuromante', status: 'reading', preferred_format: 'ebook', progress_unit: 'percent', progress_percent: 45, effective_total_pages: null });
     const audioBook = makeBook({ work_id: 52, title: 'Sapiens Audio', status: 'reading', preferred_format: 'audiobook', progress_unit: 'minutes', current_minutes: 90, effective_total_minutes: 600 });
 
-    // Pulsante Formati con contatore come Piattaforme
-    const formatsHtml = renderToStaticMarkup(
-      <BookFormatsButton selectedFormats={['paper', 'ebook']} onChangeFormats={() => undefined} />
+    // Barra BookLibrary: pulsante "+" inserimento manuale al posto di Formati, catalogo vuoto pulito senza link manuale
+    const emptyLibHtml = renderToStaticMarkup(
+      <BookLibrary
+        searchQuery=""
+        onSearchChange={() => undefined}
+        isOnlineSearchActive={false}
+        searchState={{
+          query: '',
+          isLoadingLocal: false,
+          isLoadingExternal: false,
+          isCompleting: false,
+          groups: [],
+          results: [],
+          pendingSources: [],
+          unavailableSources: [],
+          sourcesStatus: {},
+          localMatchesCount: 0,
+          notice: null,
+          error: null,
+          canCreateManual: true,
+          normalizedIsbn13: null,
+          isbnInfo: {
+            isIsbnLike: false,
+            isValid: false,
+            rawCleaned: '',
+            isbn10: null,
+            isbn13: null,
+            errorMessage: null,
+          },
+        }}
+        onRetrySearch={() => undefined}
+        selectedFormats={[]}
+        hasActiveFilters={false}
+        onOpenFilterModal={() => undefined}
+        activeTab="all"
+        onTabChange={() => undefined}
+        allBooks={[]}
+        displayBooks={[]}
+        onOpenBook={() => undefined}
+        onPreviewGroup={() => undefined}
+        onQuickAddGroup={() => undefined}
+        onOpenManualCreate={() => undefined}
+      />
     );
-    expect(formatsHtml).toContain('Formati');
-    expect(formatsHtml).toContain('>2<');
+    expect(emptyLibHtml).toContain('Inserisci un libro manualmente');
+    expect(emptyLibHtml).not.toContain('>Formati<');
+    expect(emptyLibHtml).not.toContain('Inserisci un libro manualmente</button>');
 
     // In lettura ora nascosto quando vuoto, compatto quando popolato
     expect(

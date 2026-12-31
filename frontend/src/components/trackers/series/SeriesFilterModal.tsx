@@ -99,6 +99,7 @@ export const SeriesFilterModal: React.FC<SeriesFilterModalProps> = ({
       headerActions={headerActions}
       footer={null}
       overflowVisible={true}
+      hasUnsavedChanges={false}
     >
       <div className="space-y-4">
         {/* Toggle Ricerca Globale TMDB */}

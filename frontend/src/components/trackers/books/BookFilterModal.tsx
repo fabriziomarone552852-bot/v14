@@ -149,6 +149,7 @@ export const BookFilterModal: React.FC<BookFilterModalProps> = ({
       headerActions={headerActions}
       footer={null}
       overflowVisible={true}
+      hasUnsavedChanges={false}
     >
       <div className="space-y-4">
         <ArchiveFilterSearchInput

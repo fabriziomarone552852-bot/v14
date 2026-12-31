@@ -59,6 +59,7 @@ export const ArchiveFilterModal: React.FC<ArchiveFilterModalProps> = ({
       maxWidthClass={maxWidthClass}
       footer={modalFooter}
       overflowVisible={overflowVisible}
+      hasUnsavedChanges={false}
     >
       <div className="space-y-4">{children}</div>
     </BaseModal>
