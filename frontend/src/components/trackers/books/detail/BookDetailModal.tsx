@@ -3,17 +3,21 @@
 // - Sostituisce sia BookPreviewModal sia BookProvisionalDetailModal.
 // - Modalità anteprima se il libro non è in libreria; "+" aggiunge e passa subito a scheda normale.
 // - Copertina e titolo compaiono a 0ms; dettagli in sovraimpressione senza spostamenti.
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import BaseModal from '@/components/shared/dialog/BaseModal';
+import { PersonDetailModal } from '@/components/trackers/shared/detail/PersonDetailModal';
 import { TrackerDetailListsDrawer } from '@/components/trackers/shared/detail/TrackerDetailListsDrawer';
-import type { BookFormat, BookSummaryItem } from '@/types/books';
+import type { BookAuthorWorkItem, BookFormat, BookSummaryItem } from '@/types/books';
 import { BookDetailHeader } from './BookDetailHeader';
 import { BookDetailSidebar } from './BookDetailSidebar';
 import { BookOverviewTab } from './BookOverviewTab';
 import { BookReadingTab } from './BookReadingTab';
 import { BookSagaTab } from './BookSagaTab';
 import { BookDetailOverlays } from './BookDetailOverlays';
-import { deriveBookDetailViewModel } from './bookDetailViewModel';
+import {
+  buildAuthorWorkPreviewGroup,
+  deriveBookDetailViewModel,
+} from './bookDetailViewModel';
 import {
   useBookDetailModalLogic,
   type BookDetailTarget,
@@ -41,12 +45,18 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
   preferredFormats = [],
   onClose,
   onGenreClick,
-  onAuthorClick,
   onSearchInVita,
   onPreviouslyReadNotice,
   zIndexClass = 'z-[10020]',
 }) => {
   const posterRef = useRef<HTMLDivElement>(null);
+  const [activeAuthor, setActiveAuthor] = useState<{ name: string; workId: number | null } | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (!isOpen) setActiveAuthor(null);
+  }, [isOpen]);
 
   const logic = useBookDetailModalLogic({
     isOpen,
@@ -217,6 +227,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                   else void logic.previewQuery.refetch();
                 }}
                 editionMeta={vm.editionMeta}
+                sourcesUsed={detail?.sources_used}
                 previewEditions={
                   !logic.isTracked && logic.currentTarget.mode === 'preview'
                     ? logic.currentTarget.group.items
@@ -224,14 +235,9 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 }
                 selectedPreviewEditionIdx={logic.selectedPreviewIdx}
                 onSelectPreviewEdition={logic.setSelectedPreviewIdx}
-                onAuthorClick={
-                  onAuthorClick
-                    ? (author) => {
-                        onClose();
-                        onAuthorClick(author);
-                      }
-                    : undefined
-                }
+                onAuthorClick={(author) => {
+                  setActiveAuthor({ name: author, workId: logic.canonicalWorkId ?? null });
+                }}
                 isPreviewMode={!logic.canonicalWorkId}
                 recommendations={logic.recsQuery.data?.recommendations ?? []}
                 isLoadingRecommendations={logic.recsQuery.isLoading}
@@ -324,6 +330,23 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
         coverUrl={vm.coverUrl}
         summaryForModals={vm.summaryForModals}
         onCloseRoot={onClose}
+      />
+
+      <PersonDetailModal
+        isOpen={Boolean(activeAuthor)}
+        bookAuthor={activeAuthor}
+        zIndexClass="z-[10060]"
+        onClose={() => setActiveAuthor(null)}
+        onSelectBookWork={(item: BookAuthorWorkItem) => {
+          setActiveAuthor(null);
+          if (item.work_id != null) {
+            if (item.work_id !== logic.canonicalWorkId) {
+              logic.pushTarget({ mode: 'work', workId: item.work_id });
+            }
+            return;
+          }
+          logic.pushTarget({ mode: 'preview', group: buildAuthorWorkPreviewGroup(item) });
+        }}
       />
     </BaseModal>
   );

@@ -47,7 +47,13 @@ def build_real_block6_contract_snapshot() -> Dict[str, Any]:
     )
     Base.metadata.create_all(bind=engine)
     SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+    import backend.domains.system_boot.guards as boot_guards
+
     db = SessionLocal()
+    sl_patch = patch.object(core_database, "SessionLocal", SessionLocal)
+    boot_patch = patch.object(boot_guards, "_cached_ready", True)
+    sl_patch.start()
+    boot_patch.start()
 
     try:
         u1 = User(
@@ -279,6 +285,8 @@ def build_real_block6_contract_snapshot() -> Dict[str, Any]:
             "friends_detail": r_friends_det.json(),
         }
     finally:
+        boot_patch.stop()
+        sl_patch.stop()
         app.dependency_overrides.clear()
         db.close()
         engine.dispose()

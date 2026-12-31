@@ -23,7 +23,11 @@ from backend.domains.trackers.book_recs_provider_base import (
     normalize_authors_set,
 )
 from backend.domains.trackers.book_schemas import BookSearchResult
-from backend.domains.trackers.book_text_utils import extract_primary_author_norm, normalize_book_text
+from backend.domains.trackers.book_text_utils import (
+    core_title_without_articles,
+    extract_primary_author_norm,
+    normalize_book_text,
+)
 
 
 @dataclass
@@ -73,6 +77,72 @@ def external_result_to_rec_item(
     )
 
 
+def is_same_book_as_open_work(
+    snap: CatalogEligibilitySnapshot,
+    *,
+    title: Optional[str],
+    authors: List[str],
+    isbn_13: Optional[str] = None,
+    openlibrary_work_id: Optional[str] = None,
+    apple_track_id: Optional[str] = None,
+    google_books_id: Optional[str] = None,
+    openlibrary_edition_key: Optional[str] = None,
+) -> bool:
+    """
+    Esclude traduzioni e altre edizioni del libro aperto (es. `'The Hobbit'` su `'Lo Hobbit'`):
+    confronta prima gli identificativi Opera/Edizione, poi titolo canonico, titolo originale,
+    titoli delle edizioni e nucleo senza articoli multilingua a parità di autore.
+    """
+    open_work = snap.canonical_open_work
+    open_editions = snap.editions_by_canonical_work.get(open_work.id, [])
+
+    if openlibrary_work_id and open_work.openlibrary_work_id:
+        if openlibrary_work_id.strip() == open_work.openlibrary_work_id.strip():
+            return True
+    for ed in open_editions:
+        if isbn_13 and ed.isbn_13 and isbn_13 == ed.isbn_13:
+            return True
+        if apple_track_id and ed.apple_track_id and apple_track_id == ed.apple_track_id:
+            return True
+        if google_books_id and ed.google_books_id and google_books_id == ed.google_books_id:
+            return True
+        if openlibrary_edition_key and ed.openlibrary_edition_key and openlibrary_edition_key == ed.openlibrary_edition_key:
+            return True
+
+    cand_norm = normalize_book_text(title, 300)
+    cand_core = core_title_without_articles(title, 200)
+    if not cand_norm:
+        return False
+
+    open_norm_titles: Set[str] = set()
+    open_core_titles: Set[str] = set()
+    for raw_t in [open_work.canonical_title, open_work.original_title, *(e.title for e in open_editions)]:
+        if raw_t and raw_t.strip():
+            nt = normalize_book_text(raw_t, 300)
+            ct = core_title_without_articles(raw_t, 200)
+            if nt:
+                open_norm_titles.add(nt)
+            if ct:
+                open_core_titles.add(ct)
+
+    if cand_norm in open_norm_titles:
+        return True
+    for ot in open_norm_titles:
+        if len(ot) >= 5 and cand_norm.startswith(ot + " "):
+            return True
+
+    open_authors = normalize_authors_set(open_work.authors or [])
+    cand_authors = normalize_authors_set(authors or [])
+    same_author = bool(open_authors and cand_authors and (open_authors & cand_authors))
+    if same_author and cand_core:
+        if cand_core in open_core_titles:
+            return True
+        for oc in open_core_titles:
+            if len(oc) >= 4 and (cand_core.startswith(oc + " ") or oc.startswith(cand_core + " ")):
+                return True
+    return False
+
+
 async def fetch_external_recommendation_candidates(
     snap: CatalogEligibilitySnapshot,
     open_genres: ParsedBookGenres,
@@ -118,23 +188,42 @@ async def fetch_external_recommendation_candidates(
         return ordered
 
     if need_author and primary_author and open_authors:
+        author_candidates_raw: List[Tuple[int, BookWorkRecommendationItem]] = []
         for ext in await _run_ext_query(primary_author):
             norm_t = normalize_book_text(ext.title, 300)
-            if not norm_t or norm_t == open_norm_title:
+            if not norm_t:
                 continue
-            if len(open_norm_title) >= 5 and norm_t.startswith(open_norm_title + " "):
+            if is_same_book_as_open_work(
+                snap,
+                title=ext.title,
+                authors=ext.authors,
+                isbn_13=ext.isbn_13,
+                openlibrary_work_id=ext.openlibrary_work_id,
+                apple_track_id=ext.apple_track_id,
+                google_books_id=ext.google_books_id,
+                openlibrary_edition_key=ext.openlibrary_edition_key,
+            ):
                 continue
             if not (open_authors & normalize_authors_set(ext.authors)):
                 continue
             if find_local_work_by_meta(snap, isbn_13=ext.isbn_13, title=ext.title, authors=ext.authors) is not None:
                 continue
-            sig = f"isbn:{ext.isbn_13}" if ext.isbn_13 else f"ta:{norm_t}|{extract_primary_author_norm(ext.authors, 120) or ''}"
+            core_t = core_title_without_articles(ext.title, 200) or norm_t
+            sig = f"olw:{ext.openlibrary_work_id}" if ext.openlibrary_work_id else f"core:{core_t}|{extract_primary_author_norm(ext.authors, 120) or ''}"
             if sig in seen_ext_sigs:
                 continue
             seen_ext_sigs.add(sig)
-            ext_author_items.append(
-                external_result_to_rec_item(ext, reason_code="same_author", reason_label=REASON_SAME_AUTHOR)
+            # Se non c'è certezza su eventuali traduzioni straniere dello stesso autore,
+            # preferiamo prima le opere con titolo/edizione italiana.
+            is_it = 0 if (ext.language or "").lower().startswith("it") else 1
+            author_candidates_raw.append(
+                (
+                    is_it,
+                    external_result_to_rec_item(ext, reason_code="same_author", reason_label=REASON_SAME_AUTHOR),
+                )
             )
+        author_candidates_raw.sort(key=lambda pair: pair[0])
+        ext_author_items.extend(item for _, item in author_candidates_raw)
 
     if need_genre and open_genres.has_any():
         top_keys = sorted(
@@ -144,13 +233,25 @@ async def fetch_external_recommendation_candidates(
         genre_query = " ".join(open_genres.labels_by_key.get(k, k) for k in top_keys)
         for ext in await _run_ext_query(genre_query):
             norm_t = normalize_book_text(ext.title, 300)
-            if not norm_t or norm_t == open_norm_title:
+            if not norm_t:
+                continue
+            if is_same_book_as_open_work(
+                snap,
+                title=ext.title,
+                authors=ext.authors,
+                isbn_13=ext.isbn_13,
+                openlibrary_work_id=ext.openlibrary_work_id,
+                apple_track_id=ext.apple_track_id,
+                google_books_id=ext.google_books_id,
+                openlibrary_edition_key=ext.openlibrary_edition_key,
+            ):
                 continue
             if open_authors and (open_authors & normalize_authors_set(ext.authors)):
                 continue
             if find_local_work_by_meta(snap, isbn_13=ext.isbn_13, title=ext.title, authors=ext.authors) is not None:
                 continue
-            sig = f"isbn:{ext.isbn_13}" if ext.isbn_13 else f"ta:{norm_t}|{extract_primary_author_norm(ext.authors, 120) or ''}"
+            core_t = core_title_without_articles(ext.title, 200) or norm_t
+            sig = f"olw:{ext.openlibrary_work_id}" if ext.openlibrary_work_id else f"core:{core_t}|{extract_primary_author_norm(ext.authors, 120) or ''}"
             if sig in seen_ext_sigs:
                 continue
             seen_ext_sigs.add(sig)

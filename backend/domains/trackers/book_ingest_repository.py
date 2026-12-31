@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.domains.trackers.book_cover_utils import sanitize_persisted_cover_url
+from backend.domains.trackers.book_genre_taxonomy import normalize_genres_string
 from backend.domains.trackers.book_models import (
     UserBookLog,
     UserBookReadingSession,
@@ -151,8 +152,10 @@ def create_work_from_external(
         primary_author_norm=primary_author_norm,
         overview=persisted_overview,
         overview_source=persisted_overview_source,
-        genres=utf8_safe_truncate(ext.genres.strip(), 255) if ext.genres and ext.genres.strip() else None,
-        first_published_year=ext.published_year,
+        genres=utf8_safe_truncate(normalize_genres_string(ext.genres), 255) if ext.genres and ext.genres.strip() else None,
+        # Anno prima pubblicazione dell'Opera: solo da fonti che espongono l'anno dell'Opera (OL/manuale),
+        # mai l'anno di ristampa di un'edizione Apple/Google (l'edizione conserva il proprio `published_year`).
+        first_published_year=ext.published_year if src in ("open_library", "manual") else None,
         italy_release_date=ext.italy_release_date,
         default_cover_url=utf8_safe_truncate(persisted_cover, 500),
         cover_source=utf8_safe_truncate(persisted_cover_src, 32),

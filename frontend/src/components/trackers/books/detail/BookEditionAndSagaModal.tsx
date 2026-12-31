@@ -247,7 +247,12 @@ export const BookEditionAndSagaModal: React.FC<BookEditionAndSagaModalProps> = (
             )
           }
           disabled={form.isSaving}
-          autoSagaSuggestionSlot={autoSagaSuggestionSlot}
+          autoSagaSuggestionSlot={
+            autoSagaSuggestionSlot ??
+            (form.autoSagaNotice && form.pendingSagas.length > 0 ? (
+              <p className="text-[11px] font-medium text-blue-600">{form.autoSagaNotice}</p>
+            ) : null)
+          }
         />
 
         {form.saveError && (

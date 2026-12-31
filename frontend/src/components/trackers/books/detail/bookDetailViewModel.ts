@@ -2,9 +2,11 @@
 // Funzioni pure per derivare subito (a 0ms) titolo, autori, copertina, generi, edizione attiva
 // e BookSummaryItem sintetico per i modali operativi della scheda Libro.
 import type {
+  BookAuthorWorkItem,
   BookEditionDetailItem,
   BookPreviewResponse,
   BookSearchResult,
+  BookSearchVisualGroup,
   BookSummaryItem,
   BookWorkDetailResponse,
 } from '@/types/books';
@@ -172,5 +174,56 @@ export function deriveBookDetailViewModel(params: {
     status,
     ownedFormats,
     summaryForModals,
+  };
+}
+
+export function buildAuthorWorkPreviewGroup(item: BookAuthorWorkItem): BookSearchVisualGroup {
+  const synthetic: BookSearchResult = {
+    external_id: item.apple_track_id || item.openlibrary_work_id || item.item_key,
+    apple_track_id: item.apple_track_id,
+    google_books_id: null,
+    open_library_key: item.openlibrary_work_id ? `/works/${item.openlibrary_work_id}` : null,
+    openlibrary_work_id: item.openlibrary_work_id,
+    openlibrary_edition_key: null,
+    openlibrary_cover_id: item.openlibrary_cover_id,
+    isbn_10: null,
+    isbn_13: item.isbn_13,
+    source: item.source || 'open_library',
+    source_url: item.source_url,
+    format: item.format || 'paper',
+    title: item.title,
+    subtitle: item.subtitle,
+    authors: item.authors,
+    overview: item.overview,
+    overview_source: item.overview ? item.source : null,
+    publisher: null,
+    published_date: item.published_year ? String(item.published_year) : null,
+    italy_release_date: null,
+    published_year: item.published_year,
+    page_count: null,
+    language: item.language,
+    genres: item.genres,
+    cover_url: item.cover_url,
+    cover_source: item.cover_url ? item.source : null,
+    runtime_cover_url: item.cover_url,
+    average_rating: null,
+    source_ratings_count: null,
+    existing_book_id: null,
+    existing_work_id: null,
+    existing_edition_id: null,
+    already_in_vita: false,
+    in_vita_badge: null,
+    match_kind: null,
+    candidate_existing_work_id: null,
+    candidate_existing_work_title: null,
+    visual_group_key: item.item_key,
+  };
+  return {
+    group_key: item.item_key,
+    display_title: item.title,
+    display_authors: item.authors,
+    existing_vita_work_id: null,
+    in_vita_badge: null,
+    items: [synthetic],
   };
 }

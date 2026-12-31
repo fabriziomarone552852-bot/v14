@@ -164,6 +164,12 @@ export interface BookOwnershipItem {
   created_at: string;
 }
 
+export interface BookSourceUsedItem {
+  source: string;
+  label: string;
+  url: string | null;
+}
+
 export interface BookWorkDetailResponse {
   work_id: number;
   requested_work_id: number;
@@ -180,6 +186,8 @@ export interface BookWorkDetailResponse {
   italy_release_date: string | null;
   cover_url: string | null;
   cover_source: string | null;
+  sources_used?: BookSourceUsedItem[];
+  enrichment_pending?: boolean;
   editions: BookEditionDetailItem[];
   sagas: BookSummarySagaBrief[];
   in_user_library: boolean;
@@ -199,6 +207,46 @@ export interface BookGoogleOverviewResponse {
   source_url: string | null;
   available: boolean;
   message: string | null;
+}
+
+export interface BookAuthorWorkItem {
+  item_key: string;
+  section: 'library' | 'vita' | 'external' | string;
+  work_id: number | null;
+  title: string;
+  subtitle: string | null;
+  authors: string[];
+  published_year: number | null;
+  cover_url: string | null;
+  language: string | null;
+  format: string | null;
+  isbn_13: string | null;
+  apple_track_id: string | null;
+  openlibrary_work_id: string | null;
+  openlibrary_cover_id: number | null;
+  source: string;
+  source_url: string | null;
+  overview: string | null;
+  genres: string | null;
+  in_user_library: boolean;
+  user_status: string | null;
+  is_study_guide: boolean;
+}
+
+export interface BookAuthorDetailResponse {
+  query_name: string;
+  display_name: string;
+  identity_certain: boolean;
+  photo_url: string | null;
+  birth_date: string | null;
+  death_date: string | null;
+  place_of_birth: string | null;
+  biography: string | null;
+  library_works_count: number;
+  in_library_works: BookAuthorWorkItem[];
+  in_vita_works: BookAuthorWorkItem[];
+  other_works: BookAuthorWorkItem[];
+  sources_used: BookSourceUsedItem[];
 }
 
 // ============================================================================

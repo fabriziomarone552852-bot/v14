@@ -60,14 +60,20 @@ T = TypeVar("T")
 
 
 @pytest.fixture
-def db_session():
+def db_session(monkeypatch: pytest.MonkeyPatch):
+    import backend.core.database as core_database
+
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    import backend.domains.system_boot.guards as boot_guards
+
     Base.metadata.create_all(bind=engine)
     SessionTesting = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    monkeypatch.setattr(core_database, "SessionLocal", SessionTesting)
+    monkeypatch.setattr(boot_guards, "_cached_ready", True)
     db = SessionTesting()
     try:
         yield db

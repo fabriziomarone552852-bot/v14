@@ -5,6 +5,7 @@ import { api } from './apiService';
 import { booksProgressApi } from './booksProgressApi';
 import { booksSocialApi } from './booksSocialApi';
 import type {
+  BookAuthorDetailResponse,
   BookEditionDetailItem,
   BookGoogleOverviewResponse,
   BookPaginatedSearch,
@@ -25,6 +26,7 @@ import type {
   BookYearlyGoalResponse,
   BookYearlyGoalUpdateRequest,
 } from '@/types/bookStats';
+import type { BookSagaSuggestionResponse } from '@/types/bookSocial';
 
 export interface BookPreviewQueryParams {
   title: string;
@@ -277,6 +279,31 @@ export const booksApi = {
     );
     if (!res) throw new Error('Impossibile caricare le statistiche complete libri.');
     return res;
+  },
+
+  getAuthorDetail: async (
+    name: string,
+    options?: { workId?: number | null; signal?: AbortSignal }
+  ): Promise<BookAuthorDetailResponse> => {
+    const params = new URLSearchParams({ name });
+    if (options?.workId != null) params.set('work_id', String(options.workId));
+    const res = await api.get<BookAuthorDetailResponse>(
+      `/trackers/books/authors/detail?${params.toString()}`,
+      { signal: options?.signal }
+    );
+    if (!res) throw new Error('Impossibile caricare la scheda autore.');
+    return res;
+  },
+
+  getSagaSuggestion: async (
+    workId: number,
+    signal?: AbortSignal
+  ): Promise<BookSagaSuggestionResponse> => {
+    const res = await api.get<BookSagaSuggestionResponse>(
+      `/trackers/books/${workId}/saga-suggestion`,
+      { signal }
+    );
+    return res ?? { work_id: workId, available: false, suggestion: null };
   },
 
   getReadingCalendar: async (

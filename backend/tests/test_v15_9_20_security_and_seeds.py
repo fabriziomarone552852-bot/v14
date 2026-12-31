@@ -173,7 +173,12 @@ def isolated_env(monkeypatch: pytest.MonkeyPatch):
         finally:
             s.close()
 
+    import backend.core.database as core_database
+    import backend.domains.system_boot.guards as boot_guards
+
     # Usa la vera verifica JWT + scope + lookup utente su SQLite isolato
+    monkeypatch.setattr(core_database, "SessionLocal", SessionLocal)
+    monkeypatch.setattr(boot_guards, "_cached_ready", True)
     monkeypatch.setattr(deps, "_load_detached_user_from_payload", _load_detached_from_test_sqlite)
     app.dependency_overrides[deps.get_db] = override_get_db
 

@@ -314,7 +314,7 @@ async def add_book_work(
 
     lock_key = _compute_ingest_lock_key(payload, valid_13)
     async with _work_ingest_locks.acquire(lock_key):
-        return await run_with_db_in_thread(
+        res = await run_with_db_in_thread(
             _ingest_book_work_sync,
             current_user.id,
             payload,
@@ -323,6 +323,12 @@ async def add_book_work(
             valid_13,
             db=db,
         )
+    # Completamento dati mancanti in sottofondo (0 ms aggiunti alla risposta; saltato su inserimenti manuali)
+    if db is None and not (payload.external_data is not None and (payload.external_data.source or "").lower() == "manual"):
+        from backend.domains.trackers.book_enrichment_service import schedule_book_work_enrichment
+
+        schedule_book_work_enrichment(res.work_id)
+    return res
 
 
 async def create_manual_book_work(

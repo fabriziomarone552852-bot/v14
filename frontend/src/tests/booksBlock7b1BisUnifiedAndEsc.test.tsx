@@ -368,7 +368,6 @@ describe('Blocco 7B-1-BIS — Parte 1 (10 rifiniture UI Desktop)', () => {
       <BookRemoveConfirmModal
         isOpen={true}
         onClose={() => undefined}
-        bookTitle="Il nome della rosa"
         hasHistory={false}
         onConfirmRemove={async () => undefined}
       />
@@ -382,8 +381,9 @@ describe('Blocco 7B-1-BIS — Parte 1 (10 rifiniture UI Desktop)', () => {
     );
     expect(removeSrc).toContain('ConfirmDialog');
     expect(removeSrc).toContain(
-      'Sei sicuro di voler rimuovere «${bookTitle}» dalla tua libreria? Il tuo storico resterà salvato e lo ritroverai se lo aggiungi di nuovo.'
+      'Sei sicuro di voler rimuovere questo libro dalla tua libreria?'
     );
+    expect(removeSrc).not.toContain('Il tuo storico resterà salvato');
     expect(removeSrc).toContain('Elimina anche tutto lo storico');
     expect(removeSrc).toContain(
       'Perderai per sempre letture, sessioni, recensioni e citazioni di questo libro.'

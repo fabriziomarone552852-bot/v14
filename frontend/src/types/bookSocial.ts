@@ -102,6 +102,21 @@ export interface BookSagaMutationResponse {
   stats_delta: BookDashboardStatsResponse | null;
 }
 
+export interface BookSagaSuggestionItem {
+  saga_name: string;
+  position: string | null;
+  matched_existing_saga_id: number | null;
+  source: string;
+  source_url: string | null;
+  notice: string;
+}
+
+export interface BookSagaSuggestionResponse {
+  work_id: number;
+  available: boolean;
+  suggestion: BookSagaSuggestionItem | null;
+}
+
 export interface BookQuoteCreateRequest {
   quote_text: string;
   page_number?: number | null;

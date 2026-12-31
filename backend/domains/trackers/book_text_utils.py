@@ -85,6 +85,62 @@ def extract_primary_author_norm(authors: Optional[Iterable[str]], max_bytes: int
     return None
 
 
+_LEADING_ARTICLE_WORDS = frozenset(
+    {
+        "il", "lo", "la", "i", "gli", "le", "un", "uno", "una", "l",
+        "the", "a", "an",
+        "le", "la", "les", "un", "une", "des",
+        "el", "la", "los", "las", "una",
+        "der", "die", "das", "ein", "eine",
+    }
+)
+_SUBTITLE_SPLIT_RE = re.compile(r"(?:\s*[:—–]\s*|\s+-\s+|,\s+or\s+|,\s+ovvero\s+|\s*\([^)]*\)\s*$)", re.IGNORECASE)
+
+
+def normalize_author_canonical_key(name: Optional[str], max_bytes: int = 160) -> str:
+    """
+    Normalizza il nome di un autore unificando varianti di iniziali, punti, accenti e spazi:
+    es. `'J.K. Rowling'` == `'J. K. Rowling'` -> `'jk rowling'`,
+    `'J.R.R. Tolkien'` == `'J. R. R. Tolkien'` -> `'jrr tolkien'`.
+    Preserva alfabeti non latini.
+    """
+    norm = normalize_book_text(name, max_bytes=max_bytes)
+    if not norm:
+        return ""
+    tokens = norm.split()
+    merged: list[str] = []
+    idx = 0
+    while idx < len(tokens):
+        if len(tokens[idx]) == 1 and tokens[idx].isalpha():
+            run: list[str] = []
+            while idx < len(tokens) and len(tokens[idx]) == 1 and tokens[idx].isalpha():
+                run.append(tokens[idx])
+                idx += 1
+            merged.append("".join(run))
+        else:
+            merged.append(tokens[idx])
+            idx += 1
+    return utf8_safe_truncate(" ".join(merged), max_bytes) or ""
+
+
+def core_title_without_articles(title: Optional[str], max_bytes: int = 200) -> str:
+    """
+    Estrae il nucleo del titolo rimuovendo sottotitoli, parentesi di serie e articoli iniziali
+    multilingua (IT/EN/FR/ES/DE): es. `'Lo Hobbit'` e `'The Hobbit, or There and Back Again'`
+    producono entrambi `'hobbit'`. Usato per escludere traduzioni/edizioni dello stesso libro.
+    """
+    if not title or not title.strip():
+        return ""
+    head = _SUBTITLE_SPLIT_RE.split(title.strip(), maxsplit=1)[0].strip() or title.strip()
+    norm = normalize_book_text(head, max_bytes=max_bytes)
+    if not norm:
+        return ""
+    tokens = norm.split()
+    while len(tokens) > 1 and tokens[0] in _LEADING_ARTICLE_WORDS:
+        tokens = tokens[1:]
+    return " ".join(tokens)
+
+
 def visual_group_key(title: Optional[str], authors: Optional[Iterable[str]]) -> str:
     """Chiave di raggruppamento solo visivo `(titolo_normalizzato, autore_principale_normalizzato)`."""
     t_norm = normalize_book_text(title, max_bytes=200)

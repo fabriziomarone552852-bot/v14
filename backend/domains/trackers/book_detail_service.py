@@ -12,6 +12,9 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from backend.domains.trackers.book_cover_utils import resolve_book_cover
+from backend.domains.trackers.book_enrichment_rules import SOURCE_LABELS
+from backend.domains.trackers.book_enrichment_service import get_cached_enrichment_sources_ram
+from backend.domains.trackers.book_genre_taxonomy import normalize_genres_string
 from backend.domains.trackers.book_models import (
     BookQuote,
     UserBookLog,
@@ -23,6 +26,7 @@ from backend.domains.trackers.book_read_schemas import (
     BookLogDetailItem,
     BookOwnershipItem,
     BookQuoteDetailItem,
+    BookSourceUsedItem,
     BookSummarySagaBrief,
     BookTrackingDetailState,
     BookWorkDetailResponse,
@@ -250,6 +254,33 @@ def get_book_work_detail_sync(
         for lg in logs
     ]
 
+    sources_map: Dict[str, BookSourceUsedItem] = {}
+    for cached_src in get_cached_enrichment_sources_ram(cid) or []:
+        s_code = str(cached_src.get("source") or "").strip().lower()
+        if s_code and s_code != "manual":
+            sources_map[s_code] = BookSourceUsedItem(
+                source=s_code,
+                label=str(cached_src.get("label") or SOURCE_LABELS.get(s_code, s_code)),
+                url=cached_src.get("url"),
+            )
+    for ed in editions:
+        s_code = (ed.source or "").strip().lower()
+        if s_code and s_code != "manual":
+            if s_code not in sources_map or (not sources_map[s_code].url and ed.source_url):
+                sources_map[s_code] = BookSourceUsedItem(
+                    source=s_code,
+                    label=SOURCE_LABELS.get(s_code, s_code),
+                    url=ed.source_url,
+                )
+    for extra_src in (work.overview_source, work.cover_source):
+        s_code = (extra_src or "").strip().lower()
+        if s_code and s_code != "manual" and s_code not in sources_map:
+            sources_map[s_code] = BookSourceUsedItem(
+                source=s_code,
+                label=SOURCE_LABELS.get(s_code, s_code),
+                url=None,
+            )
+
     return BookWorkDetailResponse(
         work_id=cid,
         requested_work_id=work_id,
@@ -261,11 +292,12 @@ def get_book_work_detail_sync(
         overview=work.overview if work.overview_source != "google_books" else None,
         overview_source=work.overview_source if work.overview_source != "google_books" else None,
         google_overview_available=(not work.overview) and has_google_id,
-        genres=work.genres,
+        genres=normalize_genres_string(work.genres),
         first_published_year=work.first_published_year,
         italy_release_date=work.italy_release_date,
         cover_url=work_cover,
         cover_source=work_cover_src,
+        sources_used=list(sources_map.values()),
         editions=ed_items,
         sagas=sagas,
         in_user_library=tracking is not None,

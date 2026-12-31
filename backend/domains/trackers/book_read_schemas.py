@@ -239,6 +239,14 @@ class BookOwnershipItem(ORMBaseModel):
     created_at: datetime
 
 
+class BookSourceUsedItem(BaseModel):
+    """Singola fonte dati usata per costruire o arricchire la scheda (esposta nell'icona ⓘ)."""
+
+    source: str
+    label: str
+    url: Optional[str] = None
+
+
 class BookWorkDetailResponse(BaseModel):
     """Scheda completa on-demand di un'Opera (`GET /trackers/books/{work_id}`)."""
 
@@ -258,6 +266,8 @@ class BookWorkDetailResponse(BaseModel):
     italy_release_date: Optional[date] = None
     cover_url: Optional[str] = None
     cover_source: Optional[str] = None
+    sources_used: List[BookSourceUsedItem] = Field(default_factory=list)
+    enrichment_pending: bool = False
 
     editions: List[BookEditionDetailItem] = Field(default_factory=list)
     sagas: List[BookSummarySagaBrief] = Field(default_factory=list)

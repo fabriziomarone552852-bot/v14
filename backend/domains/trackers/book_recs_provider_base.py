@@ -27,7 +27,11 @@ from sqlalchemy.orm import Session
 from backend.domains.trackers.book_cover_utils import resolve_book_cover
 from backend.domains.trackers.book_models import UserBookLog, UserBookTracking
 from backend.domains.trackers.book_saga_models import BookSaga, BookWorkSaga
-from backend.domains.trackers.book_text_utils import extract_primary_author_norm, normalize_book_text
+from backend.domains.trackers.book_text_utils import (
+    extract_primary_author_norm,
+    normalize_author_canonical_key,
+    normalize_book_text,
+)
 from backend.domains.trackers.book_work_models import BookEdition, BookWork
 
 IN_LIBRARY_BADGE = "Nella tua libreria"
@@ -157,7 +161,7 @@ class CatalogEligibilitySnapshot:
 def normalize_authors_set(authors: Sequence[object]) -> Set[str]:
     out: Set[str] = set()
     for a in authors or []:
-        norm = normalize_book_text(str(a), 180)
+        norm = normalize_author_canonical_key(str(a), 180)
         if norm and norm not in ("autor", "author", "unknown", "anonimo", "anonymous", "aa vv"):
             out.add(norm)
     return out

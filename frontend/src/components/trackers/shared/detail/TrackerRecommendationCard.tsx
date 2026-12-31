@@ -70,12 +70,18 @@ export const TrackerRecommendationCard: React.FC<TrackerRecommendationCardProps>
           </div>
         )}
 
-        {/* Leggera sfumatura scura in basso per leggibilità del titolo */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-90 group-hover:opacity-100 transition-opacity pointer-events-none" />
+        {/* Sfumatura scura ad alto contrasto in basso per leggibilità del titolo anche su copertine chiare o con scritte */}
+        <div
+          className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/65 to-transparent pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(to top, rgba(0, 0, 0, 0.94) 0%, rgba(0, 0, 0, 0.78) 38%, rgba(0, 0, 0, 0.34) 62%, rgba(0, 0, 0, 0) 88%)',
+          }}
+        />
 
         {/* Titolo sovrapposto in basso, massimo due righe */}
-        <div className="absolute bottom-0 left-0 right-0 p-2 flex items-end pointer-events-none">
-          <p className="font-bold text-white text-xs leading-tight line-clamp-2 drop-shadow-sm">
+        <div className="absolute bottom-0 left-0 right-0 px-2 pb-2 pt-4 flex items-end pointer-events-none">
+          <p className="font-bold text-white text-xs leading-tight line-clamp-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
             {title}
           </p>
         </div>

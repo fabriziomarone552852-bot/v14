@@ -17,9 +17,29 @@ from weakref import WeakKeyDictionary, WeakSet
 import httpx
 
 from backend.core.external_cache import clear_external_ram_cache
+from backend.core.settings import get_settings
 from backend.domains.trackers.book_google_provider import GOOGLE_CACHE_NAMESPACE
 
-VITA_BOOK_USER_AGENT = "VitaApp/1.0 (personal-book-tracker; self-hosted)"
+VITA_BOOK_USER_AGENT = "VitaApp/15.10 (personal-book-tracker; self-hosted)"
+
+
+def get_wikimedia_contact() -> str:
+    """Restituisce il contatto Wikimedia configurato in `WIKIMEDIA_CONTACT` (mai loggare il valore)."""
+    settings = get_settings()
+    if settings.wikimedia_contact is None:
+        return ""
+    return settings.wikimedia_contact.get_secret_value().strip()
+
+
+def get_wikimedia_user_agent() -> Optional[str]:
+    """
+    Restituisce lo User-Agent conforme alla Wikimedia User-Agent policy se `WIKIMEDIA_CONTACT`
+    è configurato, altrimenti `None` (così evitiamo chiamate destinate a `403`).
+    """
+    contact = get_wikimedia_contact()
+    if not contact:
+        return None
+    return f"VitaApp/15.10 ({contact})"
 PROVIDER_HTTP_TIMEOUT = httpx.Timeout(connect=3.5, read=6.0, write=4.0, pool=4.0)
 PROVIDER_SOFT_BUDGET_SECONDS = 2.5
 PROVIDER_OVERALL_TIMEOUT_SECONDS = 7.5
@@ -78,6 +98,7 @@ provider_cooldown_until: Dict[str, float] = {
 }
 
 _managed_loops: WeakSet[asyncio.AbstractEventLoop] = WeakSet()
+_primary_managed_loop: Optional[asyncio.AbstractEventLoop] = None
 _shared_clients: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = WeakKeyDictionary()
 _bg_cache_tasks: WeakKeyDictionary[asyncio.AbstractEventLoop, Set[asyncio.Task[Any]]] = WeakKeyDictionary()
 
@@ -105,17 +126,27 @@ def startup_book_providers() -> Optional[httpx.AsyncClient]:
     Registra l'event loop corrente come gestito dal `lifespan` e prepara il client HTTP condiviso.
     Idempotente: chiamarlo due volte sullo stesso loop riusa lo stesso client senza aprirne un secondo.
     """
+    global _primary_managed_loop
     _sweep_closed_loops()
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
         return None
     _managed_loops.add(loop)
+    _primary_managed_loop = loop
     client = _shared_clients.get(loop)
     if client is None or client.is_closed:
         client = _create_book_http_client()
         _shared_clients[loop] = client
     return client
+
+
+def get_managed_event_loop() -> Optional[asyncio.AbstractEventLoop]:
+    """Restituisce l'event loop gestito dal `lifespan` se attivo e aperto, altrimenti `None`."""
+    loop = _primary_managed_loop
+    if loop is None or loop.is_closed() or loop not in _managed_loops:
+        return None
+    return loop
 
 
 def is_book_provider_loop_managed() -> bool:
@@ -180,6 +211,7 @@ async def shutdown_book_providers() -> None:
     2) Ferma e attende TUTTE le attività cache in sottofondo PRIMA di chiudere il client;
     3) Chiude il client HTTP condiviso (`aclose()`) e pulisce eventuali loop chiusi.
     """
+    global _primary_managed_loop
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
@@ -187,6 +219,8 @@ async def shutdown_book_providers() -> None:
         return
 
     _managed_loops.discard(loop)
+    if _primary_managed_loop is loop:
+        _primary_managed_loop = None
 
     # 1) Ferma e attende prima tutte le attività in sottofondo
     while True:
@@ -211,6 +245,22 @@ def adopt_background_cache_task(provider: str, task: asyncio.Task[Any]) -> None:
     if provider not in BG_CACHEABLE_PROVIDERS:
         task.cancel()
         return
+    bg = get_bg_tasks_set()
+    if len(bg) >= MAX_BG_CACHE_TASKS:
+        task.cancel()
+        return
+    bg.add(task)
+
+    def _on_done(t: asyncio.Task[Any]) -> None:
+        bg.discard(t)
+        if not t.cancelled():
+            _ = t.exception()
+
+    task.add_done_callback(_on_done)
+
+
+def adopt_background_enrichment_task(task: asyncio.Task[Any]) -> None:
+    """Registra un task di arricchimento Libri nel pool limitato chiuso allo spegnimento del server."""
     bg = get_bg_tasks_set()
     if len(bg) >= MAX_BG_CACHE_TASKS:
         task.cancel()

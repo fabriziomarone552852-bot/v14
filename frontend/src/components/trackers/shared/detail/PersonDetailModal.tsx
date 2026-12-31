@@ -9,6 +9,11 @@ import type {
 import { usePersonDetailData } from '@/hooks/trackers/usePersonDetailData';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { useBackHandler } from '@/utils/backButtonManager';
+import type { BookAuthorWorkItem } from '@/types/books';
+import {
+  BookAuthorModalContent,
+  type BookAuthorModalTarget,
+} from './BookAuthorModalContent';
 import { PersonCreditCardGrid } from './PersonCreditCardGrid';
 import { PersonBioCurtainOverlay } from './PersonBioCurtainOverlay';
 import { PersonDetailHeader } from './PersonDetailHeader';
@@ -16,10 +21,12 @@ import { QueryLoadIssueBanner } from '@/components/shared/feedback/QueryLoadIssu
 
 export interface PersonDetailModalProps {
   isOpen: boolean;
-  person: MediaCreditPerson | null;
+  person?: MediaCreditPerson | null;
+  bookAuthor?: BookAuthorModalTarget | null;
   onClose: () => void;
-  onSelectMovie: (movieTmdbId: number) => void;
-  onSelectSeries: (seriesTmdbId: number) => void;
+  onSelectMovie?: (movieTmdbId: number) => void;
+  onSelectSeries?: (seriesTmdbId: number) => void;
+  onSelectBookWork?: (item: BookAuthorWorkItem) => void;
   zIndexClass?: string;
   initialUiState?: Partial<PersonModalUiSnapshot>;
   onUiStateChange?: (patch: Partial<PersonModalUiSnapshot>) => void;
@@ -251,14 +258,16 @@ const PersonDetailModalContent: React.FC<PersonDetailModalContentProps> = ({
 export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
   isOpen,
   person,
+  bookAuthor,
   onClose,
   onSelectMovie,
   onSelectSeries,
+  onSelectBookWork,
   zIndexClass = 'z-[10038]',
   initialUiState,
   onUiStateChange,
 }) => {
-  const isModalActive = isOpen && Boolean(person);
+  const isModalActive = isOpen && Boolean(person || bookAuthor);
 
   useBackHandler(
     isModalActive,
@@ -281,7 +290,22 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
     return () => window.removeEventListener('keydown', handleEsc, true);
   }, [isModalActive, onClose]);
 
-  if (!isModalActive || !person) return null;
+  if (!isModalActive) return null;
+
+  if (bookAuthor && onSelectBookWork) {
+    return createPortal(
+      <BookAuthorModalContent
+        key={`${bookAuthor.name}:${bookAuthor.workId ?? ''}`}
+        author={bookAuthor}
+        onClose={onClose}
+        onSelectBookWork={onSelectBookWork}
+        zIndexClass={zIndexClass}
+      />,
+      document.body
+    );
+  }
+
+  if (!person || !onSelectMovie || !onSelectSeries) return null;
 
   return createPortal(
     <PersonDetailModalContent

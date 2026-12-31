@@ -5,6 +5,7 @@ Le tabelle statiche di alias sono centralizzate in `book_genre_aliases.py`.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 import re
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -308,3 +309,21 @@ def format_shared_genres_reason(shared_labels: Iterable[str], *, max_names: int 
     """Motivo utente in italiano: `'Generi in comune: Giallo, Storico'` (massimo 3 nomi)."""
     chosen = [lbl.strip() for lbl in shared_labels if lbl and lbl.strip()][:max_names]
     return f"Generi in comune: {', '.join(chosen)}" if chosen else "Genere simile"
+
+
+@lru_cache(maxsize=512)
+def normalize_genres_string(
+    raw_genres: Optional[str],
+    *,
+    max_genres: int = 5,
+    allow_unknown: bool = True,
+) -> Optional[str]:
+    """
+    Normalizza una stringa generi applicando la tabella unificata e le regole ombrello
+    (es. `'Fantasy, Fantascienza e fantasy'` -> `'Fantasy'`), per scheda libro e filtri.
+    """
+    if not raw_genres or not raw_genres.strip():
+        return None
+    parsed = parse_book_genres(raw_genres, allow_unknown=allow_unknown)
+    labels = parsed.display_labels(include_generic_fallback=True)[:max_genres]
+    return ", ".join(labels)[:255] if labels else None

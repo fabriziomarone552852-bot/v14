@@ -12,7 +12,7 @@ import {
   type BookWorkRecommendationItem,
 } from '@/types/books';
 import { formatAudioMinutes, getBookLanguageCode3 } from '@/utils/bookDisplayUtils';
-import { BookEditionMetaRow } from './BookEditionMetaRow';
+import { BookEditionMetaRow, type BookSourceUsedEntry } from './BookEditionMetaRow';
 import { BookRecommendationsColumn } from './BookRecommendationsColumn';
 
 export interface BookOverviewEditionMeta {
@@ -44,6 +44,7 @@ export interface BookOverviewTabProps {
   hasLoadError?: boolean;
   onRetryLoad?: () => void;
   editionMeta: BookOverviewEditionMeta | null;
+  sourcesUsed?: ReadonlyArray<BookSourceUsedEntry>;
   previewEditions?: ReadonlyArray<BookSearchResult>;
   selectedPreviewEditionIdx?: number;
   onSelectPreviewEdition?: (idx: number) => void;
@@ -106,6 +107,7 @@ export const BookOverviewTab: React.FC<BookOverviewTabProps> = ({
   hasLoadError = false,
   onRetryLoad,
   editionMeta,
+  sourcesUsed,
   previewEditions,
   selectedPreviewEditionIdx = 0,
   onSelectPreviewEdition,
@@ -165,7 +167,7 @@ export const BookOverviewTab: React.FC<BookOverviewTabProps> = ({
                           type="button"
                           onClick={() => onAuthorClick(author)}
                           className="font-semibold text-gray-700 hover:text-blue-600 hover:underline transition-colors cursor-pointer"
-                          title={`Filtra libreria per ${author}`}
+                          title={`Scheda autore: ${author}`}
                         >
                           {author}
                         </button>
@@ -249,7 +251,7 @@ export const BookOverviewTab: React.FC<BookOverviewTabProps> = ({
           )}
         </div>
 
-        {editionMeta && <BookEditionMetaRow editionMeta={editionMeta} />}
+        {editionMeta && <BookEditionMetaRow editionMeta={editionMeta} sourcesUsed={sourcesUsed} />}
       </div>
 
       <BookRecommendationsColumn

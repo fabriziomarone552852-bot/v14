@@ -154,6 +154,15 @@ export function useBookDetailModalLogic({
     }
   }, [queries.isTracked, activeTab]);
 
+  // Se il server ha avviato il completamento dei campi vuoti in sottofondo, aggiorna silenziosamente una sola volta
+  useEffect(() => {
+    if (!isOpen || !queries.detail?.enrichment_pending || !queries.canonicalWorkId) return;
+    const timer = window.setTimeout(() => {
+      void queries.detailQuery.refetch();
+    }, 2600);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, queries.detail?.enrichment_pending, queries.canonicalWorkId, queries.detailQuery]);
+
   const pushTarget = useCallback(
     (nextTarget: BookDetailTarget) => {
       if (currentTarget) {

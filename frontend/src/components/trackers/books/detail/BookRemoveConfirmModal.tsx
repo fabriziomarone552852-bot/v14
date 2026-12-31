@@ -1,6 +1,6 @@
 // src/components/trackers/books/detail/BookRemoveConfirmModal.tsx
 // Conferma rimozione libro dalla libreria con la stessa finestra standard (ConfirmDialog) di Film e Serie TV:
-// - Testo chiaro con titolo e avviso conservazione storico.
+// - Testo breve coerente con Film e Serie TV ("Sei sicuro di voler rimuovere questo libro dalla tua libreria?").
 // - Casella "Elimina anche tutto lo storico" (spenta di base) visibile SOLO se esiste uno storico.
 // - Se la casella è accesa, il testo cambia nell'avviso definitivo. Nessuna tabella o conteggio.
 import React, { useEffect, useState } from 'react';
@@ -9,7 +9,6 @@ import ConfirmDialog from '@/components/shared/dialog/ConfirmDialog';
 export interface BookRemoveConfirmModalProps {
   isOpen: boolean;
   onClose: () => void;
-  bookTitle: string;
   hasHistory: boolean;
   onConfirmRemove: (options: {
     confirm: boolean;
@@ -21,7 +20,6 @@ export interface BookRemoveConfirmModalProps {
 export const BookRemoveConfirmModal: React.FC<BookRemoveConfirmModalProps> = ({
   isOpen,
   onClose,
-  bookTitle,
   hasHistory,
   onConfirmRemove,
 }) => {

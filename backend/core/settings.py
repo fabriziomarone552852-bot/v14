@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     tmdb_read_access_token: SecretStr | None = None
     google_books_api_key: SecretStr | None = None
     big_book_api_key: SecretStr | None = None
+    wikimedia_contact: SecretStr | None = None
 
     firebase_credentials_path: str = "firebase-service-account.json"
     enable_api_docs: bool | None = None

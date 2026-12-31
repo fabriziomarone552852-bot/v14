@@ -82,10 +82,16 @@ from backend.domains.users.models import User
 
 
 @pytest.fixture()
-def db_session() -> Iterator[Session]:
-    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+def db_session(monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
+    import backend.core.database as core_database
+    import backend.domains.system_boot.guards as boot_guards
+    from sqlalchemy.pool import StaticPool
+
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     SessionLocal = sessionmaker(bind=engine)
+    monkeypatch.setattr(core_database, "SessionLocal", SessionLocal)
+    monkeypatch.setattr(boot_guards, "_cached_ready", True)
     db = SessionLocal()
     try:
         yield db

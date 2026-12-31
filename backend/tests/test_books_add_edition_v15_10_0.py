@@ -26,6 +26,18 @@ def test_sqlite_isolated_session_routes_session_local_to_sqlite(sqlite_isolated_
         assert s.get_bind().dialect.name == "sqlite"
 
 
+def test_non_declared_test_cannot_write_to_postgresql():
+    """La guardia globale in conftest.py blocca qualunque scrittura SQL su PG17 da un test non PG17."""
+    from sqlalchemy import text
+
+    if core_database.engine.dialect.name != "postgresql":
+        pytest.skip("Test guardia PostgreSQL attivo solo con APP_ENV=test su PG17.")
+    with core_database.engine.connect() as conn:
+        with pytest.raises(RuntimeError, match="BLOCCO PROTEZIONE PG17"):
+            conn.execute(text("DELETE FROM book_works WHERE id = -999999"))
+        conn.rollback()
+
+
 def _make_client_for_user(db_session, user: User) -> TestClient:
     def _override_db():
         yield db_session

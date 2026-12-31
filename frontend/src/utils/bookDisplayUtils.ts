@@ -94,12 +94,9 @@ const LANGUAGE_CODES_3: Record<string, string> = {
 };
 
 const SOURCE_LABELS: Record<string, string> = {
-  apple_books: 'Apple Books',
-  google_books: 'Google Books',
-  open_library: 'Open Library',
-  local: 'Catalogo Vita',
-  vita_local: 'Catalogo Vita',
-  manual: 'Inserimento manuale',
+  apple_books: 'Apple Books', google_books: 'Google Books', open_library: 'Open Library',
+  wikidata: 'Wikidata', wikipedia_it: 'Wikipedia (IT)', wikimedia_commons: 'Wikimedia Commons',
+  local: 'Catalogo Vita', vita_local: 'Catalogo Vita', manual: 'Inserimento manuale',
 };
 
 export {

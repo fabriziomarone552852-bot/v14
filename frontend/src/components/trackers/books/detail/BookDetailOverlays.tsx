@@ -123,7 +123,6 @@ export const BookDetailOverlays: React.FC<BookDetailOverlaysProps> = ({
         <BookRemoveConfirmModal
           isOpen={logic.isRemoveConfirmOpen}
           onClose={() => logic.setIsRemoveConfirmOpen(false)}
-          bookTitle={title}
           hasHistory={hasBookHistory}
           onConfirmRemove={async (opts) => {
             await logic.mutations.removeFromLibraryAsync({

@@ -464,11 +464,19 @@ def rules_env():
         finally:
             s.close()
 
+    import backend.core.database as core_database
+    import backend.domains.system_boot.guards as boot_guards
+    from unittest.mock import patch as _patch
+
     app.dependency_overrides[deps.get_db] = override_get_db
     app.dependency_overrides[deps.get_current_app_user] = override_app_user
 
     try:
-        with TestClient(app) as client:
+        with (
+            _patch.object(core_database, "SessionLocal", SessionLocal),
+            _patch.object(boot_guards, "_cached_ready", True),
+            TestClient(app) as client,
+        ):
             yield {"client": client, "Session": SessionLocal, "engine": engine, "actor": actor}
     finally:
         app.dependency_overrides.clear()

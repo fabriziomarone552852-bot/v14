@@ -12,6 +12,13 @@ class SystemBootRepository:
         return True
 
     def table_exists(self, table_name: str, schema: str = "public") -> bool:
+        bind = self.db.get_bind()
+        if bind is not None and bind.dialect.name == "sqlite":
+            result = self.db.execute(
+                text("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :table_name LIMIT 1"),
+                {"table_name": table_name},
+            )
+            return result.scalar() is not None
         result = self.db.execute(
             text(
                 """
@@ -28,6 +35,10 @@ class SystemBootRepository:
         return bool(result.scalar())
 
     def column_exists(self, table_name: str, column_name: str, schema: str = "public") -> bool:
+        bind = self.db.get_bind()
+        if bind is not None and bind.dialect.name == "sqlite":
+            rows = self.db.execute(text(f'PRAGMA table_info("{table_name}")')).fetchall()
+            return any(row[1] == column_name for row in rows)
         result = self.db.execute(
             text(
                 """

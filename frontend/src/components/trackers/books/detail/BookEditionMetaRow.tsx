@@ -14,11 +14,21 @@ import {
 } from '@/utils/bookDisplayUtils';
 import type { BookOverviewEditionMeta } from './BookOverviewTab';
 
-export interface BookEditionMetaRowProps {
-  editionMeta: BookOverviewEditionMeta;
+export interface BookSourceUsedEntry {
+  source: string;
+  label: string;
+  url: string | null;
 }
 
-export const BookEditionMetaRow: React.FC<BookEditionMetaRowProps> = ({ editionMeta }) => {
+export interface BookEditionMetaRowProps {
+  editionMeta: BookOverviewEditionMeta;
+  sourcesUsed?: ReadonlyArray<BookSourceUsedEntry>;
+}
+
+export const BookEditionMetaRow: React.FC<BookEditionMetaRowProps> = ({
+  editionMeta,
+  sourcesUsed,
+}) => {
   const [isSourceInfoOpen, setIsSourceInfoOpen] = useState(false);
   const sourceInfoRef = useRef<HTMLDivElement>(null);
 
@@ -57,7 +67,33 @@ export const BookEditionMetaRow: React.FC<BookEditionMetaRowProps> = ({ editionM
   const isbnText = editionMeta.isbn13?.trim() || null;
 
   const hasFormatOrLang = Boolean(formatText || langCode3);
-  if (!hasFormatOrLang && !publisherText && !isbnText && !attribution) {
+  const visibleColumnCount =
+    (hasFormatOrLang ? 1 : 0) + (publisherText ? 1 : 0) + (isbnText ? 1 : 0);
+  const firstColumnLabel = visibleColumnCount === 1 ? 'Formato' : 'Edizione';
+
+  const resolvedSources: BookSourceUsedEntry[] = React.useMemo(() => {
+    const out: BookSourceUsedEntry[] = [];
+    const seen = new Set<string>();
+    for (const s of sourcesUsed ?? []) {
+      const key = `${s.source}:${s.url ?? ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(s);
+    }
+    if (attribution) {
+      const fallbackSrc = editionMeta.source || 'source';
+      if (!out.some((x) => x.source === fallbackSrc)) {
+        out.unshift({
+          source: fallbackSrc,
+          label: attribution.label || sourceHumanName,
+          url: attribution.url,
+        });
+      }
+    }
+    return out;
+  }, [sourcesUsed, attribution, editionMeta.source, sourceHumanName]);
+
+  if (!hasFormatOrLang && !publisherText && !isbnText && resolvedSources.length === 0) {
     return null;
   }
 
@@ -67,7 +103,7 @@ export const BookEditionMetaRow: React.FC<BookEditionMetaRowProps> = ({ editionM
         {hasFormatOrLang && (
           <div className="shrink-0 text-xs">
             <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block">
-              Edizione
+              {firstColumnLabel}
             </span>
             <span className="font-semibold text-gray-800 whitespace-nowrap">
               {formatText && (
@@ -108,14 +144,18 @@ export const BookEditionMetaRow: React.FC<BookEditionMetaRowProps> = ({ editionM
         )}
       </div>
 
-      {attribution && (
+      {resolvedSources.length > 0 && (
         <div ref={sourceInfoRef} className="relative shrink-0">
           <button
             type="button"
             onClick={() => setIsSourceInfoOpen((v) => !v)}
             aria-label="Informazioni fonte dati"
             aria-expanded={isSourceInfoOpen}
-            title={`Fonte: ${sourceHumanName}`}
+            title={
+              resolvedSources.length > 1
+                ? `Fonti: ${resolvedSources.map((s) => getBookSourceHumanName(s.source)).join(', ')}`
+                : `Fonte: ${sourceHumanName}`
+            }
             className="w-7 h-7 rounded-full flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
           >
             <Info className="w-4 h-4" />
@@ -125,23 +165,31 @@ export const BookEditionMetaRow: React.FC<BookEditionMetaRowProps> = ({ editionM
             <div
               role="dialog"
               aria-label="Fonte dati libro"
-              className="absolute bottom-9 right-0 z-50 w-56 rounded-xl bg-white border border-gray-200 shadow-lg p-3 text-xs space-y-1.5 animate-fadeIn"
+              className="absolute bottom-9 right-0 z-50 w-64 rounded-xl bg-white border border-gray-200 shadow-lg p-3 text-xs space-y-2 animate-fadeIn"
             >
               <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                Fonte dati
+                {resolvedSources.length > 1 ? 'Fonti dati' : 'Fonte dati'}
               </p>
-              <p className="font-semibold text-gray-800">{sourceHumanName}</p>
-              {attribution.url && (
-                <a
-                  href={attribution.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline pt-0.5"
-                >
-                  <span>{attribution.label}</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
+              <div className="space-y-1.5">
+                {resolvedSources.map((srcEntry) => (
+                  <div key={`${srcEntry.source}:${srcEntry.url ?? ''}`} className="flex flex-col">
+                    <span className="font-semibold text-gray-800">
+                      {getBookSourceHumanName(srcEntry.source)}
+                    </span>
+                    {srcEntry.url && (
+                      <a
+                        href={srcEntry.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-blue-600 hover:underline"
+                      >
+                        <span className="truncate">{srcEntry.label}</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

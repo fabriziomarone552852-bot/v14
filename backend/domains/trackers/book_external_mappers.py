@@ -15,7 +15,10 @@ from backend.domains.trackers.book_cover_utils import (
     build_openlibrary_cover_url,
     upgrade_apple_artwork_url,
 )
-from backend.domains.trackers.book_genre_taxonomy import extract_open_library_genres
+from backend.domains.trackers.book_genre_taxonomy import (
+    extract_open_library_genres,
+    normalize_genres_string,
+)
 from backend.domains.trackers.book_schemas import BookSearchResult
 from backend.domains.trackers.book_text_utils import (
     normalize_isbn_pair,
@@ -93,7 +96,8 @@ def map_google_volume(item: Any) -> Optional[BookSearchResult]:
 
     isbn_10, isbn_13 = _extract_google_isbns(vol.get("industryIdentifiers"))
     categories = vol.get("categories") if isinstance(vol.get("categories"), list) else []
-    genres = ", ".join(str(c).strip() for c in categories if str(c).strip()) or None
+    raw_genres_g = ", ".join(str(c).strip() for c in categories if str(c).strip()) or None
+    genres = normalize_genres_string(raw_genres_g) if raw_genres_g else None
     published_date = vol.get("publishedDate")
     raw_authors = vol.get("authors") if isinstance(vol.get("authors"), list) else []
     authors = [str(a).strip() for a in raw_authors if str(a).strip()]
@@ -156,7 +160,8 @@ def map_apple_ebook(item: Any) -> Optional[BookSearchResult]:
         for g in raw_genres_list
         if str(g).strip() and str(g).strip().lower() not in _APPLE_IGNORED_GENRES
     ]
-    genres = ", ".join(raw_genres[:4])[:255] if raw_genres else None
+    raw_genres_a = ", ".join(raw_genres[:6])[:255] if raw_genres else None
+    genres = normalize_genres_string(raw_genres_a) if raw_genres_a else None
     rel_raw = item.get("releaseDate")
     rel_dt = parse_iso_date(rel_raw)
     published_date = rel_dt.isoformat() if rel_dt else (str(rel_raw)[:10] if rel_raw else None)

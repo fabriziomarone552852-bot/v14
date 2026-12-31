@@ -54,10 +54,15 @@ import_all_models()
 
 
 @pytest.fixture
-def db_session():
+def db_session(monkeypatch: pytest.MonkeyPatch):
+    import backend.core.database as core_database
+    import backend.domains.system_boot.guards as boot_guards
+
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(bind=engine)
     SL = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    monkeypatch.setattr(core_database, "SessionLocal", SL)
+    monkeypatch.setattr(boot_guards, "_cached_ready", True)
     db = SL()
     try:
         yield db

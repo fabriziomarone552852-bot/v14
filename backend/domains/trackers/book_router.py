@@ -19,12 +19,16 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
+from backend.core.concurrency import run_with_db_in_thread
 from backend.core.deps import get_current_app_user, get_db
+from backend.domains.trackers import book_author_service as author_service
 from backend.domains.trackers import book_detail_service as detail_service
 from backend.domains.trackers import book_edition_create_service as edition_create_service
+from backend.domains.trackers import book_enrichment_service as enrichment_service
 from backend.domains.trackers import book_google_overview_service as google_overview_service
 from backend.domains.trackers import book_ingest_service as ingest_service
 from backend.domains.trackers import book_recs_service as work_recs_service
+from backend.domains.trackers import book_saga_suggestion_service as saga_suggestion_service
 from backend.domains.trackers import book_search_service as search_service
 from backend.domains.trackers import book_stats_service as stats_service
 from backend.domains.trackers import book_summary_service as summary_service
@@ -241,6 +245,21 @@ def update_book_yearly_goal(
     return stats_service.update_book_yearly_goal_sync(db, user_id=current_user.id, payload=payload)
 
 
+@router.get("/authors/detail", response_model=author_service.BookAuthorDetailResponse)
+async def get_book_author_detail_route(
+    name: str = Query(..., min_length=1, max_length=200),
+    work_id: Optional[int] = Query(None, ge=1),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Scheda Autore Libri (disambiguazione omonimi da work_id, cache 14gg, privacy catalogo comune)."""
+    return await author_service.get_book_author_detail(
+        None,
+        user_id=current_user.id,
+        name=name,
+        work_id=work_id,
+    )
+
+
 # Rotte statiche Blocco 4B (`/logs/...`, `/sessions/...`) e Blocco 4C-1 (`/quotes...`, `/sagas...`) — PRIMA di `/{work_id}`
 router.include_router(progress_static_router)
 router.include_router(social_static_router)
@@ -276,6 +295,15 @@ def get_book_sessions_page(
     return detail_service.get_book_sessions_page_sync(
         db, user_id=current_user.id, work_id=work_id, cursor=cursor, limit=limit
     )
+
+
+@router.get("/{work_id}/saga-suggestion", response_model=saga_suggestion_service.BookSagaSuggestionResponse)
+async def get_book_saga_suggestion_route(
+    work_id: int,
+    current_user: User = Depends(get_current_app_user),
+):
+    """Proposta automatica saga da Wikidata (chiamata SOLO aprendo 'Personalizza edizione e saga')."""
+    return await saga_suggestion_service.get_book_saga_suggestion(None, work_id=work_id)
 
 
 @router.get("/{work_id}/recommendations", response_model=BookWorkRecommendationsResponse)
@@ -332,9 +360,26 @@ def get_book_work_detail(
     current_user: User = Depends(get_current_app_user),
 ):
     """Scheda completa di un'Opera (funziona anche se non in libreria, risolve redirect unioni, 404 se inesistente)."""
-    return detail_service.get_book_work_detail_sync(
+    detail = detail_service.get_book_work_detail_sync(
         db, user_id=current_user.id, work_id=work_id
     )
+    if detail.in_user_library and detail.editions and not all(e.source == "manual" for e in detail.editions):
+        cached_ram = enrichment_service.get_cached_enrichment_sources_ram(detail.work_id)
+        ed_years = {e.published_year for e in detail.editions if e.published_year is not None}
+        has_gaps = (
+            detail.first_published_year is None
+            or detail.first_published_year in ed_years
+            or not detail.original_title
+            or not detail.overview
+            or not detail.genres
+            or any(
+                e.source != "manual" and (not e.publisher or not e.isbn_13 or (e.format != "audiobook" and e.page_count is None))
+                for e in detail.editions
+            )
+        )
+        if cached_ram is None and has_gaps:
+            detail.enrichment_pending = enrichment_service.schedule_book_work_enrichment(detail.work_id)
+    return detail
 
 
 # Rotte parametriche Blocco 4B e Blocco 4C-1 (`/{work_id}/ownership`, `/{work_id}/quotes`)

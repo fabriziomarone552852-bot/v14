@@ -81,32 +81,81 @@ export function groupMatchesSelectedFormats(
   });
 }
 
+type SearchEditionWithOptionalDuration = BookSearchResult & {
+  audio_duration_minutes?: number | null;
+};
+
+function getEditionCompletenessTuple(
+  it: BookSearchResult,
+  originalIndex: number
+): [number, number, number, number, number, number] {
+  const ext = it as SearchEditionWithOptionalDuration;
+  const fmt = getExplicitBookFormat(it.format);
+  const hasLength =
+    fmt === 'audiobook'
+      ? Number(ext.audio_duration_minutes ?? 0) > 0
+        ? 1
+        : 0
+      : Number(it.page_count ?? 0) > 0
+      ? 1
+      : 0;
+  const hasPublisher = it.publisher && it.publisher.trim().length > 0 ? 1 : 0;
+  const hasIsbn =
+    (it.isbn_13 && it.isbn_13.trim().length > 0) || (it.isbn_10 && it.isbn_10.trim().length > 0)
+      ? 1
+      : 0;
+  const isPaper = fmt === 'paper' ? 1 : 0;
+  const hasCover = it.cover_url || it.runtime_cover_url ? 1 : 0;
+  return [hasLength, hasPublisher, hasIsbn, isPaper, hasCover, -originalIndex];
+}
+
+function pickMostCompleteEdition(pool: ReadonlyArray<BookSearchResult>): BookSearchResult {
+  let bestIdx = 0;
+  let bestTuple = getEditionCompletenessTuple(pool[0], 0);
+  for (let i = 1; i < pool.length; i += 1) {
+    const cur = getEditionCompletenessTuple(pool[i], i);
+    for (let k = 0; k < cur.length; k += 1) {
+      if (cur[k] > bestTuple[k]) {
+        bestIdx = i;
+        bestTuple = cur;
+        break;
+      }
+      if (cur[k] < bestTuple[k]) {
+        break;
+      }
+    }
+  }
+  return pool[bestIdx];
+}
+
 /**
- * Sceglie l'edizione predefinita di un gruppo rispettando prima gli eventuali formati scelti
- * e preferendo sempre l'edizione italiana.
+ * Sceglie l'edizione proposta dal "+" e usata come copertina del gruppo:
+ * 1) Rispetta l'eventuale filtro di formato attivo (se nessuna corrisponde, fallback su formato ignoto o tutto).
+ * 2) Tra le edizioni italiane (se presenti) sceglie la più completa: pagine/durata > editore > ISBN > carta.
+ *    Se nessuna edizione italiana ha le pagine, vince comunque un'edizione italiana.
  */
 export function pickPreferredEdition(
   items: ReadonlyArray<BookSearchResult>,
   preferredFormats: ReadonlyArray<BookFormat> = []
 ): BookSearchResult {
+  let workingPool: ReadonlyArray<BookSearchResult> = items;
   if (preferredFormats.length > 0) {
     const exactFormatPool = items.filter((it) => {
       const f = getExplicitBookFormat(it.format);
       return f !== null && preferredFormats.includes(f);
     });
     if (exactFormatPool.length > 0) {
-      const italianMatch = exactFormatPool.find((it) => isItalianLanguage(it.language));
-      return italianMatch ?? exactFormatPool[0];
-    }
-    const unknownFormatPool = items.filter((it) => getExplicitBookFormat(it.format) === null);
-    if (unknownFormatPool.length > 0) {
-      const italianUnknown = unknownFormatPool.find((it) => isItalianLanguage(it.language));
-      return italianUnknown ?? unknownFormatPool[0];
+      workingPool = exactFormatPool;
+    } else {
+      const unknownFormatPool = items.filter((it) => getExplicitBookFormat(it.format) === null);
+      if (unknownFormatPool.length > 0) {
+        workingPool = unknownFormatPool;
+      }
     }
   }
-  const italian = items.find((it) => isItalianLanguage(it.language));
-  if (italian) return italian;
-  return items[0];
+  const italianPool = workingPool.filter((it) => isItalianLanguage(it.language));
+  const candidatePool = italianPool.length > 0 ? italianPool : workingPool;
+  return pickMostCompleteEdition(candidatePool);
 }
 
 export function pickGroupCoverUrl(

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Calendar, ChevronUp, MapPin, User, X } from 'lucide-react';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { StatusBarPhotoScrim } from '@/mobile/components/common/MobileFullscreenModalShell';
@@ -6,6 +6,7 @@ import { StatusBarPhotoScrim } from '@/mobile/components/common/MobileFullscreen
 export interface PersonBioCurtainOverlayProps {
   displayName: string;
   profilePath?: string | null;
+  photoUrl?: string | null;
   birthDateLabel?: string | null;
   placeOfBirth?: string | null;
   biography: string;
@@ -24,6 +25,7 @@ export interface PersonBioCurtainOverlayProps {
 export const PersonBioCurtainOverlay: React.FC<PersonBioCurtainOverlayProps> = ({
   displayName,
   profilePath,
+  photoUrl,
   birthDateLabel,
   placeOfBirth,
   biography,
@@ -33,6 +35,12 @@ export const PersonBioCurtainOverlay: React.FC<PersonBioCurtainOverlayProps> = (
   respectSafeAreaTop = false,
 }) => {
   const { handleScroll, scrollbarClass } = useFadeScrollbar(800);
+  const [imgFailed, setImgFailed] = useState(false);
+  const resolvedSrc = photoUrl || (profilePath ? `https://image.tmdb.org/t/p/w300${profilePath}` : null);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedSrc]);
 
   return (
     <>
@@ -49,10 +57,11 @@ export const PersonBioCurtainOverlay: React.FC<PersonBioCurtainOverlayProps> = (
         {respectSafeAreaTop && <StatusBarPhotoScrim />}
         <div className="p-4 sm:p-5 flex items-stretch gap-4 flex-1 min-h-0 relative z-20">
           <div className="self-start w-20 h-24 sm:w-24 sm:h-32 rounded-2xl overflow-hidden bg-slate-700/70 border border-white/15 shadow-lg shrink-0 flex items-center justify-center">
-            {profilePath ? (
+            {resolvedSrc && !imgFailed ? (
               <img
-                src={`https://image.tmdb.org/t/p/w300${profilePath}`}
+                src={resolvedSrc}
                 alt={displayName}
+                onError={() => setImgFailed(true)}
                 className="w-full h-full object-cover"
               />
             ) : (

@@ -119,6 +119,7 @@ export function useBookEditionAndSagaForm(params: UseBookEditionAndSagaFormParam
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
   const [pendingSagas, setPendingSagas] = useState<PendingSagaLinkDraft[]>([]);
+  const [autoSagaNotice, setAutoSagaNotice] = useState<string | null>(null);
   const [adminPosEdits, setAdminPosEdits] = useState<Record<number, string>>({});
   const [adminUnlinkIds, setAdminUnlinkIds] = useState<number[]>([]);
 
@@ -145,6 +146,7 @@ export function useBookEditionAndSagaForm(params: UseBookEditionAndSagaFormParam
     setPersonalItalyDate(tracking.personal_italy_release_date ?? '');
     setIsDatePickerOpen(false);
     setPendingSagas([]);
+    setAutoSagaNotice(null);
     setAdminPosEdits({});
     setAdminUnlinkIds([]);
     setIsSaving(false);
@@ -203,6 +205,33 @@ export function useBookEditionAndSagaForm(params: UseBookEditionAndSagaFormParam
       .finally(() => setIsPreviewLoading(false));
     return () => ctrl.abort();
   }, [isOpen, isReadingFlow, isSwitchingExistingEdition, selectedEditionId, workId]);
+
+  // Proposta automatica saga da Wikidata: parte SOLO all'apertura di questa schermata, mai salvata da sola
+  useEffect(() => {
+    if (!isOpen || !workId) return;
+    const ctrl = new AbortController();
+    booksApi
+      .getSagaSuggestion(workId, ctrl.signal)
+      .then((res) => {
+        if (!res.available || !res.suggestion) return;
+        const sug = res.suggestion;
+        setPendingSagas((prev) => {
+          if (prev.some((p) => p.sagaName.trim().length > 0)) return prev;
+          return [
+            {
+              draftId: `auto-saga-${workId}`,
+              sagaName: sug.saga_name,
+              positionStr: sug.position ?? '',
+            },
+          ];
+        });
+        setAutoSagaNotice(sug.notice || 'Proposta trovata online');
+      })
+      .catch(() => {
+        // Fonte spenta o richiesta annullata: nessun errore né rallentamento
+      });
+    return () => ctrl.abort();
+  }, [isOpen, workId]);
 
   const origPagesStr =
     tracking.total_pages_override != null ? String(tracking.total_pages_override) : '';
@@ -329,6 +358,7 @@ export function useBookEditionAndSagaForm(params: UseBookEditionAndSagaFormParam
     setIsDatePickerOpen,
     pendingSagas,
     setPendingSagas,
+    autoSagaNotice,
     adminPosEdits,
     setAdminPosEdits,
     adminUnlinkIds,

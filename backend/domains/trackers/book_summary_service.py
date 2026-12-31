@@ -18,6 +18,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from backend.domains.trackers.book_cover_utils import resolve_book_cover
+from backend.domains.trackers.book_genre_taxonomy import normalize_genres_string
 from backend.domains.trackers.book_models import UserBookLog, UserBookTracking
 from backend.domains.trackers.book_read_schemas import BookSummaryItem, BookSummarySagaBrief
 from backend.domains.trackers.book_saga_models import BookSaga, BookWorkSaga
@@ -240,7 +241,7 @@ def _load_user_books_summary_rows(
                 edition_id=int(edition_id) if edition_id is not None else None,
                 title=str(canonical_title),
                 authors=[str(a) for a in (authors_raw or []) if str(a).strip()],
-                genres=genres,
+                genres=normalize_genres_string(genres),
                 cover_url=cover_url,
                 cover_source=cover_src,
                 status=str(tr_status),
