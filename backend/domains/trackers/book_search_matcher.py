@@ -10,6 +10,7 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from backend.domains.trackers.book_author_identity import canonicalize_authors_list
 from backend.domains.trackers.book_cover_utils import resolve_book_cover
 from backend.domains.trackers.book_schemas import BookSearchResult
 from backend.domains.trackers.book_search_grouping import (
@@ -75,8 +76,21 @@ def _pick_representative_edition(editions: Sequence[BookEdition]) -> Optional[Bo
     return editions[0]
 
 
+def _pick_fallback_italian_cover(
+    editions: Sequence[BookEdition],
+    exclude_id: Optional[int],
+) -> Tuple[Optional[str], Optional[str]]:
+    for ed in editions:
+        if exclude_id is not None and ed.id == exclude_id:
+            continue
+        if (ed.language or "").lower().startswith("it") and ed.cover_url and ed.cover_source in ("apple_books", "open_library", "manual"):
+            return ed.cover_url, ed.cover_source
+    return None, None
+
+
 def work_to_local_search_result(work: BookWork, editions: Sequence[BookEdition]) -> BookSearchResult:
     rep = _pick_representative_edition(editions)
+    fb_it_url, fb_it_src = _pick_fallback_italian_cover(editions, rep.id if rep else None)
     cover_url, cover_src = resolve_book_cover(
         edition_cover_url=rep.cover_url if rep else None,
         edition_cover_source=rep.cover_source if rep else None,
@@ -85,8 +99,10 @@ def work_to_local_search_result(work: BookWork, editions: Sequence[BookEdition])
         work_default_cover_url=work.default_cover_url,
         work_cover_source=work.cover_source,
         edition_google_books_id=rep.google_books_id if rep else None,
+        fallback_italian_cover_url=fb_it_url,
+        fallback_italian_cover_source=fb_it_src,
     )
-    authors = [str(a) for a in (work.authors or []) if str(a).strip()]
+    authors = canonicalize_authors_list(str(a) for a in (work.authors or []) if str(a).strip())
     return BookSearchResult(
         external_id=f"vita:work:{work.id}",
         apple_track_id=rep.apple_track_id if rep else None,
@@ -192,14 +208,22 @@ def lookup_local_catalog_sync(
         if it.title and not is_placeholder_title(it.title) and extract_primary_author_norm(it.authors)
     }
 
-    local_hit_work_ids: Set[int] = set(matched_work_ids)
+    local_hit_work_ids: Set[int] = set(matched_work_ids) if isbn_13 else set()
+    sig_q_tokens = [tok for tok in q_tokens if len(tok) >= 3] or q_tokens
     for w in active_works:
-        w_key = f"{w.normalized_title}|{w.primary_author_norm or ''}"
-        if w.primary_author_norm and w_key in ext_group_keys:
+        haystack = f"{w.normalized_title} {normalize_book_text(w.authors_text or '', 300)}".strip()
+        hay_words = set(haystack.split())
+        matches_query = bool(not isbn_13 and q_tokens and (norm_q in haystack or all(tok in haystack for tok in q_tokens)))
+        matches_sig_word = bool(
+            not sig_q_tokens or any(tok in hay_words or f" {tok}" in f" {haystack}" for tok in sig_q_tokens)
+        )
+        if matches_query:
             local_hit_work_ids.add(w.id)
-        if not isbn_13 and q_tokens:
-            haystack = f"{w.normalized_title} {normalize_book_text(w.authors_text or '', 300)}".strip()
-            if norm_q in haystack or all(tok in haystack for tok in q_tokens):
+        elif w.id in matched_work_ids and matches_sig_word:
+            local_hit_work_ids.add(w.id)
+        else:
+            w_key = visual_group_key(w.canonical_title, [str(a) for a in (w.authors or []) if str(a).strip()])
+            if w.primary_author_norm and w_key in ext_group_keys and matches_sig_word:
                 local_hit_work_ids.add(w.id)
 
     if not local_hit_work_ids:
@@ -216,8 +240,8 @@ def lookup_local_catalog_sync(
         eds = editions_by_work.get(w.id, [])
         local_item = work_to_local_search_result(w, eds)
         snap.local_results.append(local_item)
-        if w.primary_author_norm:
-            gkey = f"{w.normalized_title}|{w.primary_author_norm}"
+        if w.primary_author_norm or local_item.authors:
+            gkey = local_item.visual_group_key or visual_group_key(w.canonical_title, local_item.authors)
             snap.works_by_group_key.setdefault(gkey, []).append(local_item)
             snap.candidates_by_group_key.setdefault(gkey, []).append(
                 BookCandidateWorkSummary(

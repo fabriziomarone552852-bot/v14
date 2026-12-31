@@ -29,12 +29,29 @@ _MAX_AGE_RE = re.compile(r"(?:^|,)\s*(?:s-maxage|max-age)\s*=\s*(\d+)", re.IGNOR
 
 def build_google_runtime_cover_url(google_books_id: Optional[str]) -> Optional[str]:
     """Deriva a runtime l'URL copertina Google Books dal solo `google_books_id` (mai salvata nel DB)."""
-    if not google_books_id or not google_books_id.strip():
+    if not google_books_id:
         return None
-    clean_id = re.sub(r"[^A-Za-z0-9_\-]", "", google_books_id.strip())
+    raw = google_books_id.strip()
+    if not raw:
+        return None
+    clean_id = raw if raw.replace("_", "").replace("-", "").isalnum() else re.sub(r"[^A-Za-z0-9_\-]", "", raw)
     if not clean_id:
         return None
     return GOOGLE_RUNTIME_COVER_TEMPLATE.format(gb_id=clean_id)
+
+
+def is_known_placeholder_cover_url(url: Optional[str]) -> bool:
+    """Scarta URL noti di segnaposto da Google, Open Library o Apple."""
+    if not url or not isinstance(url, str):
+        return False
+    low = url.strip().lower()
+    if not low:
+        return True
+    if "no_cover" in low or "nocover" in low or "image_not_available" in low or "placeholder" in low:
+        return True
+    if "covers.openlibrary.org" in low and "/b/id/0-" in low:
+        return True
+    return False
 
 
 def build_openlibrary_cover_url(
@@ -128,16 +145,19 @@ def resolve_book_cover(
     work_default_cover_url: Optional[str] = None,
     work_cover_source: Optional[str] = None,
     edition_google_books_id: Optional[str] = None,
+    fallback_italian_cover_url: Optional[str] = None,
+    fallback_italian_cover_source: Optional[str] = None,
 ) -> Tuple[Optional[str], Optional[str]]:
     """
-    Ordine prioritario Rev. 3:
+    Ordine prioritario Rev. 3 + fallback edizione italiana:
     1. Scelta personale dell'utente (`custom_poster_path`)
     2. Open Library solo se riferita alla stessa edizione (`openlibrary_cover_id` / `openlibrary_edition_key`)
     3. Apple Books (`cover_source == 'apple_books'` su edizione o opera)
-    4. Google Books (URL derivata a runtime da `edition_google_books_id`, mai salvata in DB)
-    5. Eventuale altra copertina manuale salvata, altrimenti `None` (segnaposto).
+    4. Altra edizione italiana della stessa Opera con copertina valida (se l'edizione attiva non ne ha)
+    5. Google Books (URL derivata a runtime SOLO se Google non ha dichiarato assenza di copertina)
+    6. Eventuale altra copertina manuale salvata, altrimenti `None` (segnaposto unico di Vita).
     """
-    if custom_poster_path and custom_poster_path.strip():
+    if custom_poster_path and custom_poster_path.strip() and not is_known_placeholder_cover_url(custom_poster_path):
         return custom_poster_path.strip(), "user_custom"
 
     ol_same_edition = build_openlibrary_cover_url(
@@ -150,21 +170,40 @@ def resolve_book_cover(
         edition_cover_source == "open_library"
         and edition_cover_url
         and not is_forbidden_openlibrary_isbn_cover(edition_cover_url)
+        and not is_known_placeholder_cover_url(edition_cover_url)
     ):
         return edition_cover_url, "open_library"
 
-    if edition_cover_source == "apple_books" and edition_cover_url:
+    if edition_cover_source == "apple_books" and edition_cover_url and not is_known_placeholder_cover_url(edition_cover_url):
         return edition_cover_url, "apple_books"
-    if work_cover_source == "apple_books" and work_default_cover_url:
+    if work_cover_source == "apple_books" and work_default_cover_url and not is_known_placeholder_cover_url(work_default_cover_url):
         return work_default_cover_url, "apple_books"
 
-    gb_runtime = build_google_runtime_cover_url(edition_google_books_id)
-    if gb_runtime:
-        return gb_runtime, "google_books_runtime"
+    if (
+        fallback_italian_cover_url
+        and not is_google_cover_url(fallback_italian_cover_url)
+        and not is_known_placeholder_cover_url(fallback_italian_cover_url)
+    ):
+        return fallback_italian_cover_url, fallback_italian_cover_source or "apple_books"
 
-    if edition_cover_url and not is_google_cover_url(edition_cover_url) and not is_forbidden_openlibrary_isbn_cover(edition_cover_url):
+    if edition_cover_source != "google_books_no_cover":
+        gb_runtime = build_google_runtime_cover_url(edition_google_books_id)
+        if gb_runtime:
+            return gb_runtime, "google_books_runtime"
+
+    if (
+        edition_cover_url
+        and not is_google_cover_url(edition_cover_url)
+        and not is_forbidden_openlibrary_isbn_cover(edition_cover_url)
+        and not is_known_placeholder_cover_url(edition_cover_url)
+    ):
         return edition_cover_url, edition_cover_source or "manual"
-    if work_default_cover_url and not is_google_cover_url(work_default_cover_url) and not is_forbidden_openlibrary_isbn_cover(work_default_cover_url):
+    if (
+        work_default_cover_url
+        and not is_google_cover_url(work_default_cover_url)
+        and not is_forbidden_openlibrary_isbn_cover(work_default_cover_url)
+        and not is_known_placeholder_cover_url(work_default_cover_url)
+    ):
         return work_default_cover_url, work_cover_source or "manual"
 
     return None, None

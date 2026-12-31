@@ -76,6 +76,11 @@ def _sanitize_google_items_for_cache(raw_items: List[Any]) -> List[Dict[str, Any
         vol = it.get("volumeInfo")
         if not isinstance(vol, dict):
             continue
+        image_links = vol.get("imageLinks")
+        has_cover = isinstance(image_links, dict) and any(
+            isinstance(v, str) and v.strip().startswith(("http://", "https://"))
+            for v in image_links.values()
+        )
         clean_items.append(
             {
                 "id": it.get("id"),
@@ -91,6 +96,7 @@ def _sanitize_google_items_for_cache(raw_items: List[Any]) -> List[Dict[str, Any
                     "industryIdentifiers": vol.get("industryIdentifiers"),
                     "infoLink": vol.get("infoLink"),
                     "canonicalVolumeLink": vol.get("canonicalVolumeLink"),
+                    "hasCover": has_cover,
                 },
                 "saleInfo": {"isEbook": bool((it.get("saleInfo") or {}).get("isEbook"))},
             }

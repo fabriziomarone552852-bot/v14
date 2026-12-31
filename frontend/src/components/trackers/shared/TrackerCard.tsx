@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { resolveTrackerImageUrl } from '@/utils/trackerImageUtils';
 import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
+import {
+  isKnownPlaceholderBookCoverUrl,
+  isPlaceholderBookImage,
+} from '@/utils/bookCoverGuard';
 
 export interface TrackerCardProps {
   id?: number | string;
@@ -52,7 +56,11 @@ export const TrackerCard: React.FC<TrackerCardProps> = ({
       ? Math.max(0, Math.min(100, progressPercent))
       : null;
 
-  const showImage = Boolean(finalPoster) && !imgFailed;
+  const isBookCard = useBookCoverFallback || externalStatus === 'Book';
+  const showImage =
+    Boolean(finalPoster) &&
+    !imgFailed &&
+    (!isBookCard || !isKnownPlaceholderBookCoverUrl(finalPoster));
 
   return (
     <div
@@ -81,28 +89,20 @@ export const TrackerCard: React.FC<TrackerCardProps> = ({
             loading="lazy"
             decoding="async"
             onError={() => setImgFailed(true)}
+            onLoad={(e) => {
+              if (isBookCard && isPlaceholderBookImage(e.currentTarget, finalPoster)) {
+                setImgFailed(true);
+              }
+            }}
             className="w-full h-full object-cover"
           />
         ) : useBookCoverFallback ? (
-          <div
-            data-testid="book-cover-fallback"
-            className="w-full h-full bg-gradient-to-br from-slate-700 via-slate-800 to-slate-900 flex flex-col items-center justify-center relative select-none"
-          >
-            <div className="absolute inset-y-0 left-0 w-2.5 bg-black/25 border-r border-white/10" />
-            <svg
-              className="w-10 h-10 text-slate-400/50 -mt-10"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={1.5}
-                d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-              />
-            </svg>
+          <div data-testid="book-cover-fallback" className="w-full h-full">
+            <img
+              src="/no-poster.png"
+              alt={title}
+              className="w-full h-full object-cover opacity-50"
+            />
           </div>
         ) : (
           <img src="/no-poster.png" alt="No Image" className="w-full h-full object-cover opacity-50" />

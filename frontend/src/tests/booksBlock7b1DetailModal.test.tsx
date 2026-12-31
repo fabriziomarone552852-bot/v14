@@ -408,7 +408,7 @@ describe('Blocco 7B-1 — Parte 1 (Ricerca con Formati e Ordine Italiano) & Sche
         previewEditions={twelveEditions}
         selectedPreviewEditionIdx={0}
         onSelectPreviewEdition={() => undefined}
-        isPreviewMode={false}
+        isPreviewMode={true}
         recommendations={recs}
         isLoadingRecommendations={false}
         onSelectRecommendation={() => undefined}

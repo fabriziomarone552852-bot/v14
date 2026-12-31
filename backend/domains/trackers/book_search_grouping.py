@@ -15,10 +15,16 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
+from backend.domains.trackers.book_author_identity import (
+    are_author_names_compatible,
+    canonicalize_authors_list,
+    pick_preferred_author_display,
+)
 from backend.domains.trackers.book_schemas import BookSearchResult
 from backend.domains.trackers.book_text_utils import (
     extract_primary_author_norm,
     normalize_book_text,
+    normalize_edition_grouping_title,
     visual_group_key,
 )
 
@@ -68,7 +74,14 @@ def is_placeholder_author(author: Optional[str]) -> bool:
 
 
 def clean_authors_non_placeholder(authors: Sequence[str]) -> List[str]:
-    return [a.strip() for a in authors if a and a.strip() and not is_placeholder_author(a)]
+    raw = [a.strip() for a in authors if a and a.strip() and not is_placeholder_author(a)]
+    return canonicalize_authors_list(raw)
+
+
+def _is_edition_decorated_title(title: str) -> bool:
+    norm_full = normalize_book_text(title, 200)
+    norm_clean = normalize_edition_grouping_title(title, 200)
+    return bool(norm_clean and norm_full != norm_clean)
 
 
 def metadata_completeness_score(item: BookSearchResult) -> int:
@@ -93,18 +106,29 @@ def metadata_completeness_score(item: BookSearchResult) -> int:
 
 
 def pick_group_display_meta(members: Sequence[BookSearchResult]) -> Tuple[str, List[str]]:
-    ranked = sorted(members, key=metadata_completeness_score, reverse=True)
+    ranked = sorted(
+        members,
+        key=lambda m: (
+            0 if _is_edition_decorated_title(m.title or "") else 1,
+            metadata_completeness_score(m),
+        ),
+        reverse=True,
+    )
     display_title = next(
         (m.title.strip() for m in ranked if m.title and not is_placeholder_title(m.title)),
         ranked[0].title.strip() if ranked else "",
     )
-    display_authors: List[str] = []
+    all_authors: List[str] = []
     for m in ranked:
         cleaned = clean_authors_non_placeholder(m.authors)
         if cleaned:
-            display_authors = cleaned
-            break
-    return display_title, display_authors
+            if not all_authors:
+                all_authors = list(cleaned)
+            else:
+                primary = pick_preferred_author_display([all_authors[0], cleaned[0]])
+                if primary:
+                    all_authors[0] = primary
+    return display_title, canonicalize_authors_list(all_authors)
 
 
 def stable_item_group_key(item: BookSearchResult) -> str:
@@ -112,6 +136,62 @@ def stable_item_group_key(item: BookSearchResult) -> str:
     if item.isbn_13 and is_placeholder_title(item.title):
         return f"isbn13:{item.isbn_13}"
     return visual_group_key(item.title, item.authors)
+
+
+def _find_compatible_group_key(
+    entry: BookSearchResult,
+    grouped_items: Dict[str, List[BookSearchResult]],
+    title_index: Dict[str, List[str]],
+) -> Optional[str]:
+    """Trova un gruppo già aperto con lo stesso titolo pulito e un autore compatibile (es. Tolkien completo vs iniziali)."""
+    t_norm = normalize_edition_grouping_title(entry.title, max_bytes=200)
+    if not t_norm or is_placeholder_title(entry.title):
+        return None
+    entry_authors = clean_authors_non_placeholder(entry.authors)
+    if not entry_authors:
+        return None
+    for cand_gk in title_index.get(t_norm, ()):
+        members = grouped_items.get(cand_gk) or []
+        for m in members:
+            m_authors = clean_authors_non_placeholder(m.authors)
+            if m_authors and are_author_names_compatible(entry_authors[0], m_authors[0]):
+                return cand_gk
+    return None
+
+
+def _enrich_local_member_from_siblings(ordered_members: Sequence[BookSearchResult]) -> None:
+    """
+    Un'Opera nel catalogo comune (non nella libreria personale) unita a edizioni online nello stesso gruppo
+    non deve mai avere dati peggiori delle fonti esterne (copertina, trama, generi, pagine, editore, anno).
+    """
+    if len(ordered_members) < 2:
+        return
+    best_cover = next(
+        (
+            (m.cover_url or m.runtime_cover_url, m.cover_source)
+            for m in ordered_members
+            if m.source != "vita_catalog" and (m.cover_url or m.runtime_cover_url)
+        ),
+        (None, None),
+    )
+    best_overview = next(
+        ((m.overview, m.overview_source) for m in ordered_members if m.overview and m.source != "google_books"),
+        (None, None),
+    )
+    best_genres = next((m.genres for m in ordered_members if m.genres), None)
+    for m in ordered_members:
+        if m.source != "vita_catalog":
+            continue
+        if not (m.cover_url or m.runtime_cover_url) and best_cover[0]:
+            m.runtime_cover_url = best_cover[0]
+            if best_cover[1] and best_cover[1] not in ("google_books_runtime", "google_books_no_cover"):
+                m.cover_url = best_cover[0]
+                m.cover_source = best_cover[1]
+        if not m.overview and best_overview[0]:
+            m.overview = best_overview[0]
+            m.overview_source = best_overview[1]
+        if not m.genres and best_genres:
+            m.genres = best_genres
 
 
 def build_visual_groups_payload(
@@ -125,17 +205,25 @@ def build_visual_groups_payload(
     group_order: List[str] = []
     grouped_items: Dict[str, List[BookSearchResult]] = {}
     isbn_to_group_key: Dict[str, str] = {}
+    title_index: Dict[str, List[str]] = {}
 
     def _add_to_group(entry: BookSearchResult) -> None:
+        entry.authors = clean_authors_non_placeholder(entry.authors)
         base_key = stable_item_group_key(entry)
         if entry.isbn_13 and entry.isbn_13 in isbn_to_group_key:
             target_key = isbn_to_group_key[entry.isbn_13]
-        else:
+        elif base_key in grouped_items:
             target_key = base_key
+        else:
+            compat_key = _find_compatible_group_key(entry, grouped_items, title_index)
+            target_key = compat_key or base_key
 
         if target_key not in grouped_items:
             group_order.append(target_key)
             grouped_items[target_key] = []
+            t_norm = normalize_edition_grouping_title(entry.title, max_bytes=200)
+            if t_norm:
+                title_index.setdefault(t_norm, []).append(target_key)
         entry.visual_group_key = target_key
         grouped_items[target_key].append(entry)
         if entry.isbn_13:
@@ -160,6 +248,7 @@ def build_visual_groups_payload(
             key=lambda m: (1 if m.source == "vita_catalog" else 0, metadata_completeness_score(m)),
             reverse=True,
         )
+        _enrich_local_member_from_siblings(ordered_members)
         vita_work_id = next((m.existing_work_id for m in ordered_members if m.source == "vita_catalog"), None)
         if vita_work_id is None:
             vita_work_id = next((m.existing_work_id for m in ordered_members if m.existing_work_id is not None), None)

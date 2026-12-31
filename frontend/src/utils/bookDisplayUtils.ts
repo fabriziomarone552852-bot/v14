@@ -100,12 +100,15 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 export {
+  findMatchingUserBookForGroup,
   getExplicitBookFormat,
   getBookTitleRelevanceTier,
   groupHasItalianEdition,
   groupMatchesSelectedFormats,
   isBookStudyGuideOrSummary,
   isItalianLanguage,
+  pickGroupBestOverview,
+  pickGroupCoverCandidates,
   pickGroupCoverUrl,
   pickPreferredEdition,
   sortSearchGroupsByRelevanceAndLanguage,

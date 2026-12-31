@@ -3,15 +3,19 @@
 // - Copertina sovrapposta al banner con bordo stato, linguetta MediaPosterFolderTab, tasto quadrato + / ✓
 //   (con pressione prolungata per azione rapida "L'ho letto") e click copertina per personalizzazione.
 // - Tab verticali: Panoramica, Lettura (solo in libreria), Saga (solo se saga > 1 libro).
-import React, { useEffect, useState, type RefObject } from 'react';
-import { BookOpen } from 'lucide-react';
+import React, { useEffect, useMemo, useState, type RefObject } from 'react';
 import { getMediaStatusConfig } from '@/utils/mediaStatusTheme';
+import {
+  isKnownPlaceholderBookCoverUrl,
+  isPlaceholderBookImage,
+} from '@/utils/bookCoverGuard';
 import { MediaPosterFolderTab } from '@/components/trackers/shared/MediaPosterFolderTab';
 
 export type BookDetailTabType = 'overview' | 'reading' | 'saga';
 
 export interface BookDetailSidebarProps {
   posterUrl: string | null;
+  fallbackPosterUrls?: ReadonlyArray<string>;
   title: string;
   authorLine?: string | null;
   isTracked: boolean;
@@ -32,8 +36,8 @@ export interface BookDetailSidebarProps {
 
 export const BookDetailSidebar: React.FC<BookDetailSidebarProps> = ({
   posterUrl,
+  fallbackPosterUrls,
   title,
-  authorLine,
   isTracked,
   status,
   activeTab,
@@ -49,11 +53,24 @@ export const BookDetailSidebar: React.FC<BookDetailSidebarProps> = ({
   hasSaga,
   posterRef,
 }) => {
-  const [imgFailed, setImgFailed] = useState(false);
+  const candidates = useMemo(() => {
+    const out: string[] = [];
+    if (posterUrl && !isKnownPlaceholderBookCoverUrl(posterUrl)) out.push(posterUrl);
+    for (const fb of fallbackPosterUrls ?? []) {
+      if (fb && !isKnownPlaceholderBookCoverUrl(fb) && !out.includes(fb)) out.push(fb);
+    }
+    return out;
+  }, [posterUrl, fallbackPosterUrls]);
+
+  const candidatesKey = candidates.join('|');
+  const [urlIdx, setUrlIdx] = useState(0);
 
   useEffect(() => {
-    setImgFailed(false);
-  }, [posterUrl]);
+    setUrlIdx(0);
+  }, [candidatesKey]);
+
+  const activePoster = candidates[urlIdx] ?? null;
+  const advanceFallback = () => setUrlIdx((prev) => prev + 1);
 
   const effectiveStatus = isTracked ? status || 'to_read' : null;
   const statusConfig = getMediaStatusConfig(effectiveStatus, 'Book');
@@ -71,23 +88,24 @@ export const BookDetailSidebar: React.FC<BookDetailSidebarProps> = ({
           if (isTracked) onOpenImageModal();
         }}
       >
-        {posterUrl && !imgFailed ? (
+        {activePoster ? (
           <img
-            src={posterUrl}
+            src={activePoster}
             alt={title}
-            onError={() => setImgFailed(true)}
+            onError={advanceFallback}
+            onLoad={(e) => {
+              if (isPlaceholderBookImage(e.currentTarget, activePoster)) {
+                advanceFallback();
+              }
+            }}
             className="w-full h-full object-cover"
           />
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-slate-100 to-slate-200 text-slate-500">
-            <BookOpen className="w-8 h-8 mb-2 opacity-50" />
-            <span className="text-xs font-extrabold text-slate-700 line-clamp-3 leading-tight">
-              {title}
-            </span>
-            {authorLine && (
-              <span className="text-[10px] text-slate-500 line-clamp-1 mt-1">{authorLine}</span>
-            )}
-          </div>
+          <img
+            src="/no-poster.png"
+            alt={title}
+            className="w-full h-full object-cover opacity-50"
+          />
         )}
 
         {/* Overlay Hover Cambia Copertina (solo se in libreria, identico ai Film) */}

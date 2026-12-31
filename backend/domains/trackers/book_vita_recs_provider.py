@@ -236,16 +236,21 @@ class VitaBookRecommendationProvider:
 
     provider_id = "vita"
 
-    async def recommend(self, ctx: BookRecommendationContext) -> BookWorkRecommendationsResponse:
-        snap = await run_with_db_in_thread(
-            load_catalog_and_user_eligibility_sync,
-            user_id=ctx.user_id,
-            open_work_id=ctx.work_id,
-            db=ctx.db,
-        )
-        limit = max(1, min(ctx.limit, 30))
+    async def _recommend_from_snapshot(
+        self,
+        snap: CatalogEligibilitySnapshot,
+        *,
+        limit: int,
+        include_external: bool,
+        use_persistent_db: bool,
+        cache_db: Optional[object],
+        extra_exclude_ids: Optional[Set[int]] = None,
+    ) -> BookWorkRecommendationsResponse:
+        capped_limit = max(1, min(limit, 30))
         open_genres = parse_book_genres(snap.canonical_open_work.genres)
         used_work_ids: Set[int] = {snap.canonical_open_work.id}
+        if extra_exclude_ids:
+            used_work_ids.update(extra_exclude_ids)
 
         saga_pool = _collect_saga_pool(snap, used_work_ids)
         used_work_ids.update(r.open_work_id for r in saga_pool if r.open_work_id is not None)
@@ -256,9 +261,12 @@ class VitaBookRecommendationProvider:
         genre_entries = _collect_local_genre_entries(snap, open_genres, used_work_ids)
         used_work_ids.update(e.item.open_work_id for e in genre_entries if e.item.open_work_id is not None)
 
-        if ctx.include_external:
+        if include_external:
             need_author = len(author_pool) < VARIETY_MAX_AUTHOR
-            min_genre_slots = max(1, limit - min(len(saga_pool), VARIETY_MAX_SAGA) - min(len(author_pool), VARIETY_MAX_AUTHOR))
+            min_genre_slots = max(
+                1,
+                capped_limit - min(len(saga_pool), VARIETY_MAX_SAGA) - min(len(author_pool), VARIETY_MAX_AUTHOR),
+            )
             need_genre = len(genre_entries) < min_genre_slots
             if need_author or need_genre:
                 ext_authors, ext_genres = await fetch_external_recommendation_candidates(
@@ -266,14 +274,14 @@ class VitaBookRecommendationProvider:
                     open_genres,
                     need_author=need_author,
                     need_genre=need_genre,
-                    use_persistent_db=ctx.use_persistent_db,
-                    cache_db=ctx.db,
+                    use_persistent_db=use_persistent_db,
+                    cache_db=cache_db,
                 )
                 author_pool.extend(ext_authors)
                 genre_entries.extend(ext_genres)
 
         genre_pool = _rank_genre_entries(genre_entries)
-        recs = _assemble_with_variety(saga_pool, author_pool, genre_pool, limit=limit)
+        recs = _assemble_with_variety(saga_pool, author_pool, genre_pool, limit=capped_limit)
         msg = None if recs else "Nessun libro consigliato disponibile al momento."
         return BookWorkRecommendationsResponse(
             work_id=snap.canonical_open_work.id,
@@ -281,4 +289,90 @@ class VitaBookRecommendationProvider:
             recommendations=recs,
             fallback_used=False,
             message=msg,
+        )
+
+    async def recommend(self, ctx: BookRecommendationContext) -> BookWorkRecommendationsResponse:
+        from backend.domains.trackers.book_vita_recs_external import is_same_book_as_open_work
+
+        snap = await run_with_db_in_thread(
+            load_catalog_and_user_eligibility_sync,
+            user_id=ctx.user_id,
+            open_work_id=ctx.work_id,
+            db=ctx.db,
+        )
+        same_local_ids = {
+            cid
+            for cid, w in snap.active_works_by_id.items()
+            if cid != snap.canonical_open_work.id
+            and is_same_book_as_open_work(
+                snap,
+                title=w.canonical_title,
+                authors=[str(a) for a in (w.authors or [])],
+                openlibrary_work_id=w.openlibrary_work_id,
+            )
+        }
+        return await self._recommend_from_snapshot(
+            snap,
+            limit=ctx.limit,
+            include_external=ctx.include_external,
+            use_persistent_db=ctx.use_persistent_db,
+            cache_db=ctx.db,
+            extra_exclude_ids=same_local_ids,
+        )
+
+    async def recommend_for_preview(
+        self,
+        *,
+        db: Optional[object],
+        user_id: int,
+        title: str,
+        original_title: Optional[str],
+        authors: Sequence[str],
+        genres: Optional[str],
+        openlibrary_work_id: Optional[str],
+        limit: int = 6,
+        include_external: bool = True,
+        use_persistent_db: bool = True,
+    ) -> BookWorkRecommendationsResponse:
+        """Consigliati completi anche in anteprima prima dell'aggiunta (ZERO scritture DB)."""
+        from backend.domains.trackers.book_author_identity import canonicalize_authors_list
+        from backend.domains.trackers.book_genre_taxonomy import normalize_genres_string
+        from backend.domains.trackers.book_text_utils import normalize_book_text
+        from backend.domains.trackers.book_vita_recs_external import is_same_book_as_open_work
+
+        clean_authors = canonicalize_authors_list(authors)
+        synthetic = BookWork(
+            id=0,
+            canonical_title=title.strip(),
+            original_title=original_title.strip() if original_title and original_title.strip() else None,
+            normalized_title=normalize_book_text(title, 300),
+            authors=clean_authors,
+            authors_text=", ".join(clean_authors) if clean_authors else None,
+            genres=normalize_genres_string(genres) if genres else None,
+            openlibrary_work_id=openlibrary_work_id.strip() if openlibrary_work_id and openlibrary_work_id.strip() else None,
+        )
+        snap = await run_with_db_in_thread(
+            load_catalog_and_user_eligibility_sync,
+            user_id=user_id,
+            open_work_id=0,
+            synthetic_open_work=synthetic,
+            db=db,
+        )
+        same_local_ids = {
+            cid
+            for cid, w in snap.active_works_by_id.items()
+            if is_same_book_as_open_work(
+                snap,
+                title=w.canonical_title,
+                authors=[str(a) for a in (w.authors or [])],
+                openlibrary_work_id=w.openlibrary_work_id,
+            )
+        }
+        return await self._recommend_from_snapshot(
+            snap,
+            limit=limit,
+            include_external=include_external,
+            use_persistent_db=use_persistent_db,
+            cache_db=db,
+            extra_exclude_ids=same_local_ids,
         )

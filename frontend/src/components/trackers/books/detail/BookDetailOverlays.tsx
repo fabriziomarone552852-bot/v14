@@ -19,7 +19,6 @@ export interface BookDetailOverlaysProps {
   title: string;
   coverUrl: string | null;
   summaryForModals: BookSummaryItem | null;
-  onCloseRoot: () => void;
 }
 
 export const BookDetailOverlays: React.FC<BookDetailOverlaysProps> = ({
@@ -27,7 +26,6 @@ export const BookDetailOverlays: React.FC<BookDetailOverlaysProps> = ({
   title,
   coverUrl,
   summaryForModals,
-  onCloseRoot,
 }) => {
   const detail = logic.detail;
 
@@ -129,7 +127,7 @@ export const BookDetailOverlays: React.FC<BookDetailOverlaysProps> = ({
               workId: logic.canonicalWorkId!,
               ...opts,
             });
-            onCloseRoot();
+            logic.setIsRemoveConfirmOpen(false);
           }}
         />
       )}

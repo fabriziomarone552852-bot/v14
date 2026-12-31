@@ -67,6 +67,7 @@ class BookPreviewResponse(BaseModel):
 
     title: str
     subtitle: Optional[str] = None
+    original_title: Optional[str] = None
     authors: List[str] = Field(default_factory=list)
     source: str
     source_url: Optional[str] = None
@@ -77,6 +78,7 @@ class BookPreviewResponse(BaseModel):
     publisher: Optional[str] = None
     published_date: Optional[str] = None
     italy_release_date: Optional[date] = None
+    first_published_year: Optional[int] = None
     published_year: Optional[int] = None
     page_count: Optional[int] = None
     language: Optional[str] = None
@@ -91,11 +93,24 @@ class BookPreviewResponse(BaseModel):
     openlibrary_cover_id: Optional[int] = None
     resolved_cover_url: Optional[str] = None
     resolved_cover_source: Optional[str] = None
+    sources_used: List[Dict[str, Optional[str]]] = Field(default_factory=list)
     existing_work_id: Optional[int] = None
     existing_edition_id: Optional[int] = None
     already_in_vita: bool = False
     candidate_existing_works: List[BookCandidateWorkSummary] = Field(default_factory=list)
     can_create_manual: bool = True
+
+
+class BookPreviewRecommendationsRequest(BaseModel):
+    """Richiesta consigliati in anteprima (sola lettura, zero scritture nel DB)."""
+
+    title: str = Field(..., min_length=1, max_length=300)
+    original_title: Optional[str] = Field(default=None, max_length=300)
+    authors: List[str] = Field(default_factory=list)
+    genres: Optional[str] = Field(default=None, max_length=255)
+    isbn_13: Optional[str] = Field(default=None, max_length=20)
+    openlibrary_work_id: Optional[str] = Field(default=None, max_length=64)
+    limit: int = Field(default=6, ge=1, le=20)
 
 
 class BookWorkExternalInput(BaseModel):
@@ -129,6 +144,7 @@ class BookWorkExternalInput(BaseModel):
     format: str = "paper"
     binding_detail: Optional[str] = None
     cover_url: Optional[str] = None
+    cover_source: Optional[str] = None
     average_rating: Optional[float] = None
 
     @field_validator("format")

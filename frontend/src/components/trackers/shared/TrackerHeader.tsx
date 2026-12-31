@@ -84,11 +84,15 @@ export const TrackerHeader: React.FC<TrackerHeaderProps> = ({
             </div>
           )}
 
-          <div className="flex justify-center items-center mb-1.5 gap-4">
-            <span className="text-sm md:text-base font-extrabold text-gray-600 uppercase tracking-wider text-center whitespace-nowrap">
+          <div className="flex justify-center items-center mb-1.5 gap-2.5 lg:gap-4 min-w-0 overflow-hidden">
+            <span className="text-sm md:text-base font-extrabold text-gray-600 uppercase tracking-wider text-center truncate">
               {goalLabel}
             </span>
-            <span className="text-lg font-bold text-blue-600 whitespace-nowrap">
+            <span
+              className={`${
+                goalDisplayText ? 'text-sm md:text-base xl:text-lg' : 'text-lg'
+              } font-bold text-blue-600 whitespace-nowrap shrink-0`}
+            >
               {goalDisplayText ??
                 (goalViewType === 'percent' ? `${goalPercent}%` : `${currentCount}/${goalTotal}`)}
             </span>

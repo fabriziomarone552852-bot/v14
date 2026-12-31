@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 from contextlib import asynccontextmanager
+import logging
 import time
 from typing import Any, AsyncIterator, Deque, Dict, Optional, Set
 from weakref import WeakKeyDictionary, WeakSet
@@ -20,6 +21,7 @@ from backend.core.external_cache import clear_external_ram_cache
 from backend.core.settings import get_settings
 from backend.domains.trackers.book_google_provider import GOOGLE_CACHE_NAMESPACE
 
+logger = logging.getLogger(__name__)
 VITA_BOOK_USER_AGENT = "VitaApp/15.10 (personal-book-tracker; self-hosted)"
 
 
@@ -312,3 +314,17 @@ def parse_json_dict(resp: httpx.Response, provider: str) -> Dict[str, Any]:
     if not isinstance(data, dict):
         raise ProviderMalformedResponseError(f"{provider}: struttura JSON inattesa")
     return data
+
+
+def log_wikimedia_contact_startup_warning() -> bool:
+    """
+    Verifica la presenza di `WIKIMEDIA_CONTACT` all'avvio del server senza MAI stamparne il valore.
+    Restituisce True se configurato, False se mancante (registrando un WARNING chiaro nei log).
+    """
+    if get_wikimedia_user_agent():
+        return True
+    logger.warning(
+        "[STARTUP][WARNING] WIKIMEDIA_CONTACT non configurato: "
+        "saghe e profili autore Wikidata/Wikipedia saranno disattivati finché non viene impostato."
+    )
+    return False

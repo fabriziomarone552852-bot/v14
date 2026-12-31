@@ -17,9 +17,9 @@ from datetime import date
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query, Response, status
+from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
 
-from backend.core.concurrency import run_with_db_in_thread
 from backend.core.deps import get_current_app_user, get_db
 from backend.domains.trackers import book_author_service as author_service
 from backend.domains.trackers import book_detail_service as detail_service
@@ -32,6 +32,7 @@ from backend.domains.trackers import book_saga_suggestion_service as saga_sugges
 from backend.domains.trackers import book_search_service as search_service
 from backend.domains.trackers import book_stats_service as stats_service
 from backend.domains.trackers import book_summary_service as summary_service
+from backend.domains.trackers.book_preview_router import preview_static_router
 from backend.domains.trackers.book_progress_router import (
     progress_static_router,
     progress_work_router,
@@ -57,7 +58,6 @@ from backend.domains.trackers.book_stats_schemas import (
     BookYearlyGoalUpdateRequest,
 )
 from backend.domains.trackers.book_work_schemas import (
-    BookPreviewResponse,
     BookWorkAddRequest,
     BookWorkEditionCreateRequest,
     BookWorkIngestResponse,
@@ -66,6 +66,7 @@ from backend.domains.trackers.book_work_schemas import (
 from backend.domains.users.models import User
 
 router = APIRouter(prefix="/trackers/books", tags=["Trackers - Books"])
+_SUMMARY_LIST_ADAPTER = TypeAdapter(List[BookSummaryItem])
 
 
 # ============================================================================
@@ -78,7 +79,11 @@ def get_my_books_summary(
     current_user: User = Depends(get_current_app_user),
 ):
     """Riepilogo leggero 1:1 della libreria utente (4 query SQL fisse O(1), zero testi lunghi/sessioni)."""
-    return summary_service.list_user_books_summary_sync(db, user_id=current_user.id)
+    items = summary_service.list_user_books_summary_sync(db, user_id=current_user.id)
+    return Response(
+        content=_SUMMARY_LIST_ADAPTER.dump_json(items),
+        media_type="application/json",
+    )
 
 
 @router.post("", response_model=BookWorkIngestResponse, status_code=status.HTTP_201_CREATED)
@@ -136,55 +141,7 @@ async def complete_search_books(
     )
 
 
-@router.get("/preview", response_model=BookPreviewResponse)
-async def preview_book(
-    title: str = Query(..., min_length=1),
-    source: str = Query("apple_books"),
-    author: Optional[str] = Query(None),
-    isbn_13: Optional[str] = Query(None),
-    isbn_10: Optional[str] = Query(None),
-    google_books_id: Optional[str] = Query(None),
-    apple_track_id: Optional[str] = Query(None),
-    openlibrary_work_id: Optional[str] = Query(None),
-    openlibrary_edition_key: Optional[str] = Query(None),
-    openlibrary_cover_id: Optional[int] = Query(None),
-    cover_url: Optional[str] = Query(None),
-    overview: Optional[str] = Query(None),
-    source_url: Optional[str] = Query(None),
-    publisher: Optional[str] = Query(None),
-    published_date: Optional[str] = Query(None),
-    published_year: Optional[int] = Query(None),
-    page_count: Optional[int] = Query(None),
-    language: Optional[str] = Query(None),
-    genres: Optional[str] = Query(None),
-    book_format: str = Query("paper", alias="format"),
-    current_user: User = Depends(get_current_app_user),
-):
-    """Anteprima in sola lettura di un libro (zero scritture DB, ordine copertine Rev. 3)."""
-    authors = [a.strip() for a in author.split(",")] if author else []
-    return await search_service.preview_book_unified(
-        None,
-        title=title,
-        source=source,
-        authors=authors,
-        isbn_13=isbn_13,
-        isbn_10=isbn_10,
-        google_books_id=google_books_id,
-        apple_track_id=apple_track_id,
-        openlibrary_work_id=openlibrary_work_id,
-        openlibrary_edition_key=openlibrary_edition_key,
-        openlibrary_cover_id=openlibrary_cover_id,
-        cover_url=cover_url,
-        overview=overview,
-        source_url=source_url,
-        publisher=publisher,
-        published_date=published_date,
-        published_year=published_year,
-        page_count=page_count,
-        language=language,
-        genres=genres,
-        book_format=book_format,
-    )
+router.include_router(preview_static_router)
 
 
 # --- Statistiche SQL O(1), Calendario Mensile e Obiettivi (Blocco 5) ---

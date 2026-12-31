@@ -6,13 +6,14 @@ import { useQuery } from '@tanstack/react-query';
 import { booksApi } from '@/api/booksApi';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { QueryLoadIssueBanner } from '@/components/shared/feedback/QueryLoadIssueBanner';
-import type { BookAuthorWorkItem } from '@/types/books';
+import type { BookAuthorWorkItem, BookSummaryItem } from '@/types/books';
+import { normalizeEditionGroupingTitleClient } from '@/utils/bookCoverGuard';
 import { normalizeBookSearchText } from '@/utils/bookDisplayUtils';
 import { PersonDetailHeader } from './PersonDetailHeader';
 import { PersonBioCurtainOverlay } from './PersonBioCurtainOverlay';
 import { BookAuthorWorksGrid } from './BookAuthorWorksGrid';
 
-export type BookAuthorFilterTab = 'all' | 'library' | 'vita' | 'other';
+export type BookAuthorFilterTab = 'all' | 'library';
 
 export interface BookAuthorModalTarget {
   name: string;
@@ -21,6 +22,7 @@ export interface BookAuthorModalTarget {
 
 export interface BookAuthorModalContentProps {
   author: BookAuthorModalTarget;
+  allUserBooks?: ReadonlyArray<BookSummaryItem>;
   onClose: () => void;
   onSelectBookWork: (item: BookAuthorWorkItem) => void;
   zIndexClass: string;
@@ -35,6 +37,7 @@ function formatBirthDeathLabel(birthDate?: string | null, deathDate?: string | n
 
 export const BookAuthorModalContent: React.FC<BookAuthorModalContentProps> = ({
   author,
+  allUserBooks = [],
   onClose,
   onSelectBookWork,
   zIndexClass,
@@ -87,6 +90,66 @@ export const BookAuthorModalContent: React.FC<BookAuthorModalContentProps> = ({
   const birthDeathLabel = formatBirthDeathLabel(detail?.birth_date, detail?.death_date);
   const canExpandBio = Boolean(detail?.biography && detail.biography.length > 220);
 
+  const { libraryWorks, allWorks } = useMemo(() => {
+    const byWorkId = new Map<number, BookSummaryItem>();
+    const byIsbn = new Map<string, BookSummaryItem>();
+    const byTitle = new Map<string, BookSummaryItem>();
+    for (const ub of allUserBooks) {
+      byWorkId.set(ub.work_id, ub);
+      if (ub.isbn_13) byIsbn.set(ub.isbn_13, ub);
+      const nt = normalizeEditionGroupingTitleClient(ub.title);
+      if (nt) byTitle.set(nt, ub);
+    }
+
+    const reconcile = (w: BookAuthorWorkItem): BookAuthorWorkItem => {
+      const hit =
+        (w.work_id != null ? byWorkId.get(w.work_id) : undefined) ??
+        (w.isbn_13 ? byIsbn.get(w.isbn_13) : undefined) ??
+        byTitle.get(normalizeEditionGroupingTitleClient(w.title));
+      if (hit) {
+        return {
+          ...w,
+          work_id: hit.work_id,
+          in_user_library: true,
+          user_status: hit.status,
+          cover_url: hit.cover_url || w.cover_url,
+        };
+      }
+      if (allUserBooks.length > 0 && w.in_user_library) {
+        return { ...w, in_user_library: false, user_status: null };
+      }
+      return w;
+    };
+
+    // Unisce in_library + in_vita + other in un unico elenco "Tutti" senza doppioni (niente filtro "In Vita")
+    const seenKeys = new Set<string>();
+    const seenTitles = new Set<string>();
+    const mergedAll: BookAuthorWorkItem[] = [];
+    for (const raw of [
+      ...(detail?.in_library_works ?? []),
+      ...(detail?.in_vita_works ?? []),
+      ...(detail?.other_works ?? []),
+    ]) {
+      const item = reconcile(raw);
+      const dedupeTitle = normalizeEditionGroupingTitleClient(item.title);
+      const dedupeKey = item.work_id != null ? `w:${item.work_id}` : item.item_key;
+      if (seenKeys.has(dedupeKey) || (dedupeTitle && seenTitles.has(dedupeTitle))) {
+        continue;
+      }
+      seenKeys.add(dedupeKey);
+      if (dedupeTitle) seenTitles.add(dedupeTitle);
+      mergedAll.push(item);
+    }
+
+    // Miei libri prima, poi il resto
+    const libs = mergedAll.filter((w) => w.in_user_library);
+    const others = mergedAll.filter((w) => !w.in_user_library);
+    return {
+      libraryWorks: libs,
+      allWorks: [...libs, ...others],
+    };
+  }, [detail, allUserBooks]);
+
   const filterList = useMemo(() => {
     const q = normalizeBookSearchText(workSearch);
     const apply = (list: ReadonlyArray<BookAuthorWorkItem>) =>
@@ -96,16 +159,13 @@ export const BookAuthorModalContent: React.FC<BookAuthorModalContentProps> = ({
           )
         : list;
     return {
-      library: apply(detail?.in_library_works ?? []),
-      vita: apply(detail?.in_vita_works ?? []),
-      other: apply(detail?.other_works ?? []),
+      all: apply(allWorks),
+      library: apply(libraryWorks),
     };
-  }, [detail, workSearch]);
+  }, [allWorks, libraryWorks, workSearch]);
 
-  const libCount = detail?.in_library_works.length ?? 0;
-  const vitaCount = detail?.in_vita_works.length ?? 0;
-  const otherCount = detail?.other_works.length ?? 0;
-  const totalCount = libCount + vitaCount + otherCount;
+  const libCount = libraryWorks.length;
+  const totalCount = allWorks.length;
 
   const sourcesInfoButton =
     detail && detail.sources_used.length > 0 ? (
@@ -195,8 +255,6 @@ export const BookAuthorModalContent: React.FC<BookAuthorModalContentProps> = ({
                 [
                   { id: 'all', label: 'Tutti', count: totalCount },
                   { id: 'library', label: 'Nella tua libreria', count: libCount },
-                  ...(vitaCount > 0 ? [{ id: 'vita' as const, label: 'In Vita', count: vitaCount }] : []),
-                  { id: 'other', label: 'Altre opere', count: otherCount },
                 ] as Array<{ id: BookAuthorFilterTab; label: string; count: number }>
               ).map((tab) => {
                 const isActive = activeTab === tab.id;
@@ -265,33 +323,19 @@ export const BookAuthorModalContent: React.FC<BookAuthorModalContentProps> = ({
               </div>
             ) : (
               <>
-                {(activeTab === 'all' || activeTab === 'library') &&
-                  (activeTab === 'library' || filterList.library.length > 0) && (
-                    <BookAuthorWorksGrid
-                      sectionTitle="Nella tua libreria"
-                      emptyText="Nessun libro di questo autore nella tua libreria."
-                      works={filterList.library}
-                      accentClass="text-emerald-600"
-                      onSelectWork={onSelectBookWork}
-                    />
-                  )}
-
-                {(activeTab === 'all' || activeTab === 'vita') &&
-                  (activeTab === 'vita' || filterList.vita.length > 0) && (
-                    <BookAuthorWorksGrid
-                      sectionTitle="In Vita"
-                      emptyText="Nessun altro libro nel catalogo comune."
-                      works={filterList.vita}
-                      accentClass="text-indigo-600"
-                      onSelectWork={onSelectBookWork}
-                    />
-                  )}
-
-                {(activeTab === 'all' || activeTab === 'other') && (
+                {activeTab === 'library' ? (
                   <BookAuthorWorksGrid
-                    sectionTitle="Altre opere"
-                    emptyText="Nessuna altra opera trovata."
-                    works={filterList.other}
+                    sectionTitle="Nella tua libreria"
+                    emptyText="Nessun libro di questo autore nella tua libreria."
+                    works={filterList.library}
+                    accentClass="text-emerald-600"
+                    onSelectWork={onSelectBookWork}
+                  />
+                ) : (
+                  <BookAuthorWorksGrid
+                    sectionTitle="Opere"
+                    emptyText="Nessuna opera trovata per questo autore."
+                    works={filterList.all}
                     accentClass="text-blue-600"
                     onSelectWork={onSelectBookWork}
                   />

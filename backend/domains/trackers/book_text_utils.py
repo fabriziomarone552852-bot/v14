@@ -95,6 +95,33 @@ _LEADING_ARTICLE_WORDS = frozenset(
     }
 )
 _SUBTITLE_SPLIT_RE = re.compile(r"(?:\s*[:—–]\s*|\s+-\s+|,\s+or\s+|,\s+ovvero\s+|\s*\([^)]*\)\s*$)", re.IGNORECASE)
+_EDITION_PAREN_RE = re.compile(
+    r"\s*\((?:[^)]*\b(?:"
+    r"illustrat[oaie]?|illustrazioni|edizione|edition|enhanced|annotated|deluxe|special|"
+    r"collector'?s?|integrale|unabridged|abridged|audiolibro|audiobook|ebook|e-book|"
+    r"tascabile|brossura|copertina\s+rigida|hardcover|paperback|classici|omnibus|"
+    r"nuova\s+traduzione|nuova\s+edizione|riveduta|ampliata"
+    r")\b[^)]*)\)\s*$",
+    re.IGNORECASE,
+)
+_EDITION_TRAIL_RE = re.compile(
+    r"(?:\s*[.:—–-]\s+|\s+-\s+)(?:"
+    r"illustrat[oaie]?\b.*|"
+    r"illustrazioni\b.*|"
+    r"con\s+(?:le\s+)?illustrazioni\b.*|"
+    r"con\s+\d+\s+illustrazioni\b.*|"
+    r"(?:edizione|ediz\.?)\s+(?:illustrata|annotata|integrale|speciale|definitiva|critica|deluxe|nuova|riveduta|a\s+colori|numerata|limitata)\b.*|"
+    r"audiolibro\b.*|"
+    r"nuova\s+(?:edizione|traduzione)\b.*|"
+    r"enhanced\s+edition\b.*|"
+    r"annotated\s+edition\b.*|"
+    r"deluxe\s+edition\b.*|"
+    r"testo\s+integrale\b.*|"
+    r"a\s+cura\s+di\b.*|"
+    r"traduzione\s+di\b.*"
+    r")$",
+    re.IGNORECASE,
+)
 
 
 def normalize_author_canonical_key(name: Optional[str], max_bytes: int = 160) -> str:
@@ -141,10 +168,38 @@ def core_title_without_articles(title: Optional[str], max_bytes: int = 200) -> s
     return " ".join(tokens)
 
 
+def normalize_edition_grouping_title(title: Optional[str], max_bytes: int = 200) -> str:
+    """
+    Normalizza un titolo rimuovendo SOLO i descrittori di edizione (es. `(illustrato)`,
+    `(Enhanced Edition)`, `. Illustrato dall'autore`, `. Illustrazioni di Alan Lee`,
+    `Edizione integrale`), preservando intatti i sottotitoli di contenuto
+    (es. `Lo Hobbit e la filosofia`, `Lo Hobbit: La desolazione di Smaug`, `Lo Hobbit. Un viaggio inaspettato`).
+    """
+    if not title or not title.strip():
+        return ""
+    cleaned = title.strip()
+    for _ in range(3):
+        next_val = _EDITION_PAREN_RE.sub("", cleaned).strip()
+        next_val = _EDITION_TRAIL_RE.sub("", next_val).strip()
+        next_val = next_val.rstrip(".:;-–— ").strip()
+        if next_val == cleaned or not next_val:
+            break
+        cleaned = next_val
+    return normalize_book_text(cleaned or title, max_bytes=max_bytes)
+
+
 def visual_group_key(title: Optional[str], authors: Optional[Iterable[str]]) -> str:
-    """Chiave di raggruppamento solo visivo `(titolo_normalizzato, autore_principale_normalizzato)`."""
-    t_norm = normalize_book_text(title, max_bytes=200)
-    a_norm = extract_primary_author_norm(authors, max_bytes=120) or ""
+    """Chiave di raggruppamento solo visivo `(titolo_edizione_normalizzato, autore_canonico)`."""
+    from backend.domains.trackers.book_author_identity import author_family_group_key
+
+    t_norm = normalize_edition_grouping_title(title, max_bytes=200)
+    a_norm = ""
+    if authors:
+        for raw in authors:
+            ak = author_family_group_key(raw)
+            if ak:
+                a_norm = ak
+                break
     return f"{t_norm}|{a_norm}"
 
 

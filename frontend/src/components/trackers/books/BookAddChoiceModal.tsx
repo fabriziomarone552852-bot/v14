@@ -62,6 +62,7 @@ export function buildAddPayloadFromSearchResult(
               genres: item.genres,
               format: safeFormat,
               cover_url: item.cover_source === 'google_books' ? null : item.cover_url,
+              cover_source: item.cover_source ?? undefined,
             },
     };
   }
@@ -93,6 +94,7 @@ export function buildAddPayloadFromSearchResult(
       genres: item.genres,
       format: safeFormat,
       cover_url: item.cover_source === 'google_books' ? null : item.cover_url,
+      cover_source: item.cover_source ?? undefined,
     },
   };
 }
@@ -140,6 +142,7 @@ export const BookAddChoiceModal: React.FC<BookAddChoiceModalProps> = ({
       onClose={onClose}
       title="Libro già presente in Vita"
       maxWidthClass="max-w-md"
+      zIndexClass="z-[10060]"
       footer={
         <div className="flex justify-end gap-2">
           <button

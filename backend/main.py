@@ -107,8 +107,10 @@ async def lifespan(app: FastAPI):
         shutdown_book_providers,
         startup_book_providers,
     )
+    from backend.domains.trackers.book_provider_runtime import log_wikimedia_contact_startup_warning
 
     startup_book_providers()
+    log_wikimedia_contact_startup_warning()
     scheduler_task = asyncio.create_task(reminder_scheduler_loop())
     try:
         yield

@@ -9,20 +9,31 @@ import type {
   BookSearchVisualGroup,
   BookSummaryItem,
   BookWorkDetailResponse,
+  BookWorkIngestResponse,
 } from '@/types/books';
+import {
+  pickGroupBestOverview,
+  pickGroupCoverCandidates,
+} from '@/utils/bookDisplayUtils';
 import {
   buildEditionMetaFromDetail,
   type BookOverviewEditionMeta,
 } from './BookOverviewTab';
+import type { BookSourceUsedEntry } from './BookEditionMetaRow';
 import type { BookDetailTarget } from './useBookDetailModalLogic';
 
 export interface DerivedBookDetailViewModel {
   title: string;
+  subtitle: string | null;
+  originalTitle: string | null;
+  firstPublishedYear: number | null;
   authors: string[];
   coverUrl: string | null;
+  fallbackCoverUrls: string[];
   genres: string[];
   activeEdition: BookEditionDetailItem | null;
   editionMeta: BookOverviewEditionMeta | null;
+  sourcesUsed: BookSourceUsedEntry[];
   resolvedOverview: string | null;
   overviewNotice: string | null;
   status: string | null;
@@ -68,13 +79,26 @@ export function deriveBookDetailViewModel(params: {
     ? currentTarget.group.display_authors
     : [];
 
-  const coverUrl =
+  const groupCoverCandidates =
+    currentTarget?.mode === 'preview' ? pickGroupCoverCandidates(currentTarget.group) : [];
+
+  const primaryCover =
     detail?.cover_url ??
     summaryMatch?.cover_url ??
     previewData?.resolved_cover_url ??
     previewItem?.cover_url ??
     previewItem?.runtime_cover_url ??
+    groupCoverCandidates[0] ??
     null;
+
+  const fallbackCoverUrls = groupCoverCandidates.filter((u) => u !== primaryCover);
+  const coverUrl = primaryCover;
+
+  const subtitle =
+    detail?.subtitle ?? previewData?.subtitle ?? previewItem?.subtitle ?? null;
+
+  const originalTitle =
+    detail?.original_title ?? previewData?.original_title ?? null;
 
   const rawGenres =
     detail?.genres ?? summaryMatch?.genres ?? previewData?.genres ?? previewItem?.genres ?? '';
@@ -90,31 +114,55 @@ export function deriveBookDetailViewModel(params: {
       null
     : null;
 
-  const editionMeta: BookOverviewEditionMeta | null = activeEdition
-    ? buildEditionMetaFromDetail(activeEdition)
-    : previewData || previewItem
-    ? {
-        format: previewData?.format ?? previewItem?.format ?? 'paper',
-        bindingDetail: null,
-        language: previewData?.language ?? previewItem?.language ?? null,
-        publisher: previewData?.publisher ?? previewItem?.publisher ?? null,
-        publishedYear: previewData?.published_year ?? previewItem?.published_year ?? null,
-        pageCount: previewData?.page_count ?? previewItem?.page_count ?? null,
-        audioDurationMinutes: null,
-        isbn13: previewData?.isbn_13 ?? previewItem?.isbn_13 ?? null,
-        source: previewData?.source ?? previewItem?.source ?? null,
-        sourceUrl: previewData?.source_url ?? previewItem?.source_url ?? null,
-      }
-    : null;
+  const firstPublishedYear =
+    detail?.first_published_year ??
+    previewData?.first_published_year ??
+    activeEdition?.published_year ??
+    summaryMatch?.first_published_year ??
+    previewData?.published_year ??
+    previewItem?.published_year ??
+    null;
+
+  const isPreviewSelection = currentTarget?.mode === 'preview' && !detail?.in_user_library && !summaryMatch;
+  const fallbackEd = isPreviewSelection ? activeEdition : null;
+  const editionMeta: BookOverviewEditionMeta | null =
+    !isPreviewSelection && activeEdition
+      ? buildEditionMetaFromDetail(activeEdition)
+      : previewItem || previewData
+      ? {
+          format: previewItem?.format ?? previewData?.format ?? fallbackEd?.format ?? 'paper',
+          bindingDetail: null,
+          language: previewItem?.language ?? previewData?.language ?? fallbackEd?.language ?? null,
+          publisher: previewItem?.publisher ?? previewData?.publisher ?? fallbackEd?.publisher ?? null,
+          publishedYear: previewItem?.published_year ?? previewData?.published_year ?? fallbackEd?.published_year ?? null,
+          pageCount: previewItem?.page_count ?? previewData?.page_count ?? fallbackEd?.page_count ?? null,
+          audioDurationMinutes: null,
+          isbn13: previewItem?.isbn_13 ?? previewData?.isbn_13 ?? fallbackEd?.isbn_13 ?? null,
+          source: previewItem?.source ?? previewData?.source ?? fallbackEd?.source ?? null,
+          sourceUrl: previewItem?.source_url ?? previewData?.source_url ?? fallbackEd?.source_url ?? null,
+        }
+      : null;
+
+  const sourcesUsed: BookSourceUsedEntry[] =
+    detail?.sources_used && detail.sources_used.length > 0
+      ? detail.sources_used
+      : previewData?.sources_used && previewData.sources_used.length > 0
+      ? previewData.sources_used
+      : [];
+
+  // La trama è dell'Opera: in anteprima usa subito la migliore trama IT del gruppo o quella live di /preview
+  const groupBestOverview =
+    currentTarget?.mode === 'preview' ? pickGroupBestOverview(currentTarget.group).overview : null;
 
   const resolvedOverview =
-    detail?.overview ?? googleOverviewText ?? previewData?.overview ?? previewItem?.overview ?? null;
+    detail?.overview ??
+    googleOverviewText ??
+    previewData?.overview ??
+    previewItem?.overview ??
+    groupBestOverview ??
+    null;
 
-  const overviewNotice = detail
-    ? googleOverviewMessage ?? null
-    : previewData?.google_overview_deferred
-    ? 'La trama di Google Books verrà caricata dopo l’aggiunta del libro.'
-    : null;
+  const overviewNotice = detail ? googleOverviewMessage ?? null : null;
 
   const status = detail?.tracking?.status ?? summaryMatch?.status ?? null;
   const ownedFormats = detail
@@ -164,16 +212,128 @@ export function deriveBookDetailViewModel(params: {
 
   return {
     title,
+    subtitle,
+    originalTitle,
+    firstPublishedYear,
     authors,
     coverUrl,
+    fallbackCoverUrls,
     genres,
     activeEdition,
     editionMeta,
+    sourcesUsed,
     resolvedOverview,
     overviewNotice,
     status,
     ownedFormats,
     summaryForModals,
+  };
+}
+
+/**
+ * Costruisce una scheda dettaglio completa a 0ms a partire dai dati già visibili in anteprima + risposta POST:
+ * evita qualsiasi smontaggio, ricaricamento o lampeggio quando l'utente preme "+" dentro la scheda.
+ */
+export function buildSyntheticDetailFromPreview(params: {
+  ingest: BookWorkIngestResponse;
+  vm: DerivedBookDetailViewModel;
+  previewItem: BookSearchResult | null;
+  previewData: BookPreviewResponse | null;
+}): BookWorkDetailResponse {
+  const { ingest, vm, previewItem, previewData } = params;
+  const effFormat = ingest.preferred_format ?? vm.editionMeta?.format ?? 'paper';
+  const editionId = ingest.edition_id ?? 0;
+  const syntheticEdition: BookEditionDetailItem = {
+    id: editionId,
+    work_id: ingest.work_id,
+    title: ingest.canonical_title || vm.title,
+    subtitle: vm.subtitle,
+    authors: ingest.authors.length ? ingest.authors : vm.authors,
+    publisher: vm.editionMeta?.publisher ?? null,
+    published_date: previewData?.published_date ?? previewItem?.published_date ?? null,
+    published_year: vm.editionMeta?.publishedYear ?? null,
+    language: vm.editionMeta?.language ?? 'it',
+    format: effFormat,
+    binding_detail: vm.editionMeta?.bindingDetail ?? null,
+    page_count: vm.editionMeta?.pageCount ?? null,
+    audio_duration_minutes: vm.editionMeta?.audioDurationMinutes ?? null,
+    isbn_10: ingest.isbn_10 ?? previewData?.isbn_10 ?? previewItem?.isbn_10 ?? null,
+    isbn_13: ingest.isbn_13 ?? vm.editionMeta?.isbn13 ?? null,
+    cover_url: vm.coverUrl ?? ingest.resolved_cover_url ?? null,
+    cover_source: ingest.resolved_cover_source ?? previewData?.resolved_cover_source ?? null,
+    source: vm.editionMeta?.source ?? previewItem?.source ?? 'apple_books',
+    source_url: vm.editionMeta?.sourceUrl ?? null,
+    apple_track_id: previewData?.apple_track_id ?? previewItem?.apple_track_id ?? null,
+    google_books_id: previewData?.google_books_id ?? previewItem?.google_books_id ?? null,
+    openlibrary_edition_key: previewData?.openlibrary_edition_key ?? previewItem?.openlibrary_edition_key ?? null,
+    is_default_italian: true,
+  };
+  return {
+    work_id: ingest.work_id,
+    requested_work_id: ingest.work_id,
+    redirected_from_work_id: null,
+    canonical_title: ingest.canonical_title || vm.title,
+    subtitle: vm.subtitle,
+    original_title: vm.originalTitle,
+    authors: ingest.authors.length ? ingest.authors : vm.authors,
+    overview: vm.resolvedOverview,
+    overview_source: previewData?.overview_source ?? previewItem?.overview_source ?? null,
+    google_overview_available: false,
+    genres: vm.genres.length ? vm.genres.join(', ') : null,
+    first_published_year: vm.firstPublishedYear,
+    italy_release_date: previewData?.italy_release_date ?? previewItem?.italy_release_date ?? null,
+    cover_url: vm.coverUrl ?? ingest.resolved_cover_url ?? null,
+    cover_source: ingest.resolved_cover_source ?? previewData?.resolved_cover_source ?? null,
+    sources_used: vm.sourcesUsed,
+    enrichment_pending: false,
+    editions: [syntheticEdition],
+    sagas: [],
+    in_user_library: true,
+    tracking: {
+      tracking_id: ingest.tracking_id,
+      work_id: ingest.work_id,
+      edition_id: ingest.edition_id,
+      status: ingest.status || 'to_read',
+      preferred_format: effFormat,
+      is_rereading: false,
+      current_cycle_number: ingest.current_cycle_number || 1,
+      progress_unit: effFormat === 'audiobook' ? 'minutes' : 'pages',
+      current_page: 0,
+      progress_percent: 0,
+      current_minutes: 0,
+      effective_total_pages: vm.editionMeta?.pageCount ?? null,
+      effective_total_minutes: vm.editionMeta?.audioDurationMinutes ?? null,
+      total_pages_override: null,
+      total_minutes_override: null,
+      personal_italy_release_date: null,
+      current_segment_number: 1,
+      segment_start_page: 0,
+      segment_start_minutes: 0,
+      prior_segments_unlogged_pages: 0,
+      prior_segments_unlogged_audio_minutes: 0,
+      started_at: null,
+      started_rome_date: null,
+      dropped_rome_date: null,
+      dropped_unlogged_pages: 0,
+      dropped_unlogged_audio_minutes: 0,
+      obtained_at: null,
+      custom_poster_path: null,
+      custom_backdrop_path: null,
+      added_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+    logs: [],
+    abandoned_attempts: [],
+    quotes: [],
+    ownerships: [],
+    sessions_page: {
+      work_id: ingest.work_id,
+      items: [],
+      next_cursor: null,
+      has_more: false,
+      cursor_reset: false,
+      total_returned: 0,
+    },
   };
 }
 

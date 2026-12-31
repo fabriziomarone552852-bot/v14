@@ -9,7 +9,7 @@ import type {
 import { usePersonDetailData } from '@/hooks/trackers/usePersonDetailData';
 import { useFadeScrollbar } from '@/hooks/ui/useFadeScrollbar';
 import { useBackHandler } from '@/utils/backButtonManager';
-import type { BookAuthorWorkItem } from '@/types/books';
+import type { BookAuthorWorkItem, BookSummaryItem } from '@/types/books';
 import {
   BookAuthorModalContent,
   type BookAuthorModalTarget,
@@ -27,6 +27,7 @@ export interface PersonDetailModalProps {
   onSelectMovie?: (movieTmdbId: number) => void;
   onSelectSeries?: (seriesTmdbId: number) => void;
   onSelectBookWork?: (item: BookAuthorWorkItem) => void;
+  allUserBooks?: ReadonlyArray<BookSummaryItem>;
   zIndexClass?: string;
   initialUiState?: Partial<PersonModalUiSnapshot>;
   onUiStateChange?: (patch: Partial<PersonModalUiSnapshot>) => void;
@@ -263,6 +264,7 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
   onSelectMovie,
   onSelectSeries,
   onSelectBookWork,
+  allUserBooks,
   zIndexClass = 'z-[10038]',
   initialUiState,
   onUiStateChange,
@@ -297,6 +299,7 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
       <BookAuthorModalContent
         key={`${bookAuthor.name}:${bookAuthor.workId ?? ''}`}
         author={bookAuthor}
+        allUserBooks={allUserBooks}
         onClose={onClose}
         onSelectBookWork={onSelectBookWork}
         zIndexClass={zIndexClass}

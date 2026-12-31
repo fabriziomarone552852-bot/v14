@@ -4,13 +4,14 @@
 //   trama scrollabile; riga unica dati edizione (BookEditionMetaRow) con piccola icona ⓘ fonte.
 // - Destra: BookRecommendationsColumn condiviso (senza etichette motivo, Big Book solo su click).
 import React from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import {
   getBookFormatLabel,
   type BookEditionDetailItem,
   type BookSearchResult,
   type BookWorkRecommendationItem,
 } from '@/types/books';
+import { formatBookTitleWithSubtitle } from '@/utils/bookCoverGuard';
 import { formatAudioMinutes, getBookLanguageCode3 } from '@/utils/bookDisplayUtils';
 import { BookEditionMetaRow, type BookSourceUsedEntry } from './BookEditionMetaRow';
 import { BookRecommendationsColumn } from './BookRecommendationsColumn';
@@ -52,6 +53,8 @@ export interface BookOverviewTabProps {
   isPreviewMode: boolean;
   recommendations: ReadonlyArray<BookWorkRecommendationItem>;
   isLoadingRecommendations: boolean;
+  hasRecommendationsError?: boolean;
+  onRetryRecommendations?: () => void;
   onSelectRecommendation: (rec: BookWorkRecommendationItem) => void;
   canFetchSimilarLive: boolean;
   similarLiveItems: ReadonlyArray<BookWorkRecommendationItem> | null;
@@ -115,6 +118,8 @@ export const BookOverviewTab: React.FC<BookOverviewTabProps> = ({
   isPreviewMode,
   recommendations,
   isLoadingRecommendations,
+  hasRecommendationsError = false,
+  onRetryRecommendations,
   onSelectRecommendation,
   canFetchSimilarLive,
   similarLiveItems,
@@ -136,90 +141,97 @@ export const BookOverviewTab: React.FC<BookOverviewTabProps> = ({
     ? `${editionMeta.pageCount} pag.`
     : null;
 
-  const showMetaRow = Boolean(publishedYear || lengthLabel || authors.length > 0);
+  const showPreviewEditionSelect = Boolean(
+    isPreviewMode && previewEditions && previewEditions.length > 1 && onSelectPreviewEdition
+  );
+  const showMetaRow = Boolean(
+    publishedYear || lengthLabel || authors.length > 0 || showPreviewEditionSelect
+  );
+  const combinedTitle = formatBookTitleWithSubtitle(title, subtitle);
 
   return (
     <div className="flex h-full animate-fadeIn min-w-0 overflow-hidden text-left">
       <div className="flex-1 flex flex-col pr-6 min-w-0">
         <div className="flex flex-col gap-1 shrink-0">
           {showMetaRow && (
-            <div className="flex items-center gap-2 flex-wrap text-xs text-gray-500 font-medium">
-              {publishedYear && (
-                <span className="font-semibold tracking-wider">{publishedYear}</span>
-              )}
-              {lengthLabel && (
-                <span>
-                  {publishedYear ? '• ' : ''}
-                  {lengthLabel}
-                </span>
-              )}
-              {authors.length > 0 && (
-                <span className="inline-flex items-center gap-1 flex-wrap">
-                  {(publishedYear || lengthLabel) && <span>•</span>}
-                  <span className="not-italic" aria-hidden="true">
-                    ✍️
+            <div className="flex items-center justify-between gap-x-3 gap-y-1.5 flex-wrap min-w-0">
+              <div className="flex items-center gap-2 flex-wrap text-xs text-gray-500 font-medium min-w-0">
+                {publishedYear && (
+                  <span className="font-semibold tracking-wider whitespace-nowrap">{publishedYear}</span>
+                )}
+                {lengthLabel && (
+                  <span className="whitespace-nowrap">
+                    {publishedYear ? '• ' : ''}
+                    {lengthLabel}
                   </span>
-                  {authors.map((author, idx) => (
-                    <React.Fragment key={`${author}-${idx}`}>
-                      {idx > 0 && <span>,</span>}
-                      {onAuthorClick ? (
-                        <button
-                          type="button"
-                          onClick={() => onAuthorClick(author)}
-                          className="font-semibold text-gray-700 hover:text-blue-600 hover:underline transition-colors cursor-pointer"
-                          title={`Scheda autore: ${author}`}
-                        >
-                          {author}
-                        </button>
-                      ) : (
-                        <span className="font-semibold text-gray-700">{author}</span>
-                      )}
-                    </React.Fragment>
-                  ))}
-                </span>
+                )}
+                {authors.length > 0 && (
+                  <span className="inline-flex items-center gap-1 flex-wrap min-w-0">
+                    {(publishedYear || lengthLabel) && <span>•</span>}
+                    <span className="not-italic" aria-hidden="true">
+                      ✍️
+                    </span>
+                    {authors.map((author, idx) => (
+                      <React.Fragment key={`${author}-${idx}`}>
+                        {idx > 0 && <span>,</span>}
+                        {onAuthorClick ? (
+                          <button
+                            type="button"
+                            onClick={() => onAuthorClick(author)}
+                            className="font-semibold text-gray-700 hover:text-blue-600 hover:underline transition-colors cursor-pointer"
+                            title={`Scheda autore: ${author}`}
+                          >
+                            {author}
+                          </button>
+                        ) : (
+                          <span className="font-semibold text-gray-700">{author}</span>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </span>
+                )}
+              </div>
+
+              {showPreviewEditionSelect && previewEditions && onSelectPreviewEdition && (
+                <div className="shrink-0 flex items-center gap-1.5 bg-white border border-gray-200 rounded-lg px-2 py-0.5 shadow-2xs max-w-[185px]">
+                  <label
+                    htmlFor="book-detail-preview-edition"
+                    className="sr-only"
+                  >
+                    Edizione ({previewEditions.length})
+                  </label>
+                  <select
+                    id="book-detail-preview-edition"
+                    aria-label={`Edizione (${previewEditions.length})`}
+                    value={selectedPreviewEditionIdx}
+                    onChange={(e) => onSelectPreviewEdition(Number(e.target.value))}
+                    className="w-full min-w-0 bg-transparent text-[11px] font-semibold text-gray-700 focus:outline-none cursor-pointer truncate"
+                  >
+                    {previewEditions.map((ed, idx) => (
+                      <option key={`${ed.source}-${ed.external_id}-${idx}`} value={idx}>
+                        {formatPreviewEditionOption(ed)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               )}
             </div>
           )}
 
           <h2 className="text-2xl font-extrabold text-gray-900 leading-tight break-words">
-            {title}
+            {combinedTitle}
           </h2>
 
-          {subtitle && subtitle !== title && (
-            <p className="text-xs text-gray-500 font-medium">{subtitle}</p>
-          )}
-
-          {originalTitle && originalTitle !== title && (
-            <p className="text-xs text-gray-500 italic font-medium">
-              Titolo originale: {originalTitle}
-            </p>
-          )}
-
-          {previewEditions && previewEditions.length > 1 && onSelectPreviewEdition && (
-            <div className="mt-2 flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-3 py-1.5 shadow-2xs">
-              <label
-                htmlFor="book-detail-preview-edition"
-                className="text-[11px] font-bold text-gray-600 shrink-0"
-              >
-                Edizione ({previewEditions.length})
-              </label>
-              <select
-                id="book-detail-preview-edition"
-                value={selectedPreviewEditionIdx}
-                onChange={(e) => onSelectPreviewEdition(Number(e.target.value))}
-                className="flex-1 min-w-0 bg-transparent text-xs font-medium text-gray-800 focus:outline-none cursor-pointer"
-              >
-                {previewEditions.map((ed, idx) => (
-                  <option key={`${ed.source}-${ed.external_id}-${idx}`} value={idx}>
-                    {formatPreviewEditionOption(ed)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          {originalTitle &&
+            originalTitle.trim().toLowerCase() !== title.trim().toLowerCase() &&
+            originalTitle.trim().toLowerCase() !== combinedTitle.trim().toLowerCase() && (
+              <p className="text-xs text-gray-500 italic font-medium">
+                Titolo originale: {originalTitle}
+              </p>
+            )}
         </div>
 
-        {/* Trama Scrollabile */}
+        {/* Trama Scrollabile (caricamento skeleton 3 righe identico a MovieOverviewTab) */}
         <div className="mt-4 mb-4 text-sm text-gray-700 leading-relaxed overflow-y-auto custom-scrollbar flex-1 min-h-0 pr-2">
           {hasLoadError && !overview ? (
             <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
@@ -236,9 +248,10 @@ export const BookOverviewTab: React.FC<BookOverviewTabProps> = ({
               )}
             </div>
           ) : (isLoadingDetails || isLoadingOverview) && !overview ? (
-            <div className="flex items-center gap-2 text-xs text-blue-600 py-2">
-              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              <span>Caricamento trama...</span>
+            <div className="animate-pulse flex flex-col gap-2" aria-label="Caricamento trama">
+              <div className="h-4 bg-gray-200 rounded w-full" />
+              <div className="h-4 bg-gray-200 rounded w-5/6" />
+              <div className="h-4 bg-gray-200 rounded w-4/6" />
             </div>
           ) : overview ? (
             <p className="whitespace-pre-line">{overview}</p>
@@ -257,6 +270,8 @@ export const BookOverviewTab: React.FC<BookOverviewTabProps> = ({
       <BookRecommendationsColumn
         recommendations={recommendations}
         isLoading={isLoadingRecommendations}
+        hasError={hasRecommendationsError}
+        onRetry={onRetryRecommendations}
         isPreviewMode={isPreviewMode}
         onSelectRecommendation={onSelectRecommendation}
         canFetchSimilarLive={canFetchSimilarLive}

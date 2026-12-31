@@ -32,6 +32,7 @@ from backend.domains.trackers.book_text_utils import (
     normalize_author_canonical_key,
     normalize_book_text,
 )
+from backend.domains.trackers.book_author_identity import author_family_group_key
 from backend.domains.trackers.book_work_models import BookEdition, BookWork
 
 IN_LIBRARY_BADGE = "Nella tua libreria"
@@ -161,7 +162,7 @@ class CatalogEligibilitySnapshot:
 def normalize_authors_set(authors: Sequence[object]) -> Set[str]:
     out: Set[str] = set()
     for a in authors or []:
-        norm = normalize_author_canonical_key(str(a), 180)
+        norm = author_family_group_key(str(a)) or normalize_author_canonical_key(str(a), 180)
         if norm and norm not in ("autor", "author", "unknown", "anonimo", "anonymous", "aa vv"):
             out.add(norm)
     return out
@@ -271,15 +272,17 @@ def load_catalog_and_user_eligibility_sync(
     *,
     user_id: int,
     open_work_id: int,
+    synthetic_open_work: Optional[BookWork] = None,
 ) -> CatalogEligibilitySnapshot:
     """
     Carica l'intero snapshot in SOLA LETTURA con 6 query SQL fisse O(1) (indipendenti da 3 vs 25+ libri):
     1) `book_works`, 2) `book_editions`, 3) `book_sagas`, 4) `book_work_sagas`,
     5) `user_book_tracking` del solo `user_id`, 6) `book_user_logs` del solo `user_id`.
+    Supporta anche `synthetic_open_work` per i consigliati in anteprima (0 scritture DB).
     """
     all_works = list(db.execute(select(BookWork)).scalars().all())
     works_by_id: Dict[int, BookWork] = {w.id: w for w in all_works}
-    if open_work_id not in works_by_id:
+    if synthetic_open_work is None and open_work_id not in works_by_id:
         raise HTTPException(status_code=404, detail="Opera non trovata.")
 
     canonical_id_map: Dict[int, int] = {}
@@ -294,7 +297,7 @@ def load_catalog_and_user_eligibility_sync(
             cur = nxt
         canonical_id_map[w.id] = cur.id
 
-    canonical_open = works_by_id[canonical_id_map[open_work_id]]
+    canonical_open = synthetic_open_work if synthetic_open_work is not None else works_by_id[canonical_id_map[open_work_id]]
     active_works_by_id = {w.id: w for w in all_works if w.merged_into_work_id is None}
 
     all_editions = list(db.execute(select(BookEdition)).scalars().all())

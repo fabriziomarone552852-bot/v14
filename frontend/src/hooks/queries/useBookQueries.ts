@@ -9,6 +9,7 @@ import { ENABLE_BOOKS_TRACKER } from '@/config/featureFlags';
 import { bookKeys } from './bookKeys';
 import type {
   BookGoogleOverviewResponse,
+  BookPreviewRecommendationsRequest,
   BookPreviewResponse,
   BookSessionsPageResponse,
   BookSummaryItem,
@@ -213,6 +214,28 @@ export function useBookRecommendations(
       }),
     enabled: active,
     staleTime: BOOK_RECS_STALE_MS,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useBookPreviewRecommendations(
+  payload: BookPreviewRecommendationsRequest | null | undefined,
+  options?: BookQueryGateOptions
+) {
+  const limit = payload?.limit ?? 6;
+  const stableKey = payload
+    ? `${payload.title.trim().toLowerCase()}|${(payload.authors ?? []).join(',').toLowerCase()}|${payload.genres ?? ''}|${payload.openlibrary_work_id ?? ''}`
+    : '';
+  const active = Boolean(payload && payload.title.trim()) && isBookQueryActive(options);
+  return useQuery<BookWorkRecommendationsResponse>({
+    queryKey: bookKeys.previewRecommendations(stableKey, limit),
+    queryFn: ({ signal }) =>
+      booksApi.getPreviewRecommendations(
+        { ...(payload as BookPreviewRecommendationsRequest), limit },
+        signal
+      ),
+    enabled: active,
+    staleTime: BOOK_PREVIEW_STALE_MS,
     refetchOnWindowFocus: false,
   });
 }

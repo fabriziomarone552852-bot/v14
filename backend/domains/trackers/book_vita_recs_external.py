@@ -27,6 +27,7 @@ from backend.domains.trackers.book_text_utils import (
     core_title_without_articles,
     extract_primary_author_norm,
     normalize_book_text,
+    normalize_edition_grouping_title,
 )
 
 
@@ -110,36 +111,34 @@ def is_same_book_as_open_work(
             return True
 
     cand_norm = normalize_book_text(title, 300)
+    cand_grouped = normalize_edition_grouping_title(title, 200)
     cand_core = core_title_without_articles(title, 200)
     if not cand_norm:
         return False
 
     open_norm_titles: Set[str] = set()
+    open_grouped_titles: Set[str] = set()
     open_core_titles: Set[str] = set()
     for raw_t in [open_work.canonical_title, open_work.original_title, *(e.title for e in open_editions)]:
         if raw_t and raw_t.strip():
             nt = normalize_book_text(raw_t, 300)
+            gt = normalize_edition_grouping_title(raw_t, 200)
             ct = core_title_without_articles(raw_t, 200)
             if nt:
                 open_norm_titles.add(nt)
+            if gt:
+                open_grouped_titles.add(gt)
             if ct:
                 open_core_titles.add(ct)
 
-    if cand_norm in open_norm_titles:
+    if cand_norm in open_norm_titles or (cand_grouped and cand_grouped in open_grouped_titles):
         return True
-    for ot in open_norm_titles:
-        if len(ot) >= 5 and cand_norm.startswith(ot + " "):
-            return True
 
     open_authors = normalize_authors_set(open_work.authors or [])
     cand_authors = normalize_authors_set(authors or [])
     same_author = bool(open_authors and cand_authors and (open_authors & cand_authors))
-    if same_author and cand_core:
-        if cand_core in open_core_titles:
-            return True
-        for oc in open_core_titles:
-            if len(oc) >= 4 and (cand_core.startswith(oc + " ") or oc.startswith(cand_core + " ")):
-                return True
+    if same_author and cand_core and cand_core in open_core_titles:
+        return True
     return False
 
 

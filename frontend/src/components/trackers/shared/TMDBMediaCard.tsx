@@ -1,11 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
 import { resolveTrackerImageUrl } from '@/utils/trackerImageUtils';
+import {
+  isKnownPlaceholderBookCoverUrl,
+  isPlaceholderBookImage,
+} from '@/utils/bookCoverGuard';
 
 export interface TMDBMediaCardProps {
   id: number | string;
   title: string;
   posterPath?: string | null;
+  /** Copertine alternative ordinate (es. altra edizione italiana della stessa Opera per i Libri). */
+  fallbackPosterUrls?: ReadonlyArray<string>;
   isTracked: boolean;
   status?: string;
   externalStatus?: string | null;
@@ -16,6 +22,7 @@ export interface TMDBMediaCardProps {
 export const TMDBMediaCard: React.FC<TMDBMediaCardProps> = ({
   title,
   posterPath,
+  fallbackPosterUrls,
   isTracked,
   status,
   externalStatus,
@@ -23,14 +30,37 @@ export const TMDBMediaCard: React.FC<TMDBMediaCardProps> = ({
   onAddClick,
 }) => {
   const borderColor = getMediaBorderClass(isTracked ? status : undefined, externalStatus);
-  const resolvedPoster = resolveTrackerImageUrl(posterPath, 'w500');
-  const [imgFailed, setImgFailed] = useState(false);
+  const isBookCard = externalStatus === 'Book';
+  const candidateUrls = useMemo(() => {
+    const out: string[] = [];
+    const primary = resolveTrackerImageUrl(posterPath, 'w500');
+    if (primary && (!isBookCard || !isKnownPlaceholderBookCoverUrl(primary))) {
+      out.push(primary);
+    }
+    if (fallbackPosterUrls && fallbackPosterUrls.length > 0) {
+      for (const raw of fallbackPosterUrls) {
+        const resolved = resolveTrackerImageUrl(raw, 'w500');
+        if (resolved && !isKnownPlaceholderBookCoverUrl(resolved) && !out.includes(resolved)) {
+          out.push(resolved);
+        }
+      }
+    }
+    return out;
+  }, [posterPath, fallbackPosterUrls, isBookCard]);
+
+  const candidatesKey = candidateUrls.join('|');
+  const [urlIdx, setUrlIdx] = useState(0);
 
   useEffect(() => {
-    setImgFailed(false);
-  }, [resolvedPoster]);
+    setUrlIdx(0);
+  }, [candidatesKey]);
 
-  const showPoster = Boolean(resolvedPoster) && !imgFailed;
+  const activePoster = candidateUrls[urlIdx] ?? null;
+  const showPoster = Boolean(activePoster);
+
+  const advanceFallback = () => {
+    setUrlIdx((prev) => prev + 1);
+  };
 
   return (
     <div
@@ -42,11 +72,16 @@ export const TMDBMediaCard: React.FC<TMDBMediaCardProps> = ({
       >
         {showPoster ? (
           <img
-            src={resolvedPoster!}
+            src={activePoster!}
             alt={title}
             loading="lazy"
             decoding="async"
-            onError={() => setImgFailed(true)}
+            onError={advanceFallback}
+            onLoad={(e) => {
+              if (isBookCard && isPlaceholderBookImage(e.currentTarget, activePoster)) {
+                advanceFallback();
+              }
+            }}
             className="w-full h-full object-cover"
           />
         ) : (

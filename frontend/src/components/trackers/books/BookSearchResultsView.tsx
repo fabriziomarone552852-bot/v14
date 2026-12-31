@@ -14,11 +14,12 @@ import { useNetworkStore } from '@/offline/networkManager';
 import type { ProgressiveBookSearchState } from '@/hooks/queries/useBookProgressiveSearch';
 import type { BookFormat, BookSearchVisualGroup, BookSummaryItem } from '@/types/books';
 import {
+  findMatchingUserBookForGroup,
   getExplicitBookFormat,
   groupMatchesSelectedFormats,
   isBookStudyGuideOrSummary,
   normalizeBookSearchText,
-  pickGroupCoverUrl,
+  pickGroupCoverCandidates,
   pickPreferredEdition,
   sortSearchGroupsByRelevanceAndLanguage,
 } from '@/utils/bookDisplayUtils';
@@ -62,15 +63,29 @@ export function buildOrderedBookSearchCards(
   selectedFormats: ReadonlyArray<BookFormat>,
   previousKeysOrder?: ReadonlyArray<string>
 ): OrderedBookSearchCard[] {
-  const ownedByWorkId = new Map<number, BookSummaryItem>();
-  for (const b of userBooks) ownedByWorkId.set(b.work_id, b);
-
+  const prevKeySet = new Set(previousKeysOrder ?? []);
   const normQuery = normalizeBookSearchText(query);
   const ownedMatches: OrderedBookSearchCard[] = [];
   const usedOwnedWorkIds = new Set<number>();
 
+  // Prima individua quali libri utente corrispondono a un gruppo già presente nei risultati di ricerca:
+  // se la card `grp:...` era già mostrata (o esiste), aggiorniamo lei sul posto (`+` -> `✓`) senza duplicarla!
+  const matchedBookByGroupKey = new Map<string, BookSummaryItem>();
+  const workIdsClaimedByExistingGroups = new Set<number>();
+  for (const grp of groups) {
+    if (!groupMatchesSelectedFormats(grp, selectedFormats)) continue;
+    const hit = findMatchingUserBookForGroup(grp, userBooks);
+    if (hit) {
+      matchedBookByGroupKey.set(grp.group_key, hit);
+      if (prevKeySet.has(`grp:${grp.group_key}`)) {
+        workIdsClaimedByExistingGroups.add(hit.work_id);
+      }
+    }
+  }
+
   if (normQuery) {
     for (const book of userBooks) {
+      if (workIdsClaimedByExistingGroups.has(book.work_id)) continue;
       if (selectedFormats.length > 0) {
         const explicitFmt = getExplicitBookFormat(book.preferred_format || book.edition_format);
         if (explicitFmt !== null && !selectedFormats.includes(explicitFmt)) {
@@ -94,8 +109,7 @@ export function buildOrderedBookSearchCards(
   for (const grp of groups) {
     if (!groupMatchesSelectedFormats(grp, selectedFormats)) continue;
 
-    const matchedOwned =
-      grp.existing_vita_work_id != null ? ownedByWorkId.get(grp.existing_vita_work_id) ?? null : null;
+    const matchedOwned = matchedBookByGroupKey.get(grp.group_key) ?? null;
 
     if (matchedOwned && usedOwnedWorkIds.has(matchedOwned.work_id)) {
       continue;
@@ -110,6 +124,7 @@ export function buildOrderedBookSearchCards(
 
     const isGuide = isGroupStudyGuide(grp, selectedFormats);
     if (matchedOwned) {
+      usedOwnedWorkIds.add(matchedOwned.work_id);
       ownedMatches.push(card);
     } else if (grp.existing_vita_work_id != null) {
       if (isGuide) inVitaGuides.push(card);
@@ -267,7 +282,11 @@ export const BookSearchResultsView: React.FC<BookSearchResultsViewProps> = ({
           }
 
           const { group, matchedOwned } = entry;
-          const coverUrl = matchedOwned?.cover_url || pickGroupCoverUrl(group, selectedFormats);
+          const coverCandidates = pickGroupCoverCandidates(group, selectedFormats);
+          const coverUrl = matchedOwned?.cover_url || coverCandidates[0] || null;
+          const fallbackCovers = matchedOwned?.cover_url
+            ? coverCandidates.filter((u) => u !== matchedOwned.cover_url)
+            : coverCandidates.slice(1);
 
           return (
             <TMDBMediaCard
@@ -275,6 +294,7 @@ export const BookSearchResultsView: React.FC<BookSearchResultsViewProps> = ({
               id={group.group_key}
               title={group.display_title}
               posterPath={coverUrl}
+              fallbackPosterUrls={fallbackCovers}
               isTracked={Boolean(matchedOwned)}
               status={matchedOwned?.status}
               externalStatus="Book"

@@ -12,11 +12,13 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import bindparam, case, desc, func, select
 from sqlalchemy.orm import Session
 
+from backend.domains.trackers.book_author_identity import canonicalize_authors_list
 from backend.domains.trackers.book_cover_utils import resolve_book_cover
 from backend.domains.trackers.book_genre_taxonomy import normalize_genres_string
 from backend.domains.trackers.book_models import UserBookLog, UserBookTracking
@@ -26,6 +28,21 @@ from backend.domains.trackers.book_work_models import BookEdition, BookWork
 from backend.domains.trackers.media_ownership_models import UserMediaOwnership
 
 
+@lru_cache(maxsize=1024)
+def _cached_authors_from_text(authors_text: Optional[str]) -> Tuple[str, ...]:
+    if not authors_text:
+        return ()
+    return tuple(canonicalize_authors_list(part.strip() for part in authors_text.split(",") if part.strip()))
+
+
+def _resolve_summary_authors(authors_text: Optional[str], authors_raw: Optional[list]) -> List[str]:
+    if authors_text:
+        return list(_cached_authors_from_text(authors_text))
+    if not authors_raw:
+        return []
+    return canonicalize_authors_list(str(a) for a in authors_raw if str(a).strip())
+
+
 def _format_position(pos: Optional[Decimal], label: Optional[str]) -> Optional[str]:
     if label and label.strip():
         return label.strip()
@@ -33,6 +50,102 @@ def _format_position(pos: Optional[Decimal], label: Optional[str]) -> Optional[s
         return None
     val = format(Decimal(pos).normalize(), "f")
     return val.rstrip("0").rstrip(".") if "." in val else val
+
+
+# Query Core pre-costruite a livello di modulo (0 ms di costruzione/compilazione per richiesta su 500 libri)
+_UID_PARAM = bindparam("uid")
+_SUMMARY_BASE_ALL_STMT = (
+    select(
+        UserBookTracking.__table__.c.id,
+        UserBookTracking.__table__.c.work_id,
+        UserBookTracking.__table__.c.edition_id,
+        UserBookTracking.__table__.c.status,
+        UserBookTracking.__table__.c.is_rereading,
+        UserBookTracking.__table__.c.current_cycle_number,
+        UserBookTracking.__table__.c.preferred_format,
+        UserBookTracking.__table__.c.progress_unit,
+        UserBookTracking.__table__.c.current_page,
+        UserBookTracking.__table__.c.progress_percent,
+        UserBookTracking.__table__.c.current_minutes,
+        UserBookTracking.__table__.c.total_pages_override,
+        UserBookTracking.__table__.c.total_minutes_override,
+        UserBookTracking.__table__.c.personal_italy_release_date,
+        UserBookTracking.__table__.c.started_rome_date,
+        UserBookTracking.__table__.c.obtained_at,
+        UserBookTracking.__table__.c.custom_poster_path,
+        UserBookTracking.__table__.c.added_at,
+        UserBookTracking.__table__.c.updated_at,
+        BookWork.__table__.c.canonical_title,
+        BookWork.__table__.c.authors_text,
+        case((BookWork.__table__.c.authors_text.is_(None), BookWork.__table__.c.authors), else_=None).label("authors_fallback"),
+        BookWork.__table__.c.genres,
+        BookWork.__table__.c.first_published_year,
+        BookWork.__table__.c.italy_release_date,
+        BookWork.__table__.c.default_cover_url,
+        BookWork.__table__.c.cover_source,
+        BookWork.__table__.c.openlibrary_work_id,
+        BookEdition.__table__.c.format,
+        BookEdition.__table__.c.language,
+        BookEdition.__table__.c.page_count,
+        BookEdition.__table__.c.audio_duration_minutes,
+        BookEdition.__table__.c.cover_url,
+        BookEdition.__table__.c.cover_source,
+        BookEdition.__table__.c.openlibrary_cover_id,
+        BookEdition.__table__.c.openlibrary_edition_key,
+        BookEdition.__table__.c.google_books_id,
+        BookEdition.__table__.c.isbn_13,
+        BookEdition.__table__.c.apple_track_id,
+    )
+    .join(BookWork.__table__, BookWork.__table__.c.id == UserBookTracking.__table__.c.work_id)
+    .outerjoin(BookEdition.__table__, BookEdition.__table__.c.id == UserBookTracking.__table__.c.edition_id)
+    .where(UserBookTracking.__table__.c.user_id == _UID_PARAM, UserBookTracking.__table__.c.work_id.is_not(None))
+    .order_by(desc(UserBookTracking.__table__.c.updated_at), desc(UserBookTracking.__table__.c.id))
+)
+_RANKED_LOGS_ALL_SQ = (
+    select(
+        UserBookLog.__table__.c.work_id.label("work_id"),
+        UserBookLog.__table__.c.rating.label("rating"),
+        UserBookLog.__table__.c.finished_rome_date.label("finished_rome_date"),
+        func.row_number()
+        .over(
+            partition_by=UserBookLog.__table__.c.work_id,
+            order_by=(desc(UserBookLog.__table__.c.finished_rome_date), desc(UserBookLog.__table__.c.id)),
+        )
+        .label("rn"),
+    )
+    .where(UserBookLog.__table__.c.user_id == _UID_PARAM, UserBookLog.__table__.c.work_id.is_not(None))
+    .subquery()
+)
+_SUMMARY_LOGS_ALL_STMT = select(
+    _RANKED_LOGS_ALL_SQ.c.work_id,
+    func.count().label("read_count"),
+    func.max(_RANKED_LOGS_ALL_SQ.c.finished_rome_date).label("last_finished_rome_date"),
+    func.max(_RANKED_LOGS_ALL_SQ.c.rating).filter(_RANKED_LOGS_ALL_SQ.c.rn == 1).label("latest_rating"),
+).group_by(_RANKED_LOGS_ALL_SQ.c.work_id)
+_SUMMARY_OWN_ALL_STMT = select(
+    UserMediaOwnership.__table__.c.book_work_id,
+    UserMediaOwnership.__table__.c.owned_format,
+).where(
+    UserMediaOwnership.__table__.c.user_id == _UID_PARAM,
+    UserMediaOwnership.__table__.c.media_type == "book",
+    UserMediaOwnership.__table__.c.book_work_id.is_not(None),
+)
+_SUMMARY_SAGAS_ALL_STMT = (
+    select(
+        BookWorkSaga.__table__.c.work_id,
+        BookSaga.__table__.c.id,
+        BookSaga.__table__.c.name,
+        BookWorkSaga.__table__.c.position,
+        BookWorkSaga.__table__.c.position_label,
+    )
+    .join(BookSaga.__table__, BookSaga.__table__.c.id == BookWorkSaga.__table__.c.saga_id)
+    .join(
+        UserBookTracking.__table__,
+        (UserBookTracking.__table__.c.work_id == BookWorkSaga.__table__.c.work_id)
+        & (UserBookTracking.__table__.c.user_id == _UID_PARAM),
+    )
+    .order_by(BookSaga.__table__.c.id.asc(), BookWorkSaga.__table__.c.position.asc())
+)
 
 
 def _load_user_books_summary_rows(
@@ -45,129 +158,64 @@ def _load_user_books_summary_rows(
     Restituisce le righe leggere 1:1 della libreria utente (tutte o per un singolo `work_id`)
     in ESATTAMENTE 4 query SQL fisse `O(1)`.
     """
-    tracking_filters = [
-        UserBookTracking.user_id == user_id,
-        UserBookTracking.work_id.is_not(None),
-    ]
-    if work_id is not None:
-        tracking_filters.append(UserBookTracking.work_id == work_id)
-
-    # Query 1: Tracking utente + campi leggeri Opera + campi leggeri Edizione scelta
-    base_rows = db.execute(
-        select(
-            UserBookTracking.id,
-            UserBookTracking.work_id,
-            UserBookTracking.edition_id,
-            UserBookTracking.status,
-            UserBookTracking.is_rereading,
-            UserBookTracking.current_cycle_number,
-            UserBookTracking.preferred_format,
-            UserBookTracking.progress_unit,
-            UserBookTracking.current_page,
-            UserBookTracking.progress_percent,
-            UserBookTracking.current_minutes,
-            UserBookTracking.total_pages_override,
-            UserBookTracking.total_minutes_override,
-            UserBookTracking.personal_italy_release_date,
-            UserBookTracking.started_rome_date,
-            UserBookTracking.obtained_at,
-            UserBookTracking.custom_poster_path,
-            UserBookTracking.added_at,
-            UserBookTracking.updated_at,
-            BookWork.canonical_title,
-            BookWork.authors,
-            BookWork.genres,
-            BookWork.first_published_year,
-            BookWork.italy_release_date,
-            BookWork.default_cover_url,
-            BookWork.cover_source,
-            BookEdition.format,
-            BookEdition.language,
-            BookEdition.page_count,
-            BookEdition.audio_duration_minutes,
-            BookEdition.cover_url,
-            BookEdition.cover_source,
-            BookEdition.openlibrary_cover_id,
-            BookEdition.openlibrary_edition_key,
-            BookEdition.google_books_id,
-        )
-        .join(BookWork, BookWork.id == UserBookTracking.work_id)
-        .outerjoin(BookEdition, BookEdition.id == UserBookTracking.edition_id)
-        .where(*tracking_filters)
-        .order_by(desc(UserBookTracking.updated_at), desc(UserBookTracking.id))
-    ).all()
-
-    if work_id is not None and not base_rows:
-        return []
-
-    log_filters = [UserBookLog.user_id == user_id, UserBookLog.work_id.is_not(None)]
-    own_filters = [
-        UserMediaOwnership.user_id == user_id,
-        UserMediaOwnership.media_type == "book",
-        UserMediaOwnership.book_work_id.is_not(None),
-    ]
-    saga_join_cond = (UserBookTracking.work_id == BookWorkSaga.work_id) & (UserBookTracking.user_id == user_id)
-    if work_id is not None:
-        log_filters.append(UserBookLog.work_id == work_id)
-        own_filters.append(UserMediaOwnership.book_work_id == work_id)
-
-    # Query 2: Aggregato SQL letture utente (read_count, ultima data fine e voto più recente)
-    ranked_logs_sq = (
-        select(
-            UserBookLog.work_id.label("work_id"),
-            UserBookLog.rating.label("rating"),
-            UserBookLog.finished_rome_date.label("finished_rome_date"),
-            func.row_number()
-            .over(
-                partition_by=UserBookLog.work_id,
-                order_by=(desc(UserBookLog.finished_rome_date), desc(UserBookLog.id)),
+    # Query 1..4: Core pre-compilate (fast-path per tutta la libreria) o filtrate per singolo `work_id`
+    conn = db.connection()
+    if work_id is None:
+        params = {"uid": user_id}
+        base_rows = conn.execute(_SUMMARY_BASE_ALL_STMT, params).fetchall()
+        log_agg_rows = conn.execute(_SUMMARY_LOGS_ALL_STMT, params).fetchall()
+        own_rows = conn.execute(_SUMMARY_OWN_ALL_STMT, params).fetchall()
+        saga_rows = conn.execute(_SUMMARY_SAGAS_ALL_STMT, params).fetchall()
+    else:
+        base_rows = conn.execute(
+            _SUMMARY_BASE_ALL_STMT.where(UserBookTracking.__table__.c.work_id == work_id),
+            {"uid": user_id},
+        ).fetchall()
+        if not base_rows:
+            return []
+        ranked_one_sq = (
+            select(
+                UserBookLog.__table__.c.work_id.label("work_id"),
+                UserBookLog.__table__.c.rating.label("rating"),
+                UserBookLog.__table__.c.finished_rome_date.label("finished_rome_date"),
+                func.row_number()
+                .over(
+                    partition_by=UserBookLog.__table__.c.work_id,
+                    order_by=(desc(UserBookLog.__table__.c.finished_rome_date), desc(UserBookLog.__table__.c.id)),
+                )
+                .label("rn"),
             )
-            .label("rn"),
+            .where(UserBookLog.__table__.c.user_id == user_id, UserBookLog.__table__.c.work_id == work_id)
+            .subquery()
         )
-        .where(*log_filters)
-        .subquery()
-    )
-    log_agg_rows = db.execute(
-        select(
-            ranked_logs_sq.c.work_id,
-            func.count().label("read_count"),
-            func.max(ranked_logs_sq.c.finished_rome_date).label("last_finished_rome_date"),
-            func.max(ranked_logs_sq.c.rating).filter(ranked_logs_sq.c.rn == 1).label("latest_rating"),
-        ).group_by(ranked_logs_sq.c.work_id)
-    ).all()
+        log_agg_rows = conn.execute(
+            select(
+                ranked_one_sq.c.work_id,
+                func.count().label("read_count"),
+                func.max(ranked_one_sq.c.finished_rome_date).label("last_finished_rome_date"),
+                func.max(ranked_one_sq.c.rating).filter(ranked_one_sq.c.rn == 1).label("latest_rating"),
+            ).group_by(ranked_one_sq.c.work_id)
+        ).fetchall()
+        own_rows = conn.execute(
+            _SUMMARY_OWN_ALL_STMT.where(UserMediaOwnership.__table__.c.book_work_id == work_id),
+            {"uid": user_id},
+        ).fetchall()
+        saga_rows = conn.execute(
+            _SUMMARY_SAGAS_ALL_STMT.where(BookWorkSaga.__table__.c.work_id == work_id),
+            {"uid": user_id},
+        ).fetchall()
+
     log_stats_by_work: Dict[int, Tuple[int, Optional[date], Optional[float]]] = {
         int(wid): (int(cnt or 0), last_fin, float(rat) if rat is not None else None)
         for wid, cnt, last_fin, rat in log_agg_rows
         if wid is not None
     }
-
-    # Query 3: Formati posseduti "Ce l'ho" dell'utente
-    own_rows = db.execute(
-        select(UserMediaOwnership.book_work_id, UserMediaOwnership.owned_format).where(*own_filters)
-    ).all()
     owned_by_work: Dict[int, List[str]] = {}
     for wid, fmt in own_rows:
         if wid is not None and fmt:
             bucket = owned_by_work.setdefault(int(wid), [])
             if fmt not in bucket:
                 bucket.append(str(fmt))
-
-    # Query 4: Saghe brevi per i soli libri tracciati dall'utente
-    saga_stmt = (
-        select(
-            BookWorkSaga.work_id,
-            BookSaga.id,
-            BookSaga.name,
-            BookWorkSaga.position,
-            BookWorkSaga.position_label,
-        )
-        .join(BookSaga, BookSaga.id == BookWorkSaga.saga_id)
-        .join(UserBookTracking, saga_join_cond)
-        .order_by(BookSaga.id.asc(), BookWorkSaga.position.asc())
-    )
-    if work_id is not None:
-        saga_stmt = saga_stmt.where(BookWorkSaga.work_id == work_id)
-    saga_rows = db.execute(saga_stmt).all()
     sagas_by_work: Dict[int, List[BookSummarySagaBrief]] = {}
     for wid, sid, sname, spos, slabel in saga_rows:
         sagas_by_work.setdefault(int(wid), []).append(
@@ -179,6 +227,10 @@ def _load_user_books_summary_rows(
         )
 
     items: List[BookSummaryItem] = []
+    local_genres_cache: Dict[str, Optional[str]] = {}
+    local_authors_cache: Dict[str, List[str]] = {}
+    _construct = BookSummaryItem.model_construct
+    _default_log = (0, None, None)
     for row in base_rows:
         (
             tr_id,
@@ -201,12 +253,14 @@ def _load_user_books_summary_rows(
             added_at,
             updated_at,
             canonical_title,
+            authors_text,
             authors_raw,
             genres,
             first_pub_year,
             work_it_date,
             work_def_cover,
             work_cover_src,
+            work_ol_id,
             ed_format,
             ed_lang,
             ed_pages,
@@ -216,32 +270,59 @@ def _load_user_books_summary_rows(
             ed_ol_cov_id,
             ed_ol_key,
             ed_gb_id,
+            ed_isbn_13,
+            ed_apple_id,
         ) = row
 
         wid = int(work_id)
-        cover_url, cover_src = resolve_book_cover(
-            custom_poster_path=custom_poster,
-            edition_cover_url=ed_cover_url,
-            edition_cover_source=ed_cover_src,
-            edition_openlibrary_cover_id=ed_ol_cov_id,
-            edition_openlibrary_edition_key=ed_ol_key,
-            work_default_cover_url=work_def_cover,
-            work_cover_source=work_cover_src,
-            edition_google_books_id=ed_gb_id,
-        )
-        read_cnt, last_fin_rd, latest_rating = log_stats_by_work.get(wid, (0, None, None))
-        owned_fmts = sorted(owned_by_work.get(wid, []))
+        if custom_poster or ed_cover_url or ed_ol_cov_id or ed_ol_key or work_def_cover:
+            cover_url, cover_src = resolve_book_cover(
+                custom_poster_path=custom_poster,
+                edition_cover_url=ed_cover_url,
+                edition_cover_source=ed_cover_src,
+                edition_openlibrary_cover_id=ed_ol_cov_id,
+                edition_openlibrary_edition_key=ed_ol_key,
+                work_default_cover_url=work_def_cover,
+                work_cover_source=work_cover_src,
+                edition_google_books_id=ed_gb_id,
+            )
+        elif ed_gb_id and ed_cover_src != "google_books_no_cover":
+            cover_url = f"https://books.google.com/books/content?id={ed_gb_id}&printsec=frontcover&img=1&zoom=1"
+            cover_src = "google_books_runtime"
+        else:
+            cover_url, cover_src = None, None
+
+        if authors_text:
+            resolved_authors = local_authors_cache.get(authors_text)
+            if resolved_authors is None:
+                resolved_authors = list(_cached_authors_from_text(authors_text))
+                local_authors_cache[authors_text] = resolved_authors
+        else:
+            resolved_authors = _resolve_summary_authors(None, authors_raw)
+
+        if genres:
+            if genres in local_genres_cache:
+                resolved_genres = local_genres_cache[genres]
+            else:
+                resolved_genres = normalize_genres_string(genres)
+                local_genres_cache[genres] = resolved_genres
+        else:
+            resolved_genres = None
+
+        read_cnt, last_fin_rd, latest_rating = log_stats_by_work.get(wid, _default_log)
+        raw_owned = owned_by_work.get(wid)
+        owned_fmts = sorted(raw_owned) if raw_owned and len(raw_owned) > 1 else (raw_owned or [])
         eff_pages = pages_ov if pages_ov and pages_ov > 0 else (ed_pages if ed_pages and ed_pages > 0 else None)
         eff_mins = mins_ov if mins_ov and mins_ov > 0 else (ed_mins if ed_mins and ed_mins > 0 else None)
 
         items.append(
-            BookSummaryItem.model_construct(
+            _construct(
                 tracking_id=int(tr_id),
                 work_id=wid,
                 edition_id=int(edition_id) if edition_id is not None else None,
                 title=str(canonical_title),
-                authors=[str(a) for a in (authors_raw or []) if str(a).strip()],
-                genres=normalize_genres_string(genres),
+                authors=resolved_authors,
+                genres=resolved_genres,
                 cover_url=cover_url,
                 cover_source=cover_src,
                 status=str(tr_status),
@@ -250,6 +331,11 @@ def _load_user_books_summary_rows(
                 preferred_format=pref_fmt,
                 edition_format=ed_format,
                 edition_language=ed_lang,
+                isbn_13=ed_isbn_13,
+                apple_track_id=ed_apple_id,
+                google_books_id=ed_gb_id,
+                openlibrary_edition_key=ed_ol_key,
+                openlibrary_work_id=work_ol_id,
                 progress_unit=str(prog_unit or "pages"),
                 current_page=int(cur_page or 0),
                 progress_percent=float(prog_pct or 0.0),

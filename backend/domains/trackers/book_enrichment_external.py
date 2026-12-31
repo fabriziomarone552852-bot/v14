@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -107,9 +107,18 @@ async def fetch_wikidata_work_basics(
     q_label = title.replace('"', '\\"').strip()
     if not q_label:
         return None
+    # Rimuove eventuali suffissi descrittivi di edizione (". Illustrato dall'autore", "(Enhanced Edition)") per il match @it
+    clean_label = re.sub(
+        r"(?:\s*\((?:illustrato|enhanced edition|edizione\s+[^)]+|ediz\.[^)]*)\)|\.\s*(?:illustrato|illustrazioni|ediz\.|edizione)[^.]*)$",
+        "",
+        q_label,
+        flags=re.IGNORECASE,
+    ).strip() or q_label
+
+    queries_to_try: List[str] = []
     if isbn_13:
         dashed = f"{isbn_13[:3]}-{isbn_13[3:5]}-{isbn_13[5:9]}-{isbn_13[9:12]}-{isbn_13[12:]}"
-        sparql = (
+        queries_to_try.append(
             "SELECT ?work ?origTitle ?pubDate WHERE { "
             f"{{ ?ed wdt:P212 '{isbn_13}' }} UNION {{ ?ed wdt:P212 '{dashed}' }} . "
             "OPTIONAL { ?ed wdt:P629 ?w } BIND(COALESCE(?w, ?ed) AS ?work) "
@@ -117,27 +126,31 @@ async def fetch_wikidata_work_basics(
             "OPTIONAL { ?work wdt:P577 ?pubDate } "
             "} LIMIT 1"
         )
-    else:
-        sparql = (
-            "SELECT ?work ?origTitle ?pubDate ?authorLabel WHERE { "
-            f'?work rdfs:label "{q_label}"@it . '
-            "?work wdt:P50 ?author . "
-            "OPTIONAL { ?work wdt:P1476 ?origTitle } "
-            "OPTIONAL { ?work wdt:P577 ?pubDate } "
-            'SERVICE wikibase:label { bd:serviceParam wikibase:language "it,en". } '
-            "} LIMIT 3"
-        )
+    queries_to_try.append(
+        "SELECT ?work ?origTitle ?pubDate ?authorLabel WHERE { "
+        f'?work rdfs:label "{clean_label}"@it . '
+        "?work wdt:P50 ?author . "
+        "OPTIONAL { ?work wdt:P1476 ?origTitle } "
+        "OPTIONAL { ?work wdt:P577 ?pubDate } "
+        'SERVICE wikibase:label { bd:serviceParam wikibase:language "it,en". } '
+        "} LIMIT 3"
+    )
+    bindings: List[Dict[str, Any]] = []
     try:
         async with acquire_book_http_client() as client:
-            resp = await client.get(
-                "https://query.wikidata.org/sparql",
-                params={"format": "json", "query": sparql},
-                headers={"User-Agent": ua, "Accept": "application/sparql-results+json"},
-                timeout=PROVIDER_HTTP_TIMEOUT,
-            )
-        if resp.status_code != 200:
-            return None
-        bindings = (resp.json().get("results") or {}).get("bindings") or []
+            for sparql in queries_to_try:
+                resp = await client.get(
+                    "https://query.wikidata.org/sparql",
+                    params={"format": "json", "query": sparql},
+                    headers={"User-Agent": ua, "Accept": "application/sparql-results+json"},
+                    timeout=PROVIDER_HTTP_TIMEOUT,
+                )
+                if resp.status_code != 200:
+                    continue
+                found = (resp.json().get("results") or {}).get("bindings") or []
+                if found:
+                    bindings = found
+                    break
         if not bindings:
             return None
     except Exception:

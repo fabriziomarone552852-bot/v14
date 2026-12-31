@@ -6,10 +6,17 @@ import { booksApi } from '@/api/booksApi';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { bookKeys } from '@/hooks/queries/bookKeys';
 import {
+  buildCanonicalSummaryFromIngest,
+  buildOptimisticSummaryFromAdd,
+  getBookAddDedupeKey,
+  inFlightBookAdds,
+} from './bookAddOptimisticUtils';
+import {
   applyCanonicalBookMutation,
   invalidateBookDerivedAggregates,
   isOfflineQueuedBookResponse,
   removeSessionFromCaches,
+  upsertBookSummaryItem,
 } from './bookCacheUpdates';
 import { enqueueBookProgressUpdate } from './bookProgressQueue';
 import { useBookSocialMutations } from './useBookSocialMutations';
@@ -33,16 +40,42 @@ export function useBookMutations() {
   const queryClient = useQueryClient();
   const socialMutations = useBookSocialMutations();
 
-  // --- Aggiunta & Creazione manuale (Blocco 2A) ---
+  // --- Aggiunta & Creazione manuale (Blocco 2A / 7B-2-BIS: 0ms ottimistico + anti doppio-tocco) ---
   const addBookWorkMutation = useMutation({
-    mutationFn: (payload: BookWorkAddRequest) => booksApi.addWork(payload),
-    onSuccess: (created) => {
+    mutationFn: (payload: BookWorkAddRequest) => {
+      const dedupeKey = getBookAddDedupeKey(payload);
+      const existing = inFlightBookAdds.get(dedupeKey);
+      if (existing) {
+        return existing as ReturnType<typeof booksApi.addWork>;
+      }
+      const req = booksApi.addWork(payload).finally(() => {
+        inFlightBookAdds.delete(dedupeKey);
+      });
+      inFlightBookAdds.set(dedupeKey, req);
+      return req;
+    },
+    onMutate: async (payload) => {
+      await queryClient.cancelQueries({ queryKey: bookKeys.summary() });
+      const prevSummary = queryClient.getQueryData<BookSummaryItem[]>(bookKeys.summary());
+      const tempWorkId = payload.existing_work_id ?? -Date.now();
+      const optimisticItem = buildOptimisticSummaryFromAdd(payload, tempWorkId);
+      if (prevSummary && !prevSummary.some((b) => b.work_id === tempWorkId)) {
+        queryClient.setQueryData<BookSummaryItem[]>(bookKeys.summary(), [optimisticItem, ...prevSummary]);
+      }
+      return { prevSummary, tempWorkId };
+    },
+    onSuccess: (created, payload, ctx) => {
       if (!created || isOfflineQueuedBookResponse(created)) return;
+      const canonicalSummary = buildCanonicalSummaryFromIngest(created, payload);
+      upsertBookSummaryItem(queryClient, canonicalSummary, ctx?.tempWorkId);
       void queryClient.invalidateQueries({ queryKey: bookKeys.summary(), refetchType: 'active' });
       void queryClient.invalidateQueries({ queryKey: bookKeys.statsAll(), refetchType: 'active' });
       invalidateBookDerivedAggregates(queryClient);
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, _payload, ctx) => {
+      if (ctx?.prevSummary) {
+        queryClient.setQueryData(bookKeys.summary(), ctx.prevSummary);
+      }
       showTrackerToast(
         err instanceof Error ? err.message : "Errore durante l'aggiunta del libro.",
         'warning'

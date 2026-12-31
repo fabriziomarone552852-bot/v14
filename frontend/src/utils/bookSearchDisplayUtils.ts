@@ -4,7 +4,16 @@
 // - Edizione proposta dal "+": rispetta i formati scelti e preferisce l'italiano.
 // - Pertinenza titolo + priorità italiana a parità di pertinenza (titoli stranieri cercati in originale restano in alto).
 // - Riassunti, guide e "Analisi del libro" spostati in fondo usando SOLO titolo e sottotitolo.
-import type { BookFormat, BookSearchResult, BookSearchVisualGroup } from '@/types/books';
+import type {
+  BookFormat,
+  BookSearchResult,
+  BookSearchVisualGroup,
+  BookSummaryItem,
+} from '@/types/books';
+import {
+  isKnownPlaceholderBookCoverUrl,
+  normalizeEditionGroupingTitleClient,
+} from './bookCoverGuard';
 import { normalizeBookSearchText } from './bookDisplayUtils';
 
 const STUDY_GUIDE_TITLE_PATTERNS: ReadonlyArray<RegExp> = [
@@ -158,16 +167,121 @@ export function pickPreferredEdition(
   return pickMostCompleteEdition(candidatePool);
 }
 
+export function pickGroupCoverCandidates(
+  group: BookSearchVisualGroup,
+  preferredFormats: ReadonlyArray<BookFormat> = []
+): string[] {
+  const out: string[] = [];
+  const pushValid = (url?: string | null) => {
+    if (!url || isKnownPlaceholderBookCoverUrl(url) || out.includes(url)) return;
+    out.push(url);
+  };
+  const preferred = pickPreferredEdition(group.items, preferredFormats);
+  if (preferred) {
+    pushValid(preferred.cover_url);
+    pushValid(preferred.runtime_cover_url);
+  }
+  // Fallback prioritario: altre edizioni italiane della stessa Opera (non Google prima di Google)
+  const italianItems = group.items.filter((it) => isItalianLanguage(it.language));
+  for (const it of italianItems) {
+    if (it.cover_url) pushValid(it.cover_url);
+  }
+  for (const it of italianItems) {
+    if (it.runtime_cover_url) pushValid(it.runtime_cover_url);
+  }
+  for (const it of group.items) {
+    if (it.cover_url) pushValid(it.cover_url);
+    if (it.runtime_cover_url) pushValid(it.runtime_cover_url);
+  }
+  return out;
+}
+
 export function pickGroupCoverUrl(
   group: BookSearchVisualGroup,
   preferredFormats: ReadonlyArray<BookFormat> = []
 ): string | null {
-  const preferred = pickPreferredEdition(group.items, preferredFormats);
-  if (preferred?.cover_url || preferred?.runtime_cover_url) {
-    return preferred.cover_url || preferred.runtime_cover_url;
+  return pickGroupCoverCandidates(group, preferredFormats)[0] ?? null;
+}
+
+/**
+ * Sceglie la migliore trama in italiano tra tutte le edizioni del gruppo (la trama appartiene all'Opera).
+ */
+export function pickGroupBestOverview(group: BookSearchVisualGroup): {
+  overview: string | null;
+  source: string | null;
+} {
+  const candidates = group.items
+    .filter((it) => Boolean(it.overview && it.overview.trim().length >= 20))
+    .sort((a, b) => {
+      const aIt = isItalianLanguage(a.language) ? 1 : 0;
+      const bIt = isItalianLanguage(b.language) ? 1 : 0;
+      if (aIt !== bIt) return bIt - aIt;
+      const aNonGoogle = a.overview_source !== 'google_books' ? 1 : 0;
+      const bNonGoogle = b.overview_source !== 'google_books' ? 1 : 0;
+      if (aNonGoogle !== bNonGoogle) return bNonGoogle - aNonGoogle;
+      return (b.overview?.length ?? 0) - (a.overview?.length ?? 0);
+    });
+  const best = candidates[0];
+  return best ? { overview: best.overview, source: best.overview_source ?? best.source } : { overview: null, source: null };
+}
+
+/**
+ * Riconosce se un gruppo di ricerca corrisponde a un libro già presente nella libreria dell'utente:
+ * funziona anche quando il server ha appena assegnato un nuovo work_id o riusato un'Opera esistente,
+ * e copre TUTTE le edizioni del gruppo (work_id, ISBN-13, ID fonte, titolo pulito + cognome autore).
+ */
+export function findMatchingUserBookForGroup(
+  group: BookSearchVisualGroup,
+  userBooks: ReadonlyArray<BookSummaryItem>
+): BookSummaryItem | null {
+  if (userBooks.length === 0) return null;
+  const byWorkId = new Map<number, BookSummaryItem>();
+  const byIsbn = new Map<string, BookSummaryItem>();
+  const byApple = new Map<string, BookSummaryItem>();
+  const byGoogle = new Map<string, BookSummaryItem>();
+  const byOlEd = new Map<string, BookSummaryItem>();
+  const byOlWork = new Map<string, BookSummaryItem>();
+
+  for (const b of userBooks) {
+    byWorkId.set(b.work_id, b);
+    if (b.isbn_13) byIsbn.set(b.isbn_13, b);
+    if (b.apple_track_id) byApple.set(b.apple_track_id, b);
+    if (b.google_books_id) byGoogle.set(b.google_books_id, b);
+    if (b.openlibrary_edition_key) byOlEd.set(b.openlibrary_edition_key, b);
+    if (b.openlibrary_work_id) byOlWork.set(b.openlibrary_work_id, b);
   }
-  const withCover = group.items.find((it) => Boolean(it.cover_url || it.runtime_cover_url));
-  return withCover?.cover_url || withCover?.runtime_cover_url || null;
+
+  if (group.existing_vita_work_id != null) {
+    const hit = byWorkId.get(group.existing_vita_work_id);
+    if (hit) return hit;
+  }
+  for (const it of group.items) {
+    if (it.existing_work_id != null && byWorkId.has(it.existing_work_id)) {
+      return byWorkId.get(it.existing_work_id) ?? null;
+    }
+    if (it.isbn_13 && byIsbn.has(it.isbn_13)) return byIsbn.get(it.isbn_13) ?? null;
+    if (it.apple_track_id && byApple.has(it.apple_track_id)) return byApple.get(it.apple_track_id) ?? null;
+    if (it.google_books_id && byGoogle.has(it.google_books_id)) return byGoogle.get(it.google_books_id) ?? null;
+    if (it.openlibrary_edition_key && byOlEd.has(it.openlibrary_edition_key)) {
+      return byOlEd.get(it.openlibrary_edition_key) ?? null;
+    }
+    if (it.openlibrary_work_id && byOlWork.has(it.openlibrary_work_id)) {
+      return byOlWork.get(it.openlibrary_work_id) ?? null;
+    }
+  }
+
+  const grpTitle = normalizeEditionGroupingTitleClient(group.display_title);
+  const grpAuth = normalizeBookSearchText(group.display_authors[0] || '');
+  const grpSurname = grpAuth.split(' ').filter(Boolean).pop() || '';
+  if (grpTitle && grpSurname.length >= 3) {
+    for (const b of userBooks) {
+      if (normalizeEditionGroupingTitleClient(b.title) !== grpTitle) continue;
+      const bAuth = normalizeBookSearchText(b.authors[0] || '');
+      const bSurname = bAuth.split(' ').filter(Boolean).pop() || '';
+      if (bSurname && bSurname === grpSurname) return b;
+    }
+  }
+  return null;
 }
 
 function cleanTitleForMatch(raw: string): string {
@@ -225,10 +339,14 @@ export function sortSearchGroupsByRelevanceAndLanguage<T extends { group: BookSe
       entry,
       idx,
       tier: getBookTitleRelevanceTier(entry.group.display_title, query),
+      hasAuthorOrCover:
+        entry.group.display_authors.length > 0 ||
+        entry.group.items.some((it) => Boolean(it.cover_url || it.runtime_cover_url)),
       hasItalian: groupHasItalianEdition(entry.group),
     }))
     .sort((a, b) => {
       if (b.tier !== a.tier) return b.tier - a.tier;
+      if (a.hasAuthorOrCover !== b.hasAuthorOrCover) return a.hasAuthorOrCover ? -1 : 1;
       if (a.hasItalian !== b.hasItalian) return a.hasItalian ? -1 : 1;
       return a.idx - b.idx;
     })

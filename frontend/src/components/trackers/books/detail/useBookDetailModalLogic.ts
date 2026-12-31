@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { useBookMutations } from '@/hooks/mutations/useBookMutations';
 import { bookKeys } from '@/hooks/queries/bookKeys';
+import { booksApi } from '@/api/booksApi';
 import { pickPreferredEdition } from '@/utils/bookDisplayUtils';
 import { buildAddPayloadFromSearchResult } from '@/components/trackers/books/BookAddChoiceModal';
 import type {
@@ -18,9 +19,15 @@ import type {
   BookSessionPageItem,
   BookSummaryItem,
   BookWorkAddRequest,
+  BookWorkDetailResponse,
   BookWorkRecommendationItem,
 } from '@/types/books';
 import type { BookDetailTabType } from './BookDetailSidebar';
+import {
+  mergeEnrichedBookDetail,
+  seedBookDetailCacheFromPreview,
+} from './bookDetailCacheUtils';
+import { deriveBookDetailViewModel } from './bookDetailViewModel';
 import { buildPreviewGroupFromRecommendation } from './bookRecommendationTargetUtils';
 import { useBookDetailActions } from './useBookDetailActions';
 import { useBookDetailQueries } from './useBookDetailQueries';
@@ -66,9 +73,11 @@ export function useBookDetailModalLogic({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Stato effimero Big Book (scartato alla chiusura o cambio libro)
-  const [similarLiveItems, setSimilarLiveItems] = useState<BookWorkRecommendationItem[] | null>(null);
-  const [similarLiveMessage, setSimilarLiveMessage] = useState<string | null>(null);
-  const [similarLiveAttrUrl, setSimilarLiveAttrUrl] = useState<string | null>(null);
+  const [similarLive, setSimilarLive] = useState<{
+    items: BookWorkRecommendationItem[] | null;
+    message: string | null;
+    attrUrl: string | null;
+  }>({ items: null, message: null, attrUrl: null });
 
   // Modali & Drawer secondari
   const [showListsPanel, setShowListsPanel] = useState(false);
@@ -79,40 +88,24 @@ export function useBookDetailModalLogic({
   const [isEditionAndSagaOpen, setIsEditionAndSagaOpen] = useState(false);
   const [isRemoveConfirmOpen, setIsRemoveConfirmOpen] = useState(false);
   const [isProgressModalOpen, setIsProgressModalOpen] = useState(false);
-  const [readCompleteState, setReadCompleteState] = useState<{
-    open: boolean;
-    precision: BookDatePrecision;
-  }>({ open: false, precision: 'day' });
+  const [readCompleteState, setReadCompleteState] = useState<{ open: boolean; precision: BookDatePrecision }>({ open: false, precision: 'day' });
   const [editingSession, setEditingSession] = useState<BookSessionPageItem | null>(null);
   const [editingLog, setEditingLog] = useState<BookLogDetailItem | null>(null);
-  const [addChoiceState, setAddChoiceState] = useState<{
-    group: BookSearchVisualGroup;
-    initialItem: BookSearchResult;
-  } | null>(null);
+  const [addChoiceState, setAddChoiceState] = useState<{ group: BookSearchVisualGroup; initialItem: BookSearchResult } | null>(null);
   const [positionMismatchNotice, setPositionMismatchNotice] = useState<string | null>(null);
   const [isActionBusy, setIsActionBusy] = useState(false);
-
   const [isPressing, setIsPressing] = useState(false);
   const pressTimerRef = useRef<number | null>(null);
   const didLongPressRef = useRef(false);
 
   const resetEphemeralState = useCallback(() => {
-    setSimilarLiveItems(null);
-    setSimilarLiveMessage(null);
-    setSimilarLiveAttrUrl(null);
+    setSimilarLive({ items: null, message: null, attrUrl: null });
     setPositionMismatchNotice(null);
   }, []);
 
   useEffect(() => {
-    if (!isOpen || !initialTarget) {
-      setNavStack([]);
-      setCurrentTarget(null);
-      setActiveTab('overview');
-      resetEphemeralState();
-      return;
-    }
     setNavStack([]);
-    setCurrentTarget(initialTarget);
+    setCurrentTarget(isOpen && initialTarget ? initialTarget : null);
     setActiveTab('overview');
     resetEphemeralState();
   }, [isOpen, initialTarget, resetEphemeralState]);
@@ -155,13 +148,29 @@ export function useBookDetailModalLogic({
   }, [queries.isTracked, activeTab]);
 
   // Se il server ha avviato il completamento dei campi vuoti in sottofondo, aggiorna silenziosamente una sola volta
+  // riempiendo solo i campi vuoti senza mai sostituire copertina o trama già visibili a schermo.
   useEffect(() => {
-    if (!isOpen || !queries.detail?.enrichment_pending || !queries.canonicalWorkId) return;
+    const workId = queries.canonicalWorkId;
+    if (!isOpen || !queries.detail?.enrichment_pending || !workId) return;
+    const ctrl = new AbortController();
     const timer = window.setTimeout(() => {
-      void queries.detailQuery.refetch();
+      void booksApi
+        .getWorkDetail(workId, ctrl.signal)
+        .then((fresh: BookWorkDetailResponse) => {
+          if (ctrl.signal.aborted) return;
+          queryClient.setQueryData<BookWorkDetailResponse>(bookKeys.detail(workId), (prev) =>
+            mergeEnrichedBookDetail(prev, fresh)
+          );
+        })
+        .catch(() => {
+          // Non interrompe mai la vista corrente se l'arricchimento differito fallisce o viene annullato
+        });
     }, 2600);
-    return () => window.clearTimeout(timer);
-  }, [isOpen, queries.detail?.enrichment_pending, queries.canonicalWorkId, queries.detailQuery]);
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [isOpen, queries.detail?.enrichment_pending, queries.canonicalWorkId, queryClient]);
 
   const pushTarget = useCallback(
     (nextTarget: BookDetailTarget) => {
@@ -198,6 +207,18 @@ export function useBookDetailModalLogic({
 
   const executeAddFromPreview = useCallback(
     async (payload: BookWorkAddRequest) => {
+      // Cattura i dati già visibili in anteprima PRIMA del cambio target per una transizione 0ms senza lampeggio
+      const prevVm = deriveBookDetailViewModel({
+        currentTarget,
+        detail: queries.detail,
+        summaryMatch: queries.summaryMatch,
+        previewData: queries.previewQuery.data ?? null,
+        previewItem,
+        googleOverviewText: queries.googleOverviewQuery.data?.overview,
+        googleOverviewMessage: queries.googleOverviewQuery.data?.message,
+      });
+      const prevRecs = queries.recsQuery.data ?? queries.previewRecsQuery.data ?? null;
+
       const res = await mutations.addBookWorkAsync(payload);
       if (res && typeof res === 'object' && 'work_id' in res) {
         if (res.previously_read) {
@@ -205,14 +226,19 @@ export function useBookDetailModalLogic({
           onPreviouslyReadNotice?.(msg);
           showTrackerToast(msg, 'info', 5500);
         }
-        setCurrentTarget({ mode: 'work', workId: res.work_id });
-        void queryClient.invalidateQueries({
-          queryKey: bookKeys.detail(res.work_id),
-          refetchType: 'active',
+        // Seed sincrono della cache dettaglio & consigliati: nulla sparisce o si smonta premendo "+"!
+        seedBookDetailCacheFromPreview({
+          queryClient,
+          ingest: res,
+          vm: prevVm,
+          previewItem,
+          previewData: queries.previewQuery.data ?? null,
+          prevRecs,
         });
+        setCurrentTarget({ mode: 'work', workId: res.work_id });
       }
     },
-    [mutations, onPreviouslyReadNotice, queryClient]
+    [currentTarget, queries, previewItem, mutations, onPreviouslyReadNotice, queryClient]
   );
 
   const handleClickTrack = useCallback(() => {
@@ -289,17 +315,20 @@ export function useBookDetailModalLogic({
         workId: queries.canonicalWorkId,
         limit: 6,
       });
-      setSimilarLiveItems(res.recommendations);
-      setSimilarLiveMessage(
-        res.message ||
-          (res.recommendations.length === 0 ? 'Nessun altro libro simile trovato.' : null)
-      );
-      setSimilarLiveAttrUrl(res.attribution_url);
+      setSimilarLive({
+        items: res.recommendations,
+        message:
+          res.message ||
+          (res.recommendations.length === 0 ? 'Nessun altro libro simile trovato.' : null),
+        attrUrl: res.attribution_url,
+      });
     } catch (err: unknown) {
-      setSimilarLiveItems([]);
-      setSimilarLiveMessage(
-        err instanceof Error ? err.message : 'Impossibile cercare altri libri simili al momento.'
-      );
+      setSimilarLive({
+        items: [],
+        message:
+          err instanceof Error ? err.message : 'Impossibile cercare altri libri simili al momento.',
+        attrUrl: null,
+      });
     }
   }, [queries.canonicalWorkId, mutations]);
 
@@ -331,9 +360,9 @@ export function useBookDetailModalLogic({
     selectedPreviewIdx,
     setSelectedPreviewIdx,
     previewItem,
-    similarLiveItems,
-    similarLiveMessage,
-    similarLiveAttrUrl,
+    similarLiveItems: similarLive.items,
+    similarLiveMessage: similarLive.message,
+    similarLiveAttrUrl: similarLive.attrUrl,
     showListsPanel,
     setShowListsPanel,
     isListManagerOpen,

@@ -356,8 +356,9 @@ describe('Blocco 7B-2 — Parte 5 (Scheda Autore su PersonDetailModal e Attori/R
       </QueryClientProvider>
     );
     expect(authorModalHtml).toContain('J. R. R. Tolkien');
+    expect(authorModalHtml).toContain('Tutti');
     expect(authorModalHtml).toContain('Nella tua libreria');
-    expect(authorModalHtml).toContain('Altre opere');
+    expect(authorModalHtml).not.toContain('In Vita');
     expect(authorModalHtml).toContain('Filtra opere...');
     vi.unstubAllGlobals();
   });

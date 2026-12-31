@@ -5,13 +5,19 @@ import { useMemo } from 'react';
 import {
   useBookGoogleOverview,
   useBookPreview,
+  useBookPreviewRecommendations,
   useBookRecommendations,
   useBookSagasSummary,
   useBookSessionsInfinite,
   useBookWorkDetail,
 } from '@/hooks/queries/useBookQueries';
 import { useMediaLists } from '@/hooks/queries/useTrackersQueries';
-import type { BookSearchResult, BookSessionPageItem, BookSummaryItem } from '@/types/books';
+import type {
+  BookPreviewRecommendationsRequest,
+  BookSearchResult,
+  BookSessionPageItem,
+  BookSummaryItem,
+} from '@/types/books';
 import type { BookDetailTabType } from './BookDetailSidebar';
 import type { BookDetailTarget } from './useBookDetailModalLogic';
 
@@ -98,6 +104,30 @@ export function useBookDetailQueries({
     limit: 6,
   });
 
+  const previewRecsPayload = useMemo<BookPreviewRecommendationsRequest | null>(() => {
+    if (canonicalWorkId || !isOpen || activeTab !== 'overview') return null;
+    const pData = previewQuery.data;
+    const title = pData?.title ?? previewItem?.title ?? (currentTarget?.mode === 'preview' ? currentTarget.group.display_title : '');
+    if (!title.trim()) return null;
+    const authors =
+      (pData?.authors?.length ? pData.authors : null) ??
+      (previewItem?.authors?.length ? previewItem.authors : null) ??
+      (currentTarget?.mode === 'preview' ? currentTarget.group.display_authors : []);
+    return {
+      title,
+      original_title: pData?.original_title ?? null,
+      authors,
+      genres: pData?.genres ?? previewItem?.genres ?? null,
+      isbn_13: pData?.isbn_13 ?? previewItem?.isbn_13 ?? null,
+      openlibrary_work_id: pData?.openlibrary_work_id ?? previewItem?.openlibrary_work_id ?? null,
+      limit: 6,
+    };
+  }, [canonicalWorkId, isOpen, activeTab, previewQuery.data, previewItem, currentTarget]);
+
+  const previewRecsQuery = useBookPreviewRecommendations(previewRecsPayload, {
+    enabled: Boolean(previewRecsPayload),
+  });
+
   const sagasSummaryQuery = useBookSagasSummary({
     enabled: isOpen && (Boolean(canonicalWorkId) || isSagaLinkOpen),
   });
@@ -160,6 +190,7 @@ export function useBookDetailQueries({
     isTracked,
     googleOverviewQuery,
     recsQuery,
+    previewRecsQuery,
     sagasSummaryQuery,
     multiBookSagas,
     hasSagaTab: multiBookSagas.length > 0 || activeTab === 'saga',

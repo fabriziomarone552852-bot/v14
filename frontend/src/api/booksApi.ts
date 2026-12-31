@@ -9,6 +9,7 @@ import type {
   BookEditionDetailItem,
   BookGoogleOverviewResponse,
   BookPaginatedSearch,
+  BookPreviewRecommendationsRequest,
   BookPreviewResponse,
   BookSessionsPageResponse,
   BookSummaryItem,
@@ -97,6 +98,31 @@ export const booksApi = {
         source_url: null,
         available: false,
         message: 'Trama Google non disponibile.',
+      };
+    }
+    return res;
+  },
+
+  getPreviewRecommendations: async (
+    payload: BookPreviewRecommendationsRequest,
+    signal?: AbortSignal
+  ): Promise<BookWorkRecommendationsResponse> => {
+    const res = await api.post<BookWorkRecommendationsResponse>(
+      '/trackers/books/preview-recommendations',
+      payload,
+      { signal }
+    );
+    if (!res) {
+      return {
+        work_id: 0,
+        provider: 'vita',
+        recommendations: [],
+        fallback_used: false,
+        attribution_label: null,
+        attribution_url: null,
+        message: 'Nessun libro consigliato disponibile al momento.',
+        quota_used_today_utc: null,
+        quota_daily_limit_utc: null,
       };
     }
     return res;

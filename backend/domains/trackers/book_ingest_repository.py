@@ -13,6 +13,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from backend.domains.trackers.book_author_identity import canonicalize_authors_list
 from backend.domains.trackers.book_cover_utils import sanitize_persisted_cover_url
 from backend.domains.trackers.book_genre_taxonomy import normalize_genres_string
 from backend.domains.trackers.book_models import (
@@ -122,7 +123,7 @@ def create_work_from_external(
     primary_author_norm: Optional[str],
 ) -> BookWork:
     src = (ext.source or "manual").strip().lower()
-    clean_authors = [utf8_safe_truncate(a.strip(), 150) or "" for a in ext.authors if a.strip()]
+    clean_authors = [utf8_safe_truncate(a, 150) or "" for a in canonicalize_authors_list(ext.authors) if a]
     authors_text = utf8_safe_truncate(", ".join(clean_authors), 500) if clean_authors else None
 
     # Google Books ToS §5e: MAI salvare trama, copertina o voto medio Google nel DB
@@ -177,13 +178,15 @@ def create_edition_from_external(
     valid_13: Optional[str],
 ) -> BookEdition:
     src = (ext.source or "manual").strip().lower()
-    clean_authors = [utf8_safe_truncate(a.strip(), 150) or "" for a in ext.authors if a.strip()]
+    clean_authors = [utf8_safe_truncate(a, 150) or "" for a in canonicalize_authors_list(ext.authors) if a]
     persisted_cover, persisted_cover_src = sanitize_persisted_cover_url(
         ext.cover_url,
         src,
         openlibrary_cover_id=ext.openlibrary_cover_id,
         openlibrary_edition_key=ext.openlibrary_edition_key,
     )
+    if src == "google_books" and persisted_cover_src is None and ext.cover_source in ("google_books_runtime", "google_books_no_cover"):
+        persisted_cover_src = ext.cover_source
     lang = utf8_safe_truncate(ext.language.strip().lower(), 16) if ext.language and ext.language.strip() else None
 
     edition = BookEdition(

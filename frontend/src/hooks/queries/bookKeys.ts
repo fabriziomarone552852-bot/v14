@@ -50,6 +50,8 @@ export const bookKeys = {
     ['trackers', 'books', 'google-overview', workId ?? null] as const,
   recommendations: (workId?: number | null, limit = 6) =>
     ['trackers', 'books', 'recommendations', workId ?? null, limit] as const,
+  previewRecommendations: (previewRecsKey: string, limit = 6) =>
+    ['trackers', 'books', 'preview', 'recommendations', previewRecsKey, limit] as const,
   similarLive: (workId?: number | null, limit = 6) =>
     ['trackers', 'books', 'similar-live', workId ?? null, limit] as const,
   searchLocal: (query: string, page = 1) =>

@@ -185,6 +185,9 @@ def test_google_key_header_only_zero_leaks_and_strict_http_cache_headers(caplog)
                                 "pageCount": 503,
                                 "publisher": "Bompiani",
                                 "industryIdentifiers": [{"type": "ISBN_13", "identifier": "9788845292613"}],
+                                "imageLinks": {
+                                    "thumbnail": "https://books.google.com/books/content?id=gb_rosa_1&printsec=frontcover&img=1&zoom=1"
+                                },
                                 "infoLink": "https://books.google.com/books?id=gb_rosa_1",
                             },
                         }

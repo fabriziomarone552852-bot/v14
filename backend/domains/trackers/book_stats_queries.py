@@ -12,6 +12,7 @@ from typing import Dict, List, Optional, Tuple
 
 from sqlalchemy import Connection, and_, case, func, select
 
+from backend.domains.trackers.book_author_identity import canonicalize_authors_list
 from backend.domains.trackers.book_models import (
     UserBookLog,
     UserBookReadingSession,
@@ -135,7 +136,7 @@ def fetch_full_stats_inputs_core(
             total_pages_override=r[3], total_minutes_override=r[4], custom_poster_path=r[5],
             current_cycle_number=int(r[6] or 1), started_rome_date=r[7], dropped_rome_date=r[8],
             dropped_unlogged_pages=int(r[9] or 0), dropped_unlogged_audio_minutes=int(r[10] or 0),
-            title=str(r[11]), authors=[str(a) for a in (r[12] or []) if str(a).strip()],
+            title=str(r[11]), authors=canonicalize_authors_list(str(a) for a in (r[12] or []) if str(a).strip()),
             genres=r[13], cover_url=resolve_stats_row_cover(r[5], r[18], r[19], r[20], r[21], r[22], r[14], r[15]),
             edition_page_count=r[16], edition_language=r[17],
         )

@@ -46,6 +46,11 @@ class BookSummaryItem(BaseModel):
     preferred_format: Optional[str] = None
     edition_format: Optional[str] = None
     edition_language: Optional[str] = None
+    isbn_13: Optional[str] = None
+    apple_track_id: Optional[str] = None
+    google_books_id: Optional[str] = None
+    openlibrary_edition_key: Optional[str] = None
+    openlibrary_work_id: Optional[str] = None
 
     progress_unit: str = "pages"
     current_page: int = 0

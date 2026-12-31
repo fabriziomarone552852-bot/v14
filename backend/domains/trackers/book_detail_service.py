@@ -11,6 +11,7 @@ from typing import Dict, List, Optional
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from backend.domains.trackers.book_author_identity import canonicalize_authors_list
 from backend.domains.trackers.book_cover_utils import resolve_book_cover
 from backend.domains.trackers.book_enrichment_rules import SOURCE_LABELS
 from backend.domains.trackers.book_enrichment_service import get_cached_enrichment_sources_ram
@@ -138,6 +139,17 @@ def get_book_work_detail_sync(
     )
 
     chosen_ed = editions_by_id.get(tracking.edition_id) if (tracking and tracking.edition_id) else (editions[0] if editions else None)
+    fb_it_ed = next(
+        (
+            e
+            for e in editions
+            if (chosen_ed is None or e.id != chosen_ed.id)
+            and (e.language or "").lower().startswith("it")
+            and e.cover_url
+            and e.cover_source in ("apple_books", "open_library", "manual")
+        ),
+        None,
+    )
     work_cover, work_cover_src = resolve_book_cover(
         custom_poster_path=tracking.custom_poster_path if tracking else None,
         edition_cover_url=chosen_ed.cover_url if chosen_ed else None,
@@ -147,6 +159,8 @@ def get_book_work_detail_sync(
         work_default_cover_url=work.default_cover_url,
         work_cover_source=work.cover_source,
         edition_google_books_id=chosen_ed.google_books_id if chosen_ed else None,
+        fallback_italian_cover_url=fb_it_ed.cover_url if fb_it_ed else None,
+        fallback_italian_cover_source=fb_it_ed.cover_source if fb_it_ed else None,
     )
 
     ed_items: List[BookEditionDetailItem] = []
@@ -162,6 +176,8 @@ def get_book_work_detail_sync(
             work_default_cover_url=work.default_cover_url,
             work_cover_source=work.cover_source,
             edition_google_books_id=ed.google_books_id,
+            fallback_italian_cover_url=fb_it_ed.cover_url if (fb_it_ed and fb_it_ed.id != ed.id) else None,
+            fallback_italian_cover_source=fb_it_ed.cover_source if (fb_it_ed and fb_it_ed.id != ed.id) else None,
         )
         ed_items.append(
             BookEditionDetailItem(
@@ -169,7 +185,7 @@ def get_book_work_detail_sync(
                 work_id=ed.work_id,
                 title=ed.title,
                 subtitle=ed.subtitle,
-                authors=[str(a) for a in (ed.authors or work.authors or []) if str(a).strip()],
+                authors=canonicalize_authors_list(str(a) for a in (ed.authors or work.authors or []) if str(a).strip()),
                 publisher=ed.publisher,
                 published_date=ed.published_date,
                 published_year=ed.published_year,
@@ -288,7 +304,7 @@ def get_book_work_detail_sync(
         canonical_title=work.canonical_title,
         subtitle=work.subtitle,
         original_title=work.original_title,
-        authors=[str(a) for a in (work.authors or []) if str(a).strip()],
+        authors=canonicalize_authors_list(str(a) for a in (work.authors or []) if str(a).strip()),
         overview=work.overview if work.overview_source != "google_books" else None,
         overview_source=work.overview_source if work.overview_source != "google_books" else None,
         google_overview_available=(not work.overview) and has_google_id,

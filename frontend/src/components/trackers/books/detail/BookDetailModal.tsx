@@ -163,6 +163,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
         <div className="flex-1 flex min-h-0 relative z-20">
           <BookDetailSidebar
             posterUrl={vm.coverUrl}
+            fallbackPosterUrls={vm.fallbackCoverUrls}
             title={vm.title}
             authorLine={vm.authors.join(', ') || null}
             isTracked={logic.isTracked}
@@ -193,22 +194,19 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
             {logic.activeTab === 'overview' && (
               <BookOverviewTab
                 title={vm.title}
-                originalTitle={detail?.original_title}
-                subtitle={detail?.subtitle ?? previewData?.subtitle ?? logic.previewItem?.subtitle}
+                originalTitle={vm.originalTitle}
+                subtitle={vm.subtitle}
                 authors={vm.authors}
-                publishedYear={
-                  detail?.first_published_year ??
-                  vm.activeEdition?.published_year ??
-                  logic.summaryMatch?.first_published_year ??
-                  previewData?.published_year ??
-                  logic.previewItem?.published_year
-                }
+                publishedYear={vm.firstPublishedYear}
                 effectiveTotalPages={
-                  detail?.tracking?.effective_total_pages ?? logic.summaryMatch?.effective_total_pages
+                  detail?.tracking?.effective_total_pages ??
+                  logic.summaryMatch?.effective_total_pages ??
+                  vm.editionMeta?.pageCount
                 }
                 effectiveTotalMinutes={
                   detail?.tracking?.effective_total_minutes ??
-                  logic.summaryMatch?.effective_total_minutes
+                  logic.summaryMatch?.effective_total_minutes ??
+                  vm.editionMeta?.audioDurationMinutes
                 }
                 overview={vm.resolvedOverview}
                 overviewNotice={vm.overviewNotice}
@@ -227,7 +225,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                   else void logic.previewQuery.refetch();
                 }}
                 editionMeta={vm.editionMeta}
-                sourcesUsed={detail?.sources_used}
+                sourcesUsed={vm.sourcesUsed}
                 previewEditions={
                   !logic.isTracked && logic.currentTarget.mode === 'preview'
                     ? logic.currentTarget.group.items
@@ -238,9 +236,28 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 onAuthorClick={(author) => {
                   setActiveAuthor({ name: author, workId: logic.canonicalWorkId ?? null });
                 }}
-                isPreviewMode={!logic.canonicalWorkId}
-                recommendations={logic.recsQuery.data?.recommendations ?? []}
-                isLoadingRecommendations={logic.recsQuery.isLoading}
+                isPreviewMode={!logic.isTracked}
+                recommendations={
+                  logic.canonicalWorkId
+                    ? logic.recsQuery.data?.recommendations ??
+                      logic.previewRecsQuery.data?.recommendations ??
+                      []
+                    : logic.previewRecsQuery.data?.recommendations ?? []
+                }
+                isLoadingRecommendations={
+                  logic.canonicalWorkId
+                    ? logic.recsQuery.isLoading && !logic.previewRecsQuery.data
+                    : logic.previewRecsQuery.isLoading || logic.previewRecsQuery.isFetching
+                }
+                hasRecommendationsError={
+                  logic.canonicalWorkId
+                    ? logic.recsQuery.isError
+                    : logic.previewRecsQuery.isError
+                }
+                onRetryRecommendations={() => {
+                  if (logic.canonicalWorkId) void logic.recsQuery.refetch();
+                  else void logic.previewRecsQuery.refetch();
+                }}
                 onSelectRecommendation={logic.handleSelectRecommendation}
                 canFetchSimilarLive={Boolean(logic.canonicalWorkId)}
                 similarLiveItems={logic.similarLiveItems}
@@ -329,12 +346,12 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
         title={vm.title}
         coverUrl={vm.coverUrl}
         summaryForModals={vm.summaryForModals}
-        onCloseRoot={onClose}
       />
 
       <PersonDetailModal
         isOpen={Boolean(activeAuthor)}
         bookAuthor={activeAuthor}
+        allUserBooks={allUserBooks}
         zIndexClass="z-[10060]"
         onClose={() => setActiveAuthor(null)}
         onSelectBookWork={(item: BookAuthorWorkItem) => {

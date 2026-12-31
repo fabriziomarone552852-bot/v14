@@ -122,6 +122,7 @@ export interface BookCandidateWorkSummary {
 export interface BookPreviewResponse {
   title: string;
   subtitle: string | null;
+  original_title?: string | null;
   authors: string[];
   source: string;
   source_url: string | null;
@@ -132,6 +133,7 @@ export interface BookPreviewResponse {
   publisher: string | null;
   published_date: string | null;
   italy_release_date: string | null;
+  first_published_year?: number | null;
   published_year: number | null;
   page_count: number | null;
   language: string | null;
@@ -146,11 +148,22 @@ export interface BookPreviewResponse {
   openlibrary_cover_id: number | null;
   resolved_cover_url: string | null;
   resolved_cover_source: string | null;
+  sources_used?: Array<{ source: string; label: string; url: string | null }>;
   existing_work_id: number | null;
   existing_edition_id: number | null;
   already_in_vita: boolean;
   candidate_existing_works: BookCandidateWorkSummary[];
   can_create_manual: boolean;
+}
+
+export interface BookPreviewRecommendationsRequest {
+  title: string;
+  original_title?: string | null;
+  authors?: string[];
+  genres?: string | null;
+  isbn_13?: string | null;
+  openlibrary_work_id?: string | null;
+  limit?: number;
 }
 
 export interface BookWorkExternalInput {
@@ -181,6 +194,7 @@ export interface BookWorkExternalInput {
   format?: BookFormat;
   binding_detail?: BookBindingDetail | null;
   cover_url?: string | null;
+  cover_source?: string | null;
   average_rating?: number | null;
 }
 
@@ -279,6 +293,11 @@ export interface BookSummaryItem {
   preferred_format: string | null;
   edition_format: string | null;
   edition_language: string | null;
+  isbn_13?: string | null;
+  apple_track_id?: string | null;
+  google_books_id?: string | null;
+  openlibrary_edition_key?: string | null;
+  openlibrary_work_id?: string | null;
   progress_unit: BookProgressUnit | string;
   current_page: number;
   progress_percent: number;

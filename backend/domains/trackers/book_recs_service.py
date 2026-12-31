@@ -60,6 +60,35 @@ async def get_work_recommendations_default(
     )
 
 
+async def get_preview_recommendations_default(
+    db: Optional[Session],
+    *,
+    user_id: int,
+    title: str,
+    original_title: Optional[str] = None,
+    authors: Optional[list[str]] = None,
+    genres: Optional[str] = None,
+    openlibrary_work_id: Optional[str] = None,
+    limit: int = 6,
+    include_external: bool = True,
+    use_persistent_db: bool = True,
+) -> BookWorkRecommendationsResponse:
+    """Motore predefinito di Vita per libri in anteprima (ZERO scritture DB, ZERO Big Book)."""
+    provider = VitaBookRecommendationProvider()
+    return await provider.recommend_for_preview(
+        db=db,
+        user_id=user_id,
+        title=title,
+        original_title=original_title,
+        authors=authors or [],
+        genres=genres,
+        openlibrary_work_id=openlibrary_work_id,
+        limit=limit,
+        include_external=include_external,
+        use_persistent_db=use_persistent_db,
+    )
+
+
 async def get_work_similar_live_bigbook(
     db: Optional[Session],
     *,

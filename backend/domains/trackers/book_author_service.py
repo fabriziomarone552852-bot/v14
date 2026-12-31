@@ -21,6 +21,11 @@ from sqlalchemy.orm import Session
 
 from backend.core.concurrency import run_with_db_in_thread
 from backend.core.external_cache import get_or_fetch_cached
+from backend.domains.trackers.book_author_identity import (
+    are_author_names_compatible,
+    canonicalize_author_display_name,
+    canonicalize_authors_list,
+)
 from backend.domains.trackers.book_author_external import (
     fetch_external_author_works,
     fetch_wikidata_and_wikipedia_author,
@@ -32,6 +37,7 @@ from backend.domains.trackers.book_text_utils import (
     core_title_without_articles,
     normalize_author_canonical_key,
     normalize_book_text,
+    normalize_edition_grouping_title,
 )
 from backend.domains.trackers.book_work_models import BookEdition, BookWork
 
@@ -97,6 +103,7 @@ def _load_local_author_catalog_sync(
     user_id: int,
     author_key: str,
     context_work_id: Optional[int],
+    author_name: str = "",
 ) -> Tuple[Optional[str], Optional[str], List[BookAuthorWorkItem], List[BookAuthorWorkItem]]:
     """
     Carica in esattamente 3 query SQL `O(1)`:
@@ -104,6 +111,7 @@ def _load_local_author_catalog_sync(
     2. Edizioni delle Opere corrispondenti
     3. Tracking personale dell'utente collegato (`user_id`) — MAI dati di altri utenti!
     """
+    effective_author_name = author_name.strip() or author_key
     # Query 1: Opere attive del catalogo comune
     all_works = list(
         db.execute(
@@ -120,7 +128,11 @@ def _load_local_author_catalog_sync(
             context_title = w.canonical_title
             context_orig = w.original_title
         w_authors = [str(a).strip() for a in (w.authors or []) if str(a).strip()]
-        if any(normalize_author_canonical_key(a, 160) == author_key for a in w_authors):
+        if any(
+            normalize_author_canonical_key(a, 160) == author_key
+            or are_author_names_compatible(a, effective_author_name)
+            for a in w_authors
+        ):
             matched_works.append(w)
 
     if not matched_works:
@@ -178,7 +190,7 @@ def _load_local_author_catalog_sync(
             work_id=w.id,
             title=w.canonical_title,
             subtitle=w.subtitle,
-            authors=[str(a).strip() for a in (w.authors or []) if str(a).strip()],
+            authors=canonicalize_authors_list(str(a).strip() for a in (w.authors or []) if str(a).strip()),
             published_year=w.first_published_year or (rep.published_year if rep else None),
             cover_url=cov,
             language=rep.language if rep else None,
@@ -208,7 +220,7 @@ async def get_book_author_detail(
     use_persistent_db: bool = True,
 ) -> BookAuthorDetailResponse:
     """Scheda Autore completa con cache esterna 14gg, disambiguazione omonimi e 0 connessioni DB durante HTTP."""
-    clean_name = name.strip()
+    clean_name = canonicalize_author_display_name(name) or name.strip()
     author_key = normalize_author_canonical_key(clean_name, 160)
     if not author_key:
         return BookAuthorDetailResponse(query_name=clean_name, display_name=clean_name)
@@ -216,6 +228,7 @@ async def get_book_author_detail(
     ctx_title, ctx_orig, in_lib, in_vita = await run_with_db_in_thread(
         _load_local_author_catalog_sync,
         user_id=user_id,
+        author_name=clean_name,
         author_key=author_key,
         context_work_id=work_id,
         db=db,
@@ -259,15 +272,20 @@ async def get_book_author_detail(
     ext_raw = bundle.get("external_works") if isinstance(bundle.get("external_works"), list) else []
 
     # Deduplica 1 copertina per Opera rispetto a libreria + catalogo Vita + altre opere esterne
+    # (unifica anche varianti edizione tipo "Lo Hobbit. Illustrato dall'autore" / "(illustrato)")
     seen_ol_works: Set[str] = set()
     seen_isbns: Set[str] = set()
     seen_cores: Set[str] = set()
+    seen_ed_titles: Set[str] = set()
     for local_item in (*in_lib, *in_vita):
         if local_item.openlibrary_work_id:
             seen_ol_works.add(local_item.openlibrary_work_id)
         if local_item.isbn_13:
             seen_isbns.add(local_item.isbn_13)
-        core = core_title_without_articles(local_item.title, 180)
+        ed_t = normalize_edition_grouping_title(local_item.title, 180)
+        if ed_t:
+            seen_ed_titles.add(ed_t)
+        core = core_title_without_articles(ed_t or local_item.title, 180)
         if core:
             seen_cores.add(core)
 
@@ -297,13 +315,21 @@ async def get_book_author_detail(
         title = str(raw.get("title") or "").strip()
         olw = raw.get("openlibrary_work_id")
         isbn13 = raw.get("isbn_13")
-        core = core_title_without_articles(title, 180)
-        if (olw and olw in seen_ol_works) or (isbn13 and isbn13 in seen_isbns) or (core and core in seen_cores):
+        ed_t = normalize_edition_grouping_title(title, 180)
+        core = core_title_without_articles(ed_t or title, 180)
+        if (
+            (olw and olw in seen_ol_works)
+            or (isbn13 and isbn13 in seen_isbns)
+            or (ed_t and ed_t in seen_ed_titles)
+            or (core and core in seen_cores)
+        ):
             continue
         if olw:
             seen_ol_works.add(str(olw))
         if isbn13:
             seen_isbns.add(str(isbn13))
+        if ed_t:
+            seen_ed_titles.add(ed_t)
         if core:
             seen_cores.add(core)
         src = str(raw.get("source") or "open_library")
@@ -348,9 +374,11 @@ async def get_book_author_detail(
         )
 
     certain = bool(profile.get("identity_certain"))
+    raw_disp = str(profile.get("display_name") or clean_name) if certain else clean_name
+    final_disp = canonicalize_author_display_name(raw_disp) or clean_name
     return BookAuthorDetailResponse(
         query_name=clean_name,
-        display_name=str(profile.get("display_name") or clean_name) if certain else clean_name,
+        display_name=final_disp,
         identity_certain=certain,
         photo_url=profile.get("photo_url") if certain else None,
         birth_date=profile.get("birth_date") if certain else None,

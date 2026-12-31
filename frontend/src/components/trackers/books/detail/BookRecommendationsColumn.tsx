@@ -12,6 +12,8 @@ import type { BookWorkRecommendationItem } from '@/types/books';
 export interface BookRecommendationsColumnProps {
   recommendations: ReadonlyArray<BookWorkRecommendationItem>;
   isLoading: boolean;
+  hasError?: boolean;
+  onRetry?: () => void;
   isPreviewMode: boolean;
   onSelectRecommendation: (rec: BookWorkRecommendationItem) => void;
   // Big Book on-demand (solo al click su "Altri libri simili")
@@ -26,7 +28,8 @@ export interface BookRecommendationsColumnProps {
 export const BookRecommendationsColumn: React.FC<BookRecommendationsColumnProps> = ({
   recommendations,
   isLoading,
-  isPreviewMode,
+  hasError = false,
+  onRetry,
   onSelectRecommendation,
   canFetchSimilarLive,
   similarLiveItems,
@@ -41,18 +44,25 @@ export const BookRecommendationsColumn: React.FC<BookRecommendationsColumnProps>
     <div className="w-[210px] shrink-0 border-l border-gray-200 pl-5 flex flex-col gap-3 overflow-y-auto modal-scrollbar">
       <h3 className="text-xs font-extrabold text-gray-500 uppercase tracking-wider">Consigliati</h3>
 
-      {isPreviewMode ? (
-        <div className="w-full flex items-center justify-center py-4">
-          <span className="text-gray-400 italic text-xs text-center">Nessuna raccomandazione</span>
+      {isLoading && recommendations.length === 0 ? (
+        <div className="w-full flex items-center justify-center p-4">
+          <span className="text-gray-400 italic text-xs text-center">Caricamento...</span>
         </div>
-      ) : isLoading ? (
-        <div className="grid grid-cols-2 gap-2.5 pb-2">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="aspect-[2/3] w-full rounded-lg bg-gray-200 animate-pulse" />
-          ))}
+      ) : hasError && recommendations.length === 0 ? (
+        <div className="w-full flex flex-col items-center justify-center gap-2 p-3 text-center">
+          <span className="text-gray-500 text-xs">Impossibile caricare i consigliati.</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-[11px] font-bold text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+            >
+              Riprova
+            </button>
+          )}
         </div>
       ) : recommendations.length === 0 ? (
-        <div className="w-full flex items-center justify-center py-4">
+        <div className="w-full flex items-center justify-center p-4">
           <span className="text-gray-400 italic text-xs text-center">Nessuna raccomandazione</span>
         </div>
       ) : (

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
+from backend.domains.trackers.book_author_identity import are_author_names_compatible
 from backend.domains.trackers.book_text_utils import (
     core_title_without_articles,
     normalize_author_canonical_key,
@@ -158,9 +159,9 @@ def candidate_matches_work_certain(work: WorkSnapshot, cand: EnrichmentCandidate
         if candidate_matches_edition_strict(ed, cand):
             return True
 
-    work_authors = _author_keys(work.authors)
-    cand_authors = _author_keys(cand.authors)
-    if not work_authors or not cand_authors or not (work_authors & cand_authors):
+    if not work.authors or not cand.authors:
+        return False
+    if not any(are_author_names_compatible(wa, ca) for wa in work.authors for ca in cand.authors):
         return False
 
     work_cores = {

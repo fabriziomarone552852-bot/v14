@@ -10,9 +10,11 @@ import html
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from backend.domains.trackers.book_author_identity import canonicalize_authors_list
 from backend.domains.trackers.book_cover_utils import (
     build_google_runtime_cover_url,
     build_openlibrary_cover_url,
+    is_known_placeholder_cover_url,
     upgrade_apple_artwork_url,
 )
 from backend.domains.trackers.book_genre_taxonomy import (
@@ -100,7 +102,20 @@ def map_google_volume(item: Any) -> Optional[BookSearchResult]:
     genres = normalize_genres_string(raw_genres_g) if raw_genres_g else None
     published_date = vol.get("publishedDate")
     raw_authors = vol.get("authors") if isinstance(vol.get("authors"), list) else []
-    authors = [str(a).strip() for a in raw_authors if str(a).strip()]
+    authors = canonicalize_authors_list(str(a).strip() for a in raw_authors if str(a).strip())
+
+    # Usa la copertina Google SOLO se la fonte dichiara effettivamente `imageLinks` validi (o `hasCover` booleano)
+    image_links = vol.get("imageLinks")
+    has_google_cover = bool(vol.get("hasCover") is True) or (
+        isinstance(image_links, dict)
+        and any(
+            isinstance(v, str)
+            and v.strip().startswith(("http://", "https://"))
+            and not is_known_placeholder_cover_url(v)
+            for v in image_links.values()
+        )
+    )
+    runtime_cover = build_google_runtime_cover_url(gb_id) if has_google_cover else None
 
     sale_info = item.get("saleInfo") if isinstance(item.get("saleInfo"), dict) else {}
     fmt = "ebook" if sale_info.get("isEbook") is True else "paper"
@@ -131,8 +146,8 @@ def map_google_volume(item: Any) -> Optional[BookSearchResult]:
         language=str(vol.get("language") or "").strip()[:16] or None,
         genres=genres[:255] if genres else None,
         cover_url=None,
-        cover_source=None,
-        runtime_cover_url=build_google_runtime_cover_url(gb_id),
+        cover_source="google_books_runtime" if has_google_cover else "google_books_no_cover",
+        runtime_cover_url=runtime_cover,
         average_rating=None,
         source_ratings_count=(
             int(vol["ratingsCount"])
@@ -153,7 +168,8 @@ def map_apple_ebook(item: Any) -> Optional[BookSearchResult]:
 
     track_id_str = str(track_id).strip()
     artist = str(item.get("artistName") or "").strip()
-    authors = [artist] if artist else []
+    raw_apple_authors = [part.strip() for part in re.split(r"\s*&\s*|\s*,\s*", artist) if part.strip()] if artist else []
+    authors = canonicalize_authors_list(raw_apple_authors)
     raw_genres_list = item.get("genres") if isinstance(item.get("genres"), list) else []
     raw_genres = [
         str(g).strip()
@@ -230,7 +246,7 @@ def map_open_library_doc(doc: Any) -> Optional[BookSearchResult]:
     cover_url = build_openlibrary_cover_url(cover_id=cover_id, edition_key=ol_edition_key)
 
     raw_authors = doc.get("author_name") if isinstance(doc.get("author_name"), list) else []
-    authors = [str(a).strip() for a in raw_authors if str(a).strip()]
+    authors = canonicalize_authors_list(str(a).strip() for a in raw_authors if str(a).strip())
     raw_subjects = doc.get("subject") if isinstance(doc.get("subject"), list) else []
     cleaned_ol_genres = extract_open_library_genres([str(s) for s in raw_subjects if s])
     raw_pubs = doc.get("publisher") if isinstance(doc.get("publisher"), list) else []

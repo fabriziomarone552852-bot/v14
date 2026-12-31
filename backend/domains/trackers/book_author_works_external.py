@@ -9,6 +9,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from backend.domains.trackers import book_providers
+from backend.domains.trackers.book_author_identity import are_author_names_compatible
 from backend.domains.trackers.book_cover_utils import build_openlibrary_cover_url
 from backend.domains.trackers.book_provider_runtime import (
     PROVIDER_HTTP_TIMEOUT,
@@ -108,7 +109,10 @@ async def fetch_external_author_works(
             )
             matched: List[Dict[str, Any]] = []
             for it in items:
-                if any(normalize_author_canonical_key(a, 160) == author_key for a in it.authors):
+                if any(
+                    normalize_author_canonical_key(a, 160) == author_key or are_author_names_compatible(a, author_name)
+                    for a in it.authors
+                ):
                     matched.append(
                         {
                             "title": it.title,
@@ -186,7 +190,10 @@ async def fetch_external_author_works(
             )
             matched_ol: List[Dict[str, Any]] = []
             for it in ol_items:
-                if any(normalize_author_canonical_key(a, 160) == author_key for a in it.authors):
+                if any(
+                    normalize_author_canonical_key(a, 160) == author_key or are_author_names_compatible(a, author_name)
+                    for a in it.authors
+                ):
                     matched_ol.append(
                         {
                             "title": it.title,

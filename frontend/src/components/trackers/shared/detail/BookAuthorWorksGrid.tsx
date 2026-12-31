@@ -1,8 +1,12 @@
 // src/components/trackers/shared/detail/BookAuthorWorksGrid.tsx
 // Griglia opere Autore allineata 1:1 a PersonCreditCardGrid (stesse card, bordi, dimensioni e spunte verdi).
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, CheckCircle2 } from 'lucide-react';
 import type { BookAuthorWorkItem } from '@/types/books';
+import {
+  isKnownPlaceholderBookCoverUrl,
+  isPlaceholderBookImage,
+} from '@/utils/bookCoverGuard';
 
 export interface BookAuthorWorksGridProps {
   sectionTitle: string;
@@ -29,14 +33,28 @@ function getBookStatusBadge(status: string | null): { label: string; isCompleted
 
 const AuthorWorkCover: React.FC<{ url: string | null; title: string }> = ({ url, title }) => {
   const [failed, setFailed] = useState(false);
-  if (!url || failed) {
-    return <BookOpen className="w-4 h-4 text-gray-300" />;
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
+  if (!url || failed || isKnownPlaceholderBookCoverUrl(url)) {
+    return (
+      <img
+        src="/no-poster.png"
+        alt={title}
+        className="w-full h-full object-cover opacity-50"
+      />
+    );
   }
   return (
     <img
       src={url}
       alt={title}
       onError={() => setFailed(true)}
+      onLoad={(e) => {
+        if (isPlaceholderBookImage(e.currentTarget, url)) {
+          setFailed(true);
+        }
+      }}
       className="w-full h-full object-cover"
       loading="lazy"
       decoding="async"
