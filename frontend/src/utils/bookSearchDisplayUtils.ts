@@ -15,60 +15,29 @@ import {
   normalizeEditionGroupingTitleClient,
 } from './bookCoverGuard';
 import { normalizeBookSearchText } from './bookDisplayUtils';
+import {
+  computeOutlierPageIndicesClient,
+  getExplicitBookFormat,
+  isBookCollectionOrBoxset,
+  isBookComicOrAdaptation,
+  isBookStudyGuideOrSummary,
+  queryExplicitlyRequestsCollectionOrComic,
+} from './bookSearchClassifyUtils';
 
-const STUDY_GUIDE_TITLE_PATTERNS: ReadonlyArray<RegExp> = [
-  /\banalisi\s+del\s+libro\b/i,
-  /\briassunto\b/i,
-  /\briassunto\s+e\s+analisi\b/i,
-  /\bguida\s+alla\s+lettura\b/i,
-  /\bguida\s+allo\s+studio\b/i,
-  /\bguida\s+(?:al|alla|allo|ai|alle|a)\b/i,
-  /\bguida\s+critica\b/i,
-  /\bscheda\s+di\s+lettura\b/i,
-  /\bcommento\s+e\s+analisi\b/i,
-  /\bsintesi\s+e\s+analisi\b/i,
-  /\bappunti\s+su\b/i,
-  /\bstudy\s+guide\b/i,
-  /\breading\s+guide\b/i,
-  /\bbook\s+summary\b/i,
-  /\bsummary\s*(?:&|and)\s*analysis\b/i,
-  /\bchapter\s+summary\b/i,
-  /\bkey\s+takeaways\b/i,
-  /\bquick\s+read\b/i,
-  /\(\s*(?:analisi|riassunto|guida|summary|study\s+guide)[^)]*\)/i,
-];
+export {
+  computeOutlierPageIndicesClient,
+  getExplicitBookFormat,
+  isBookCollectionOrBoxset,
+  isBookComicOrAdaptation,
+  isBookStudyGuideOrSummary,
+  queryExplicitlyRequestsCollectionOrComic,
+};
 
 const STOPWORDS = new Set([
   'il', 'lo', 'la', 'i', 'gli', 'le', 'un', 'uno', 'una',
   'di', 'del', 'dello', 'della', 'dei', 'degli', 'delle', 'da', 'in', 'nel', 'nella', 'su', 'per', 'con', 'a', 'e', 'o',
   'the', 'of', 'and', 'in', 'to', 'a', 'an', 'for', 'on', 'with',
 ]);
-
-/**
- * Restituisce il formato esplicito del libro se dichiarato dalla fonte;
- * restituisce `null` se la fonte non indica il formato (così non scartiamo il risultato).
- */
-export function getExplicitBookFormat(raw?: string | null): BookFormat | null {
-  if (!raw) return null;
-  const norm = raw.trim().toLowerCase();
-  if (norm === 'paper' || norm === 'ebook' || norm === 'audiobook') {
-    return norm;
-  }
-  return null;
-}
-
-/**
- * Riconosce riassunti, guide alla lettura e "Analisi del libro" usando regole semplici e verificabili
- * SOLO su titolo e sottotitolo (mai sull'autore).
- */
-export function isBookStudyGuideOrSummary(
-  title: string,
-  subtitle?: string | null
-): boolean {
-  const combined = normalizeBookSearchText(`${title} ${subtitle || ''}`);
-  if (!combined) return false;
-  return STUDY_GUIDE_TITLE_PATTERNS.some((rx) => rx.test(combined));
-}
 
 export function isItalianLanguage(lang?: string | null): boolean {
   return (lang || '').trim().toLowerCase().startsWith('it');
@@ -96,15 +65,18 @@ type SearchEditionWithOptionalDuration = BookSearchResult & {
 
 function getEditionCompletenessTuple(
   it: BookSearchResult,
-  originalIndex: number
-): [number, number, number, number, number, number] {
+  originalIndex: number,
+  isOutlierPages: boolean
+): [number, number, number, number, number, number, number, number] {
   const ext = it as SearchEditionWithOptionalDuration;
   const fmt = getExplicitBookFormat(it.format);
+  const notBoxset = isBookCollectionOrBoxset(it.title, it.subtitle) ? 0 : 1;
+  const notOutlier = isOutlierPages ? 0 : 1;
   const hasLength =
     fmt === 'audiobook'
       ? Number(ext.audio_duration_minutes ?? 0) > 0
       : Number(it.page_count ?? 0) > 0;
-  // Priorità Blocco 7B-3-BIS Punto 2: carta con pagine (3) > eBook con pagine (2) > altro con lunghezza (1) > senza pagine (0)
+  // Priorità: no cofanetto > no pagine fuori scala > carta con pagine (3) > eBook con pagine (2) > altro (1) > senza pagine (0)
   const formatLengthTier = hasLength
     ? fmt === 'paper'
       ? 3
@@ -119,14 +91,15 @@ function getEditionCompletenessTuple(
       : 0;
   const isPaper = fmt === 'paper' ? 1 : 0;
   const hasCover = it.cover_url || it.runtime_cover_url ? 1 : 0;
-  return [formatLengthTier, hasPublisher, hasIsbn, isPaper, hasCover, -originalIndex];
+  return [notBoxset, notOutlier, formatLengthTier, hasPublisher, hasIsbn, isPaper, hasCover, -originalIndex];
 }
 
 function pickMostCompleteEdition(pool: ReadonlyArray<BookSearchResult>): BookSearchResult {
+  const outlierIndices = computeOutlierPageIndicesClient(pool);
   let bestIdx = 0;
-  let bestTuple = getEditionCompletenessTuple(pool[0], 0);
+  let bestTuple = getEditionCompletenessTuple(pool[0], 0, outlierIndices.has(0));
   for (let i = 1; i < pool.length; i += 1) {
-    const cur = getEditionCompletenessTuple(pool[i], i);
+    const cur = getEditionCompletenessTuple(pool[i], i, outlierIndices.has(i));
     for (let k = 0; k < cur.length; k += 1) {
       if (cur[k] > bestTuple[k]) {
         bestIdx = i;

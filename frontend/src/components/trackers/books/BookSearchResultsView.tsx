@@ -17,10 +17,13 @@ import {
   findMatchingUserBookForGroup,
   getExplicitBookFormat,
   groupMatchesSelectedFormats,
+  isBookCollectionOrBoxset,
+  isBookComicOrAdaptation,
   isBookStudyGuideOrSummary,
   normalizeBookSearchText,
   pickGroupCoverCandidates,
   pickPreferredEdition,
+  queryExplicitlyRequestsCollectionOrComic,
   sortSearchGroupsByRelevanceAndLanguage,
 } from '@/utils/bookDisplayUtils';
 
@@ -46,6 +49,17 @@ function isGroupStudyGuide(
 ): boolean {
   const primary = pickPreferredEdition(group.items, selectedFormats);
   return isBookStudyGuideOrSummary(group.display_title, primary?.subtitle);
+}
+
+function isGroupCollectionOrComic(
+  group: BookSearchVisualGroup,
+  selectedFormats: ReadonlyArray<BookFormat>
+): boolean {
+  const primary = pickPreferredEdition(group.items, selectedFormats);
+  return (
+    isBookCollectionOrBoxset(group.display_title, primary?.subtitle) ||
+    isBookComicOrAdaptation(group.display_title, primary?.subtitle)
+  );
 }
 
 /**
@@ -102,9 +116,12 @@ export function buildOrderedBookSearchCards(
 
   type GroupCardEntry = Extract<OrderedBookSearchCard, { kind: 'group' }>;
   const inVitaReal: GroupCardEntry[] = [];
+  const inVitaSecondary: GroupCardEntry[] = [];
   const inVitaGuides: GroupCardEntry[] = [];
   const externalReal: GroupCardEntry[] = [];
+  const externalSecondary: GroupCardEntry[] = [];
   const externalGuides: GroupCardEntry[] = [];
+  const keepCollectionsPrimary = queryExplicitlyRequestsCollectionOrComic(query);
 
   for (const grp of groups) {
     if (!groupMatchesSelectedFormats(grp, selectedFormats)) continue;
@@ -123,14 +140,18 @@ export function buildOrderedBookSearchCards(
     };
 
     const isGuide = isGroupStudyGuide(grp, selectedFormats);
+    const isSecondary =
+      !isGuide && !keepCollectionsPrimary && isGroupCollectionOrComic(grp, selectedFormats);
     if (matchedOwned) {
       usedOwnedWorkIds.add(matchedOwned.work_id);
       ownedMatches.push(card);
     } else if (grp.existing_vita_work_id != null) {
       if (isGuide) inVitaGuides.push(card);
+      else if (isSecondary) inVitaSecondary.push(card);
       else inVitaReal.push(card);
     } else {
       if (isGuide) externalGuides.push(card);
+      else if (isSecondary) externalSecondary.push(card);
       else externalReal.push(card);
     }
   }
@@ -139,6 +160,8 @@ export function buildOrderedBookSearchCards(
     ...ownedMatches,
     ...sortSearchGroupsByRelevanceAndLanguage(inVitaReal, query),
     ...sortSearchGroupsByRelevanceAndLanguage(externalReal, query),
+    ...sortSearchGroupsByRelevanceAndLanguage(inVitaSecondary, query),
+    ...sortSearchGroupsByRelevanceAndLanguage(externalSecondary, query),
     ...sortSearchGroupsByRelevanceAndLanguage(inVitaGuides, query),
     ...sortSearchGroupsByRelevanceAndLanguage(externalGuides, query),
   ];

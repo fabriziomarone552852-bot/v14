@@ -479,7 +479,7 @@ def test_saga_suggestion_never_caches_missing_contact_or_http_errors(
     ).scalars().all()
     assert cached_rows_after_429 == []
 
-    # Caso 3: Q12168238 (senza label.it su Wikidata) -> nome italiano "Il cimitero dei libri dimenticati"
+    # Caso 3: entità saga senza label.it su Wikidata ma con sitelink itwiki -> nome italiano tramite regola generale (ZERO hardcode per QID)
     class _FakeOkResp:
         def __init__(self, payload: Dict[str, Any]):
             self.status_code = 200
@@ -517,8 +517,8 @@ def test_saga_suggestion_never_caches_missing_contact_or_http_errors(
                         "Q187814": {"labels": {"it": {"value": "Carlos Ruiz Zafón"}}},
                         "Q12168238": {
                             "labels": {"en": {"value": "The Cemetery of Forgotten Books"}},
+                            "sitelinks": {"itwiki": {"title": "Il cimitero dei libri dimenticati (serie)"}},
                             "aliases": {},
-                            "sitelinks": {},
                         },
                     }
                 }

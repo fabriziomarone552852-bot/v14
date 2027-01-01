@@ -9,6 +9,7 @@ import type {
   BookWorkAddRequest,
 } from '@/types/books';
 import { findMatchingUserBookForGroup } from './bookSearchDisplayUtils';
+import { extractBookTitleVariantsClient } from './bookCoverGuard';
 
 function normalizeLookupText(raw: string): string {
   return raw
@@ -22,6 +23,7 @@ export interface BookMembershipLookupRef {
   group?: BookSearchVisualGroup | null;
   item?: Partial<BookSearchResult> | null;
   title?: string | null;
+  originalTitle?: string | null;
   authors?: ReadonlyArray<string> | null;
   isbn13?: string | null;
   appleTrackId?: string | null;
@@ -96,19 +98,20 @@ export function isBookPendingAdd(book: BookSummaryItem | null | undefined): bool
   return Boolean(book && book.work_id < 0);
 }
 
-function buildTitleAuthorKey(title?: string | null, authors?: ReadonlyArray<string> | null): string | null {
-  const normT = normalizeLookupText(title || '')
-    .replace(/\([^)]*\)/g, ' ')
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!normT || normT.length < 2) return null;
+function buildTitleAuthorKeys(
+  title?: string | null,
+  originalTitle?: string | null,
+  authors?: ReadonlyArray<string> | null
+): string[] {
+  const variants = extractBookTitleVariantsClient(title, originalTitle);
+  if (variants.length === 0) return [];
   const firstAuthor = authors && authors.length > 0 ? authors[0] : '';
   const normA = normalizeLookupText(firstAuthor)
     .replace(/[^a-z0-9\s]/g, ' ')
     .trim();
   const surname = normA ? normA.split(/\s+/).pop() || '' : '';
-  return surname ? `${normT}|${surname}` : null;
+  if (!surname) return [];
+  return variants.map((v) => `${v}|${surname}`);
 }
 
 export function findBookSummaryMatch(
@@ -155,13 +158,15 @@ export function findBookSummaryMatch(
     if (olWork && b.openlibrary_work_id && b.openlibrary_work_id === olWork) return b;
   }
 
-  // 4) Match per titolo normalizzato + cognome autore (es. stesso libro in Saga / Autore / Consigliati con altra edizione)
+  // 4) Match per titolo ripulito (inclusi suffissi editoriali, sottotitoli e titolo originale) + cognome autore
   const targetTitle = ref.title ?? ref.item?.title ?? ref.group?.display_title ?? null;
+  const targetOrigTitle = ref.originalTitle ?? null;
   const targetAuthors = ref.authors ?? ref.item?.authors ?? ref.group?.display_authors ?? null;
-  const targetKey = buildTitleAuthorKey(targetTitle, targetAuthors);
-  if (targetKey) {
+  const targetKeys = new Set(buildTitleAuthorKeys(targetTitle, targetOrigTitle, targetAuthors));
+  if (targetKeys.size > 0) {
     for (const b of userBooks) {
-      if (buildTitleAuthorKey(b.title, b.authors) === targetKey) {
+      const bKeys = buildTitleAuthorKeys(b.title, null, b.authors);
+      if (bKeys.some((k) => targetKeys.has(k))) {
         return b;
       }
     }

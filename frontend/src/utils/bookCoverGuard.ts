@@ -4,10 +4,10 @@
 import { normalizeBookSearchText } from './bookDisplayUtils';
 
 const EDITION_PAREN_RE =
-  /\s*\((?:[^)]*\b(?:illustrat[oaie]?|illustrazioni|edizione|edition|enhanced|annotated|deluxe|special|collector'?s?|integrale|unabridged|abridged|audiolibro|audiobook|ebook|e-book|tascabile|brossura|copertina\s+rigida|hardcover|paperback|classici|omnibus|nuova\s+traduzione|nuova\s+edizione|riveduta|ampliata)\b[^)]*)\)\s*$/i;
+  /\s*\((?:[^)]*\b(?:illustrat[oaie]?|illustrazioni|edizione|ediz\.?|edition|enhanced|annotated|deluxe|special|collector'?s?|integrale|unabridged|abridged|audiolibro|audiobook|ebook|e-book|tascabile|brossura|copertina\s+rigida|hardcover|paperback|classici|omnibus|nuova\s+traduzione|nuova\s+edizione|riveduta|ampliata|italiana|a\s+colori)\b[^)]*)\)\s*$/i;
 
 const EDITION_TRAIL_RE =
-  /(?:\s*[.:—–-]\s+|\s+-\s+)(?:illustrat[oaie]?\b.*|illustrazioni\b.*|con\s+(?:le\s+)?illustrazioni\b.*|con\s+\d+\s+illustrazioni\b.*|edizione\s+(?:illustrata|annotata|integrale|speciale|definitiva|critica|deluxe|nuova|riveduta)\b.*|nuova\s+(?:edizione|traduzione)\b.*|enhanced\s+edition\b.*|annotated\s+edition\b.*|deluxe\s+edition\b.*|testo\s+integrale\b.*|a\s+cura\s+di\b.*|traduzione\s+di\b.*)$/i;
+  /(?:\s*[.:—–-]\s+|\s+-\s+)(?:illustrat[oaie]?\b.*|illustrazioni\b.*|con\s+(?:le\s+)?illustrazioni\b.*|con\s+\d+\s+illustrazioni\b.*|(?:edizione|ediz\.?)\s+(?:illustrata|annotata|integrale|speciale|definitiva|critica|deluxe|nuova|riveduta|a\s+colori|italiana|numerata|limitata)\b.*|nuova\s+(?:edizione|traduzione)\b.*|enhanced\s+edition\b.*|annotated\s+edition\b.*|deluxe\s+edition\b.*|testo\s+integrale\b.*|a\s+cura\s+di\b.*|traduzione\s+di\b.*)$/i;
 
 export function isKnownPlaceholderBookCoverUrl(url?: string | null): boolean {
   if (!url || !url.trim()) return true;
@@ -59,7 +59,40 @@ export function normalizeEditionGroupingTitleClient(title?: string | null): stri
     if (!next || next === cur) break;
     cur = next;
   }
-  return normalizeBookSearchText(cur);
+  return normalizeBookSearchText(cur)
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Estrae le chiavi pulite di confronto del titolo (titolo ripulito, eventuale segmento dopo `<Saga> - 1. <Titolo>`,
+ * e `originalTitle`) per riconoscere sempre lo stesso libro tra libreria, Saga, ricerca e Autore.
+ */
+export function extractBookTitleVariantsClient(
+  title?: string | null,
+  originalTitle?: string | null
+): string[] {
+  const out: string[] = [];
+  const push = (raw?: string | null) => {
+    const norm = normalizeEditionGroupingTitleClient(raw);
+    if (norm && norm.length >= 2 && !out.includes(norm)) {
+      out.push(norm);
+    }
+  };
+  for (const raw of [title, originalTitle]) {
+    if (!raw || !raw.trim()) continue;
+    push(raw);
+    const cleaned = raw.trim().replace(EDITION_PAREN_RE, '').replace(EDITION_TRAIL_RE, '').trim();
+    const segMatch =
+      cleaned.match(/\s+[-–—]\s+\d+(?:\.\d+)?\s*[.):-]?\s+(.{4,})$/) ||
+      cleaned.match(/\s+[-–—]\s+(.{4,})$/) ||
+      cleaned.match(/:\s+(?:\d+(?:\.\d+)?\s*[.):-]?\s+)?(.{4,})$/);
+    if (segMatch && segMatch[1]) {
+      push(segMatch[1]);
+    }
+  }
+  return out;
 }
 
 /**

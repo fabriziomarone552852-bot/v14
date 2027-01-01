@@ -39,23 +39,26 @@ from backend.domains.trackers.book_text_utils import (
 
 logger = logging.getLogger(__name__)
 
-SAGA_VOLUMES_CACHE_NS = "book_saga_full_volumes_v3"
+SAGA_VOLUMES_CACHE_NS = "book_saga_full_volumes_v4"
 SAGA_ENRICH_CACHE_NS = "book_saga_full_enrich_v2"
 SAGA_CACHE_TTL_S = 30 * 86400
 SAGA_STALE_TTL_S = 90 * 86400
 
 _QID_RE = re.compile(r"(Q\d+)$")
+# Solo tipi Wikidata generali (film, serie TV, videogiochi, musica, fumetti/manga, enciclopedie, guide,
+# edizioni/traduzioni, personaggi, giochi da tavolo, serie-contenitori): ZERO QID di singole saghe o libri.
 _HARD_EXCLUDE_INSTANCE_QIDS = frozenset({
     "Q11424", "Q24869", "Q506240", "Q5398426", "Q21191270", "Q7889", "Q482994",
     "Q2188189", "Q25379", "Q1406224", "Q20540385", "Q105420",
     "Q277759", "Q1667921", "Q21198342", "Q14406742", "Q95074", "Q15632617",
     "Q212085", "Q3331189", "Q17537576", "Q115669441", "Q13417250", "Q16010345",
+    "Q725377", "Q8274", "Q1004", "Q13136", "Q5292", "Q131569", "Q131436", "Q27561",
 })
-_STORY_COLLECTION_QIDS = frozenset({"Q1279564", "Q49084", "Q149537"})
+_NOVEL_QIDS = frozenset({"Q8261", "Q12132683", "Q12132681", "Q21198342"})
+_STORY_COLLECTION_QIDS = frozenset({"Q1279564", "Q49084", "Q149537", "Q1261026"})
+# Solo parole generiche di raccolte/racconti (ZERO titoli specifici di singole saghe o autori)
 _STORY_COLLECTION_TITLE_RE = re.compile(
-    r"\b(racconti|storie\s+di|altri\s+casi|tre\s+indagini|un\s+mese\s+con|"
-    r"gli\s+arancini\s+di|la\s+paura\s+di|la\s+prima\s+indagine|morte\s+in\s+mare\s+aperto|"
-    r"le\s+indagini\s+del|i\s+racconti)\b",
+    r"\b(racconti|i\s+racconti|storie\s+brevi|novelle|short\s+stories|story\s+collection|tales\s+of|stories\s+of)\b",
     re.IGNORECASE,
 )
 _EXCLUDE_INSTANCE_QIDS = _HARD_EXCLUDE_INSTANCE_QIDS | frozenset({"Q747381"})
@@ -63,16 +66,16 @@ _BOOK_INSTANCE_QIDS = frozenset({
     "Q7725634", "Q8261", "Q149537", "Q49084", "Q47461344",
     "Q571", "Q12132683", "Q12132681", "Q8253", "Q17518461", "Q1279564",
 })
+# Solo categorie generiche di cofanetti, adattamenti, guide ed estratti (ZERO nomi di libri o saghe)
 _EXCLUDED_TITLE_RE = re.compile(
-    r"\b(box\s*set|cofanetto|omnibus|complete\s+(?:series|collection|trilogy|set)|"
-    r"ciclo\s+completo|saga\s+completa|serie\s+completa|"
-    r"trilog[iy]a?\b|quadrilog[iy]a?|anthology|antologia|integrale|"
-    r"companion|guida\s+(?:ufficiale|completa)|guide\s+to|encyclop|enciclopedia|"
-    r"world\s+of\s+ice|lands\s+of\s+ice|fire\s*&\s*blood|fuoco\s+e\s+sangue|"
-    r"coloring\s+book|soundtrack|colonna\s+sonora|screenplay|sceneggiatura|"
-    r"making\s+of|art\s+of|film\s+tie-in|deluxe\s+collection|volumes?\s+\d+\s*[-–]\s*\d+|"
-    r"libri\s+\d+\s*[-–]\s*\d+|books?\s+\d+\s*[-–]\s*\d+|vol\.\s*\d+\s*[-–]\s*\d+|"
-    r"blood\s+of\s+the\s+dragon|arms\s+of\s+the\s+kraken|path\s+of\s+the\s+dragon)\b",
+    r"\b(box\s*set|cofanetto|omnibus|complete\s+(?:series|collection|trilogy|set|works)|"
+    r"ciclo\s+completo|saga\s+completa|serie\s+completa|raccolta\s+completa|"
+    r"trilog[iy]a?\b|quadrilog[iy]a?|pentalog[iy]a?|tetralog[iy]a?|anthology|antologia|integrale|"
+    r"companion|guida\s+(?:ufficiale|completa|illustrata)|guide\s+to|encyclop|enciclopedia|handbook|almanac|almanacco|"
+    r"coloring\s+book|libro\s+da\s+colorare|soundtrack|colonna\s+sonora|screenplay|sceneggiatura|"
+    r"romanzo\s+a\s+fumetti|a\s+fumetti|graphic\s+novel|manga|comic\s+book|"
+    r"making\s+of|art\s+of|film\s+tie-in|deluxe\s+collection|cookbook|ricettario|quiz\s+book|"
+    r"volumes?\s+\d+\s*[-–]\s*\d+|libri\s+\d+\s*[-–]\s*\d+|books?\s+\d+\s*[-–]\s*\d+|vol\.?\s*\d+\s*[-–]\s*\d+)\b",
     re.IGNORECASE,
 )
 _NOISY_TITLE_SUFFIX_RE = re.compile(
@@ -128,7 +131,7 @@ async def fetch_wikidata_saga_volumes_raw(
             "SELECT ?item ?itLabel ?enLabel ?ord (MIN(YEAR(?pubDate)) AS ?pubYear) "
             "(MIN(STR(?pubDate)) AS ?minPubDate) "
             "(GROUP_CONCAT(DISTINCT STR(?inst); separator='|') AS ?insts) "
-            "(SAMPLE(?authorLabel) AS ?authorName) WHERE { "
+            "(GROUP_CONCAT(DISTINCT ?authorLabel; separator='|') AS ?authorNames) WHERE { "
             "  ?item p:P179 ?stmt . "
             f"  ?stmt ps:P179 wd:{saga_qid} . "
             "  FILTER NOT EXISTS { ?item wdt:P629 ?origWork . } "
@@ -141,7 +144,7 @@ async def fetch_wikidata_saga_volumes_raw(
             "  } "
             "  OPTIONAL { ?item rdfs:label ?itLabel . FILTER(LANG(?itLabel) = 'it') } "
             "  OPTIONAL { ?item rdfs:label ?enLabel . FILTER(LANG(?enLabel) = 'en') } "
-            "} GROUP BY ?item ?itLabel ?enLabel ?ord LIMIT 80"
+            "} GROUP BY ?item ?itLabel ?enLabel ?ord LIMIT 100"
         )
         ua = get_wikimedia_user_agent() or VITA_BOOK_USER_AGENT
         async with acquire_book_http_client() as client:
@@ -195,8 +198,9 @@ def _parse_wikidata_saga_bindings(bindings: Sequence[Dict[str, Any]]) -> Dict[st
         if inst_qids & _EXCLUDE_INSTANCE_QIDS and not (inst_qids & _BOOK_INSTANCE_QIDS):
             continue
 
+        is_novel = bool(inst_qids & {"Q8261", "Q12132683", "Q12132681"})
         is_story_collection = (
-            (bool(inst_qids & _STORY_COLLECTION_QIDS) and not bool(inst_qids & {"Q8261", "Q12132683", "Q12132681"}))
+            (bool(inst_qids & _STORY_COLLECTION_QIDS) and not is_novel)
             or bool(_STORY_COLLECTION_TITLE_RE.search(best_title))
         )
         ord_num = parse_ordinal_number((row.get("ord") or {}).get("value"))
@@ -210,7 +214,11 @@ def _parse_wikidata_saga_bindings(bindings: Sequence[Dict[str, Any]]) -> Dict[st
                     pub_year = y
             except (ValueError, TypeError):
                 pass
-        author_name = str((row.get("authorName") or {}).get("value") or "").strip() or None
+        raw_authors_str = str((row.get("authorNames") or row.get("authorName") or {}).get("value") or "")
+        authors_parsed = canonicalize_authors_list(
+            [p.strip() for p in raw_authors_str.split("|") if p.strip()]
+        )
+        author_name = authors_parsed[0] if authors_parsed else None
 
         existing = by_qid.get(qid)
         if existing is None:
@@ -218,6 +226,8 @@ def _parse_wikidata_saga_bindings(bindings: Sequence[Dict[str, Any]]) -> Dict[st
                 "qid": qid,
                 "it_label": it_label,
                 "en_label": en_label,
+                "is_novel": is_novel,
+                "authors": authors_parsed,
                 "ord": ord_num,
                 "pub_year": pub_year,
                 "pub_date": raw_pub_date,

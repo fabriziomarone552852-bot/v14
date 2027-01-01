@@ -195,7 +195,12 @@ export function deriveBookDetailViewModel(params: {
       effective_total_minutes: t.effective_total_minutes,
       total_pages_override: t.total_pages_override,
       total_minutes_override: t.total_minutes_override,
-      my_rating: detail.logs[0]?.rating ?? null,
+      my_rating: (() => {
+        const rated = detail.logs.filter((l) => typeof l.rating === 'number' && l.rating > 0);
+        if (rated.length === 0) return null;
+        const sum = rated.reduce((acc, l) => acc + (l.rating ?? 0), 0);
+        return sum / rated.length;
+      })(),
       read_count: detail.logs.length,
       owned_formats: detail.ownerships.map((o) => o.owned_format),
       is_obtained: detail.ownerships.length > 0,

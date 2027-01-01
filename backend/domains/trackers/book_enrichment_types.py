@@ -23,6 +23,36 @@ _LOOKUP_EDITION_SUFFIX_RE = re.compile(
     re.IGNORECASE,
 )
 
+_BOXSET_COLLECTION_RE = re.compile(
+    r"\b(?:trilog[iy]a?|quadrilog[iy]a?|tetralog[iy]a?|pentalog[iy]a?|"
+    r"cofanetto|box\s*set|omnibus|"
+    r"serie\s+completa|saga\s+completa|ciclo\s+completo|raccolta\s+completa|opera\s+completa|"
+    r"complete\s+(?:series|collection|trilogy|set|works)|"
+    r"tutti\s+i\s+(?:libri|romanzi|volumi)|all\s+\d+\s+books|"
+    r"(?:libri|volumi|books?|vol\.?)\s+\d+\s*[-–]\s*\d+|"
+    r"\d+\s+in\s+1|bundle|collection\s+set)\b",
+    re.IGNORECASE,
+)
+
+_COMIC_ADAPTATION_RE = re.compile(
+    r"\b(?:romanzo\s+a\s+fumetti|a\s+fumetti|graphic\s+novel|fumetto|manga|comic\s+book)\b",
+    re.IGNORECASE,
+)
+
+_SAGA_PREFIX_SPLIT_RE = re.compile(r"^\s*.{3,}?\s*(?:[-–—:]\s*(?:\d+(?:\.\d+)?\s*[.):-]?\s*)?)\s*(.{4,})$")
+
+
+def is_boxset_or_collection_title(title: Optional[str], subtitle: Optional[str] = None) -> bool:
+    """Riconosce raccolte multi-volume, cofanetti e trilogie tramite regole generali su titolo/sottotitolo."""
+    combined = f"{title or ''} {subtitle or ''}".strip()
+    return bool(combined and _BOXSET_COLLECTION_RE.search(combined))
+
+
+def is_comic_or_adaptation_title(title: Optional[str], subtitle: Optional[str] = None) -> bool:
+    """Riconosce adattamenti a fumetti / graphic novel tramite regole generali su titolo/sottotitolo."""
+    combined = f"{title or ''} {subtitle or ''}".strip()
+    return bool(combined and _COMIC_ADAPTATION_RE.search(combined))
+
 
 def clean_title_for_external_lookup(raw: Optional[str]) -> str:
     """Rimuove suffissi editoriali (`. Ediz. a colori`, `(Enhanced Edition)`, `- romanzo`) per interrogare fonti esterne."""
@@ -35,6 +65,69 @@ def clean_title_for_external_lookup(raw: Optional[str]) -> str:
             break
         cur = nxt
     return cur or str(raw).strip()
+
+
+def extract_title_lookup_variants(title: Optional[str], original_title: Optional[str] = None) -> List[str]:
+    """
+    Estrae varianti pulite del titolo per ricerca/matching saghe e libreria:
+    - titolo ripulito da suffissi editoriali (`Ediz. a colori`, `(edizione italiana)`, ecc.);
+    - eventuale segmento dopo `<Saga> - 1. <Titolo>` o `<Saga>: <Titolo>` (se lungo >= 4 e non è un descrittore);
+    - titolo originale se diverso.
+    """
+    out: List[str] = []
+    seen_norm: Set[str] = set()
+
+    def _push(val: Optional[str]) -> None:
+        if not val or not str(val).strip():
+            return
+        cleaned = clean_title_for_external_lookup(val)
+        n = normalize_edition_grouping_title(cleaned, 160)
+        if n and n not in seen_norm:
+            seen_norm.add(n)
+            out.append(cleaned)
+
+    for raw in (title, original_title):
+        if not raw or not str(raw).strip():
+            continue
+        cleaned = clean_title_for_external_lookup(raw)
+        _push(cleaned)
+        # Se il titolo ha un prefisso editoriale tipo "Nome Saga - 1. Titolo Libro" o "Nome Saga - Titolo Libro"
+        for sep_rx in (
+            re.compile(r"\s+[-–—]\s+\d+(?:\.\d+)?\s*[.):-]?\s+(.{4,})$"),
+            re.compile(r"\s+[-–—]\s+(.{4,})$"),
+            re.compile(r":\s+(?:\d+(?:\.\d+)?\s*[.):-]?\s+)?(.{4,})$"),
+        ):
+            m = sep_rx.search(cleaned)
+            if m:
+                seg = clean_title_for_external_lookup(m.group(1))
+                if seg and len(seg) >= 4 and not is_boxset_or_collection_title(seg) and not is_comic_or_adaptation_title(seg):
+                    _push(seg)
+    return out
+
+
+def compute_outlier_page_indices(page_counts: Sequence[Optional[int]]) -> Set[int]:
+    """
+    Individua gli indici di edizioni con numero di pagine sospetto/fuori scala rispetto alle altre
+    edizioni dello stesso libro (senza mai modificare o inventare valori).
+    """
+    valid = sorted((idx, int(pc)) for idx, pc in enumerate(page_counts) if pc is not None and int(pc) > 0)
+    if len(valid) < 2:
+        return set()
+    vals = sorted(pc for _, pc in valid)
+    if len(vals) == 2:
+        low, high = vals[0], vals[1]
+        outliers: Set[int] = set()
+        if (high >= 900 and high >= low * 1.8) or high >= low * 2.3:
+            for idx, pc in valid:
+                if pc == high:
+                    outliers.add(idx)
+        return outliers
+    mid = vals[len(vals) // 2]
+    outliers = set()
+    for idx, pc in valid:
+        if (pc >= 600 and pc >= mid * 1.9) or pc >= mid * 2.2 or (mid >= 120 and pc <= mid * 0.35):
+            outliers.add(idx)
+    return outliers
 
 MAX_PLAUSIBLE_PAGES = 10_000
 MAX_PLAUSIBLE_AUDIO_MINUTES = 30_000

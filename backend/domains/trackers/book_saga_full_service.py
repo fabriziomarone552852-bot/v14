@@ -1,10 +1,10 @@
 """
-Servizio Saga completa Libri (Blocco 7B-3-BIS Punto 3):
-- Mostra subito TUTTI i volumi conosciuti della saga (anche con 1 solo libro in libreria
-  e anche in anteprima prima dell'aggiunta).
-- NON crea mai righe nelle tabelle Libri per gli altri volumi.
-- Zero sessioni DB trattenute durante chiamate HTTP esterne (`asyncio.to_thread`).
-- Fallback pulito sui volumi già noti in DB se Wikidata o le fonti esterne sono irraggiungibili.
+Servizio Saga completa Libri (Blocco 7B-3-BIS / 7B-4-BIS):
+- Solo regole generali valide per tutte le saghe (ZERO eccezioni, QID o elenchi per singole saghe/libri/autori).
+- Volumi principali numerati oppure romanzi degli autori principali (supporto multi-autore);
+  racconti e libri collegati dopo, solo con edizione italiana confermata.
+- Date future segnaposto (es. `2030-01-01`) -> `is_unreleased=True` con `published_year=None` ("In uscita" senza data).
+- Elenco identico da qualunque volume lo si apra; libro aperto sempre riconosciuto con spunta e `is_current=True`.
 """
 from __future__ import annotations
 
@@ -17,6 +17,10 @@ from backend.domains.trackers.book_author_identity import (
     are_author_names_compatible,
     canonicalize_authors_list,
 )
+from backend.domains.trackers.book_enrichment_types import (
+    clean_title_for_external_lookup,
+    extract_title_lookup_variants,
+)
 from backend.domains.trackers.book_saga_full_db import (
     load_saga_db_context_sync,
     match_user_book_for_saga,
@@ -28,6 +32,10 @@ from backend.domains.trackers.book_saga_full_helpers import (
     format_ordinal_label,
     is_excluded_saga_volume_title,
     match_candidate_for_volume,
+)
+from backend.domains.trackers.book_saga_full_rules import (
+    classify_future_date as _classify_future_date,
+    collect_core_saga_authors as _collect_core_saga_authors,
 )
 from backend.domains.trackers.book_saga_full_schemas import (
     BookSagaFullItem,
@@ -43,6 +51,12 @@ from backend.domains.trackers.book_text_utils import normalize_edition_grouping_
 ROME_TZ = ZoneInfo("Europe/Rome")
 
 
+def _norm_clean(t: Optional[str]) -> str:
+    if not t:
+        return ""
+    return normalize_edition_grouping_title(clean_title_for_external_lookup(t) or t, 160)
+
+
 def _build_full_saga_from_wikidata(
     *,
     saga_id: Optional[int],
@@ -56,15 +70,26 @@ def _build_full_saga_from_wikidata(
     user_books: Sequence[Dict[str, Any]],
     current_work_id: Optional[int],
     current_title: str,
+    current_original_title: Optional[str] = None,
     author_hint: Optional[str],
 ) -> BookSagaFullItem:
     today_rome = datetime.now(ROME_TZ).date()
     current_year = today_rome.year
-    cur_norm = normalize_edition_grouping_title(current_title, 160)
+    cur_norms = {
+        normalize_edition_grouping_title(v, 160)
+        for v in extract_title_lookup_variants(current_title, current_original_title)
+        if normalize_edition_grouping_title(v, 160)
+    }
+    cur_user_book = (
+        next((ub for ub in user_books if ub["work_id"] == current_work_id), None)
+        if current_work_id
+        else None
+    )
     volumes: List[BookSagaFullVolumeItem] = []
     seen_work_ids: set[int] = set()
     seen_title_keys: set[str] = set()
 
+    core_authors = _collect_core_saga_authors(raw_volumes, author_hint)
     numbered_main_count = sum(
         1
         for v in raw_volumes
@@ -80,7 +105,7 @@ def _build_full_saga_from_wikidata(
         lbl = str(v.get("it_label") or v.get("en_label") or "")
         is_side = bool(v.get("is_story_collection")) or (
             ord_val is not None and (ord_val < 1.0 or not float(ord_val).is_integer())
-        ) or (numbered_main_count >= 3 and ord_val is None)
+        ) or (numbered_main_count >= 2 and ord_val is None)
         if not is_side:
             if order_consistent and ord_val is not None:
                 return (0, float(ord_val), yr, lbl.lower())
@@ -93,16 +118,18 @@ def _build_full_saga_from_wikidata(
         ord_val = v.get("ord")
         pub_year = v.get("pub_year")
         pub_date_raw = v.get("pub_date")
-        vol_author = v.get("author")
+        vol_authors = list(v.get("authors") or ([v["author"]] if v.get("author") else []))
+        vol_author = vol_authors[0] if vol_authors else None
         is_story_col = bool(v.get("is_story_collection"))
+        is_novel_flag = v.get("is_novel")  # None nei mock vecchi, bool nei dati Wikidata live
         is_novella = is_story_col or (ord_val is not None and (ord_val < 1.0 or not float(ord_val).is_integer()))
-        is_unnumbered_side = numbered_main_count >= 3 and ord_val is None
+        is_unnumbered_side = numbered_main_count >= 2 and ord_val is None
 
-        # Escludi fanfiction/spin-off di autori chiaramente diversi dall'autore principale della saga
-        if author_hint and vol_author and not are_author_names_compatible(vol_author, author_hint):
-            continue
-        # Se la saga ha una serie principale ben numerata (>= 3), scarta voci non numerate prive di autore noto
-        if is_unnumbered_side and author_hint and not vol_author:
+        # Escludi opere di autori chiaramente estranei agli autori principali della saga
+        if core_authors and vol_authors:
+            if not any(are_author_names_compatible(va, ca) for va in vol_authors for ca in core_authors):
+                continue
+        if is_unnumbered_side and core_authors and not vol_authors:
             continue
 
         cand = match_candidate_for_volume(
@@ -113,41 +140,29 @@ def _build_full_saga_from_wikidata(
         )
         cand_is_it = bool(cand and str(cand.get("language") or "").lower().startswith("it"))
 
-        # Abbina prima a eventuali volumi DB della saga
-        target_norms = {
-            normalize_edition_grouping_title(t, 160)
-            for t in (it_label, en_label, cand.get("title") if cand else None)
-            if t
-        }
+        target_norms = {n for n in (_norm_clean(it_label), _norm_clean(en_label), _norm_clean(cand.get("title") if cand else None)) if n}
         db_match = next(
-            (
-                dv
-                for dv in db_volumes
-                if normalize_edition_grouping_title(dv.get("title"), 160) in target_norms
-            ),
+            (dv for dv in db_volumes if (_norm_clean(dv.get("title")) in target_norms or _norm_clean(dv.get("original_title")) in target_norms)),
             None,
         )
 
-        # Verifica se ha una data futura certa prima del filtro (un volume futuro noto non ha ancora edizioni pubblicate)
-        has_future_date = False
-        if pub_date_raw and len(pub_date_raw) == 10 and not pub_date_raw.endswith("-00-00"):
-            try:
-                has_future_date = datetime.strptime(pub_date_raw, "%Y-%m-%d").date() > today_rome
-            except ValueError:
-                has_future_date = bool(pub_year and pub_year > current_year)
-        elif pub_year is not None:
-            has_future_date = pub_year > current_year
+        has_future_date, is_placeholder_future = _classify_future_date(pub_date_raw, pub_year, today_rome)
 
-        # Racconti/prologhi/collegati secondari inclusi SOLO se confermati con edizione italiana reale (o volume futuro noto IT)
+        # In una saga numerata: voci non numerate che non sono romanzi/racconti (es. guide/volumi accessori) vanno scartate
+        if is_unnumbered_side and is_novel_flag is False and not is_story_col and not db_match and not has_future_date:
+            continue
+        # Racconti/prologhi/collegati secondari inclusi SOLO con edizione italiana reale (o volume futuro noto IT)
         if (is_novella or is_unnumbered_side) and not (
             cand_is_it or db_match or (is_story_col and it_label) or (has_future_date and it_label)
         ):
             continue
-        # Meglio un titolo in meno che uno sbagliato/straniero: senza etichetta IT né edizione IT, ammessi solo volumi principali numerati
+        # Serie senza numerazione: nel dubbio scarta voci prive sia di anno sia di edizione IT confermata
+        if numbered_main_count < 2 and pub_year is None and not cand_is_it and not db_match:
+            continue
+        # Senza etichetta IT né edizione IT, ammessi solo volumi principali numerati
         if not it_label and not cand_is_it and not db_match and (ord_val is None or is_novella):
             continue
 
-        # Preferisci il titolo italiano pulito di Wikidata; usa il titolo del candidato solo se manca it_label IT
         has_distinct_it_label = bool(it_label and (not en_label or it_label.casefold() != en_label.casefold()))
         cand_clean_title = clean_saga_display_title(cand.get("title")) if cand else ""
         display_title = (
@@ -167,12 +182,12 @@ def _build_full_saga_from_wikidata(
             it_title=display_title,
             en_title=en_label,
             author_hint=vol_author or author_hint,
+            isbn_13=cand.get("isbn_13") if cand else None,
+            apple_track_id=cand.get("apple_track_id") if cand else None,
+            openlibrary_work_id=cand.get("openlibrary_work_id") if cand else None,
         )
-        resolved_wid = (
-            (ub_match["work_id"] if ub_match else None)
-            or (db_match["work_id"] if db_match else None)
-        )
-        t_key = normalize_edition_grouping_title(display_title, 160)
+        resolved_wid = (ub_match["work_id"] if ub_match else None) or (db_match["work_id"] if db_match else None)
+        t_key = _norm_clean(display_title)
         if (resolved_wid and resolved_wid in seen_work_ids) or (t_key and t_key in seen_title_keys):
             continue
         if resolved_wid:
@@ -184,7 +199,7 @@ def _build_full_saga_from_wikidata(
             (ub_match.get("authors") if ub_match else None)
             or (db_match.get("authors") if db_match else None)
             or (cand.get("authors") if cand else None)
-            or canonicalize_authors_list([a for a in (vol_author, author_hint) if a][:1])
+            or canonicalize_authors_list(vol_authors or ([author_hint] if author_hint else []))
         )
         cover_url = (
             (ub_match.get("cover_url") if ub_match else None)
@@ -196,25 +211,39 @@ def _build_full_saga_from_wikidata(
             or (db_match.get("cover_source") if db_match else None)
             or (cand.get("cover_source") if cand else None)
         )
+        vol_norms = {
+            normalize_edition_grouping_title(ev, 160)
+            for raw_l in (display_title, en_label, it_label)
+            if raw_l
+            for ev in extract_title_lookup_variants(raw_l)
+            if normalize_edition_grouping_title(ev, 160)
+        }
         is_current = bool(
             (current_work_id and resolved_wid == current_work_id)
-            or (cur_norm and t_key == cur_norm)
+            or (cur_norms and (cur_norms & vol_norms))
         )
-        # "In uscita" SOLO con una data futura certa e NESSUNA edizione già pubblicata; data mancante = nessuna etichetta
+        if is_current and ub_match is None and cur_user_book is not None:
+            ub_match = cur_user_book
+            resolved_wid = cur_user_book["work_id"]
+            if resolved_wid:
+                seen_work_ids.add(resolved_wid)
+            cover_url = cur_user_book.get("cover_url") or cover_url
+            cover_src = cur_user_book.get("cover_source") or cover_src
         is_unreleased = bool(has_future_date and not cand and not db_match and not ub_match)
-        pos_label = (
-            format_ordinal_label(ord_val) if (order_consistent and ord_val is not None) else None
-        )
+        # Date future segnaposto (es. 2030-01-01): mostra "In uscita" SENZA mostrare un anno finto
+        display_pub_year = None if (is_unreleased and is_placeholder_future) else pub_year
+        pos_label = format_ordinal_label(ord_val) if (order_consistent and ord_val is not None) else None
+
         volumes.append(
             BookSagaFullVolumeItem(
                 item_key=f"wd:{v['qid']}", wikidata_qid=v["qid"], work_id=resolved_wid,
                 title=display_title, original_title=en_label if en_label and en_label != display_title else None,
-                authors=list(authors_list or []), position=pos_label, published_year=pub_year,
+                authors=list(authors_list or []), position=pos_label, published_year=display_pub_year,
                 is_unreleased=is_unreleased, is_novella_or_prologue=is_novella,
                 cover_url=cover_url, cover_source=cover_src,
                 isbn_13=(ub_match.get("isbn_13") if ub_match else None) or (cand.get("isbn_13") if cand else None),
-                apple_track_id=cand.get("apple_track_id") if cand else None,
-                openlibrary_work_id=cand.get("openlibrary_work_id") if cand else None,
+                apple_track_id=(ub_match.get("apple_track_id") if ub_match else None) or (cand.get("apple_track_id") if cand else None),
+                openlibrary_work_id=(ub_match.get("openlibrary_work_id") if ub_match else None) or (cand.get("openlibrary_work_id") if cand else None),
                 source=str(cand.get("source") or "wikidata") if cand else "wikidata",
                 source_url=(cand.get("source_url") if cand else None) or f"https://www.wikidata.org/wiki/{v['qid']}",
                 in_user_library=bool(ub_match), user_status=ub_match["status"] if ub_match else None,
@@ -227,7 +256,7 @@ def _build_full_saga_from_wikidata(
 
     for dv in db_volumes:
         wid = dv["work_id"]
-        t_key = normalize_edition_grouping_title(dv.get("title"), 160)
+        t_key = _norm_clean(dv.get("title"))
         if wid in seen_work_ids or (t_key and t_key in seen_title_keys):
             continue
         ub_match = match_user_book_for_saga(
@@ -251,16 +280,10 @@ def _build_full_saga_from_wikidata(
         )
 
     return BookSagaFullItem(
-        saga_id=saga_id,
-        saga_qid=saga_qid,
-        name=saga_name,
-        source_url=source_url,
-        order_is_uncertain=not order_consistent,
-        source_unavailable=False,
-        total_volumes=len(volumes),
-        read_count=sum(1 for v in volumes if v.is_read),
-        in_library_count=sum(1 for v in volumes if v.in_user_library),
-        volumes=volumes,
+        saga_id=saga_id, saga_qid=saga_qid, name=saga_name, source_url=source_url,
+        order_is_uncertain=not order_consistent, source_unavailable=False,
+        total_volumes=len(volumes), read_count=sum(1 for v in volumes if v.is_read),
+        in_library_count=sum(1 for v in volumes if v.in_user_library), volumes=volumes,
     )
 
 
@@ -272,16 +295,13 @@ async def get_full_sagas_for_book(
     author: Optional[str] = None,
     original_title: Optional[str] = None,
 ) -> BookSagaFullResponse:
-    """Restituisce tutte le saghe complete (DB + Wikidata/Apple/OL) senza mai scrivere volumi esterni in DB."""
+    """Restituisce tutte le saghe complete (DB + Wikidata/Apple/OL) identiche da qualunque volume."""
     ctx = await asyncio.to_thread(
         load_saga_db_context_sync,
-        user_id=user_id,
-        work_id=work_id,
-        title=title,
-        author=author,
-        original_title=original_title,
+        user_id=user_id, work_id=work_id, title=title, author=author, original_title=original_title,
     )
     eff_title = ctx["title"]
+    eff_orig = ctx["original_title"]
     eff_authors: List[str] = ctx["authors"]
     author_hint = eff_authors[0] if eff_authors else None
     linked_sagas: List[Dict[str, Any]] = ctx["linked_sagas"]
@@ -292,12 +312,24 @@ async def get_full_sagas_for_book(
     source_unavailable = False
     if eff_title:
         wd_payload = await fetch_or_cached_wikidata_saga_payload(
-            title=eff_title,
-            original_title=ctx["original_title"],
-            authors=eff_authors,
-            db=None,
-            use_persistent_db=False,
+            title=eff_title, original_title=eff_orig, authors=eff_authors, db=None, use_persistent_db=False,
         )
+    # Se il libro è già collegato in DB a una saga ma la sua singola ricerca Wikidata non l'ha risolta,
+    # risolviamo il `saga_qid` da un altro volume della stessa saga DB così l'elenco resta identico da ogni volume!
+    if (not wd_payload or not wd_payload.get("saga_qid")) and linked_sagas:
+        for ls in linked_sagas:
+            for dv in (ls.get("db_volumes") or [])[:3]:
+                if canonical_wid and dv.get("work_id") == canonical_wid:
+                    continue
+                sib_p = await fetch_or_cached_wikidata_saga_payload(
+                    title=dv["title"], original_title=dv.get("original_title"),
+                    authors=dv.get("authors") or eff_authors, db=None, use_persistent_db=False,
+                )
+                if sib_p and sib_p.get("found") and sib_p.get("saga_qid"):
+                    wd_payload = sib_p
+                    break
+            if wd_payload and wd_payload.get("saga_qid"):
+                break
 
     result_sagas: List[BookSagaFullItem] = []
     matched_db_saga_ids: set[int] = set()
@@ -306,9 +338,7 @@ async def get_full_sagas_for_book(
         saga_qid = str(wd_payload["saga_qid"])
         saga_name = str(wd_payload.get("saga_name") or "").strip()
         aliases = [str(a) for a in (wd_payload.get("aliases") or []) if str(a).strip()]
-        aliases_norm = {
-            normalize_saga_match_key(n) for n in [saga_name, *aliases] if normalize_saga_match_key(n)
-        }
+        aliases_norm = {normalize_saga_match_key(n) for n in [saga_name, *aliases] if normalize_saga_match_key(n)}
 
         linked_match = next(
             (s for s in linked_sagas if normalize_saga_match_key(s["name"]) in aliases_norm),
@@ -317,20 +347,17 @@ async def get_full_sagas_for_book(
         if linked_match:
             matched_db_saga_ids.add(int(linked_match["saga_id"]))
 
-        raw_vols, wd_down = await fetch_wikidata_saga_volumes_raw(
-            saga_qid, db=None, use_persistent_db=True
-        )
+        raw_vols, wd_down = await fetch_wikidata_saga_volumes_raw(saga_qid, db=None, use_persistent_db=True)
         if wd_down or raw_vols is None:
             source_unavailable = True
         elif len(raw_vols) >= 2:
             order_consistent = all(bool(v.get("order_consistent", True)) for v in raw_vols) and bool(
                 wd_payload.get("order_consistent", True)
             )
+            canonical_core = _collect_core_saga_authors(raw_vols, None)
+            batch_author = canonical_core[0] if canonical_core else author_hint
             enrich_items = await fetch_batch_saga_covers_it(
-                saga_name,
-                author_hint,
-                db=None,
-                use_persistent_db=True,
+                saga_name, batch_author, db=None, use_persistent_db=True,
             )
             full_item = _build_full_saga_from_wikidata(
                 saga_id=int(linked_match["saga_id"]) if linked_match else None,
@@ -344,6 +371,7 @@ async def get_full_sagas_for_book(
                 user_books=user_books,
                 current_work_id=canonical_wid,
                 current_title=eff_title,
+                current_original_title=eff_orig,
                 author_hint=author_hint,
             )
             if len(full_item.volumes) >= 2:

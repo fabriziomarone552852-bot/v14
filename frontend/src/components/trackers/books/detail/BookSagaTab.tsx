@@ -101,25 +101,31 @@ export const BookSagaTab: React.FC<BookSagaTabProps> = ({
     );
   }
 
-  // Ricalcolo live dei volumi letti usando `allUserBooks` come unica fonte di verità
+  // Ricalcolo live dei volumi letti usando `allUserBooks` come unica fonte di verità:
+  // il libro attualmente aperto si riconosce SEMPRE con spunta, stato di lettura e bordo blu `isCurrent`.
+  const currentUserBook =
+    currentWorkId != null ? allUserBooks.find((b) => b.work_id === currentWorkId) ?? null : null;
+
   const resolvedVolumes = activeSaga.volumes.map((vol) => {
-    const liveMatch = findBookSummaryMatch(allUserBooks, {
+    const matched = findBookSummaryMatch(allUserBooks, {
       workId: vol.work_id,
       title: vol.title,
+      originalTitle: vol.original_title,
       authors: vol.authors,
       isbn13: vol.isbn_13,
       appleTrackId: vol.apple_track_id,
       openLibraryWorkId: vol.openlibrary_work_id,
     });
-    const inLibrary = Boolean(liveMatch || vol.in_user_library);
-    const status = liveMatch?.status ?? vol.user_status ?? (inLibrary ? 'to_read' : null);
-    const isRead = Boolean((liveMatch && (liveMatch.status === 'read' || liveMatch.read_count > 0)) || vol.is_read);
     const isCurrent = Boolean(
       vol.is_current ||
         (currentWorkId != null &&
           ((vol.work_id != null && vol.work_id === currentWorkId) ||
-            (liveMatch && liveMatch.work_id === currentWorkId)))
+            (matched && matched.work_id === currentWorkId)))
     );
+    const liveMatch = matched ?? (isCurrent ? currentUserBook : null);
+    const inLibrary = Boolean(liveMatch || vol.in_user_library);
+    const status = liveMatch?.status ?? vol.user_status ?? (inLibrary ? 'to_read' : null);
+    const isRead = Boolean((liveMatch && (liveMatch.status === 'read' || liveMatch.read_count > 0)) || vol.is_read);
     return { vol, liveMatch, inLibrary, status, isRead, isCurrent };
   });
 

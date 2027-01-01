@@ -100,17 +100,21 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 export {
+  computeOutlierPageIndicesClient,
   findMatchingUserBookForGroup,
   getExplicitBookFormat,
   getBookTitleRelevanceTier,
   groupHasItalianEdition,
   groupMatchesSelectedFormats,
+  isBookCollectionOrBoxset,
+  isBookComicOrAdaptation,
   isBookStudyGuideOrSummary,
   isItalianLanguage,
   pickGroupBestOverview,
   pickGroupCoverCandidates,
   pickGroupCoverUrl,
   pickPreferredEdition,
+  queryExplicitlyRequestsCollectionOrComic,
   sortSearchGroupsByRelevanceAndLanguage,
 } from './bookSearchDisplayUtils';
 

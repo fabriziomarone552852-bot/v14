@@ -1,15 +1,4 @@
-"""
-Raggruppamento SOLO VISIVO della ricerca Libri e fusione stabile con `/search/complete` (v15.10.0).
-
-Garanzie:
-- Chiave di gruppo stabile (`group_key`) tra `/search` e `/search/complete`:
-  `visual_group_key(title, authors)` per titoli validi, oppure `isbn13:<isbn>` solo per titoli segnaposto.
-- Stesso `ISBN-13` = UN SOLO gruppo anche con titoli diversi tra fonti; ogni gruppo espone `isbn_13s`.
-- Scarta segnaposto ("Titulo", "Autor", vuoti) preferendo la fonte più completa e Vita per prima.
-- `merge_search_completion_groups`: unisce i risultati di `/search/complete` ai gruppi già mostrati
-  senza MAI far sparire o spostare nessun gruppo già renderizzato (nemmeno quando un nuovo risultato
-  collega per ISBN-13 due gruppi già mostrati a schermo!).
-"""
+"""Raggruppamento SOLO VISIVO della ricerca Libri e fusione stabile con `/search/complete` (v15.10.0)."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -19,6 +8,11 @@ from backend.domains.trackers.book_author_identity import (
     are_author_names_compatible,
     canonicalize_authors_list,
     pick_preferred_author_display,
+)
+from backend.domains.trackers.book_enrichment_types import (
+    compute_outlier_page_indices,
+    is_boxset_or_collection_title,
+    is_comic_or_adaptation_title,
 )
 from backend.domains.trackers.book_schemas import BookSearchResult
 from backend.domains.trackers.book_text_utils import (
@@ -105,10 +99,16 @@ def pick_group_display_meta(members: Sequence[BookSearchResult]) -> Tuple[str, L
 
 
 def stable_item_group_key(item: BookSearchResult) -> str:
-    """Chiave di gruppo deterministica condivisa fra `/search` e `/search/complete`."""
+    """Chiave di gruppo deterministica condivisa fra `/search` e `/search/complete` (separa cofanetti e fumetti)."""
     if item.isbn_13 and is_placeholder_title(item.title):
-        return f"isbn13:{item.isbn_13}"
-    return visual_group_key(item.title, item.authors)
+        base = f"isbn13:{item.isbn_13}"
+    else:
+        base = visual_group_key(item.title, item.authors)
+    if is_boxset_or_collection_title(item.title, item.subtitle):
+        return f"{base}:boxset"
+    if is_comic_or_adaptation_title(item.title, item.subtitle):
+        return f"{base}:adaptation"
+    return base
 
 
 def _find_compatible_group_key(
@@ -116,24 +116,36 @@ def _find_compatible_group_key(
     grouped_items: Dict[str, List[BookSearchResult]],
     title_index: Dict[str, List[str]],
 ) -> Optional[str]:
-    """Trova un gruppo già aperto con lo stesso titolo pulito e un autore compatibile (es. Tolkien completo vs iniziali)."""
+    """Trova un gruppo già aperto con lo stesso titolo pulito e un autore compatibile (mai mischiando cofanetti/fumetti)."""
     t_norm = normalize_edition_grouping_title(entry.title, max_bytes=200)
     if not t_norm or is_placeholder_title(entry.title):
         return None
+    entry_box = is_boxset_or_collection_title(entry.title, entry.subtitle)
+    entry_comic = is_comic_or_adaptation_title(entry.title, entry.subtitle)
     entry_authors = clean_authors_non_placeholder(entry.authors)
     if not entry_authors:
         return None
     for cand_gk in title_index.get(t_norm, ()):
         members = grouped_items.get(cand_gk) or []
         for m in members:
+            if is_boxset_or_collection_title(m.title, m.subtitle) != entry_box:
+                continue
+            if is_comic_or_adaptation_title(m.title, m.subtitle) != entry_comic:
+                continue
             m_authors = clean_authors_non_placeholder(m.authors)
             if m_authors and are_author_names_compatible(entry_authors[0], m_authors[0]):
                 return cand_gk
     return None
 
 
-def _edition_preferred_rank(item: BookSearchResult) -> Tuple[int, int, int, int, int, int, int]:
-    """Ordine coerente con `pickPreferredEdition`: IT carta con pagine > IT eBook con pagine > IT altre > esteri."""
+def _edition_preferred_rank(
+    item: BookSearchResult,
+    *,
+    is_outlier_pages: bool = False,
+) -> Tuple[int, int, int, int, int, int, int, int, int]:
+    """Ordine coerente con `pickPreferredEdition`: mai cofanetti o pagine fuori scala prima delle edizioni normali."""
+    not_boxset = 0 if is_boxset_or_collection_title(item.title, item.subtitle) else 1
+    not_outlier = 0 if is_outlier_pages else 1
     is_it = 1 if (item.language or "").strip().lower().startswith("it") else 0
     fmt = (item.format or "").strip().lower()
     has_pages = item.page_count is not None and item.page_count > 0
@@ -150,7 +162,7 @@ def _edition_preferred_rank(item: BookSearchResult) -> Tuple[int, int, int, int,
     is_paper = 1 if fmt == "paper" else 0
     has_cover = 1 if (item.cover_url or item.runtime_cover_url) else 0
     is_vita = 1 if item.source == "vita_catalog" else 0
-    return (is_it, format_pages_tier, has_pub, has_isbn, is_paper, has_cover, is_vita)
+    return (not_boxset, is_it, not_outlier, format_pages_tier, has_pub, has_isbn, is_paper, has_cover, is_vita)
 
 
 def _propagate_same_isbn_edition_fields(members: Sequence[BookSearchResult]) -> None:
@@ -262,11 +274,18 @@ def build_visual_groups_payload(
         members = grouped_items[gk]
         _propagate_same_isbn_edition_fields(members)
         display_title, display_authors = pick_group_display_meta(members)
-        ordered_members = sorted(
-            members,
-            key=lambda m: (_edition_preferred_rank(m), metadata_completeness_score(m)),
+        outlier_idxs = compute_outlier_page_indices(
+            [m.page_count if (m.format or "").lower() != "audiobook" else None for m in members]
+        )
+        indexed = list(enumerate(members))
+        indexed.sort(
+            key=lambda pair: (
+                _edition_preferred_rank(pair[1], is_outlier_pages=(pair[0] in outlier_idxs)),
+                metadata_completeness_score(pair[1]),
+            ),
             reverse=True,
         )
+        ordered_members = [m for _, m in indexed]
         _enrich_local_member_from_siblings(ordered_members)
         vita_work_id = next((m.existing_work_id for m in ordered_members if m.source == "vita_catalog"), None)
         if vita_work_id is None:
@@ -294,16 +313,7 @@ def merge_search_completion_groups(
     existing_groups: Sequence[Dict[str, Any]],
     completion_groups: Sequence[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
-    """
-    Contratto di fusione append-only fra `/search` e `/search/complete` (usato nei test e nei Blocchi 6/7A):
-    - Nessun gruppo già mostrato sparisce mai né cambia posizione.
-    - Se un gruppo/risultato in arrivo combacia per `group_key` o `isbn_13` con 1 gruppo esistente,
-      i suoi nuovi elementi vengono aggiunti in coda a quel gruppo (deduplicati su `(source, external_id)`).
-    - Se un nuovo risultato collega DUE (o più) gruppi già mostrati (es. `group_key` combacia con G1 e
-      `isbn_13` combacia con G2), NESSUNO dei due sparisce né si sposta: il nuovo elemento entra nel
-      primo gruppo mostrato in ordine visivo e i gruppi collegati vengono annotati in `linked_group_keys`.
-    - Se non combacia con nessun gruppo esistente, viene accodato in fondo.
-    """
+    """Fusione append-only `/search` + `/search/complete`: nessun gruppo già mostrato sparisce né cambia posizione."""
     merged: List[Dict[str, Any]] = [deepcopy(g) for g in existing_groups]
     key_to_idx: Dict[str, int] = {}
     isbn_to_idx: Dict[str, int] = {}
@@ -314,14 +324,12 @@ def merge_search_completion_groups(
         if gk and gk not in key_to_idx:
             key_to_idx[gk] = idx
         isbns = list(g.get("isbn_13s") or [])
-        items_list = list(g.get("items") or [])
         seen_set: Set[Tuple[str, str]] = set()
-        for it in items_list:
+        for it in (g.get("items") or []):
             if isinstance(it, dict):
                 seen_set.add((str(it.get("source") or ""), str(it.get("external_id") or "")))
-                it_isbn = it.get("isbn_13")
-                if it_isbn and str(it_isbn) not in isbns:
-                    isbns.append(str(it_isbn))
+                if it.get("isbn_13") and str(it["isbn_13"]) not in isbns:
+                    isbns.append(str(it["isbn_13"]))
         g["isbn_13s"] = sorted(set(isbns))
         seen_items_by_idx[idx] = seen_set
         for code in g["isbn_13s"]:
@@ -337,9 +345,7 @@ def merge_search_completion_groups(
             if it.get("isbn_13") and str(it["isbn_13"]) not in comp_isbns:
                 comp_isbns.append(str(it["isbn_13"]))
 
-        matched_indices: List[int] = []
-        if comp_gk and comp_gk in key_to_idx:
-            matched_indices.append(key_to_idx[comp_gk])
+        matched_indices: List[int] = [key_to_idx[comp_gk]] if (comp_gk and comp_gk in key_to_idx) else []
         for code in comp_isbns:
             if code in isbn_to_idx and isbn_to_idx[code] not in matched_indices:
                 matched_indices.append(isbn_to_idx[code])
@@ -347,8 +353,7 @@ def merge_search_completion_groups(
         if matched_indices:
             matched_indices.sort()
             primary_idx = matched_indices[0]
-            target_g = merged[primary_idx]
-            target_seen = seen_items_by_idx[primary_idx]
+            target_g, target_seen = merged[primary_idx], seen_items_by_idx[primary_idx]
             for it in comp_items:
                 sig = (str(it.get("source") or ""), str(it.get("external_id") or ""))
                 if sig in target_seen:
@@ -356,32 +361,25 @@ def merge_search_completion_groups(
                 target_seen.add(sig)
                 it["visual_group_key"] = target_g.get("group_key")
                 target_g.setdefault("items", []).append(it)
-            # Aggiorna display_title/authors solo se il gruppo esistente aveva un segnaposto
             if is_placeholder_title(str(target_g.get("display_title") or "")) and not is_placeholder_title(str(comp_g.get("display_title") or "")):
                 target_g["display_title"] = comp_g["display_title"]
             if not target_g.get("display_authors") and comp_g.get("display_authors"):
                 target_g["display_authors"] = list(comp_g["display_authors"])
-            # Aggiorna isbn_13s senza spostare gruppi esistenti
             merged_isbns = sorted(set(target_g.get("isbn_13s") or []) | set(comp_isbns))
             target_g["isbn_13s"] = merged_isbns
             for code in merged_isbns:
                 isbn_to_idx.setdefault(code, primary_idx)
             if len(matched_indices) > 1:
                 linked_keys = [str(merged[i].get("group_key") or "") for i in matched_indices[1:] if merged[i].get("group_key")]
-                prev_linked = list(target_g.get("linked_group_keys") or [])
-                target_g["linked_group_keys"] = sorted(set(prev_linked) | set(linked_keys))
+                target_g["linked_group_keys"] = sorted(set(target_g.get("linked_group_keys") or []) | set(linked_keys))
         else:
             new_g = deepcopy(comp_g)
-            new_g["items"] = comp_items
-            new_g["isbn_13s"] = sorted(set(comp_isbns))
+            new_g["items"], new_g["isbn_13s"] = comp_items, sorted(set(comp_isbns))
             new_idx = len(merged)
             merged.append(new_g)
             if comp_gk and comp_gk not in key_to_idx:
                 key_to_idx[comp_gk] = new_idx
-            seen_items_by_idx[new_idx] = {
-                (str(it.get("source") or ""), str(it.get("external_id") or ""))
-                for it in comp_items
-            }
+            seen_items_by_idx[new_idx] = {(str(it.get("source") or ""), str(it.get("external_id") or "")) for it in comp_items}
             for code in new_g["isbn_13s"]:
                 isbn_to_idx.setdefault(code, new_idx)
 

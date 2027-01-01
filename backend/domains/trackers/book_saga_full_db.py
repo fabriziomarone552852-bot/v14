@@ -179,6 +179,8 @@ def load_saga_db_context_sync(
                     "cover_url": cov,
                     "cover_source": cov_src,
                     "isbn_13": ed.isbn_13 if ed else None,
+                    "apple_track_id": ed.apple_track_id if ed else None,
+                    "openlibrary_work_id": w.openlibrary_work_id,
                 }
             )
 
@@ -199,62 +201,51 @@ def match_user_book_for_saga(
     it_title: Optional[str],
     en_title: Optional[str],
     author_hint: Optional[str],
+    isbn_13: Optional[str] = None,
+    apple_track_id: Optional[str] = None,
+    openlibrary_work_id: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Abbina un volume della saga a un libro nella libreria utente (anche se di edizione diversa)."""
+    """Abbina un volume della saga a un libro nella libreria utente (per ID, ISBN/ID fonte o titolo pulito + autore)."""
+    from backend.domains.trackers.book_author_identity import are_author_names_compatible
+    from backend.domains.trackers.book_enrichment_types import extract_title_lookup_variants
+
     if work_id:
         for ub in user_books:
             if ub["work_id"] == work_id:
                 return ub
+
+    if isbn_13 or apple_track_id or openlibrary_work_id:
+        for ub in user_books:
+            if isbn_13 and ub.get("isbn_13") == isbn_13:
+                return ub
+            if apple_track_id and ub.get("apple_track_id") == apple_track_id:
+                return ub
+            if openlibrary_work_id and ub.get("openlibrary_work_id") == openlibrary_work_id:
+                return ub
+
     norms = {
-        normalize_edition_grouping_title(t, 160)
-        for t in (it_title, en_title)
-        if t and normalize_edition_grouping_title(t, 160)
+        normalize_edition_grouping_title(v, 160)
+        for v in extract_title_lookup_variants(it_title, en_title)
+        if normalize_edition_grouping_title(v, 160)
     }
     if not norms:
         return None
 
-
-def load_sibling_sagas_for_authors_sync(
-    db: Any,
-    authors: Sequence[str],
-) -> List[Dict[str, Any]]:
-    """Trova saghe già riconosciute in Vita che contengono almeno un libro dello stesso autore compatibile."""
-    from backend.domains.trackers.book_author_identity import are_author_names_compatible
-
-    rows = db.execute(
-        select(BookSaga.id, BookSaga.name, BookWork.canonical_title, BookWork.original_title, BookWork.authors)
-        .join(BookWorkSaga, BookWorkSaga.saga_id == BookSaga.id)
-        .join(BookWork, BookWork.id == BookWorkSaga.work_id)
-        .where(BookWork.merged_into_work_id.is_(None))
-        .order_by(BookSaga.id.asc(), BookWork.id.asc())
-    ).all()
-    seen_sagas: Dict[int, Dict[str, Any]] = {}
-    for sid, sname, wtitle, worig, wauthors in rows:
-        sid_i = int(sid)
-        if sid_i in seen_sagas:
-            continue
-        wa_list = [str(a).strip() for a in (wauthors or []) if str(a).strip()]
-        if any(are_author_names_compatible(a, wa) for a in authors for wa in wa_list):
-            seen_sagas[sid_i] = {
-                "saga_id": sid_i,
-                "saga_name": str(sname),
-                "sample_title": str(wtitle),
-                "sample_original_title": str(worig) if worig else None,
-                "sample_authors": wa_list,
-            }
-    return list(seen_sagas.values())
     author_sn = extract_primary_author_norm([author_hint]) if author_hint else ""
     for ub in user_books:
         ub_norms = {
-            normalize_edition_grouping_title(t, 160)
-            for t in (ub.get("title"), ub.get("original_title"))
-            if t and normalize_edition_grouping_title(t, 160)
+            normalize_edition_grouping_title(v, 160)
+            for v in extract_title_lookup_variants(ub.get("title"), ub.get("original_title"))
+            if normalize_edition_grouping_title(v, 160)
         }
         if norms & ub_norms:
-            if not author_sn:
+            ub_authors = ub.get("authors") or []
+            if not author_hint or not ub_authors:
                 return ub
-            ub_sn = extract_primary_author_norm(ub.get("authors") or [])
-            if not ub_sn or ub_sn == author_sn:
+            if any(are_author_names_compatible(author_hint, ua) for ua in ub_authors):
+                return ub
+            ub_sn = extract_primary_author_norm(ub_authors)
+            if not author_sn or not ub_sn or ub_sn == author_sn:
                 return ub
     return None
 

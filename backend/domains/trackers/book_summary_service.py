@@ -101,27 +101,17 @@ _SUMMARY_BASE_ALL_STMT = (
     .where(UserBookTracking.__table__.c.user_id == _UID_PARAM, UserBookTracking.__table__.c.work_id.is_not(None))
     .order_by(desc(UserBookTracking.__table__.c.updated_at), desc(UserBookTracking.__table__.c.id))
 )
-_RANKED_LOGS_ALL_SQ = (
-    select(
-        UserBookLog.__table__.c.work_id.label("work_id"),
-        UserBookLog.__table__.c.rating.label("rating"),
-        UserBookLog.__table__.c.finished_rome_date.label("finished_rome_date"),
-        func.row_number()
-        .over(
-            partition_by=UserBookLog.__table__.c.work_id,
-            order_by=(desc(UserBookLog.__table__.c.finished_rome_date), desc(UserBookLog.__table__.c.id)),
-        )
-        .label("rn"),
-    )
-    .where(UserBookLog.__table__.c.user_id == _UID_PARAM, UserBookLog.__table__.c.work_id.is_not(None))
-    .subquery()
-)
 _SUMMARY_LOGS_ALL_STMT = select(
-    _RANKED_LOGS_ALL_SQ.c.work_id,
+    UserBookLog.__table__.c.work_id.label("work_id"),
     func.count().label("read_count"),
-    func.max(_RANKED_LOGS_ALL_SQ.c.finished_rome_date).label("last_finished_rome_date"),
-    func.max(_RANKED_LOGS_ALL_SQ.c.rating).filter(_RANKED_LOGS_ALL_SQ.c.rn == 1).label("latest_rating"),
-).group_by(_RANKED_LOGS_ALL_SQ.c.work_id)
+    func.max(UserBookLog.__table__.c.finished_rome_date).label("last_finished_rome_date"),
+    func.avg(UserBookLog.__table__.c.rating)
+    .filter(UserBookLog.__table__.c.rating > 0)
+    .label("avg_rating"),
+).where(
+    UserBookLog.__table__.c.user_id == _UID_PARAM,
+    UserBookLog.__table__.c.work_id.is_not(None),
+).group_by(UserBookLog.__table__.c.work_id)
 _SUMMARY_OWN_ALL_STMT = select(
     UserMediaOwnership.__table__.c.book_work_id,
     UserMediaOwnership.__table__.c.owned_format,
@@ -173,28 +163,17 @@ def _load_user_books_summary_rows(
         ).fetchall()
         if not base_rows:
             return []
-        ranked_one_sq = (
-            select(
-                UserBookLog.__table__.c.work_id.label("work_id"),
-                UserBookLog.__table__.c.rating.label("rating"),
-                UserBookLog.__table__.c.finished_rome_date.label("finished_rome_date"),
-                func.row_number()
-                .over(
-                    partition_by=UserBookLog.__table__.c.work_id,
-                    order_by=(desc(UserBookLog.__table__.c.finished_rome_date), desc(UserBookLog.__table__.c.id)),
-                )
-                .label("rn"),
-            )
-            .where(UserBookLog.__table__.c.user_id == user_id, UserBookLog.__table__.c.work_id == work_id)
-            .subquery()
-        )
         log_agg_rows = conn.execute(
             select(
-                ranked_one_sq.c.work_id,
+                UserBookLog.__table__.c.work_id.label("work_id"),
                 func.count().label("read_count"),
-                func.max(ranked_one_sq.c.finished_rome_date).label("last_finished_rome_date"),
-                func.max(ranked_one_sq.c.rating).filter(ranked_one_sq.c.rn == 1).label("latest_rating"),
-            ).group_by(ranked_one_sq.c.work_id)
+                func.max(UserBookLog.__table__.c.finished_rome_date).label("last_finished_rome_date"),
+                func.avg(UserBookLog.__table__.c.rating)
+                .filter(UserBookLog.__table__.c.rating > 0)
+                .label("avg_rating"),
+            )
+            .where(UserBookLog.__table__.c.user_id == user_id, UserBookLog.__table__.c.work_id == work_id)
+            .group_by(UserBookLog.__table__.c.work_id)
         ).fetchall()
         own_rows = conn.execute(
             _SUMMARY_OWN_ALL_STMT.where(UserMediaOwnership.__table__.c.book_work_id == work_id),

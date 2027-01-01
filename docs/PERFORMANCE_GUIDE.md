@@ -100,8 +100,16 @@ Vale per **tutta l'applicazione** (Agenda, Spesa, Archivio, Notifiche, Social, A
 
 ---
 
-## 7. TEST AUTOMATICI DELLE REGOLE (ANTI-REGRESSIONE)
+## 7. TEST AUTOMATICI DELLE REGOLE (ANTI-REGRESSIONE) & CADENZA DI ESECUZIONE
 
+### 7.1 Quando eseguire quali test
+- **Durante il lavoro e per piccole correzioni**: solo i test dei file toccati + controllo TypeScript (`tsc -b`) se cambia il frontend + 1 schermata browser a `1440` se cambia la grafica.
+- **A fine blocco (prima di proporre il commit)**: suite frontend, `npm run build`, suite backend (solo se il backend è cambiato), `scan_secrets.py` — **una volta sola** dopo l'ultima modifica (mai in parallelo). Browser a `1280`, `1440` e `1920` solo per le schermate cambiate.
+- **Prima della pubblicazione**: carico e velocità (`RUN_PG17_LOAD_TESTS=1`), backup e ripristino, rollback, confronto con la versione precedente.
+- **Controllo completo immediato**: obbligatorio se si toccano migrazioni, privacy e permessi, accesso/auth, coda offline, cache del dispositivo o componenti usati da tutta l'app; test di velocità immediati quando si cambiano query o endpoint pesanti.
+- **Fallimento circoscritto & report**: se un test della suite completa fallisce per un dettaglio locale, rieseguire solo i test interessati (salvo effetti altrove). Nel report indicare sempre chiaramente cosa è stato eseguito e cosa no, restando brevi (senza ripetere l'elenco dei file se è già presente `git status --short`).
+
+### 7.2 Guardie automatiche e test di carico PG17
 Le regole critiche sono presidiate da test automatici che **falliscono** se una modifica futura introduce violazioni (le poche eccezioni legacy sono dichiarate in allowlist esplicite e motivate):
 - **Backend — [`test_performance_rules_guard_v15_9_19.py`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/backend/tests/test_performance_rules_guard_v15_9_19.py)** e **[`test_async_db_routes_v15_9_16.py`](file:///c:/Users/Fabrizio/Desktop/app/smart/v14/backend/tests/test_async_db_routes_v15_9_16.py)**: vietano nuovi `.offset(`, `AT TIME ZONE`, `urllib.request.urlopen`, `async def` con `Session`, DDL da superuser in Alembic e nuovi endpoint `GET List[...]` senza `limit`; verificano `require_superuser` su ogni route Admin, `require_backup_admin` sui 7 endpoint backup/seed, `0` leak di testi altrui su tutti gli endpoint Admin, `O(1)` query SQL (nessun N+1 tra `N=3` e `N=18`), blocco SSRF su `/media/fetch-url` e compatibilità client precedente.
 - **Test di carico e velocità PG17 in processo dedicato (OBBLIGATORI)**: i test di carico da 100 richieste concorrenti (`test_pg17_100_concurrent_mixed_requests_with_slow_series_tmdb_and_fast_health` in `test_pg17_load_100_v15_9_16.py` e `test_pg17_100_concurrent_requests_in_shadow_mode_pool_safe` in `test_pg17_shadow_repeatable_read_v15_9_19.py`), il benchmark catalogo Libri 500 libri / 5000 sessioni (`test_block4a_pg17_500_books_5000_sessions_benchmark_and_cleanup` in `test_books_read_block4a_v15_10_0.py`) e il benchmark statistiche 500 libri / 5000 sessioni (`test_block5_pg17_o1_queries_and_500_books_5000_sessions_benchmark` in `test_books_stats_oracle_pg17_block5_v15_10_0.py`, tutti marcati `@pytest.mark.load_pg17`) mantengono le **stesse richieste e le stesse soglie** (`/health < 500 ms`, `/summary < 120 ms / < 180 KB`, benchmark statistiche `< 2000 ms`), ma nella suite normale compaiono esplicitamente come `SKIPPED` indicando il comando da eseguire **subito dopo** in un processo Python pulito e separato (senza altro in esecuzione):

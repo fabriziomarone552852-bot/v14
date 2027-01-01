@@ -259,34 +259,36 @@ async def _try_match_sibling_known_saga(
     db: Optional[Session] = None,
     use_persistent_db: bool = True,
 ) -> Optional[Dict[str, Any]]:
-    """Se l'Opera fa parte di una saga già riconosciuta per un altro libro in Vita, la collega subito."""
-    from backend.domains.trackers.book_enrichment_types import clean_title_for_external_lookup
-    from backend.domains.trackers.book_saga_full_db import load_sibling_sagas_for_authors_sync
-    from backend.domains.trackers.book_saga_full_helpers import (
-        fetch_wikidata_saga_volumes_raw,
-        format_ordinal_label,
+    """
+    Regola della "saga sorella": un libro si collega SOLO se il suo titolo pulito compare
+    realmente nell'elenco dei volumi Wikidata di quella saga (MAI solo perché ha lo stesso autore).
+    """
+    from backend.domains.trackers.book_enrichment_types import (
+        extract_title_lookup_variants,
+        is_boxset_or_collection_title,
+        is_comic_or_adaptation_title,
     )
+    from backend.domains.trackers.book_saga_full_db import load_sibling_sagas_for_authors_sync
+    from backend.domains.trackers.book_saga_full_helpers import fetch_wikidata_saga_volumes_raw, format_ordinal_label
     from backend.domains.trackers.book_text_utils import normalize_edition_grouping_title
 
+    if is_boxset_or_collection_title(cand.get("title")) or is_comic_or_adaptation_title(cand.get("title")):
+        return None
     siblings = await run_with_db_in_thread(load_sibling_sagas_for_authors_sync, cand["authors"], db=db)
     if not siblings:
         return None
     target_norms = {
-        normalize_edition_grouping_title(clean_title_for_external_lookup(t), 160)
-        for t in (cand["title"], cand.get("original_title"))
-        if t
+        normalize_edition_grouping_title(v, 160)
+        for v in extract_title_lookup_variants(cand.get("title"), cand.get("original_title"))
+        if normalize_edition_grouping_title(v, 160)
     }
-    target_norms.discard("")
     if not target_norms:
         return None
 
-    for sib in siblings[:5]:
+    for sib in siblings[:8]:
         sib_payload = await fetch_or_cached_wikidata_saga_payload(
-            title=sib["sample_title"],
-            original_title=sib["sample_original_title"],
-            authors=sib["sample_authors"],
-            db=db,
-            use_persistent_db=use_persistent_db,
+            title=sib["sample_title"], original_title=sib["sample_original_title"],
+            authors=sib["sample_authors"], db=db, use_persistent_db=use_persistent_db,
         )
         sqid = sib_payload.get("saga_qid") if isinstance(sib_payload, dict) else None
         if not sqid:
@@ -296,18 +298,13 @@ async def _try_match_sibling_known_saga(
             continue
         for v in vols:
             v_norms = {
-                normalize_edition_grouping_title(lbl, 160)
-                for lbl in (v.get("it_label"), v.get("en_label"))
-                if lbl
+                normalize_edition_grouping_title(ev, 160)
+                for lbl in (v.get("it_label"), v.get("en_label")) if lbl
+                for ev in extract_title_lookup_variants(lbl) if normalize_edition_grouping_title(ev, 160)
             }
             if target_norms & v_norms:
                 pos = format_ordinal_label(v.get("ord")) if v.get("order_consistent", True) else None
-                return {
-                    "saga_name": sib["saga_name"],
-                    "saga_qid": sqid,
-                    "aliases": [sib["saga_name"]],
-                    "position": pos,
-                }
+                return {"saga_name": sib["saga_name"], "saga_qid": sqid, "aliases": [sib["saga_name"]], "position": pos}
     return None
 
 

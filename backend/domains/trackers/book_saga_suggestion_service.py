@@ -26,7 +26,12 @@ from sqlalchemy.orm import Session
 from backend.core.concurrency import run_with_db_in_thread
 from backend.core.external_cache import get_or_fetch_cached
 from backend.domains.trackers.book_author_identity import are_author_names_compatible
-from backend.domains.trackers.book_enrichment_types import clean_title_for_external_lookup
+from backend.domains.trackers.book_enrichment_types import (
+    clean_title_for_external_lookup,
+    extract_title_lookup_variants,
+    is_boxset_or_collection_title,
+    is_comic_or_adaptation_title,
+)
 from backend.domains.trackers.book_provider_runtime import (
     PROVIDER_HTTP_TIMEOUT,
     acquire_book_http_client,
@@ -50,13 +55,10 @@ from backend.domains.trackers.book_work_models import BookWork
 logger = logging.getLogger(__name__)
 
 WIKIDATA_API_URL = "https://www.wikidata.org/w/api.php"
-SAGA_SUGGESTION_CACHE_NAMESPACE = "book_saga_suggestion_wikidata_v3"
+SAGA_SUGGESTION_CACHE_NAMESPACE = "book_saga_suggestion_wikidata_v4"
 SAGA_SUGGESTION_TTL_SECONDS = 30 * 24 * 3600.0
 SAGA_SUGGESTION_STALE_SECONDS = 60 * 24 * 3600.0
 _ITWIKI_DISAMBIG_RE = re.compile(r"\s*\([^)]*\)\s*$")
-_WIKIDATA_SAGA_IT_FALLBACK: Dict[str, str] = {
-    "Q12168238": "Il cimitero dei libri dimenticati",
-}
 
 class BookSagaSuggestionItem(BaseModel):
     saga_name: str
@@ -108,15 +110,21 @@ async def _fetch_wikidata_saga_for_work(
     if not surnames:
         return {"found": False}
 
-    # Rimuove eventuali suffissi edizione (`. Ediz. a colori`, `(Enhanced Edition)`, `(illustrato)`) prima di cercare su Wikidata
-    clean_search_title = clean_title_for_external_lookup(title) or title.strip()
-    norm_clean_title = normalize_edition_grouping_title(clean_search_title, 160)
+    if is_boxset_or_collection_title(title) or is_comic_or_adaptation_title(title):
+        return {"found": False}
+
+    # Varianti pulite: titolo ripulito da suffissi + eventuale titolo dopo "<Saga> - 1. <Titolo>" + titolo originale
+    title_variants = extract_title_lookup_variants(title, original_title)
+    if not title_variants:
+        return {"found": False}
+    target_norms = {normalize_edition_grouping_title(v, 160) for v in title_variants if normalize_edition_grouping_title(v, 160)}
 
     async with acquire_book_http_client() as client:
         qids: List[str] = []
-        search_terms: List[Tuple[str, str]] = [(clean_search_title, "it")]
-        if original_title and normalize_book_text(original_title, 160) != normalize_book_text(clean_search_title, 160):
-            search_terms.append((original_title, "en"))
+        search_terms: List[Tuple[str, str]] = []
+        for idx_v, tv in enumerate(title_variants[:3]):
+            lang = "en" if (original_title and normalize_book_text(tv, 160) == normalize_book_text(original_title, 160) and idx_v > 0) else "it"
+            search_terms.append((tv, lang))
         for term, lang in search_terms:
             resp = await client.get(
                 WIKIDATA_API_URL,
@@ -125,32 +133,38 @@ async def _fetch_wikidata_saga_for_work(
                 timeout=PROVIDER_HTTP_TIMEOUT,
             )
             if resp.status_code != 200:
-                logger.warning(
-                    "[Books][Wikidata] Ricerca saga rifiutata da Wikidata (HTTP %s).",
-                    resp.status_code,
-                )
+                logger.warning("[Books][Wikidata] Ricerca saga rifiutata da Wikidata (HTTP %s).", resp.status_code)
                 raise RuntimeError(f"Wikidata HTTP {resp.status_code}")
             for hit in resp.json().get("search") or []:
                 qid = hit.get("id")
                 if qid and qid not in qids:
                     qids.append(qid)
+        # Fallback generale full-text su Wikidata quando la label inizia con il nome della collana
+        # (wbsearchentities cerca solo per prefisso, mentre list=search trova anche sottotitoli/varianti)
+        if not qids:
+            for term in title_variants[:2]:
+                r_ft = await client.get(
+                    WIKIDATA_API_URL,
+                    params={"action": "query", "list": "search", "srsearch": term, "srnamespace": 0, "srlimit": 8, "format": "json"},
+                    headers={"User-Agent": ua},
+                    timeout=PROVIDER_HTTP_TIMEOUT,
+                )
+                if r_ft.status_code == 200:
+                    for hit in ((r_ft.json().get("query") or {}).get("search") or []):
+                        qid = hit.get("title")
+                        if isinstance(qid, str) and re.match(r"^Q\d+$", qid) and qid not in qids:
+                            qids.append(qid)
+                if qids:
+                    break
         if not qids:
             return {"found": False}
 
         r_ent = await client.get(
             WIKIDATA_API_URL,
-            params={
-                "action": "wbgetentities",
-                "ids": "|".join(qids[:12]),
-                "props": "claims|labels",
-                "languages": "it|mul|en",
-                "format": "json",
-            },
-            headers={"User-Agent": ua},
-            timeout=PROVIDER_HTTP_TIMEOUT,
+            params={"action": "wbgetentities", "ids": "|".join(qids[:12]), "props": "claims|labels|aliases|sitelinks", "languages": "it|mul|en", "format": "json"},
+            headers={"User-Agent": ua}, timeout=PROVIDER_HTTP_TIMEOUT,
         )
         if r_ent.status_code != 200:
-            logger.warning("[Books][Wikidata] Dettaglio entità rifiutato (HTTP %s).", r_ent.status_code)
             raise RuntimeError(f"Wikidata HTTP {r_ent.status_code}")
         entities = r_ent.json().get("entities") or {}
 
@@ -158,12 +172,9 @@ async def _fetch_wikidata_saga_for_work(
         candidates: List[Tuple[str, Dict[str, Any], List[str]]] = []
         for qid in qids[:12]:
             ent = entities.get(qid) or {}
-            p50 = (ent.get("claims") or {}).get("P50") or []
             a_ids = [
-                val["id"]
-                for st in p50
-                if isinstance((val := ((st.get("mainsnak") or {}).get("datavalue") or {}).get("value")), dict)
-                and val.get("id")
+                val["id"] for st in ((ent.get("claims") or {}).get("P50") or [])
+                if isinstance((val := ((st.get("mainsnak") or {}).get("datavalue") or {}).get("value")), dict) and val.get("id")
             ]
             if a_ids:
                 author_qids.update(a_ids)
@@ -173,18 +184,10 @@ async def _fetch_wikidata_saga_for_work(
 
         r_auth = await client.get(
             WIKIDATA_API_URL,
-            params={
-                "action": "wbgetentities",
-                "ids": "|".join(list(author_qids)[:20]),
-                "props": "labels",
-                "languages": "it|mul|en",
-                "format": "json",
-            },
-            headers={"User-Agent": ua},
-            timeout=PROVIDER_HTTP_TIMEOUT,
+            params={"action": "wbgetentities", "ids": "|".join(list(author_qids)[:20]), "props": "labels", "languages": "it|mul|en", "format": "json"},
+            headers={"User-Agent": ua}, timeout=PROVIDER_HTTP_TIMEOUT,
         )
         if r_auth.status_code != 200:
-            logger.warning("[Books][Wikidata] Lettura autori P50 rifiutata (HTTP %s).", r_auth.status_code)
             raise RuntimeError(f"Wikidata HTTP {r_auth.status_code}")
         auth_ents = r_auth.json().get("entities") or {}
 
@@ -255,11 +258,16 @@ async def _fetch_wikidata_saga_for_work(
         lbls = ser_ent.get("labels") or {}
         itwiki_raw = ((ser_ent.get("sitelinks") or {}).get("itwiki") or {}).get("title")
         itwiki_clean = _ITWIKI_DISAMBIG_RE.sub("", str(itwiki_raw)).strip() if itwiki_raw else None
-        # Nome italiano della saga quando esiste (label IT > titolo Wikipedia IT > fallback IT noto > mul > EN)
+        it_aliases = [
+            str(al.get("value") or "").strip()
+            for al in ((ser_ent.get("aliases") or {}).get("it") or [])
+            if str(al.get("value") or "").strip()
+        ]
+        # Nome italiano della saga con regola generale: label IT > titolo Wikipedia IT > alias IT > mul > EN
         preferred_name = (
             (lbls.get("it") or {}).get("value")
             or itwiki_clean
-            or _WIKIDATA_SAGA_IT_FALLBACK.get(sqid)
+            or (it_aliases[0] if it_aliases else None)
             or (lbls.get("mul") or {}).get("value")
             or (lbls.get("en") or {}).get("value")
         )
@@ -290,14 +298,27 @@ async def _fetch_wikidata_saga_for_work(
         )
         effective_pos = ord_val if order_consistent else None
 
-        # Certezza: l'entità trovata su Wikidata ha P50 confermato + titolo combaciante + ordine coerente
-        ent_lbls = [str(v.get("value") or "") for v in (matched_ent.get("labels") or {}).values()]
-        orig_norm = normalize_edition_grouping_title(original_title, 160) if original_title else ""
-        title_confirmed = any(
-            normalize_edition_grouping_title(el, 160) in {norm_clean_title, orig_norm}
-            for el in ent_lbls
+        # Certezza: l'entità trovata su Wikidata ha P50 confermato + titolo combaciante (label/alias/itwiki) + ordine coerente
+        ent_names: List[str] = [
+            _ITWIKI_DISAMBIG_RE.sub("", str(v.get("value") or "")).strip()
+            for v in (matched_ent.get("labels") or {}).values()
+        ]
+        for lang_al in (matched_ent.get("aliases") or {}).values():
+            for al in lang_al or []:
+                if al.get("value"):
+                    ent_names.append(_ITWIKI_DISAMBIG_RE.sub("", str(al["value"])).strip())
+        for sl_key in ("itwiki", "enwiki"):
+            sl_t = ((matched_ent.get("sitelinks") or {}).get(sl_key) or {}).get("title")
+            if sl_t:
+                ent_names.append(_ITWIKI_DISAMBIG_RE.sub("", str(sl_t)).strip())
+        ent_variants = {
+            normalize_edition_grouping_title(ev, 160)
+            for el in ent_names
             if el
-        )
+            for ev in extract_title_lookup_variants(el)
+            if normalize_edition_grouping_title(ev, 160)
+        }
+        title_confirmed = bool(target_norms & ent_variants)
 
         return {
             "found": True,
