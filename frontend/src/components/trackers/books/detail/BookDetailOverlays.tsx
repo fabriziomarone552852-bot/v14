@@ -155,6 +155,8 @@ export const BookDetailOverlays: React.FC<BookDetailOverlaysProps> = ({
           onClose={() => logic.setReadCompleteState((p) => ({ ...p, open: false }))}
           book={summaryForModals}
           defaultPrecision={logic.readCompleteState.precision}
+          includeReviewFields={Boolean(logic.readCompleteState.includeReviewFields)}
+          asReread={Boolean(logic.readCompleteState.asReread)}
           isSubmitting={false}
           zIndexClass="z-[10050]"
           onConfirmRead={(wid, payload) =>

@@ -5,17 +5,19 @@ import type {
   UserMovieLog,
   MovieQuote,
   MovieDetailTarget,
-  FriendMovieLog,
 } from '@/types/movies';
 import type { UnifiedReviewData, ReviewComment } from '@/types/trackers';
 import { useMovieMutations } from '@/hooks/mutations/useMovieMutations';
 import { movieKeys } from '@/hooks/queries/movieKeys';
+import { friendsSectionKeys } from '@/hooks/queries/bookKeys';
 import { useFriendsMovieReviews } from '@/hooks/queries/useMovieQueries';
 import { useTVPlatforms } from '@/hooks/queries/useTrackersQueries';
 import { useCreateInteractionMutation } from '@/hooks/useNotifications';
 import { useAuth } from '@/context/AuthContext';
 import { useConfirm } from '@/context/ConfirmContext';
 import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
+import { useUnifiedFriendsSection } from '@/components/trackers/shared/detail/useUnifiedFriendsSection';
+import { mapFriendLogEntryToUnifiedReview } from '@/components/trackers/shared/detail/friendSectionAdapter';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { extractApiErrorMessage } from '@/utils/apiErrorUtils';
 import { buildUnifiedPlatforms } from '@/components/trackers/shared/platformUtils';
@@ -37,6 +39,7 @@ interface UseMovieReviewTabLogicProps {
   userMovie?: Movie;
   initialReviewLogId?: number;
   onAddTracking?: () => void;
+  useUnifiedFriends?: boolean;
 }
 
 export const useMovieReviewTabLogic = ({
@@ -45,6 +48,7 @@ export const useMovieReviewTabLogic = ({
   userMovie,
   initialReviewLogId,
   onAddTracking,
+  useUnifiedFriends = false,
 }: UseMovieReviewTabLogicProps) => {
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -59,7 +63,7 @@ export const useMovieReviewTabLogic = ({
     deleteMovieQuoteMutation,
   } = useMovieMutations();
 
-  const { data: friendsLogsData = [] } = useFriendsMovieReviews(movieTmdbId, true);
+  const { data: friendsLogsData = [] } = useFriendsMovieReviews(movieTmdbId, !useUnifiedFriends);
   const createInteraction = useCreateInteractionMutation();
 
   const commentMentions = useCommentMentions();
@@ -69,47 +73,27 @@ export const useMovieReviewTabLogic = ({
     return userMovie?.logs || [];
   }, [userMovie?.logs]);
 
-  const resolveReviewByLogId = useCallback(
-    (logId: number | undefined): UnifiedReviewData | null => {
-      if (!logId) return null;
-      const myLog = logs.find((l) => l.id === logId);
-      if (myLog) {
-        return {
-          id: myLog.id,
-          author_id: String(user?.id || ''),
-          author_name: 'Tu',
-          rating: (myLog.rating || 0) / 2,
-          notes: myLog.notes || '',
-          updated_at: myLog.watched_at || '',
-          comments: myLog.comments || [],
-          tags: myLog.tags || [],
-          is_mine: true,
-          review_visibility: myLog.review_visibility,
-          viewing_platform_name: myLog.viewing_platform_name,
-          original_log: myLog,
-        };
-      }
-      const friendLog = friendsLogsData.find((l) => l.id === logId);
-      if (friendLog) {
-        return {
-          id: friendLog.id,
-          author_id: String(friendLog.friend_id),
-          author_name: friendLog.friend_name,
-          author_avatar: friendLog.friend_avatar || '',
-          rating: (friendLog.rating || 0) / 2,
-          notes: friendLog.notes || '',
-          updated_at: friendLog.watched_at || new Date().toISOString(),
-          comments: friendLog.comments || [],
-          tags: friendLog.tags || [],
-          is_mine: false,
-          review_visibility: friendLog.review_visibility,
-          viewing_platform_name: friendLog.viewing_platform_name,
-          original_log: friendLog,
-        };
-      }
-      return null;
-    },
-    [logs, friendsLogsData, user?.id]
+  const ownMatchForNotification = useMemo(
+    () => (initialReviewLogId ? logs.find((l) => l.id === initialReviewLogId) ?? null : null),
+    [initialReviewLogId, logs]
+  );
+
+  const mapMyMovieLog = useCallback(
+    (myLog: UserMovieLog): UnifiedReviewData => ({
+      id: myLog.id,
+      author_id: String(user?.id || ''),
+      author_name: 'Tu',
+      rating: (myLog.rating || 0) / 2,
+      notes: myLog.notes || '',
+      updated_at: myLog.watched_at || '',
+      comments: myLog.comments || [],
+      tags: myLog.tags || [],
+      is_mine: true,
+      review_visibility: myLog.review_visibility,
+      viewing_platform_name: myLog.viewing_platform_name,
+      original_log: myLog,
+    }),
+    [user?.id]
   );
 
   const [view, setView] = useState<MovieReviewViewState>(
@@ -117,8 +101,20 @@ export const useMovieReviewTabLogic = ({
   );
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
   const [selectedReview, setSelectedReview] = useState<UnifiedReviewData | null>(() =>
-    resolveReviewByLogId(initialReviewLogId)
+    ownMatchForNotification ? mapMyMovieLog(ownMatchForNotification) : null
   );
+
+  const friendsSection = useUnifiedFriendsSection({
+    mediaType: 'movie',
+    targetId: movieTmdbId,
+    selectedFriendId,
+    isDetailViewActive: view === 'friend_detail' || view === 'review_detail',
+    unresolvedNotificationLogId:
+      useUnifiedFriends && initialReviewLogId && !ownMatchForNotification
+        ? initialReviewLogId
+        : null,
+    enabledSummary: useUnifiedFriends && movieTmdbId > 0,
+  });
 
   // Citazioni del film con gestione ottimistica locale
   const [localQuotes, setLocalQuotes] = useState<MovieQuote[]>(userMovie?.quotes || []);
@@ -130,15 +126,28 @@ export const useMovieReviewTabLogic = ({
 
   const [editingQuoteId, setEditingQuoteId] = useState<number | null>(null);
 
-  // Se aperto con initialReviewLogId, seleziona la recensione (fallback asincrono)
+  // Deep-link da notifica commento (propria recensione o recensione di un amico via 4D locate-log)
   useEffect(() => {
-    if (initialReviewLogId && view === 'review_detail' && !selectedReview) {
-      const resolved = resolveReviewByLogId(initialReviewLogId);
-      if (resolved) {
-        setSelectedReview(resolved);
-      }
+    if (!initialReviewLogId) return;
+    if (ownMatchForNotification) {
+      setSelectedReview(mapMyMovieLog(ownMatchForNotification));
+      setView('review_detail');
+      return;
     }
-  }, [initialReviewLogId, view, selectedReview, resolveReviewByLogId]);
+    const loc = friendsSection.locateResult;
+    if (loc && loc.accessible && loc.log && loc.friend_id) {
+      setSelectedFriendId(String(loc.friend_id));
+      setSelectedReview(
+        mapFriendLogEntryToUnifiedReview({
+          entry: loc.log,
+          friendName: loc.friend_name || 'Amico',
+          friendAvatar: loc.friend_avatar,
+          mediaType: 'movie',
+        })
+      );
+      setView('review_detail');
+    }
+  }, [initialReviewLogId, ownMatchForNotification, friendsSection.locateResult, mapMyMovieLog]);
 
   const selectedReviewId = selectedReview?.id;
   const selectedReviewIsMine = selectedReview?.is_mine;
@@ -154,28 +163,37 @@ export const useMovieReviewTabLogic = ({
         );
       }
     } else {
-      const updatedLog = friendsLogsData.find((l) => l.id === selectedReviewId);
-      if (updatedLog) {
+      const updatedEntry = friendsSection.friendEntries.find((e) => e.log_id === selectedReviewId);
+      if (updatedEntry && !updatedEntry.is_private) {
+        const mappedComments = updatedEntry.comments.map((c) => ({
+          id: c.id,
+          author_id: c.author_id,
+          author_name: c.author_name,
+          author_avatar: c.author_avatar ?? undefined,
+          text: c.text,
+          created_at: c.created_at,
+        }));
         setSelectedReview((prev) =>
-          syncSelectedReviewExtras(prev, updatedLog.comments, updatedLog.tags)
+          syncSelectedReviewExtras(prev, mappedComments, updatedEntry.tags)
         );
       }
     }
-  }, [friendsLogsData, logs, selectedReviewId, selectedReviewIsMine, view]);
+  }, [friendsSection.friendEntries, logs, selectedReviewId, selectedReviewIsMine, view]);
 
   // Resetta il draft del commento quando si esce dalla recensione o si passa a un'altra recensione
+  const { resetComment } = commentMentions;
   const prevReviewIdRef = useRef<string | number | null>(null);
   useEffect(() => {
     if (view !== 'review_detail') {
-      commentMentions.resetComment();
+      resetComment();
       prevReviewIdRef.current = null;
     } else if (selectedReview) {
       if (prevReviewIdRef.current !== null && prevReviewIdRef.current !== selectedReview.id) {
-        commentMentions.resetComment();
+        resetComment();
       }
       prevReviewIdRef.current = selectedReview.id;
     }
-  }, [view, selectedReview?.id, commentMentions]);
+  }, [view, selectedReview?.id, resetComment]);
 
   // Form state per Nuova / Modifica recensione
   const [editingLogId, setEditingLogId] = useState<number | null>(null);
@@ -208,11 +226,12 @@ export const useMovieReviewTabLogic = ({
   }, [logs]);
 
   const friendsAverage = useMemo(() => {
+    if (useUnifiedFriends) return friendsSection.friendsAverageStars;
     const rated = friendsLogsData.filter((l) => typeof l.rating === 'number' && l.rating! > 0);
     if (rated.length === 0) return null;
     const sum = rated.reduce((acc, curr) => acc + (curr.rating || 0), 0);
     return Number((sum / rated.length / 2).toFixed(1));
-  }, [friendsLogsData]);
+  }, [useUnifiedFriends, friendsSection.friendsAverageStars, friendsLogsData]);
 
   // Azioni Form
   const openNewReview = () => {
@@ -409,24 +428,7 @@ export const useMovieReviewTabLogic = ({
       prev ? { ...prev, comments: [...(prev.comments || []), newComment] } : null
     );
 
-    // 3. Aggiornamento ottimistico cache recensioni amici
-    queryClient.setQueryData<FriendMovieLog[]>(
-      movieKeys.friendsReviews(movieTmdbId),
-      (old) => {
-        if (!old) return old;
-        return old.map((log) => {
-          if (log.id === selectedReview.id) {
-            return {
-              ...log,
-              comments: [...(log.comments || []), newComment],
-            };
-          }
-          return log;
-        });
-      }
-    );
-
-    // 4. Aggiornamento ottimistico cache dettaglio film personale (zero riscrittura del catalogo)
+    // 3. Aggiornamento ottimistico cache dettaglio film personale (zero riscrittura del catalogo)
     queryClient.setQueryData<Movie | null>(
       movieKeys.detail(movieTmdbId),
       (old) => {
@@ -481,15 +483,11 @@ export const useMovieReviewTabLogic = ({
               : null
           );
           void queryClient.invalidateQueries({ queryKey: movieKeys.detail(movieTmdbId) });
-          void queryClient.invalidateQueries({
-            queryKey: movieKeys.friendsReviews(movieTmdbId),
-          });
+          void queryClient.invalidateQueries({ queryKey: friendsSectionKeys.detailsRoot });
         },
         onSettled: () => {
           void queryClient.invalidateQueries({ queryKey: movieKeys.detail(movieTmdbId) });
-          void queryClient.invalidateQueries({
-            queryKey: movieKeys.friendsReviews(movieTmdbId),
-          });
+          void queryClient.invalidateQueries({ queryKey: friendsSectionKeys.detailsRoot });
         },
       }
     );
@@ -546,6 +544,7 @@ export const useMovieReviewTabLogic = ({
     logs,
     quotes: localQuotes,
     friendsLogsData,
+    friendsSection,
     openNewReview,
     openEditReview,
     handleSave,

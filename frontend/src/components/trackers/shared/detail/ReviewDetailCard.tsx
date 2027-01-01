@@ -14,6 +14,7 @@ interface ReviewDetailCardProps {
   onDelete?: () => void;
   onReply: (authorName: string) => void;
   onSelectTag?: (tag: TrackerReviewTagItem) => void;
+  privateNotesSlot?: React.ReactNode;
   commentInputSlot?: React.ReactNode;
 }
 
@@ -24,6 +25,7 @@ export const ReviewDetailCard: React.FC<ReviewDetailCardProps> = ({
   onDelete,
   onReply,
   onSelectTag,
+  privateNotesSlot,
   commentInputSlot,
 }) => {
   const {
@@ -105,12 +107,16 @@ export const ReviewDetailCard: React.FC<ReviewDetailCardProps> = ({
               <div>
                 <div className="font-bold text-gray-900">{review.author_name}</div>
                 <div className="text-xs text-gray-500">
-                  {review.updated_at
-                    ? new Date(review.updated_at).toLocaleDateString('it-IT', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })
+                  {review.review_visibility === 'private' && !review.is_mine
+                    ? ''
+                    : review.updated_at
+                    ? /^\d{4}-\d{2}-\d{2}/.test(review.updated_at)
+                      ? new Date(review.updated_at).toLocaleDateString('it-IT', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })
+                      : review.updated_at
                     : 'Visto nel passato'}
                 </div>
               </div>
@@ -132,7 +138,11 @@ export const ReviewDetailCard: React.FC<ReviewDetailCardProps> = ({
               </div>
             )}
 
-            <StarRating value={review.rating || 0} hideNumber readonly iconClassName="w-6 h-6" />
+            {review.rating && review.rating > 0 ? (
+              <StarRating value={review.rating} hideNumber readonly iconClassName="w-6 h-6" />
+            ) : (
+              <span className="text-xs font-medium text-gray-400">Nessun voto</span>
+            )}
           </div>
 
           <div className="text-gray-800 text-base leading-relaxed whitespace-pre-wrap">
@@ -162,6 +172,8 @@ export const ReviewDetailCard: React.FC<ReviewDetailCardProps> = ({
               ))}
             </div>
           )}
+
+          {review.is_mine && privateNotesSlot}
         </div>
 
         {/* Comments Section */}

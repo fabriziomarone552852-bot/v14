@@ -279,5 +279,37 @@ def update_common_italy_release_date(
         first_published_year=work.first_published_year,
         italy_release_date=work.italy_release_date,
         merged_into_work_id=work.merged_into_work_id,
+        saga_auto_link_blocked=bool(work.saga_auto_link_blocked),
+        editions_count=int(ed_cnt),
+    )
+
+
+def update_work_saga_auto_link_blocked(
+    db: Session,
+    *,
+    work_id: int,
+    blocked: bool,
+) -> AdminBookWorkBrief:
+    """Blocca o riattiva manualmente il collegamento automatico saga di un'Opera (solo Admin)."""
+    from backend.domains.trackers.book_saga_auto_link_service import clear_saga_autolink_throttle_sync
+
+    work = db.get(BookWork, work_id)
+    if work is None:
+        raise HTTPException(status_code=404, detail="Opera non trovata.")
+    work.saga_auto_link_blocked = bool(blocked)
+    work.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    if not blocked:
+        clear_saga_autolink_throttle_sync(db, work.id)
+    db.refresh(work)
+    ed_cnt = db.scalar(select(func.count(BookEdition.id)).where(BookEdition.work_id == work.id)) or 0
+    return AdminBookWorkBrief(
+        id=work.id,
+        canonical_title=work.canonical_title,
+        authors=[str(a) for a in (work.authors or [])],
+        first_published_year=work.first_published_year,
+        italy_release_date=work.italy_release_date,
+        merged_into_work_id=work.merged_into_work_id,
+        saga_auto_link_blocked=bool(work.saga_auto_link_blocked),
         editions_count=int(ed_cnt),
     )

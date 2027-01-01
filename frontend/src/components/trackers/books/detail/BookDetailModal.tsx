@@ -12,8 +12,10 @@ import { BookDetailHeader } from './BookDetailHeader';
 import { BookDetailSidebar } from './BookDetailSidebar';
 import { BookOverviewTab } from './BookOverviewTab';
 import { BookReadingTab } from './BookReadingTab';
+import { BookReviewTab } from './BookReviewTab';
 import { BookSagaTab } from './BookSagaTab';
 import { BookDetailOverlays } from './BookDetailOverlays';
+import { countOwnReviewsAndQuotes } from '@/components/trackers/shared/detail/friendSectionAdapter';
 import {
   buildAuthorWorkPreviewGroup,
   deriveBookDetailViewModel,
@@ -28,6 +30,8 @@ export type { BookDetailTarget };
 export interface BookDetailModalProps {
   isOpen: boolean;
   target: BookDetailTarget | null;
+  initialTab?: 'overview' | 'reading' | 'saga' | 'review';
+  initialReviewLogId?: number | null;
   allUserBooks: ReadonlyArray<BookSummaryItem>;
   preferredFormats?: ReadonlyArray<BookFormat>;
   onClose: () => void;
@@ -38,11 +42,15 @@ export interface BookDetailModalProps {
   zIndexClass?: string;
 }
 
+const EMPTY_PREFERRED_FORMATS: ReadonlyArray<BookFormat> = [];
+
 export const BookDetailModal: React.FC<BookDetailModalProps> = ({
   isOpen,
   target,
+  initialTab = 'overview',
+  initialReviewLogId = null,
   allUserBooks,
-  preferredFormats = [],
+  preferredFormats = EMPTY_PREFERRED_FORMATS,
   onClose,
   onGenreClick,
   onSearchInVita,
@@ -61,6 +69,8 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
   const logic = useBookDetailModalLogic({
     isOpen,
     initialTarget: target,
+    initialTab,
+    initialReviewLogId,
     allUserBooks,
     preferredFormats,
     onCloseRoot: onClose,
@@ -70,6 +80,11 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
 
   const detail = logic.detail;
   const previewData = logic.previewQuery.data ?? null;
+  const friendsList = logic.friendsSummaryQuery.data?.friends ?? [];
+  const reviewsBadgeCount = useMemo(
+    () => countOwnReviewsAndQuotes(detail?.logs ?? [], detail?.quotes?.length ?? 0),
+    [detail?.logs, detail?.quotes?.length]
+  );
 
   const vm = useMemo(
     () =>
@@ -99,6 +114,18 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
     !detail && (logic.detailQuery.isError || logic.detailQuery.fetchStatus === 'paused')
   );
 
+  const patchStatus = (status: 'on_hold' | 'dropped') => {
+    if (!logic.canonicalWorkId) return;
+    void logic.runBusyAction(() =>
+      logic.mutations.patchTrackingAsync({ workId: logic.canonicalWorkId!, payload: { status } }).then(() => undefined)
+    );
+  };
+
+  const runBookAction = (fn: () => Promise<unknown>) =>
+    logic.runBusyAction(async () => {
+      await fn();
+    });
+
   return (
     <BaseModal
       isOpen={isOpen}
@@ -118,44 +145,27 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
           onOpenOwnershipModal={() => logic.setIsOwnershipModalOpen(true)}
           onMarkHistoric={() => logic.setReadCompleteState({ open: true, precision: 'unknown' })}
           onOpenEditionAndSaga={() => logic.setIsEditionAndSagaOpen(true)}
-          onPauseReading={() => {
-            if (!logic.canonicalWorkId) return;
-            void logic.runBusyAction(async () => {
-              await logic.mutations.patchTrackingAsync({
-                workId: logic.canonicalWorkId!,
-                payload: { status: 'on_hold' },
-              });
-            });
-          }}
+          onPauseReading={() => patchStatus('on_hold')}
           onResumeReading={() => {
-            if (!logic.canonicalWorkId) return;
-            void logic.runBusyAction(async () => {
-              await logic.mutations.resumeReadingAsync(logic.canonicalWorkId!);
-            });
+            if (logic.canonicalWorkId) void runBookAction(() => logic.mutations.resumeReadingAsync(logic.canonicalWorkId!));
           }}
-          onDropBook={() => {
-            if (!logic.canonicalWorkId) return;
-            void logic.runBusyAction(async () => {
-              await logic.mutations.patchTrackingAsync({
-                workId: logic.canonicalWorkId!,
-                payload: { status: 'dropped' },
-              });
-            });
-          }}
+          onDropBook={() => patchStatus('dropped')}
           genres={vm.genres}
-          onGenreClick={
-            onGenreClick
-              ? (g) => {
-                  onClose();
-                  onGenreClick(g);
-                }
-              : undefined
-          }
+          onGenreClick={onGenreClick ? (g) => { onClose(); onGenreClick(g); } : undefined}
           listsWithBook={logic.listsWithBook}
           onOpenListManager={() => logic.setIsListManagerOpen(true)}
           onOpenListDrawer={(id) => {
             if (id) logic.setListDetailId(id);
             else logic.setShowListsPanel(true);
+          }}
+          friends={friendsList}
+          onSelectFriendAvatar={(friendId) => {
+            logic.setReviewLaunchState({ view: 'friend_detail', friendId, logId: null });
+            logic.setActiveTab('review');
+          }}
+          onOpenAllFriends={() => {
+            logic.setReviewLaunchState({ view: 'friends_reviews', friendId: null, logId: null });
+            logic.setActiveTab('review');
           }}
           posterRef={posterRef}
         />
@@ -170,6 +180,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
             status={vm.status}
             activeTab={logic.activeTab}
             onTabChange={(nextTab) => {
+              if (nextTab === 'review') logic.setReviewLaunchState({});
               logic.setActiveTab(nextTab);
               if (logic.scrollContainerRef.current) {
                 logic.scrollContainerRef.current.scrollTop = 0;
@@ -184,6 +195,8 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
             handleClickTrack={logic.handleClickTrack}
             isAdding={logic.mutations.isAddingBook}
             hasSaga={logic.hasSagaTab}
+            showReviewsTab={Boolean(logic.isTracked || (logic.canonicalWorkId && friendsList.length > 0))}
+            reviewsCount={reviewsBadgeCount}
             posterRef={posterRef}
           />
 
@@ -280,32 +293,18 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 positionMismatchNotice={logic.positionMismatchNotice}
                 isBusy={logic.isActionBusy}
                 onStartReading={(startedDate) =>
-                  logic.runBusyAction(async () => {
-                    await logic.mutations.patchTrackingAsync({
+                  runBookAction(() =>
+                    logic.mutations.patchTrackingAsync({
                       workId: detail.work_id,
                       payload: { status: 'reading', started_rome_date: startedDate },
-                    });
-                  })
+                    })
+                  )
                 }
                 onOpenProgress={() => logic.setIsProgressModalOpen(true)}
-                onOpenReadComplete={() =>
-                  logic.setReadCompleteState({ open: true, precision: 'day' })
-                }
-                onResumeReading={() =>
-                  logic.runBusyAction(async () => {
-                    await logic.mutations.resumeReadingAsync(detail.work_id);
-                  })
-                }
-                onRestartAfterDrop={() =>
-                  logic.runBusyAction(async () => {
-                    await logic.mutations.restartAfterDropAsync({ workId: detail.work_id });
-                  })
-                }
-                onStartReread={() =>
-                  logic.runBusyAction(async () => {
-                    await logic.mutations.startRereadAsync({ workId: detail.work_id });
-                  })
-                }
+                onOpenReadComplete={() => logic.setReadCompleteState({ open: true, precision: 'day' })}
+                onResumeReading={() => runBookAction(() => logic.mutations.resumeReadingAsync(detail.work_id))}
+                onRestartAfterDrop={() => runBookAction(() => logic.mutations.restartAfterDropAsync({ workId: detail.work_id }))}
+                onStartReread={() => runBookAction(() => logic.mutations.startRereadAsync({ workId: detail.work_id }))}
                 onEditSession={(s) => logic.setEditingSession(s)}
                 onDeleteSession={logic.handleDeleteSessionWithConfirm}
                 onEditLog={(l) => logic.setEditingLog(l)}
@@ -327,6 +326,24 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 onQuickAddWork={(wid) => {
                   void logic.mutations.addBookWorkAsync({ existing_work_id: wid, status: 'to_read' });
                 }}
+              />
+            )}
+
+            {logic.activeTab === 'review' && logic.canonicalWorkId && (
+              <BookReviewTab
+                workId={logic.canonicalWorkId}
+                detail={detail}
+                initialView={logic.reviewLaunchState.view}
+                initialFriendId={logic.reviewLaunchState.friendId}
+                initialReviewLogId={logic.reviewLaunchState.logId}
+                onRequestMarkAsReadWithReview={({ asReread }) =>
+                  logic.setReadCompleteState({
+                    open: true,
+                    precision: 'day',
+                    includeReviewFields: true,
+                    asReread: Boolean(asReread),
+                  })
+                }
               />
             )}
           </div>

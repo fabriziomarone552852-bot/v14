@@ -77,6 +77,13 @@ class BookWork(Base):
         nullable=True,
         index=True,
     )
+    # Se True (impostato quando un Admin toglie/corregge una saga), il collegamento automatico resta bloccato
+    saga_auto_link_blocked: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
 
     created_by_user_id: Mapped[Optional[int]] = mapped_column(
         Integer,

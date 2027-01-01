@@ -2,21 +2,19 @@
 import React, { useEffect, useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { seriesKeys } from '@/hooks/queries/seriesKeys';
+import { friendsSectionKeys } from '@/hooks/queries/bookKeys';
 import type {
   UserEpisodeLog,
-  FriendEpisodeLog,
   UnifiedReviewData,
   ReviewComment,
 } from '@/types/trackers';
+import type { FriendMediaLogEntry } from '@/types/friendsSection';
 import { useCreateInteractionMutation } from '@/hooks/useNotifications';
 import { useAuth } from '@/context/AuthContext';
 import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { extractApiErrorMessage } from '@/utils/apiErrorUtils';
-import {
-  toMyEpisodeUnifiedReview,
-  toFriendEpisodeUnifiedReview,
-} from './episodeDetailUtils';
+import { toMyEpisodeUnifiedReview } from './episodeDetailUtils';
 
 interface UseEpisodeReviewCommentsProps {
   view: string;
@@ -24,7 +22,7 @@ interface UseEpisodeReviewCommentsProps {
   selectedReview: UnifiedReviewData | null;
   setSelectedReview: React.Dispatch<React.SetStateAction<UnifiedReviewData | null>>;
   logs: UserEpisodeLog[];
-  friendsLogsData: FriendEpisodeLog[];
+  friendEntries: ReadonlyArray<FriendMediaLogEntry>;
   initialReviewLogId?: number;
 }
 
@@ -38,7 +36,7 @@ export const useEpisodeReviewComments = ({
   selectedReview,
   setSelectedReview,
   logs,
-  friendsLogsData,
+  friendEntries,
   initialReviewLogId,
 }: UseEpisodeReviewCommentsProps) => {
   const { user } = useAuth();
@@ -46,27 +44,16 @@ export const useEpisodeReviewComments = ({
   const queryClient = useQueryClient();
   const commentMentions = useCommentMentions();
 
-  //Apertura diretta da notifica Inbox (deep-link)
+  // Apertura diretta da notifica Inbox (propria recensione; per amici gestito da locate-log in useEpisodeDetailLogic)
   useEffect(() => {
-    if (
-      initialReviewLogId &&
-      (logs.length > 0 || friendsLogsData.length > 0) &&
-      !selectedReview
-    ) {
+    if (initialReviewLogId && logs.length > 0 && !selectedReview) {
       const myLog = logs.find((l) => l.id === initialReviewLogId);
       if (myLog) {
         setSelectedReview(toMyEpisodeUnifiedReview(myLog, user?.id));
         setView('review_detail');
-        return;
-      }
-
-      const friendLog = friendsLogsData.find((l) => l.id === initialReviewLogId);
-      if (friendLog) {
-        setSelectedReview(toFriendEpisodeUnifiedReview(friendLog));
-        setView('review_detail');
       }
     }
-  }, [initialReviewLogId, logs, friendsLogsData, user?.id, selectedReview, setSelectedReview, setView]);
+  }, [initialReviewLogId, logs, user?.id, selectedReview, setSelectedReview, setView]);
 
   // Allineamento automatico commenti aggiornati
   useEffect(() => {
@@ -79,15 +66,27 @@ export const useEpisodeReviewComments = ({
           );
         }
       } else {
-        const updatedLog = friendsLogsData.find((l) => l.id === selectedReview.id);
-        if (updatedLog) {
+        const updatedEntry = friendEntries.find((e) => e.log_id === selectedReview.id);
+        if (updatedEntry && !updatedEntry.is_private) {
           setSelectedReview((prev) =>
-            prev ? { ...prev, comments: updatedLog.comments || [] } : null
+            prev
+              ? {
+                  ...prev,
+                  comments: updatedEntry.comments.map((c) => ({
+                    id: c.id,
+                    author_id: c.author_id,
+                    author_name: c.author_name,
+                    author_avatar: c.author_avatar ?? undefined,
+                    text: c.text,
+                    created_at: c.created_at,
+                  })),
+                }
+              : null
           );
         }
       }
     }
-  }, [friendsLogsData, logs, selectedReview, view, setSelectedReview]);
+  }, [friendEntries, logs, selectedReview?.id, selectedReview?.is_mine, view, setSelectedReview]);
 
   // Reset del draft commento all'uscita o al cambio di recensione
   const prevReviewIdRef = useRef<string | number | null>(null);
@@ -156,14 +155,14 @@ export const useEpisodeReviewComments = ({
             queryKey: seriesKeys.detailsRoot,
             refetchType: 'active',
           });
-          void queryClient.invalidateQueries({ queryKey: ['trackers', 'episodes'] });
+          void queryClient.invalidateQueries({ queryKey: friendsSectionKeys.detailsRoot });
         },
         onSettled: () => {
           void queryClient.invalidateQueries({
             queryKey: seriesKeys.detailsRoot,
             refetchType: 'active',
           });
-          void queryClient.invalidateQueries({ queryKey: ['trackers', 'episodes'] });
+          void queryClient.invalidateQueries({ queryKey: friendsSectionKeys.detailsRoot });
         },
       }
     );

@@ -234,8 +234,9 @@ def test_part1_detail_queries_constant_1_vs_50_records(db_session: Session):
     with _count_queries(db_session) as q50:
         d50 = get_book_work_detail_sync(db_session, user_id=uid, work_id=w50_id)
 
-    assert len(q1) == 10
-    assert len(q50) == 10
+    assert len(q1) == 11
+    assert len(q50) == 11
+    assert len(q1) == len(q50)
     assert len(d50.editions) == 50 and len(d50.logs) == 50 and len(d50.quotes) == 50 and len(d50.sagas) == 50
     assert len(d1.editions) == 1
 

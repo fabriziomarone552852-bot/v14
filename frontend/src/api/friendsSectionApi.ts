@@ -2,6 +2,7 @@
 // Client HTTP tipizzato per la Sezione Amici unificata (Blocco 4D — Film, Serie TV, Puntate, Libri).
 import { api } from './apiService';
 import type {
+  FriendLogLocateResponse,
   FriendMediaDetailPageResponse,
   FriendsMediaType,
   FriendsSectionSummaryResponse,
@@ -48,6 +49,22 @@ export const friendsSectionApi = {
     );
     if (!res) {
       throw new Error("Impossibile caricare il dettaglio dell'amico.");
+    }
+    return res;
+  },
+
+  locateLog: async (
+    mediaType: FriendsMediaType,
+    targetId: number,
+    logId: number,
+    options?: { signal?: AbortSignal }
+  ): Promise<FriendLogLocateResponse> => {
+    const res = await api.get<FriendLogLocateResponse>(
+      `/trackers/friends/${mediaType}/${targetId}/locate-log/${logId}`,
+      { signal: options?.signal }
+    );
+    if (!res) {
+      throw new Error('Impossibile verificare la recensione richiesta.');
     }
     return res;
   },

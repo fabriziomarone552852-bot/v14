@@ -86,4 +86,9 @@ export const friendsSectionKeys = {
       friendId ?? null,
       focusLogId ?? null,
     ] as const,
+  locateLog: (
+    mediaType: FriendsMediaType,
+    targetId?: number | null,
+    logId?: number | null
+  ) => ['trackers', 'friends-section-locate', mediaType, targetId ?? null, logId ?? null] as const,
 };

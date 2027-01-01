@@ -22,7 +22,9 @@ import {
   type PersisterKvAdapter,
 } from './persisterDetailLru';
 
-export { PER_QUERY_IDB_PREFIX };
+import { sanitizePersistedQuery } from './persisterSanitizer';
+
+export { PER_QUERY_IDB_PREFIX, sanitizePersistedQuery as trimDiaryHistoryToFirstPage };
 export type { PersisterKvAdapter };
 
 export const LEGACY_IDB_QUERY_CACHE_KEY = 'SMART_AGENDA_QUERY_CACHE_V14';
@@ -65,6 +67,7 @@ const VOLATILE_TRACKER_SEGMENTS = new Set<string>([
   'friends-reviews',
   'friends-section',
   'friends-section-detail',
+  'friends-section-locate',
   'cinema',
   'people',
   'detail',
@@ -316,38 +319,6 @@ export type PerQueryIndexedDBPersister = ReturnType<
   typeof experimental_createQueryPersister<PersistedQuery>
 >;
 
-export function trimDiaryHistoryToFirstPage(persistedQuery: PersistedQuery): PersistedQuery {
-  const key = persistedQuery.queryKey;
-  const isFirstPageOnlyInfinite =
-    Array.isArray(key) &&
-    key[0] === 'trackers' &&
-    ((key[1] === 'diary' && key[2] === 'history') ||
-      (key[1] === 'books' && key[2] === 'sessions') ||
-      (key[1] === 'books' && key[2] === 'quotes' && key[3] === 'list'));
-
-  if (isFirstPageOnlyInfinite) {
-    const rawData = persistedQuery.state?.data as
-      | { pages?: unknown[]; pageParams?: unknown[] }
-      | undefined;
-    if (rawData && Array.isArray(rawData.pages) && rawData.pages.length > 1) {
-      return {
-        ...persistedQuery,
-        state: {
-          ...persistedQuery.state,
-          data: {
-            ...rawData,
-            pages: rawData.pages.slice(0, 1),
-            pageParams: Array.isArray(rawData.pageParams)
-              ? rawData.pageParams.slice(0, 1)
-              : [null],
-          },
-        },
-      };
-    }
-  }
-  return persistedQuery;
-}
-
 export function createPerQueryIndexedDBPersister(
   buster = QUERY_CACHE_BUSTER,
   kvAdapter: PersisterKvAdapter = defaultIdbKvAdapter
@@ -358,7 +329,7 @@ export function createPerQueryIndexedDBPersister(
     buster,
     maxAge: SEVEN_DAYS_MS,
     prefix: PER_QUERY_IDB_PREFIX,
-    serialize: (persistedQuery) => trimDiaryHistoryToFirstPage(persistedQuery),
+    serialize: (persistedQuery) => sanitizePersistedQuery(persistedQuery),
     deserialize: (cached) => cached,
     filters: {
       predicate: shouldPersistQuery,

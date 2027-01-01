@@ -13,8 +13,10 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from backend.core.deps import get_current_app_user, get_db
+from backend.domains.trackers import friends_section_locate_service as locate_service
 from backend.domains.trackers import friends_section_service as service
 from backend.domains.trackers.friends_section_schemas import (
+    FriendLogLocateResponse,
     FriendMediaDetailPageResponse,
     FriendsMediaType,
     FriendsSectionSummaryResponse,
@@ -39,6 +41,27 @@ def get_friends_media_summary(
         media_type=media_type,
         target_id=target_id,
         limit=limit,
+    )
+
+
+@router.get(
+    "/{media_type}/{target_id}/locate-log/{log_id}",
+    response_model=FriendLogLocateResponse,
+)
+def locate_friend_media_log(
+    media_type: FriendsMediaType,
+    target_id: int,
+    log_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Risolve in O(1) amico e recensione da un `log_id` di notifica (con messaggio chiaro se non più accessibile)."""
+    return locate_service.locate_friend_log_sync(
+        db,
+        current_user_id=current_user.id,
+        media_type=media_type,
+        target_id=target_id,
+        log_id=log_id,
     )
 
 

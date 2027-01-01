@@ -31,37 +31,10 @@ from backend.domains.trackers.book_text_utils import (
 IN_VITA_BADGE = "Già presente in Vita"
 
 _PLACEHOLDER_TITLES = frozenset(
-    {
-        "",
-        "titulo",
-        "title",
-        "untitled",
-        "senza titolo",
-        "unknown",
-        "unknown title",
-        "n a",
-        "none",
-        "null",
-        "book",
-        "libro",
-        "test",
-    }
+    {"", "titulo", "title", "untitled", "senza titolo", "unknown", "unknown title", "n a", "none", "null", "book", "libro", "test"}
 )
 _PLACEHOLDER_AUTHORS = frozenset(
-    {
-        "",
-        "autor",
-        "author",
-        "unknown",
-        "unknown author",
-        "autore sconosciuto",
-        "anonimo",
-        "anonymous",
-        "n a",
-        "none",
-        "null",
-        "aa vv",
-    }
+    {"", "autor", "author", "unknown", "unknown author", "autore sconosciuto", "anonimo", "anonymous", "n a", "none", "null", "aa vv"}
 )
 
 
@@ -159,6 +132,42 @@ def _find_compatible_group_key(
     return None
 
 
+def _edition_preferred_rank(item: BookSearchResult) -> Tuple[int, int, int, int, int, int, int]:
+    """Ordine coerente con `pickPreferredEdition`: IT con pagine > IT > completezza > carta > Vita."""
+    is_it = 1 if (item.language or "").strip().lower().startswith("it") else 0
+    has_pages = 1 if (item.page_count is not None and item.page_count > 0) else 0
+    has_pub = 1 if (item.publisher and item.publisher.strip()) else 0
+    has_isbn = 1 if (item.isbn_13 or item.isbn_10) else 0
+    is_paper = 1 if (item.format or "").strip().lower() == "paper" else 0
+    has_cover = 1 if (item.cover_url or item.runtime_cover_url) else 0
+    is_vita = 1 if item.source == "vita_catalog" else 0
+    return (is_it, has_pages, has_pub, has_isbn, is_paper, has_cover, is_vita)
+
+
+def _propagate_same_isbn_edition_fields(members: Sequence[BookSearchResult]) -> None:
+    """
+    Completa `page_count`, `publisher` e `published_year` SOLO fra record con lo STESSO ISBN-13 esatto
+    nello stesso gruppo (mai copiando pagine o dati da un'edizione diversa).
+    """
+    by_isbn: Dict[str, List[BookSearchResult]] = {}
+    for m in members:
+        if m.isbn_13:
+            by_isbn.setdefault(m.isbn_13, []).append(m)
+    for bucket in by_isbn.values():
+        if len(bucket) < 2:
+            continue
+        best_pages = next((m.page_count for m in bucket if m.page_count and m.page_count > 0), None)
+        best_pub = next((m.publisher for m in bucket if m.publisher and m.publisher.strip()), None)
+        best_year = next((m.published_year for m in bucket if m.published_year), None)
+        for m in bucket:
+            if (not m.page_count or m.page_count <= 0) and best_pages and (m.format or "").lower() != "audiobook":
+                m.page_count = best_pages
+            if not (m.publisher and m.publisher.strip()) and best_pub:
+                m.publisher = best_pub
+            if not m.published_year and best_year:
+                m.published_year = best_year
+
+
 def _enrich_local_member_from_siblings(ordered_members: Sequence[BookSearchResult]) -> None:
     """
     Un'Opera nel catalogo comune (non nella libreria personale) unita a edizioni online nello stesso gruppo
@@ -242,10 +251,11 @@ def build_visual_groups_payload(
     groups_payload: List[Dict[str, object]] = []
     for gk in group_order:
         members = grouped_items[gk]
+        _propagate_same_isbn_edition_fields(members)
         display_title, display_authors = pick_group_display_meta(members)
         ordered_members = sorted(
             members,
-            key=lambda m: (1 if m.source == "vita_catalog" else 0, metadata_completeness_score(m)),
+            key=lambda m: (_edition_preferred_rank(m), metadata_completeness_score(m)),
             reverse=True,
         )
         _enrich_local_member_from_siblings(ordered_members)

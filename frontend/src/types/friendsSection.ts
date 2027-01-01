@@ -21,6 +21,8 @@ export interface FriendMediaSummaryItem {
   status_label: string;
   activity_count: number;
   activity_label: string;
+  reviews_count?: number;
+  reviews_label?: string | null;
   ratings_count: number;
   average_rating: number | null;
   average_stars: number | null;
@@ -75,6 +77,8 @@ export interface FriendMediaDetailPageResponse {
   status_label: string;
   activity_count: number;
   activity_label: string;
+  reviews_count?: number;
+  reviews_label?: string | null;
   ratings_count: number;
   average_rating: number | null;
   average_stars: number | null;
@@ -86,4 +90,15 @@ export interface FriendMediaDetailPageResponse {
   has_more: boolean;
   cursor_reset: boolean;
   total_returned: number;
+}
+
+export interface FriendLogLocateResponse {
+  found: boolean;
+  accessible: boolean;
+  is_mine: boolean;
+  message: string | null;
+  friend_id: number | null;
+  friend_name: string | null;
+  friend_avatar: string | null;
+  log: FriendMediaLogEntry | null;
 }

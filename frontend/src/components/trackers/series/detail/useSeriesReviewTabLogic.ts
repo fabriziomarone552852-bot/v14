@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { seriesKeys } from '@/hooks/queries/seriesKeys';
+import { friendsSectionKeys } from '@/hooks/queries/bookKeys';
 import type {
   TMDBSeries,
   UserSeriesTracking,
@@ -16,6 +17,8 @@ import { useCreateInteractionMutation } from '@/hooks/useNotifications';
 import { useAuth } from '@/context/AuthContext';
 import { useConfirm } from '@/context/ConfirmContext';
 import { useCommentMentions } from '@/components/trackers/shared/detail/useCommentMentions';
+import { useUnifiedFriendsSection } from '@/components/trackers/shared/detail/useUnifiedFriendsSection';
+import { mapFriendLogEntryToUnifiedReview } from '@/components/trackers/shared/detail/friendSectionAdapter';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { extractApiErrorMessage } from '@/utils/apiErrorUtils';
 import { syncSelectedReviewExtras } from '@/utils/ratingUtils';
@@ -34,18 +37,22 @@ interface UseSeriesReviewTabLogicProps {
   tmdbSeries: TMDBSeries;
   userTracking: UserSeriesTracking | null;
   initialReviewLogId?: number;
+  useUnifiedFriends?: boolean;
 }
 
 export const useSeriesReviewTabLogic = ({
   tmdbSeries,
   userTracking,
   initialReviewLogId,
+  useUnifiedFriends = false,
 }: UseSeriesReviewTabLogicProps) => {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const { confirm } = useConfirm();
   const { addSeriesLog, updateSeriesLog, deleteSeriesLog } = useTrackersMutations();
-  const { data: friendsLogsData = [] } = useFriendsSeriesReviews(tmdbSeries.tmdb_id);
+  const { data: friendsLogsData = [] } = useFriendsSeriesReviews(
+    useUnifiedFriends ? undefined : tmdbSeries.tmdb_id
+  );
   const createInteraction = useCreateInteractionMutation();
 
   const commentMentions = useCommentMentions();
@@ -85,45 +92,26 @@ export const useSeriesReviewTabLogic = ({
     return [];
   }, [userTracking]);
 
-  const resolveReviewByLogId = useCallback(
-    (logId: number | undefined): UnifiedReviewData | null => {
-      if (!logId) return null;
-      const myLog = logs.find((l) => l.id === logId);
-      if (myLog) {
-        return {
-          id: myLog.id,
-          author_id: String(user?.id || ''),
-          author_name: 'Tu',
-          rating: myLog.rating || 0,
-          notes: myLog.notes || '',
-          updated_at: myLog.updated_at || new Date().toISOString(),
-          comments: myLog.comments || [],
-          tags: myLog.tags || [],
-          is_mine: true,
-          review_visibility: myLog.review_visibility,
-          original_log: myLog,
-        };
-      }
-      const friendLog = friendsLogsData.find((l) => l.id === logId);
-      if (friendLog) {
-        return {
-          id: friendLog.id,
-          author_id: friendLog.friend_id,
-          author_name: friendLog.friend_name,
-          author_avatar: friendLog.friend_avatar,
-          rating: (friendLog.rating || 0) / 2,
-          notes: friendLog.notes || '',
-          updated_at: friendLog.updated_at,
-          comments: friendLog.comments || [],
-          tags: friendLog.tags || [],
-          is_mine: false,
-          review_visibility: friendLog.review_visibility,
-          original_log: friendLog,
-        };
-      }
-      return null;
-    },
-    [logs, friendsLogsData, user?.id]
+  const ownMatchForNotification = useMemo(
+    () => (initialReviewLogId ? logs.find((l) => l.id === initialReviewLogId) ?? null : null),
+    [initialReviewLogId, logs]
+  );
+
+  const mapMySeriesLog = useCallback(
+    (myLog: UserSeriesLog): UnifiedReviewData => ({
+      id: myLog.id,
+      author_id: String(user?.id || ''),
+      author_name: 'Tu',
+      rating: myLog.rating || 0,
+      notes: myLog.notes || '',
+      updated_at: myLog.updated_at || new Date().toISOString(),
+      comments: myLog.comments || [],
+      tags: myLog.tags || [],
+      is_mine: true,
+      review_visibility: myLog.review_visibility,
+      original_log: myLog,
+    }),
+    [user?.id]
   );
 
   const [view, setView] = useState<SeriesReviewViewState>(
@@ -131,19 +119,43 @@ export const useSeriesReviewTabLogic = ({
   );
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
   const [selectedReview, setSelectedReview] = useState<UnifiedReviewData | null>(() =>
-    resolveReviewByLogId(initialReviewLogId)
+    ownMatchForNotification ? mapMySeriesLog(ownMatchForNotification) : null
   );
 
-  // Initial review navigation (fallback quando i dati arrivano in modo asincrono)
+  const friendsSection = useUnifiedFriendsSection({
+    mediaType: 'series',
+    targetId: tmdbSeries.tmdb_id,
+    selectedFriendId,
+    isDetailViewActive: view === 'friend_detail' || view === 'review_detail',
+    unresolvedNotificationLogId:
+      useUnifiedFriends && initialReviewLogId && !ownMatchForNotification
+        ? initialReviewLogId
+        : null,
+    enabledSummary: useUnifiedFriends && tmdbSeries.tmdb_id > 0,
+  });
+
+  // Initial review navigation (da notifica commento su propria o su recensione amico)
   useEffect(() => {
-    if (initialReviewLogId && !selectedReview) {
-      const resolved = resolveReviewByLogId(initialReviewLogId);
-      if (resolved) {
-        setSelectedReview(resolved);
-        setView('review_detail');
-      }
+    if (!initialReviewLogId) return;
+    if (ownMatchForNotification) {
+      setSelectedReview(mapMySeriesLog(ownMatchForNotification));
+      setView('review_detail');
+      return;
     }
-  }, [initialReviewLogId, selectedReview, resolveReviewByLogId]);
+    const loc = friendsSection.locateResult;
+    if (loc && loc.accessible && loc.log && loc.friend_id) {
+      setSelectedFriendId(String(loc.friend_id));
+      setSelectedReview(
+        mapFriendLogEntryToUnifiedReview({
+          entry: loc.log,
+          friendName: loc.friend_name || 'Amico',
+          friendAvatar: loc.friend_avatar,
+          mediaType: 'series',
+        })
+      );
+      setView('review_detail');
+    }
+  }, [initialReviewLogId, ownMatchForNotification, friendsSection.locateResult, mapMySeriesLog]);
 
   const selectedReviewId = selectedReview?.id;
   const selectedReviewIsMine = selectedReview?.is_mine;
@@ -159,28 +171,37 @@ export const useSeriesReviewTabLogic = ({
         );
       }
     } else {
-      const updatedLog = friendsLogsData.find((l) => l.id === selectedReviewId);
-      if (updatedLog) {
+      const updatedEntry = friendsSection.friendEntries.find((e) => e.log_id === selectedReviewId);
+      if (updatedEntry && !updatedEntry.is_private) {
+        const mappedComments = updatedEntry.comments.map((c) => ({
+          id: c.id,
+          author_id: c.author_id,
+          author_name: c.author_name,
+          author_avatar: c.author_avatar ?? undefined,
+          text: c.text,
+          created_at: c.created_at,
+        }));
         setSelectedReview((prev) =>
-          syncSelectedReviewExtras(prev, updatedLog.comments, updatedLog.tags)
+          syncSelectedReviewExtras(prev, mappedComments, updatedEntry.tags)
         );
       }
     }
-  }, [friendsLogsData, logs, selectedReviewId, selectedReviewIsMine, view]);
+  }, [friendsSection.friendEntries, logs, selectedReviewId, selectedReviewIsMine, view]);
 
   // Resetta il draft del commento quando si esce dalla recensione o si passa a un'altra recensione
+  const { resetComment } = commentMentions;
   const prevReviewIdRef = useRef<string | number | null>(null);
   useEffect(() => {
     if (view !== 'review_detail') {
-      commentMentions.resetComment();
+      resetComment();
       prevReviewIdRef.current = null;
     } else if (selectedReview) {
       if (prevReviewIdRef.current !== null && prevReviewIdRef.current !== selectedReview.id) {
-        commentMentions.resetComment();
+        resetComment();
       }
       prevReviewIdRef.current = selectedReview.id;
     }
-  }, [view, selectedReview?.id, commentMentions]);
+  }, [view, selectedReview?.id, resetComment]);
 
   // Form state
   const [editingLogId, setEditingLogId] = useState<number | null>(null);
@@ -211,6 +232,7 @@ export const useSeriesReviewTabLogic = ({
   }, [logs]);
 
   const friendsAverage = useMemo(() => {
+    if (useUnifiedFriends) return friendsSection.friendsAverageStars;
     const userMap: Record<string, number[]> = {};
     friendsLogsData.forEach((log) => {
       if (typeof log.rating === 'number') {
@@ -223,14 +245,12 @@ export const useSeriesReviewTabLogic = ({
     );
     if (userAverages.length === 0) return null;
     const totalAvg = userAverages.reduce((a, b) => a + b, 0) / userAverages.length;
-
     const fractional = totalAvg - Math.floor(totalAvg);
     let roundedAvg = Math.floor(totalAvg);
     if (fractional >= 0.25 && fractional <= 0.75) roundedAvg += 0.5;
     else if (fractional > 0.75) roundedAvg += 1.0;
-
     return roundedAvg;
-  }, [friendsLogsData]);
+  }, [useUnifiedFriends, friendsSection.friendsAverageStars, friendsLogsData]);
 
   const openNewReview = useCallback(() => {
     setEditingLogId(null);
@@ -379,7 +399,7 @@ export const useSeriesReviewTabLogic = ({
             queryKey: seriesKeys.detail(tmdbSeries.tmdb_id),
           });
           void queryClient.invalidateQueries({
-            queryKey: seriesKeys.friendsSeriesReviews(tmdbSeries.tmdb_id),
+            queryKey: friendsSectionKeys.detailsRoot,
           });
         },
         onSettled: () => {
@@ -387,7 +407,7 @@ export const useSeriesReviewTabLogic = ({
             queryKey: seriesKeys.detail(tmdbSeries.tmdb_id),
           });
           void queryClient.invalidateQueries({
-            queryKey: seriesKeys.friendsSeriesReviews(tmdbSeries.tmdb_id),
+            queryKey: friendsSectionKeys.detailsRoot,
           });
         },
       }
@@ -433,6 +453,7 @@ export const useSeriesReviewTabLogic = ({
     SERIES_QUOTES,
     logs,
     friendsLogsData,
+    friendsSection,
     tmdbValue,
     myAverage,
     friendsAverage,

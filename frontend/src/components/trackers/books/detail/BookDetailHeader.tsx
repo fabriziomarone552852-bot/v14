@@ -15,7 +15,10 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import type { MediaList } from '@/types/trackers';
+import type { FriendMediaSummaryItem } from '@/types/friendsSection';
 import { getBookFormatLabel } from '@/types/books';
+import { UserAvatar } from '@/components/shared/utils/UserAvatar';
+import { getMediaStatusConfig } from '@/utils/mediaStatusTheme';
 import { TrackerDetailListsBar } from '@/components/trackers/shared/detail/TrackerDetailListsBar';
 
 export interface BookDetailHeaderProps {
@@ -35,6 +38,9 @@ export interface BookDetailHeaderProps {
   listsWithBook: MediaList[];
   onOpenListManager: () => void;
   onOpenListDrawer: (listId?: number) => void;
+  friends?: ReadonlyArray<FriendMediaSummaryItem>;
+  onSelectFriendAvatar?: (friendId: number) => void;
+  onOpenAllFriends?: () => void;
   posterRef?: RefObject<HTMLElement | null>;
 }
 
@@ -55,6 +61,9 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
   listsWithBook,
   onOpenListManager,
   onOpenListDrawer,
+  friends = [],
+  onSelectFriendAvatar,
+  onOpenAllFriends,
   posterRef,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -290,16 +299,52 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
         )}
       </div>
 
-      {/* LISTE PERSONALI IN BASSO A DESTRA (solo per libri in libreria) */}
-      {isUserTracked && (
-        <div className="absolute bottom-4 right-6 flex flex-col items-end gap-2 z-10 justify-start">
-          <TrackerDetailListsBar
-            lists={listsWithBook}
-            onOpenManager={onOpenListManager}
-            onOpenDrawer={onOpenListDrawer}
-            posterRef={posterRef}
-            headerRef={headerRef}
-          />
+      {/* AVATAR AMICI + LISTE PERSONALI IN BASSO A DESTRA (identica posizione di MovieDetailHeader) */}
+      {(friends.length > 0 || isUserTracked) && (
+        <div className="absolute bottom-4 right-6 flex flex-col items-end gap-2 z-20 justify-start">
+          {friends.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              {friends.slice(0, 4).map((fr) => {
+                const stCfg = getMediaStatusConfig(fr.status, 'Book');
+                return (
+                  <button
+                    key={fr.friend_id}
+                    type="button"
+                    onClick={() => onSelectFriendAvatar?.(fr.friend_id)}
+                    title={`${fr.friend_name} · ${fr.activity_label}`}
+                    className={`w-8 h-8 rounded-full border-2 ${stCfg.borderColor} bg-white overflow-hidden shadow-md hover:scale-110 hover:z-10 transition-transform cursor-pointer`}
+                  >
+                    <UserAvatar
+                      src={fr.friend_avatar}
+                      username={fr.friend_name}
+                      className="w-full h-full flex items-center justify-center text-gray-700"
+                      fallbackClassName="text-[10px] font-bold uppercase"
+                    />
+                  </button>
+                );
+              })}
+              {friends.length > 4 && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAllFriends?.()}
+                  title="Vedi tutti gli amici"
+                  className="w-8 h-8 rounded-full border-2 border-white/60 bg-black/60 backdrop-blur-md text-white text-[10px] font-bold flex items-center justify-center shadow-md hover:scale-110 transition-transform cursor-pointer"
+                >
+                  +{friends.length - 4}
+                </button>
+              )}
+            </div>
+          )}
+
+          {isUserTracked && (
+            <TrackerDetailListsBar
+              lists={listsWithBook}
+              onOpenManager={onOpenListManager}
+              onOpenDrawer={onOpenListDrawer}
+              posterRef={posterRef}
+              headerRef={headerRef}
+            />
+          )}
         </div>
       )}
     </div>

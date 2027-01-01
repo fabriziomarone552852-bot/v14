@@ -28,6 +28,7 @@ from backend.domains.trackers import book_enrichment_service as enrichment_servi
 from backend.domains.trackers import book_google_overview_service as google_overview_service
 from backend.domains.trackers import book_ingest_service as ingest_service
 from backend.domains.trackers import book_recs_service as work_recs_service
+from backend.domains.trackers import book_saga_auto_link_service as saga_auto_link_service
 from backend.domains.trackers import book_saga_suggestion_service as saga_suggestion_service
 from backend.domains.trackers import book_search_service as search_service
 from backend.domains.trackers import book_stats_service as stats_service
@@ -336,6 +337,9 @@ def get_book_work_detail(
         )
         if cached_ram is None and has_gaps:
             detail.enrichment_pending = enrichment_service.schedule_book_work_enrichment(detail.work_id)
+        elif not detail.sagas and not saga_auto_link_service.is_saga_autolink_throttled_ram(detail.work_id):
+            if saga_auto_link_service.schedule_book_saga_auto_link(detail.work_id):
+                detail.enrichment_pending = True
     return detail
 
 

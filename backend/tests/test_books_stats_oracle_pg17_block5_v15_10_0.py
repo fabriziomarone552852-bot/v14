@@ -376,8 +376,12 @@ def _count_and_time(db: Session, fn):
     return q, dt_ms, res
 
 
+@pytest.mark.load_pg17
 def test_block5_pg17_o1_queries_and_500_books_5000_sessions_benchmark():
     """PG17 (test-smart): 0, 3, 25 e 500 libri con 5.000 sessioni -> query costanti O(1), tempi e GZip entro budget."""
+    from backend.tests.pg17_load_guard import require_pg17_load_process
+
+    require_pg17_load_process()
     if os.environ.get("APP_ENV") != "test":
         pytest.skip("Richiede APP_ENV=test (PG17 test-smart)")
 

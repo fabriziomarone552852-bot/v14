@@ -26,6 +26,7 @@ from backend.domains.admin.books_admin_schemas import (
     AdminBookPurgeSourceContentPreviewResponse,
     AdminBookPurgeSourceContentRequest,
     AdminBookPurgeSourceContentResponse,
+    AdminBookSagaAutoLinkUpdate,
     AdminBookSplitPreviewResponse,
     AdminBookSplitRequest,
     AdminBookWorkBrief,
@@ -179,6 +180,22 @@ def update_book_work_italy_release_date(
     """Aggiorna la `italy_release_date` comune dell'Opera (solo Admin)."""
     return admin_books_service.update_common_italy_release_date(
         db, work_id=work_id, italy_release_date=payload.italy_release_date
+    )
+
+
+@books_admin_router.patch(
+    "/works/{work_id}/saga-auto-link",
+    response_model=AdminBookWorkBrief,
+)
+def update_book_work_saga_auto_link(
+    work_id: int,
+    payload: AdminBookSagaAutoLinkUpdate,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Riattiva o blocca manualmente il collegamento automatico saga per un'Opera (solo Admin)."""
+    return admin_books_service.update_work_saga_auto_link_blocked(
+        db, work_id=work_id, blocked=payload.blocked
     )
 
 

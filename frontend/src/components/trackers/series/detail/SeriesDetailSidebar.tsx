@@ -18,6 +18,7 @@ interface SeriesDetailSidebarProps {
   activeTab: TabType;
   onTabChange: (tab: TabType) => void;
   onOpenImageModal: () => void;
+  reviewsCount?: number;
   posterRef?: RefObject<HTMLDivElement | null>;
 }
 
@@ -35,6 +36,7 @@ export const SeriesDetailSidebar: React.FC<SeriesDetailSidebarProps> = ({
   activeTab,
   onTabChange,
   onOpenImageModal,
+  reviewsCount = 0,
   posterRef,
 }) => {
   const statusConfig = getMediaStatusConfig(
@@ -149,6 +151,7 @@ export const SeriesDetailSidebar: React.FC<SeriesDetailSidebarProps> = ({
         <NavButton
           active={activeTab === 'review'}
           onClick={() => onTabChange('review')}
+          badge={reviewsCount > 0 ? String(reviewsCount) : undefined}
           icon={
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path
@@ -172,16 +175,28 @@ const NavButton: React.FC<{
   onClick: () => void;
   children: React.ReactNode;
   icon: React.ReactNode;
-}> = ({ active, onClick, children, icon }) => (
+  badge?: string;
+}> = ({ active, onClick, children, icon, badge }) => (
   <button
     onClick={onClick}
-    className={`flex items-center gap-3 w-full px-4 py-3 rounded-xl text-left font-medium transition-all cursor-pointer ${
+    className={`flex items-center justify-between w-full px-4 py-3 rounded-xl text-left font-medium transition-all cursor-pointer ${
       active
         ? 'bg-blue-50 text-blue-700 shadow-sm border border-blue-100'
         : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 border border-transparent'
     }`}
   >
-    <div className={active ? 'text-blue-500' : 'text-gray-400'}>{icon}</div>
-    {children}
+    <div className="flex items-center gap-3 min-w-0">
+      <div className={active ? 'text-blue-500 shrink-0' : 'text-gray-400 shrink-0'}>{icon}</div>
+      <span className="truncate">{children}</span>
+    </div>
+    {badge && (
+      <span
+        className={`shrink-0 ml-2 text-xs font-bold px-2 py-0.5 rounded-full ${
+          active ? 'bg-blue-100 text-blue-700' : 'bg-gray-200 text-gray-600'
+        }`}
+      >
+        {badge}
+      </span>
+    )}
   </button>
 );

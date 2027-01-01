@@ -32,6 +32,12 @@ from backend.domains.trackers.book_provider_runtime import (
     get_wikimedia_user_agent,
 )
 from backend.domains.trackers.book_saga_models import BookSaga, BookWorkSaga
+from backend.domains.trackers.book_saga_order_check import (
+    extract_wikidata_pub_year_from_claims,
+    fetch_wikidata_saga_publication_order_check,
+    match_existing_saga_in_vita,
+    normalize_saga_match_key,
+)
 from backend.domains.trackers.book_sessions_cursor_service import resolve_canonical_work_sync
 from backend.domains.trackers.book_text_utils import (
     normalize_author_canonical_key,
@@ -43,25 +49,13 @@ from backend.domains.trackers.book_work_models import BookWork
 logger = logging.getLogger(__name__)
 
 WIKIDATA_API_URL = "https://www.wikidata.org/w/api.php"
-SAGA_SUGGESTION_CACHE_NAMESPACE = "book_saga_suggestion_wikidata"
+SAGA_SUGGESTION_CACHE_NAMESPACE = "book_saga_suggestion_wikidata_v2"
 SAGA_SUGGESTION_TTL_SECONDS = 30 * 24 * 3600.0
 SAGA_SUGGESTION_STALE_SECONDS = 60 * 24 * 3600.0
 _ITWIKI_DISAMBIG_RE = re.compile(r"\s*\([^)]*\)\s*$")
 _WIKIDATA_SAGA_IT_FALLBACK: Dict[str, str] = {
     "Q12168238": "Il cimitero dei libri dimenticati",
 }
-
-_SAGA_PREFIX_RE = re.compile(
-    r"^(?:la\s+serie\s+(?:di|del|della|dei|degli|delle)\s+|"
-    r"serie\s+(?:di|del|della|dei|degli|delle)\s+|"
-    r"la\s+saga\s+(?:di|del|della|dei|degli|delle)\s+|"
-    r"saga\s+(?:di|del|della|dei|degli|delle)\s+|"
-    r"il\s+ciclo\s+(?:di|del|della|dei|degli|delle)\s+|"
-    r"ciclo\s+(?:di|del|della|dei|degli|delle)\s+|"
-    r"the\s+|il\s+|lo\s+|la\s+|i\s+|gli\s+|le\s+)",
-    re.IGNORECASE,
-)
-
 
 class BookSagaSuggestionItem(BaseModel):
     saga_name: str
@@ -76,34 +70,6 @@ class BookSagaSuggestionResponse(BaseModel):
     work_id: int
     available: bool = False
     suggestion: Optional[BookSagaSuggestionItem] = None
-
-
-def normalize_saga_match_key(raw: Optional[str]) -> str:
-    """Chiave normalizzata tollerante a prefissi ('Ciclo di Dune' == 'Dune') e articoli."""
-    norm = normalize_book_text(raw, 160)
-    if not norm:
-        return ""
-    stripped = _SAGA_PREFIX_RE.sub("", norm).strip()
-    return stripped or norm
-
-
-def match_existing_saga_in_vita(
-    candidate_names: Sequence[str],
-    existing_sagas: Sequence[Tuple[int, str]],
-) -> Optional[Tuple[int, str]]:
-    """Trova una saga già esistente in Vita confrontando tutti gli alias IT/EN/MUL di Wikidata."""
-    cand_exact: Set[str] = {normalize_book_text(n, 160) for n in candidate_names if normalize_book_text(n, 160)}
-    cand_loose: Set[str] = {normalize_saga_match_key(n) for n in candidate_names if normalize_saga_match_key(n)}
-    if not cand_exact and not cand_loose:
-        return None
-    for sid, sname in existing_sagas:
-        if normalize_book_text(sname, 160) in cand_exact:
-            return sid, sname
-    for sid, sname in existing_sagas:
-        loose = normalize_saga_match_key(sname)
-        if loose and len(loose) >= 4 and loose in cand_loose:
-            return sid, sname
-    return None
 
 
 def _load_work_and_sagas_sync(
@@ -222,7 +188,8 @@ async def _fetch_wikidata_saga_for_work(
         auth_ents = r_auth.json().get("entities") or {}
 
         matched_ent: Optional[Dict[str, Any]] = None
-        for _, ent, a_ids in candidates:
+        matched_qid: Optional[str] = None
+        for qid, ent, a_ids in candidates:
             for aid in a_ids:
                 lbls = (auth_ents.get(aid) or {}).get("labels") or {}
                 for lobj in lbls.values():
@@ -230,6 +197,7 @@ async def _fetch_wikidata_saga_for_work(
                     akey = normalize_author_canonical_key(val_str, 120)
                     if akey in author_keys or any(are_author_names_compatible(val_str, a) for a in authors):
                         matched_ent = ent
+                        matched_qid = qid
                         break
                 if matched_ent is not None:
                     break
@@ -297,7 +265,19 @@ async def _fetch_wikidata_saga_for_work(
                 if av and av not in aliases:
                     aliases.append(str(av))
 
-        # Certezza: l'entità trovata su Wikidata ha P50 confermato + titolo combaciante con l'opera
+        # Verifica coerenza ordine di pubblicazione (es. "Fondazione": P1545=3 è cronologia interna, non pubblicazione!)
+        book_pub_year = extract_wikidata_pub_year_from_claims(matched_ent.get("claims"))
+        order_consistent = await fetch_wikidata_saga_publication_order_check(
+            client,
+            ua=ua,
+            saga_qid=sqid,
+            book_qid=matched_qid,
+            cur_pos=ord_val,
+            book_pub_year=book_pub_year,
+        )
+        effective_pos = ord_val if order_consistent else None
+
+        # Certezza: l'entità trovata su Wikidata ha P50 confermato + titolo combaciante + ordine coerente
         ent_lbls = [str(v.get("value") or "") for v in (matched_ent.get("labels") or {}).values()]
         orig_norm = normalize_edition_grouping_title(original_title, 160) if original_title else ""
         title_confirmed = any(
@@ -308,13 +288,45 @@ async def _fetch_wikidata_saga_for_work(
 
         return {
             "found": True,
-            "certain": bool(title_confirmed),
+            "certain": bool(title_confirmed and order_consistent),
+            "order_consistent": bool(order_consistent),
             "saga_qid": sqid,
             "saga_name": str(preferred_name).strip(),
-            "position": ord_val,
+            "position": effective_pos,
             "aliases": aliases[:14],
             "source_url": f"https://www.wikidata.org/wiki/{sqid}",
         }
+
+
+async def fetch_or_cached_wikidata_saga_payload(
+    *,
+    title: str,
+    original_title: Optional[str],
+    authors: Sequence[str],
+    db: Optional[Session] = None,
+    use_persistent_db: bool = True,
+) -> Optional[Dict[str, Any]]:
+    """Ritorna il payload Wikidata saga (da cache 30gg o fetch live, mai eccezioni verso chiamante)."""
+    if not authors:
+        return None
+    raw_key = f"w:{normalize_edition_grouping_title(title, 120)}|{normalize_author_canonical_key(authors[0], 80)}"
+    try:
+        cached = await get_or_fetch_cached(
+            namespace=SAGA_SUGGESTION_CACHE_NAMESPACE,
+            raw_key=raw_key,
+            ttl_seconds=SAGA_SUGGESTION_TTL_SECONDS,
+            max_stale_age_seconds=SAGA_SUGGESTION_STALE_SECONDS,
+            fetcher=lambda: _fetch_wikidata_saga_for_work(
+                title=title, original_title=original_title, authors=authors
+            ),
+            db=db,
+            use_persistent_db=use_persistent_db,
+            max_entries=200,
+            unavailable_detail="Wikidata temporaneamente non disponibile.",
+        )
+        return cached.payload if isinstance(cached.payload, dict) else None
+    except Exception:
+        return None
 
 
 async def get_book_saga_suggestion(
@@ -330,24 +342,9 @@ async def get_book_saga_suggestion(
     if not authors:
         return BookSagaSuggestionResponse(work_id=cid, available=False, suggestion=None)
 
-    raw_key = f"w:{normalize_edition_grouping_title(title, 120)}|{normalize_author_canonical_key(authors[0], 80)}"
-    try:
-        cached = await get_or_fetch_cached(
-            namespace=SAGA_SUGGESTION_CACHE_NAMESPACE,
-            raw_key=raw_key,
-            ttl_seconds=SAGA_SUGGESTION_TTL_SECONDS,
-            max_stale_age_seconds=SAGA_SUGGESTION_STALE_SECONDS,
-            fetcher=lambda: _fetch_wikidata_saga_for_work(
-                title=title, original_title=orig_title, authors=authors
-            ),
-            db=db,
-            use_persistent_db=use_persistent_db,
-            max_entries=200,
-            unavailable_detail="Wikidata temporaneamente non disponibile.",
-        )
-        payload = cached.payload if isinstance(cached.payload, dict) else None
-    except Exception:
-        return BookSagaSuggestionResponse(work_id=cid, available=False, suggestion=None)
+    payload = await fetch_or_cached_wikidata_saga_payload(
+        title=title, original_title=orig_title, authors=authors, db=db, use_persistent_db=use_persistent_db
+    )
 
     if not payload or not payload.get("found"):
         return BookSagaSuggestionResponse(work_id=cid, available=False, suggestion=None)
@@ -366,7 +363,8 @@ async def get_book_saga_suggestion(
             return BookSagaSuggestionResponse(work_id=cid, available=False, suggestion=None)
         saga_name = matched_name
 
-    raw_pos = payload.get("position")
+    order_ok = bool(payload.get("order_consistent", True))
+    raw_pos = payload.get("position") if order_ok else None
     clean_pos = str(raw_pos).strip() if raw_pos is not None and str(raw_pos).strip() else None
     return BookSagaSuggestionResponse(
         work_id=cid,
@@ -377,6 +375,10 @@ async def get_book_saga_suggestion(
             matched_existing_saga_id=matched_id,
             source="wikidata",
             source_url=payload.get("source_url"),
-            notice="Proposta trovata online",
+            notice=(
+                "Proposta trovata online"
+                if order_ok
+                else "Proposta trovata online (verifica il numero del volume)"
+            ),
         ),
     )

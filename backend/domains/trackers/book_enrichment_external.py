@@ -56,13 +56,41 @@ def search_result_to_candidate(item: BookSearchResult) -> EnrichmentCandidate:
 
 async def fetch_ol_edition_by_isbn(isbn_13: str) -> Optional[EnrichmentCandidate]:
     url = f"https://openlibrary.org/isbn/{isbn_13}.json"
+    data: Optional[Dict[str, Any]] = None
     try:
         async with acquire_book_http_client() as client:
             resp = await client.get(url, headers={"User-Agent": VITA_BOOK_USER_AGENT}, timeout=PROVIDER_HTTP_TIMEOUT)
-        if resp.status_code != 200:
-            return None
-        data = resp.json()
-        if not isinstance(data, dict):
+            if resp.status_code == 200:
+                parsed = resp.json()
+                if isinstance(parsed, dict):
+                    data = parsed
+            # Fallback Open Library Books API (stesso ISBN esatto) se `/isbn/{isbn}.json` manca o non ha pagine
+            if data is None or not isinstance(data.get("number_of_pages"), int):
+                bib_resp = await client.get(
+                    "https://openlibrary.org/api/books",
+                    params={"bibkeys": f"ISBN:{isbn_13}", "format": "json", "jscmd": "data"},
+                    headers={"User-Agent": VITA_BOOK_USER_AGENT},
+                    timeout=PROVIDER_HTTP_TIMEOUT,
+                )
+                if bib_resp.status_code == 200:
+                    bib_json = bib_resp.json()
+                    bib_entry = bib_json.get(f"ISBN:{isbn_13}") if isinstance(bib_json, dict) else None
+                    if isinstance(bib_entry, dict):
+                        if data is None:
+                            data = {
+                                "title": bib_entry.get("title"),
+                                "number_of_pages": bib_entry.get("number_of_pages"),
+                                "publish_date": bib_entry.get("publish_date"),
+                                "publishers": [
+                                    p.get("name")
+                                    for p in (bib_entry.get("publishers") or [])
+                                    if isinstance(p, dict) and p.get("name")
+                                ],
+                                "key": bib_entry.get("key"),
+                            }
+                        elif isinstance(bib_entry.get("number_of_pages"), int) and bib_entry["number_of_pages"] > 0:
+                            data["number_of_pages"] = bib_entry["number_of_pages"]
+        if data is None:
             return None
     except Exception:
         return None

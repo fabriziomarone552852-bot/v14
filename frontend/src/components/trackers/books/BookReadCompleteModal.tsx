@@ -1,15 +1,18 @@
 // src/components/trackers/books/BookReadCompleteModal.tsx
 // Modale "L'ho letto": data completa (con inizio facoltativo), solo anno o data sconosciuta, e voto a stelle.
 import React, { useEffect, useState } from 'react';
+import { Lock } from 'lucide-react';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import { DatePicker } from '@/components/shared/utils/DatePicker/DatePicker';
 import { StarRating } from '@/components/trackers/shared/detail/StarRating';
+import { DesktopTrackerReviewTagBar } from '@/components/trackers/shared/detail/DesktopTrackerReviewTagBar';
 import { parseDecimalValue, sanitizeDecimalString } from '@/utils/decimalUtils';
 import { getTodayRomeDateString } from '@/utils/bookDisplayUtils';
 import type {
   BookDatePrecision,
   BookMutationResponse,
   BookReadCompleteRequest,
+  BookReviewVisibility,
   BookSummaryItem,
 } from '@/types/books';
 
@@ -23,6 +26,8 @@ export interface BookReadCompleteModalProps {
     payload: BookReadCompleteRequest
   ) => Promise<BookMutationResponse>;
   defaultPrecision?: BookDatePrecision;
+  includeReviewFields?: boolean;
+  asReread?: boolean;
   zIndexClass?: string;
 }
 
@@ -39,6 +44,8 @@ export const BookReadCompleteModal: React.FC<BookReadCompleteModalProps> = ({
   isSubmitting,
   onConfirmRead,
   defaultPrecision = 'day',
+  includeReviewFields = false,
+  asReread = false,
   zIndexClass = 'z-[10050]',
 }) => {
   const [precision, setPrecision] = useState<BookDatePrecision>('day');
@@ -46,6 +53,10 @@ export const BookReadCompleteModal: React.FC<BookReadCompleteModalProps> = ({
   const [startedDate, setStartedDate] = useState('');
   const [finishedYearStr, setFinishedYearStr] = useState(String(new Date().getFullYear()));
   const [stars, setStars] = useState(0);
+  const [notes, setNotes] = useState('');
+  const [privateNotes, setPrivateNotes] = useState('');
+  const [visibility, setVisibility] = useState<BookReviewVisibility>('friends_only');
+  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [isFinishPickerOpen, setIsFinishPickerOpen] = useState(false);
   const [isStartPickerOpen, setIsStartPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,11 +67,15 @@ export const BookReadCompleteModal: React.FC<BookReadCompleteModalProps> = ({
     setFinishedDate(getTodayRomeDateString());
     setStartedDate(defaultPrecision === 'day' ? book.started_rome_date || '' : '');
     setFinishedYearStr(String(new Date().getFullYear()));
-    setStars(book.my_rating ? Math.round((book.my_rating / 2) * 2) / 2 : 0);
+    setStars(includeReviewFields ? 0 : book.my_rating ? Math.round((book.my_rating / 2) * 2) / 2 : 0);
+    setNotes('');
+    setPrivateNotes('');
+    setVisibility('friends_only');
+    setSelectedTagIds([]);
     setIsFinishPickerOpen(false);
     setIsStartPickerOpen(false);
     setError(null);
-  }, [isOpen, book, defaultPrecision]);
+  }, [isOpen, book, defaultPrecision, includeReviewFields]);
 
   if (!book) return null;
 
@@ -89,6 +104,11 @@ export const BookReadCompleteModal: React.FC<BookReadCompleteModalProps> = ({
       finished_year: precision === 'year' ? parsedYear : null,
       started_rome_date: precision === 'day' && startedDate ? startedDate : null,
       rating: stars > 0 ? Math.min(10, Math.max(1, stars * 2)) : null,
+      notes: includeReviewFields && notes.trim() ? notes.trim() : null,
+      private_notes: includeReviewFields && privateNotes.trim() ? privateNotes.trim() : null,
+      review_visibility: visibility,
+      tag_ids: includeReviewFields && selectedTagIds.length > 0 ? selectedTagIds : undefined,
+      as_reread: asReread || undefined,
       idempotency_key: `read_${book.work_id}_${book.current_cycle_number}_${Date.now()}`,
     };
 
@@ -241,6 +261,55 @@ export const BookReadCompleteModal: React.FC<BookReadCompleteModalProps> = ({
           </div>
           <StarRating value={stars} onChange={setStars} size="lg" />
         </div>
+
+        {includeReviewFields && (
+          <div className="space-y-3 pt-1 border-t border-gray-100">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="read-complete-notes" className="text-xs font-bold text-gray-600 uppercase">
+                Recensione (facoltativa)
+              </label>
+              <select
+                aria-label="Visibilità recensione"
+                value={visibility}
+                onChange={(e) => setVisibility(e.target.value as BookReviewVisibility)}
+                className="text-xs font-semibold text-gray-700 border border-gray-200 rounded-lg px-2 py-1 bg-white"
+              >
+                <option value="friends_only">Amici</option>
+                <option value="public">Pubblica</option>
+                <option value="private">Personale (Solo io)</option>
+              </select>
+            </div>
+            <textarea
+              id="read-complete-notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={3}
+              placeholder="Scrivi cosa ne pensi di questo libro..."
+              className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 resize-none"
+            />
+            <DesktopTrackerReviewTagBar
+              selectedTagIds={selectedTagIds}
+              onChangeTagIds={setSelectedTagIds}
+            />
+            <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-2.5 space-y-1.5">
+              <label
+                htmlFor="read-complete-private-notes"
+                className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500"
+              >
+                <Lock className="w-3.5 h-3.5 text-gray-400" />
+                Note private · Visibili solo a te
+              </label>
+              <textarea
+                id="read-complete-private-notes"
+                value={privateNotes}
+                onChange={(e) => setPrivateNotes(e.target.value)}
+                rows={2}
+                placeholder="Appunti personali (facoltativi, mai visibili agli amici)..."
+                className="w-full px-2.5 py-1.5 text-xs bg-white border border-gray-200 rounded-lg focus:outline-none focus:border-blue-400 resize-none"
+              />
+            </div>
+          </div>
+        )}
 
         {error && (
           <div

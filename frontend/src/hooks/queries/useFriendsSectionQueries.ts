@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { friendsSectionApi } from '@/api/friendsSectionApi';
 import { friendsSectionKeys } from './bookKeys';
 import type {
+  FriendLogLocateResponse,
   FriendMediaDetailPageResponse,
   FriendsMediaType,
   FriendsSectionSummaryResponse,
@@ -83,6 +84,27 @@ export function useFriendSectionDetailInfinite(
       lastPage.has_more && lastPage.next_cursor ? lastPage.next_cursor : undefined,
     enabled: isEnabled,
     staleTime: FRIENDS_DETAIL_STALE_MS,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useFriendLocateLog(
+  mediaType: FriendsMediaType,
+  targetId: number | null | undefined,
+  logId: number | null | undefined,
+  options?: { enabled?: boolean }
+) {
+  const isEnabled =
+    Boolean(targetId && targetId > 0) &&
+    Boolean(logId && logId > 0) &&
+    (options?.enabled ?? false);
+
+  return useQuery<FriendLogLocateResponse>({
+    queryKey: friendsSectionKeys.locateLog(mediaType, targetId, logId),
+    queryFn: ({ signal }) =>
+      friendsSectionApi.locateLog(mediaType, targetId as number, logId as number, { signal }),
+    enabled: isEnabled,
+    staleTime: 0,
     refetchOnWindowFocus: false,
   });
 }

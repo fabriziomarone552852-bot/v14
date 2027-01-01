@@ -19,6 +19,15 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from backend.domains.trackers.friends_section_formatters import (
+    build_activity_label,
+    build_reviews_label,
+    build_status_label,
+    format_italian_stars,
+    rating_metrics_from_10 as _rating_metrics_from_10,
+    round_to_half_star,
+    to_rome_date as _to_rome_date,
+)
 from backend.domains.trackers.friends_section_queries import (
     ROME_TZ,
     FriendLogAggregateRow,
@@ -42,83 +51,6 @@ from backend.domains.trackers.friends_section_schemas import (
 from backend.domains.trackers.schemas import TrackerReviewTagItem
 
 _PRIVATE_PLACEHOLDER = "Recensione privata"
-
-_STATUS_LABELS: Dict[str, Dict[str, str]] = {
-    "movie": {"watched": "Visto", "to_watch": "Da vedere", "dropped": "Abbandonato"},
-    "series": {
-        "watching": "In corso",
-        "completed": "Completata",
-        "plan_to_watch": "Da iniziare",
-        "on_hold": "In pausa",
-        "dropped": "Abbandonata",
-    },
-    "episode": {"watched": "Vista"},
-    "book": {
-        "read": "Letto",
-        "reading": "In lettura",
-        "to_read": "Da leggere",
-        "on_hold": "In pausa",
-        "dropped": "Abbandonato",
-    },
-}
-
-
-def round_to_half_star(stars: float) -> float:
-    """Arrotonda una media in stelle (0..5) al mezzo punto coerente con `ratingUtils.ts`."""
-    floor_val = math.floor(stars)
-    frac = stars - floor_val
-    if 0.25 <= frac <= 0.75:
-        return float(floor_val + 0.5)
-    if frac > 0.75:
-        return float(floor_val + 1.0)
-    return float(floor_val)
-
-
-def format_italian_stars(stars: float) -> str:
-    """Formatta il numero preciso a 1 decimale con virgola italiana (es. `4.2` -> `'4,2'`)."""
-    return f"{stars:.1f}".replace(".", ",")
-
-
-def _rating_metrics_from_10(
-    avg_rating_10: Optional[float],
-) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[str]]:
-    if avg_rating_10 is None or avg_rating_10 <= 0:
-        return None, None, None, None
-    exact_stars = float(avg_rating_10) / 2.0
-    rounded_stars_1 = round(exact_stars, 1)
-    return (
-        round(float(avg_rating_10), 2),
-        rounded_stars_1,
-        round_to_half_star(exact_stars),
-        format_italian_stars(rounded_stars_1),
-    )
-
-
-def _to_rome_date(dt: Optional[datetime]) -> Optional[date]:
-    if dt is None:
-        return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(ROME_TZ).date()
-
-
-def build_status_label(media_type: FriendsMediaType, raw_status: str) -> str:
-    norm = (raw_status or "").strip().lower()
-    return _STATUS_LABELS.get(media_type, {}).get(norm, raw_status or "")
-
-
-def build_activity_label(
-    media_type: FriendsMediaType,
-    raw_status: str,
-    activity_count: int,
-) -> str:
-    if activity_count > 0:
-        if media_type == "movie":
-            return "Visto 1 volta" if activity_count == 1 else f"Visto {activity_count} volte"
-        if media_type in ("series", "episode"):
-            return "Vista 1 volta" if activity_count == 1 else f"Vista {activity_count} volte"
-        return "Letto 1 volta" if activity_count == 1 else f"Letto {activity_count} volte"
-    return build_status_label(media_type, raw_status)
 
 
 def _resolve_activity_count(
@@ -149,6 +81,7 @@ def _build_summary_item(
     series_complete_watches: Optional[int],
 ) -> FriendMediaSummaryItem:
     act_count = _resolve_activity_count(media_type, agg, series_complete_watches)
+    logs_cnt = int(agg.logs_count) if agg is not None else 0
     ratings_cnt = int(agg.ratings_count) if agg is not None else 0
     avg_10, avg_stars, half_stars, disp_stars = _rating_metrics_from_10(
         agg.avg_rating_10 if (agg is not None and ratings_cnt > 0) else None
@@ -157,10 +90,11 @@ def _build_summary_item(
         friend_id=tf.user_id, friend_name=tf.username, friend_avatar=tf.avatar_url,
         status=tf.status, status_label=build_status_label(media_type, tf.status),
         activity_count=act_count, activity_label=build_activity_label(media_type, tf.status, act_count),
+        reviews_count=logs_cnt, reviews_label=build_reviews_label(media_type, logs_cnt),
         ratings_count=ratings_cnt, average_rating=avg_10, average_stars=avg_stars,
         rounded_half_stars=half_stars, display_stars=disp_stars,
         last_visible_activity_date=_resolve_last_visible_date(media_type, agg),
-        has_logs=bool(agg is not None and agg.logs_count > 0),
+        has_logs=bool(logs_cnt > 0),
     )
 
 
@@ -419,7 +353,8 @@ def get_friend_section_detail_sync(
         friend_id=summary_item.friend_id, friend_name=summary_item.friend_name,
         friend_avatar=summary_item.friend_avatar, status=summary_item.status,
         status_label=summary_item.status_label, activity_count=summary_item.activity_count,
-        activity_label=summary_item.activity_label, ratings_count=summary_item.ratings_count,
+        activity_label=summary_item.activity_label, reviews_count=summary_item.reviews_count,
+        reviews_label=summary_item.reviews_label, ratings_count=summary_item.ratings_count,
         average_rating=summary_item.average_rating, average_stars=summary_item.average_stars,
         rounded_half_stars=summary_item.rounded_half_stars, display_stars=summary_item.display_stars,
         items=entries, focused_log=focused_entry, next_cursor=next_cursor,

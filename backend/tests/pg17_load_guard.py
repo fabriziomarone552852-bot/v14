@@ -17,7 +17,8 @@ PG17_LOAD_COMMAND = (
     "$env:APP_ENV='test'; $env:RUN_PG17_LOAD_TESTS='1'; "
     "python -m pytest backend/tests/test_pg17_load_100_v15_9_16.py "
     "backend/tests/test_pg17_shadow_repeatable_read_v15_9_19.py "
-    "-k \"100_concurrent\" -v"
+    "backend/tests/test_books_stats_oracle_pg17_block5_v15_10_0.py "
+    "-k \"100_concurrent or 500_books_5000_sessions_benchmark\" -v"
 )
 
 
@@ -25,6 +26,6 @@ def require_pg17_load_process() -> None:
     raw = os.getenv(PG17_LOAD_ENV_VAR, "").strip().lower()
     if raw not in ("1", "true", "yes"):
         pytest.skip(
-            "Test di carico PG17 obbligatorio da eseguire in processo separato subito dopo la suite normale: "
+            "Test di carico/velocità PG17 obbligatorio da eseguire in processo separato subito dopo la suite normale: "
             f"{PG17_LOAD_COMMAND}"
         )

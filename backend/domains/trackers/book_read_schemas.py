@@ -12,6 +12,7 @@ from typing import List, Optional
 from pydantic import BaseModel, Field
 
 from backend.core.schemas import ORMBaseModel
+from backend.domains.trackers.friends_section_schemas import FriendMediaCommentItem
 from backend.domains.trackers.schemas import TrackerReviewTagItem
 
 
@@ -202,6 +203,7 @@ class BookLogDetailItem(BaseModel):
     created_at: datetime
     updated_at: datetime
     tags: List[TrackerReviewTagItem] = Field(default_factory=list)
+    comments: List[FriendMediaCommentItem] = Field(default_factory=list)
 
 
 class BookAbandonedAttemptItem(ORMBaseModel):
@@ -271,6 +273,8 @@ class BookWorkDetailResponse(BaseModel):
     italy_release_date: Optional[date] = None
     cover_url: Optional[str] = None
     cover_source: Optional[str] = None
+    average_rating: Optional[float] = None
+    average_rating_source: Optional[str] = None
     sources_used: List[BookSourceUsedItem] = Field(default_factory=list)
     enrichment_pending: bool = False
 

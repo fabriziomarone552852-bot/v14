@@ -24,6 +24,7 @@ class AdminBookWorkBrief(BaseModel):
     first_published_year: Optional[int] = None
     italy_release_date: Optional[date] = None
     merged_into_work_id: Optional[int] = None
+    saga_auto_link_blocked: bool = False
     editions_count: int = 0
 
 
@@ -131,6 +132,10 @@ class AdminBookMergeActionResponse(BaseModel):
 
 class AdminBookItalyReleaseDateUpdate(StrictBaseModel):
     italy_release_date: Optional[date] = None
+
+
+class AdminBookSagaAutoLinkUpdate(StrictBaseModel):
+    blocked: bool
 
 
 class AdminBookPurgeSourceContentPreviewResponse(BaseModel):

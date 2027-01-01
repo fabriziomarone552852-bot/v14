@@ -11,12 +11,9 @@ import { booksApi } from '@/api/booksApi';
 import { pickPreferredEdition } from '@/utils/bookDisplayUtils';
 import { buildAddPayloadFromSearchResult } from '@/components/trackers/books/BookAddChoiceModal';
 import type {
-  BookDatePrecision,
   BookFormat,
-  BookLogDetailItem,
   BookSearchResult,
   BookSearchVisualGroup,
-  BookSessionPageItem,
   BookSummaryItem,
   BookWorkAddRequest,
   BookWorkDetailResponse,
@@ -30,6 +27,7 @@ import {
 import { deriveBookDetailViewModel } from './bookDetailViewModel';
 import { buildPreviewGroupFromRecommendation } from './bookRecommendationTargetUtils';
 import { useBookDetailActions } from './useBookDetailActions';
+import { useBookDetailOverlayState } from './useBookDetailOverlayState';
 import { useBookDetailQueries } from './useBookDetailQueries';
 
 export type BookDetailTarget =
@@ -45,6 +43,8 @@ interface NavStackEntry {
 export interface UseBookDetailModalLogicParams {
   isOpen: boolean;
   initialTarget: BookDetailTarget | null;
+  initialTab?: BookDetailTabType;
+  initialReviewLogId?: number | null;
   allUserBooks: ReadonlyArray<BookSummaryItem>;
   preferredFormats?: ReadonlyArray<BookFormat>;
   onCloseRoot: () => void;
@@ -52,11 +52,25 @@ export interface UseBookDetailModalLogicParams {
   onPreviouslyReadNotice?: (msg: string) => void;
 }
 
+const EMPTY_FORMATS: ReadonlyArray<BookFormat> = [];
+
+function resolveInitialPreviewIndex(
+  target: BookDetailTarget | null,
+  preferredFormats: ReadonlyArray<BookFormat>
+): number {
+  if (target?.mode !== 'preview' || target.group.items.length === 0) return 0;
+  const pref = pickPreferredEdition(target.group.items, preferredFormats);
+  const idx = target.group.items.indexOf(pref);
+  return idx >= 0 ? idx : 0;
+}
+
 export function useBookDetailModalLogic({
   isOpen,
   initialTarget,
+  initialTab = 'overview',
+  initialReviewLogId = null,
   allUserBooks,
-  preferredFormats = [],
+  preferredFormats = EMPTY_FORMATS,
   onCloseRoot,
   onSearchInVita,
   onPreviouslyReadNotice,
@@ -67,8 +81,17 @@ export function useBookDetailModalLogic({
 
   const [navStack, setNavStack] = useState<NavStackEntry[]>([]);
   const [currentTarget, setCurrentTarget] = useState<BookDetailTarget | null>(initialTarget);
-  const [activeTab, setActiveTab] = useState<BookDetailTabType>('overview');
-  const [selectedPreviewIdx, setSelectedPreviewIdx] = useState(0);
+  const [activeTab, setActiveTab] = useState<BookDetailTabType>(
+    initialReviewLogId ? 'review' : initialTab
+  );
+  const [reviewLaunchState, setReviewLaunchState] = useState<{
+    view?: 'main' | 'friends_reviews' | 'friend_detail';
+    friendId?: number | null;
+    logId?: number | null;
+  }>(() => (initialReviewLogId ? { logId: initialReviewLogId } : {}));
+  const [selectedPreviewIdx, setSelectedPreviewIdx] = useState(() =>
+    resolveInitialPreviewIndex(initialTarget, preferredFormats)
+  );
   const [pendingRestoreScroll, setPendingRestoreScroll] = useState<number | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -79,24 +102,8 @@ export function useBookDetailModalLogic({
     attrUrl: string | null;
   }>({ items: null, message: null, attrUrl: null });
 
-  // Modali & Drawer secondari
-  const [showListsPanel, setShowListsPanel] = useState(false);
-  const [isListManagerOpen, setIsListManagerOpen] = useState(false);
-  const [listDetailId, setListDetailId] = useState<number | null>(null);
-  const [isImageModalOpen, setIsImageModalOpen] = useState(false);
-  const [isOwnershipModalOpen, setIsOwnershipModalOpen] = useState(false);
-  const [isEditionAndSagaOpen, setIsEditionAndSagaOpen] = useState(false);
-  const [isRemoveConfirmOpen, setIsRemoveConfirmOpen] = useState(false);
-  const [isProgressModalOpen, setIsProgressModalOpen] = useState(false);
-  const [readCompleteState, setReadCompleteState] = useState<{ open: boolean; precision: BookDatePrecision }>({ open: false, precision: 'day' });
-  const [editingSession, setEditingSession] = useState<BookSessionPageItem | null>(null);
-  const [editingLog, setEditingLog] = useState<BookLogDetailItem | null>(null);
-  const [addChoiceState, setAddChoiceState] = useState<{ group: BookSearchVisualGroup; initialItem: BookSearchResult } | null>(null);
   const [positionMismatchNotice, setPositionMismatchNotice] = useState<string | null>(null);
-  const [isActionBusy, setIsActionBusy] = useState(false);
-  const [isPressing, setIsPressing] = useState(false);
-  const pressTimerRef = useRef<number | null>(null);
-  const didLongPressRef = useRef(false);
+  const [isEditionAndSagaOpen, setIsEditionAndSagaOpen] = useState(false);
 
   const resetEphemeralState = useCallback(() => {
     setSimilarLive({ items: null, message: null, attrUrl: null });
@@ -106,18 +113,13 @@ export function useBookDetailModalLogic({
   useEffect(() => {
     setNavStack([]);
     setCurrentTarget(isOpen && initialTarget ? initialTarget : null);
-    setActiveTab('overview');
+    setActiveTab(initialReviewLogId ? 'review' : initialTab);
+    setReviewLaunchState(initialReviewLogId ? { logId: initialReviewLogId } : {});
     resetEphemeralState();
-  }, [isOpen, initialTarget, resetEphemeralState]);
+  }, [isOpen, initialTarget, initialTab, initialReviewLogId, resetEphemeralState]);
 
   useEffect(() => {
-    if (currentTarget?.mode !== 'preview' || currentTarget.group.items.length === 0) {
-      setSelectedPreviewIdx(0);
-      return;
-    }
-    const pref = pickPreferredEdition(currentTarget.group.items, preferredFormats);
-    const idx = currentTarget.group.items.indexOf(pref);
-    setSelectedPreviewIdx(idx >= 0 ? idx : 0);
+    setSelectedPreviewIdx(resolveInitialPreviewIndex(currentTarget, preferredFormats));
   }, [currentTarget, preferredFormats]);
 
   useLayoutEffect(() => {
@@ -139,6 +141,11 @@ export function useBookDetailModalLogic({
     activeTab,
     isSagaLinkOpen: isEditionAndSagaOpen,
     allUserBooks,
+  });
+
+  const overlays = useBookDetailOverlayState({
+    isTracked: queries.isTracked,
+    canonicalWorkId: queries.canonicalWorkId,
   });
 
   useEffect(() => {
@@ -242,12 +249,12 @@ export function useBookDetailModalLogic({
   );
 
   const handleClickTrack = useCallback(() => {
-    if (didLongPressRef.current) {
-      didLongPressRef.current = false;
+    if (overlays.didLongPressRef.current) {
+      overlays.didLongPressRef.current = false;
       return;
     }
     if (queries.isTracked) {
-      setIsRemoveConfirmOpen(true);
+      overlays.setIsRemoveConfirmOpen(true);
       return;
     }
     if (currentTarget?.mode === 'preview' && previewItem) {
@@ -255,7 +262,7 @@ export function useBookDetailModalLogic({
         previewItem.candidate_existing_work_id != null ||
         (currentTarget.group.existing_vita_work_id != null && previewItem.existing_edition_id == null);
       if (hasCandidateChoice) {
-        setAddChoiceState({ group: currentTarget.group, initialItem: previewItem });
+        overlays.setAddChoiceState({ group: currentTarget.group, initialItem: previewItem });
         return;
       }
       const payload = buildAddPayloadFromSearchResult(previewItem, {
@@ -267,28 +274,7 @@ export function useBookDetailModalLogic({
     if (queries.canonicalWorkId) {
       void executeAddFromPreview({ existing_work_id: queries.canonicalWorkId, status: 'to_read' });
     }
-  }, [queries.isTracked, queries.canonicalWorkId, currentTarget, previewItem, executeAddFromPreview]);
-
-  const clearPressTimer = useCallback(() => {
-    if (pressTimerRef.current !== null) {
-      window.clearTimeout(pressTimerRef.current);
-      pressTimerRef.current = null;
-    }
-    setIsPressing(false);
-  }, []);
-
-  const startLongPress = useCallback(() => {
-    if (!queries.isTracked || !queries.canonicalWorkId) return;
-    didLongPressRef.current = false;
-    setIsPressing(true);
-    pressTimerRef.current = window.setTimeout(() => {
-      didLongPressRef.current = true;
-      setIsPressing(false);
-      setReadCompleteState({ open: true, precision: 'day' });
-    }, 650);
-  }, [queries.isTracked, queries.canonicalWorkId]);
-
-  useEffect(() => () => clearPressTimer(), [clearPressTimer]);
+  }, [queries.isTracked, queries.canonicalWorkId, currentTarget, previewItem, executeAddFromPreview, overlays]);
 
   const handleSelectRecommendation = useCallback(
     (rec: BookWorkRecommendationItem) => {
@@ -332,15 +318,6 @@ export function useBookDetailModalLogic({
     }
   }, [queries.canonicalWorkId, mutations]);
 
-  const runBusyAction = useCallback(async (fn: () => Promise<void>) => {
-    setIsActionBusy(true);
-    try {
-      await fn();
-    } finally {
-      setIsActionBusy(false);
-    }
-  }, []);
-
   const detailActions = useBookDetailActions({
     canonicalWorkId: queries.canonicalWorkId,
     mutations,
@@ -352,10 +329,13 @@ export function useBookDetailModalLogic({
     mutations,
     ...queries,
     ...detailActions,
+    ...overlays,
     currentTarget,
     canGoBackInStack: navStack.length > 0,
     activeTab,
     setActiveTab,
+    reviewLaunchState,
+    setReviewLaunchState,
     scrollContainerRef,
     selectedPreviewIdx,
     setSelectedPreviewIdx,
@@ -363,37 +343,10 @@ export function useBookDetailModalLogic({
     similarLiveItems: similarLive.items,
     similarLiveMessage: similarLive.message,
     similarLiveAttrUrl: similarLive.attrUrl,
-    showListsPanel,
-    setShowListsPanel,
-    isListManagerOpen,
-    setIsListManagerOpen,
-    listDetailId,
-    setListDetailId,
-    isImageModalOpen,
-    setIsImageModalOpen,
-    isOwnershipModalOpen,
-    setIsOwnershipModalOpen,
     isEditionAndSagaOpen,
     setIsEditionAndSagaOpen,
-    isRemoveConfirmOpen,
-    setIsRemoveConfirmOpen,
-    isProgressModalOpen,
-    setIsProgressModalOpen,
-    readCompleteState,
-    setReadCompleteState,
-    editingSession,
-    setEditingSession,
-    editingLog,
-    setEditingLog,
-    addChoiceState,
-    setAddChoiceState,
     positionMismatchNotice,
     setPositionMismatchNotice,
-    isActionBusy,
-    runBusyAction,
-    isPressing,
-    startLongPress,
-    clearPressTimer,
     handleClickTrack,
     handleCloseOrPop,
     pushTarget,

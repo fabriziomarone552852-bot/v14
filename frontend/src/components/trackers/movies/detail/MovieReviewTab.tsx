@@ -8,7 +8,10 @@ import { ReviewDetailCard } from '@/components/trackers/shared/detail/ReviewDeta
 import { ReviewCommentInput } from '@/components/trackers/shared/detail/ReviewCommentInput';
 import { FriendsReviewsListView } from '@/components/trackers/shared/detail/FriendsReviewsListView';
 import { FriendDetailReviewsView } from '@/components/trackers/shared/detail/FriendDetailReviewsView';
-import { aggregateFriendsReviews } from '@/utils/ratingUtils';
+import {
+  mapFriendLogEntryToCardItem,
+  mapFriendLogEntryToUnifiedReview,
+} from '@/components/trackers/shared/detail/friendSectionAdapter';
 import { useTrackerModalStack } from '@/context/TrackerModalStackContext';
 
 interface MovieReviewTabProps {
@@ -69,7 +72,7 @@ export const MovieReviewTab: React.FC<MovieReviewTabProps> = ({
     myAverage,
     logs,
     quotes,
-    friendsLogsData,
+    friendsSection,
     openNewReview,
     openEditReview,
     handleSave,
@@ -82,6 +85,7 @@ export const MovieReviewTab: React.FC<MovieReviewTabProps> = ({
     userMovie,
     initialReviewLogId,
     onAddTracking,
+    useUnifiedFriends: true,
   });
 
   useEffect(() => {
@@ -148,65 +152,79 @@ export const MovieReviewTab: React.FC<MovieReviewTabProps> = ({
     );
   }
 
-  // 3. Friends Reviews Overview
+  // Messaggio chiaro se aperto da una notifica verso una recensione non più accessibile
+  if (friendsSection.inaccessibleNotice && view === 'review_detail' && !selectedReview) {
+    return (
+      <div className="flex flex-col h-full animate-fadeIn text-left">
+        <div className="flex items-center gap-3 pb-4 border-b border-gray-100 shrink-0">
+          <button
+            type="button"
+            onClick={() => setView('main')}
+            className="p-2 bg-gray-50 hover:bg-gray-100 text-gray-700 rounded-full transition-colors cursor-pointer"
+            title="Torna indietro"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+          </button>
+          <h2 className="text-xl font-bold text-gray-900">Recensione non disponibile</h2>
+        </div>
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl px-5 py-4 text-sm font-medium max-w-md text-center">
+            {friendsSection.inaccessibleNotice}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 3. Friends Reviews Overview (Unificato 4D)
   if (view === 'friends_reviews') {
-    const friendsList = aggregateFriendsReviews(friendsLogsData);
     return (
       <FriendsReviewsListView
-        friendsList={friendsList}
+        unifiedFriends={friendsSection.friends}
         onBack={() => setView('main')}
         onSelectFriend={(friendId) => {
           setSelectedFriendId(friendId);
           setView('friend_detail');
         }}
         title="Recensioni Amici"
-        emptyMessage="Nessun amico ha ancora recensito questo film."
+        emptyMessage="Nessun amico ha ancora visto o recensito questo film."
+        isLoading={friendsSection.isLoadingSummary}
+        hasError={friendsSection.hasSummaryError}
+        onRetry={friendsSection.refetchSummary}
       />
     );
   }
 
-  // 4. Friend Detail View
+  // 4. Friend Detail View (Unificato 4D paginato a cursore)
   if (view === 'friend_detail' && selectedFriendId) {
-    const friendLogs = friendsLogsData
-      .filter((l) => String(l.friend_id) === selectedFriendId)
-      .sort((a, b) => {
-        const timeA = new Date(a.watched_at || '').getTime();
-        const timeB = new Date(b.watched_at || '').getTime();
-        return timeB - timeA;
-      });
-    const friendName = friendLogs[0]?.friend_name || '';
-
     return (
       <FriendDetailReviewsView
-        friendName={friendName}
+        friendName={friendsSection.friendName}
+        subtitle={friendsSection.friendSubtitle}
         onBack={() => setView('friends_reviews')}
-        logs={friendLogs}
-        getCardData={(log) => ({
-          id: log.id,
-          rating: log.rating,
-          dateStr: log.watched_at || undefined,
-          notes: log.notes,
-          review_visibility: log.review_visibility,
-          commentsCount: log.comments?.length,
-        })}
-        onSelectReview={(log) => {
-          setSelectedReview({
-            id: log.id,
-            author_id: String(log.friend_id),
-            author_name: log.friend_name,
-            author_avatar: log.friend_avatar || '',
-            rating: (log.rating || 0) / 2,
-            notes: log.notes || '',
-            updated_at: log.watched_at,
-            comments: log.comments || [],
-            tags: log.tags || [],
-            is_mine: false,
-            review_visibility: log.review_visibility,
-            viewing_platform_name: log.viewing_platform_name,
-            original_log: log,
-          });
+        logs={friendsSection.friendEntries}
+        getCardData={(entry) => mapFriendLogEntryToCardItem(entry, 'movie')}
+        onSelectReview={(entry) => {
+          if (entry.is_private) return;
+          setSelectedReview(
+            mapFriendLogEntryToUnifiedReview({
+              entry,
+              friendName: friendsSection.friendName || 'Amico',
+              friendAvatar: friendsSection.friendAvatar,
+              mediaType: 'movie',
+            })
+          );
           setView('review_detail');
         }}
+        isLoading={friendsSection.isLoadingDetail}
+        hasError={friendsSection.hasDetailError}
+        onRetry={friendsSection.refetchDetail}
+        hasMore={friendsSection.hasMoreDetail}
+        isFetchingMore={friendsSection.isFetchingMoreDetail}
+        onLoadMore={friendsSection.fetchMoreDetail}
+        emptyMessage="Nessuna visione registrata per questo amico."
       />
     );
   }

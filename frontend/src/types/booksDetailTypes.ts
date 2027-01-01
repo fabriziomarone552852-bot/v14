@@ -1,5 +1,6 @@
 // src/types/booksDetailTypes.ts
 // Tipi TypeScript per la scheda dettaglio Opera + Edizioni, sessioni, letture, possesso e consigliati.
+import type { FriendMediaCommentItem } from './friendsSection';
 import type { TrackerReviewTagItem } from './trackers';
 import type {
   BookDatePrecision,
@@ -124,6 +125,7 @@ export interface BookLogDetailItem {
   created_at: string;
   updated_at: string;
   tags: TrackerReviewTagItem[];
+  comments?: FriendMediaCommentItem[];
 }
 
 export interface BookAbandonedAttemptItem {
@@ -186,6 +188,8 @@ export interface BookWorkDetailResponse {
   italy_release_date: string | null;
   cover_url: string | null;
   cover_source: string | null;
+  average_rating?: number | null;
+  average_rating_source?: string | null;
   sources_used?: BookSourceUsedItem[];
   enrichment_pending?: boolean;
   editions: BookEditionDetailItem[];

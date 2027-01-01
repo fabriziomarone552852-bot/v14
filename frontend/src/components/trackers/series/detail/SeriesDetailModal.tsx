@@ -98,6 +98,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
     getStatusBorderColor,
     isDetailInitialLoading,
     isEpisodesOfflineUnavailable,
+    reviewsCount,
   } = useSeriesDetailModalLogic({
     isOpen,
     series,
@@ -215,6 +216,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
             activeTab={activeTab}
             onTabChange={setActiveTab}
             onOpenImageModal={() => setIsImageModalOpen(true)}
+            reviewsCount={reviewsCount}
             posterRef={posterRef}
           />
 

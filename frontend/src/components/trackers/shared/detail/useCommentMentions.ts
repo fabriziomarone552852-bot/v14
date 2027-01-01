@@ -95,8 +95,8 @@ export const useCommentMentions = () => {
   }, []);
 
   const resetComment = useCallback(() => {
-    setCommentText('');
-    setMentionQuery({ active: false, query: '', startPos: -1 });
+    setCommentText((prev) => (prev === '' ? prev : ''));
+    setMentionQuery((prev) => (prev.active ? { active: false, query: '', startPos: -1 } : prev));
   }, []);
 
   return {

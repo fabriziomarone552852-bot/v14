@@ -42,6 +42,8 @@ class FriendMediaSummaryItem(BaseModel):
     status_label: str
     activity_count: int = 0
     activity_label: str
+    reviews_count: int = 0
+    reviews_label: Optional[str] = None
     ratings_count: int = 0
     average_rating: Optional[float] = None
     average_stars: Optional[float] = None
@@ -120,6 +122,8 @@ class FriendMediaDetailPageResponse(BaseModel):
     status_label: str
     activity_count: int = 0
     activity_label: str
+    reviews_count: int = 0
+    reviews_label: Optional[str] = None
     ratings_count: int = 0
     average_rating: Optional[float] = None
     average_stars: Optional[float] = None
@@ -131,3 +135,16 @@ class FriendMediaDetailPageResponse(BaseModel):
     has_more: bool = False
     cursor_reset: bool = False
     total_returned: int = 0
+
+
+class FriendLogLocateResponse(BaseModel):
+    """Risoluzione sicura di un `log_id` da notifica commento (0 dati nascosti se non accessibile)."""
+
+    found: bool = False
+    accessible: bool = False
+    is_mine: bool = False
+    message: Optional[str] = None
+    friend_id: Optional[int] = None
+    friend_name: Optional[str] = None
+    friend_avatar: Optional[str] = None
+    log: Optional[FriendMediaLogEntry] = None

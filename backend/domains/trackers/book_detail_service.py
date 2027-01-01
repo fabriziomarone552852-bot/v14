@@ -41,6 +41,8 @@ from backend.domains.trackers.book_work_models import (
     BookAbandonedAttempt,
     BookEdition,
 )
+from backend.domains.trackers.comments_loader import load_review_comments_map
+from backend.domains.trackers.friends_section_schemas import FriendMediaCommentItem
 from backend.domains.trackers.media_ownership_models import UserMediaOwnership
 from backend.domains.trackers.review_tag_service import get_tags_map_for_book_logs
 
@@ -104,7 +106,15 @@ def get_book_work_detail_sync(
             .order_by(desc(UserBookLog.finished_rome_date), desc(UserBookLog.id))
         ).scalars().all()
     )
-    tags_by_log = get_tags_map_for_book_logs(db, [lg.id for lg in logs]) if logs else {}
+    log_ids = [lg.id for lg in logs]
+    tags_by_log = get_tags_map_for_book_logs(db, log_ids) if log_ids else {}
+    comments_by_log = (
+        load_review_comments_map(
+            db, "BOOK_REVIEW_COMMENT", log_ids, stringify_ids_and_dates=True
+        )
+        if log_ids
+        else {}
+    )
 
     abandoned = list(
         db.execute(
@@ -266,6 +276,7 @@ def get_book_work_detail_sync(
             created_at=lg.created_at,
             updated_at=lg.updated_at,
             tags=tags_by_log.get(lg.id, []),
+            comments=[FriendMediaCommentItem(**c) for c in comments_by_log.get(lg.id, [])],
         )
         for lg in logs
     ]
@@ -297,6 +308,16 @@ def get_book_work_detail_sync(
                 url=None,
             )
 
+    # Voto fonte solo se presente e proveniente da fonte consentita dai termini (MAI Google Books)
+    allowed_rating_source: Optional[str] = None
+    allowed_avg_rating: Optional[float] = None
+    if work.average_rating is not None and float(work.average_rating) > 0:
+        for ed in editions:
+            if ed.source in ("apple_books", "open_library"):
+                allowed_rating_source = SOURCE_LABELS.get(ed.source, ed.source)
+                allowed_avg_rating = float(work.average_rating)
+                break
+
     return BookWorkDetailResponse(
         work_id=cid,
         requested_work_id=work_id,
@@ -313,6 +334,8 @@ def get_book_work_detail_sync(
         italy_release_date=work.italy_release_date,
         cover_url=work_cover,
         cover_source=work_cover_src,
+        average_rating=allowed_avg_rating,
+        average_rating_source=allowed_rating_source,
         sources_used=list(sources_map.values()),
         editions=ed_items,
         sagas=sagas,

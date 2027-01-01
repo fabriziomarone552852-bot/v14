@@ -12,6 +12,7 @@ import {
   useBookWorkDetail,
 } from '@/hooks/queries/useBookQueries';
 import { useMediaLists } from '@/hooks/queries/useTrackersQueries';
+import { useFriendsSectionSummary } from '@/hooks/queries/useFriendsSectionQueries';
 import type {
   BookPreviewRecommendationsRequest,
   BookSearchResult,
@@ -60,8 +61,17 @@ export function useBookDetailQueries({
     return null;
   }, [allUserBooks, canonicalWorkId, currentTarget]);
 
+  const isTracked = Boolean(detail?.in_user_library ?? summaryMatch);
+
   const previewParams = useMemo(() => {
-    if (isWorkMode || !previewItem) return null;
+    const needsPreviewLookup =
+      !previewItem
+        ? false
+        : !isWorkMode ||
+          (currentTarget?.mode === 'preview' &&
+            !isTracked &&
+            (previewItem.page_count == null || !previewItem.publisher));
+    if (!needsPreviewLookup || !previewItem) return null;
     return {
       source: previewItem.source,
       title: previewItem.title,
@@ -84,13 +94,11 @@ export function useBookDetailQueries({
       genres: previewItem.genres ?? undefined,
       format: previewItem.format || undefined,
     };
-  }, [isWorkMode, previewItem]);
+  }, [isWorkMode, isTracked, currentTarget?.mode, previewItem]);
 
   const previewQuery = useBookPreview(previewParams, {
-    enabled: isOpen && !isWorkMode && Boolean(previewParams),
+    enabled: isOpen && Boolean(previewParams),
   });
-
-  const isTracked = Boolean(detail?.in_user_library ?? summaryMatch);
 
   const shouldFetchGoogleOverview = Boolean(
     isOpen && detail && !detail.overview && detail.google_overview_available
@@ -162,6 +170,10 @@ export function useBookDetailQueries({
     limit: 30,
   });
 
+  const friendsSummaryQuery = useFriendsSectionSummary('book', canonicalWorkId, {
+    enabled: isOpen && Boolean(canonicalWorkId),
+  });
+
   const mergedSessions = useMemo<BookSessionPageItem[]>(() => {
     const pages = sessionsInfiniteQuery.data?.pages;
     if (pages && pages.length > 0) {
@@ -197,5 +209,6 @@ export function useBookDetailQueries({
     listsWithBook,
     sessionsInfiniteQuery,
     mergedSessions,
+    friendsSummaryQuery,
   };
 }

@@ -2,7 +2,8 @@
 // Pagina Web Desktop Libri allineata 1:1 a MoviePage (Blocco 7A-BIS / 7B-1):
 // - Unica scheda unificata BookDetailModal per libreria, ricerca, 3 card in alto,
 //   "In lettura ora", calendario, consigliati e "Cosa leggere oggi?".
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import PageLoadingState from '@/components/shared/feedback/PageLoadingState';
@@ -45,8 +46,36 @@ interface RandomBookItem extends RandomMediaItem {
 
 const BookPage: React.FC = () => {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const logic = useBookPageLogic();
   const mutations = useBookMutations();
+
+  const [deepLinkReview, setDeepLinkReview] = useState<{
+    tab?: 'overview' | 'reading' | 'saga' | 'review';
+    logId?: number | null;
+  }>({});
+
+  // Deep-link da notifica commento recensione libro (?book_id=...&open_review=true&open_review_log_id=...)
+  useEffect(() => {
+    const rawBookId = searchParams.get('book_id') || searchParams.get('work_id');
+    const parsedBookId = rawBookId ? Number(rawBookId) : NaN;
+    if (!Number.isFinite(parsedBookId) || parsedBookId <= 0) return;
+    const openReview = searchParams.get('open_review') === 'true';
+    const rawLogId = searchParams.get('open_review_log_id');
+    const parsedLogId = rawLogId ? Number(rawLogId) : NaN;
+    const validLogId = Number.isFinite(parsedLogId) && parsedLogId > 0 ? parsedLogId : null;
+    setDeepLinkReview({
+      tab: openReview || validLogId ? 'review' : 'overview',
+      logId: validLogId,
+    });
+    logic.handleOpenBookById(parsedBookId);
+    const next = new URLSearchParams(searchParams);
+    next.delete('book_id');
+    next.delete('work_id');
+    next.delete('open_review');
+    next.delete('open_review_log_id');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, logic.handleOpenBookById]);
 
   // Ricerca progressiva online attiva automaticamente quando si digita (anche con Formati scelti!)
   const searchState = useBookProgressiveSearch(logic.searchQuery, {
@@ -318,9 +347,14 @@ const BookPage: React.FC = () => {
       <BookDetailModal
         isOpen={Boolean(logic.detailTarget)}
         target={logic.detailTarget}
+        initialTab={deepLinkReview.tab}
+        initialReviewLogId={deepLinkReview.logId}
         allUserBooks={logic.books}
         preferredFormats={logic.filters.formats}
-        onClose={() => logic.setDetailTarget(null)}
+        onClose={() => {
+          logic.setDetailTarget(null);
+          setDeepLinkReview({});
+        }}
         onGenreClick={logic.handleFilterByGenre}
         onAuthorClick={logic.handleFilterByAuthor}
         onSearchInVita={logic.handleSearchInVita}

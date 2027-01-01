@@ -9,6 +9,7 @@
 // - Parità di contratto TypeScript contro le risposte REALI generate dal backend FastAPI
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, type Query } from '@tanstack/react-query';
 import type { PersistedQuery } from '@tanstack/react-query-persist-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -442,7 +443,11 @@ describe('Blocco 6 — Cache offline, LRU 25, canarino privacy, ricerca progress
 
     const qcOff = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const htmlDesktop = renderToStaticMarkup(
-      React.createElement(QueryClientProvider, { client: qcOff }, React.createElement(BookPage))
+      React.createElement(
+        MemoryRouter,
+        null,
+        React.createElement(QueryClientProvider, { client: qcOff }, React.createElement(BookPage))
+      )
     );
     const htmlMobile = renderToStaticMarkup(
       React.createElement(QueryClientProvider, { client: qcOff }, React.createElement(MobileBookView))

@@ -294,6 +294,14 @@ def schedule_book_work_enrichment(work_id: int) -> bool:
             raise
         except Exception as exc:
             logger.debug("Arricchimento in sottofondo work_id=%s ignorato: %s", work_id, exc)
+        try:
+            from backend.domains.trackers.book_saga_auto_link_service import auto_link_book_saga_if_needed
+
+            await auto_link_book_saga_if_needed(work_id, force=False)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.debug("Auto-link saga in sottofondo work_id=%s ignorato: %s", work_id, exc)
 
     def _spawn_on_current_loop() -> None:
         task = asyncio.create_task(_runner(), name=f"book-enrich:{work_id}")

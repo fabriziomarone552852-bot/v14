@@ -13,6 +13,8 @@ import type { EpisodeLogMutationPayload } from '@/hooks/mutations/useEpisodeLogM
 import { useConfirm } from '@/context/ConfirmContext';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { buildUnifiedPlatforms } from '@/components/trackers/shared/platformUtils';
+import { useUnifiedFriendsSection } from '@/components/trackers/shared/detail/useUnifiedFriendsSection';
+import { mapFriendLogEntryToUnifiedReview } from '@/components/trackers/shared/detail/friendSectionAdapter';
 import { toLocalIsoDate, resolveEpisodeWatchedAtOnSave } from '@/utils/reviewDateUtils';
 import {
   getTodayIsoDate,
@@ -38,6 +40,7 @@ interface UseEpisodeDetailLogicProps {
   isHistoricMode?: boolean;
   initialView?: EpisodeViewState;
   initialReviewLogId?: number;
+  useUnifiedFriends?: boolean;
 }
 
 export const useEpisodeDetailLogic = ({
@@ -47,12 +50,51 @@ export const useEpisodeDetailLogic = ({
   isHistoricMode = false,
   initialView = 'main',
   initialReviewLogId,
+  useUnifiedFriends = false,
 }: UseEpisodeDetailLogicProps) => {
   const [view, setView] = useState<EpisodeViewState>(initialView);
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
   const [selectedReview, setSelectedReview] = useState<UnifiedReviewData | null>(null);
 
-  const { data: friendsLogsData = [] } = useFriendsEpisodeReviews(episode.id);
+  const ownMatchForNotification = useMemo(
+    () => (initialReviewLogId ? logs.find((l) => l.id === initialReviewLogId) ?? null : null),
+    [initialReviewLogId, logs]
+  );
+
+  const { data: friendsLogsData = [] } = useFriendsEpisodeReviews(
+    episode.id,
+    !useUnifiedFriends
+  );
+
+  const friendsSection = useUnifiedFriendsSection({
+    mediaType: 'episode',
+    targetId: episode.id,
+    selectedFriendId,
+    isDetailViewActive: view === 'friend_detail' || view === 'review_detail',
+    unresolvedNotificationLogId:
+      useUnifiedFriends && initialReviewLogId && !ownMatchForNotification
+        ? initialReviewLogId
+        : null,
+    enabledSummary: useUnifiedFriends && episode.id > 0,
+  });
+
+  useEffect(() => {
+    if (!initialReviewLogId || ownMatchForNotification) return;
+    const loc = friendsSection.locateResult;
+    if (loc && loc.accessible && loc.log && loc.friend_id) {
+      setSelectedFriendId(String(loc.friend_id));
+      setSelectedReview(
+        mapFriendLogEntryToUnifiedReview({
+          entry: loc.log,
+          friendName: loc.friend_name || 'Amico',
+          friendAvatar: loc.friend_avatar,
+          mediaType: 'episode',
+        })
+      );
+      setView('review_detail');
+    }
+  }, [initialReviewLogId, ownMatchForNotification, friendsSection.locateResult]);
+
   const { data: dbPlatforms = [] } = useTVPlatforms();
   const { confirm } = useConfirm();
 
@@ -72,7 +114,7 @@ export const useEpisodeDetailLogic = ({
     selectedReview,
     setSelectedReview,
     logs,
-    friendsLogsData,
+    friendEntries: friendsSection.friendEntries,
     initialReviewLogId,
   });
 
@@ -90,8 +132,11 @@ export const useEpisodeDetailLogic = ({
   const allPlatforms = useMemo(() => buildUnifiedPlatforms(dbPlatforms), [dbPlatforms]);
   const myAverage = useMemo(() => computeMyEpisodeAverage(logs), [logs]);
   const friendsAverage = useMemo(
-    () => computeFriendsEpisodeAverage(friendsLogsData),
-    [friendsLogsData]
+    () =>
+      useUnifiedFriends
+        ? friendsSection.friendsAverageStars
+        : computeFriendsEpisodeAverage(friendsLogsData),
+    [useUnifiedFriends, friendsSection.friendsAverageStars, friendsLogsData]
   );
   const tmdbValue = typeof episode.vote_average === 'number' ? episode.vote_average / 2 : null;
   const imagePlaceholder = useMemo(
@@ -273,6 +318,7 @@ export const useEpisodeDetailLogic = ({
     tmdbValue,
     imagePlaceholder,
     friendsLogsData,
+    friendsSection,
     openNewReview,
     openEditReview,
     handleDeleteLog,

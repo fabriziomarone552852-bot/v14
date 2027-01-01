@@ -24,6 +24,7 @@ from backend.domains.trackers.book_social_schemas import (
 from backend.domains.trackers.book_stats_calendar_service import build_book_stats_delta_dict
 from backend.domains.trackers.book_summary_service import get_user_book_summary_item_sync
 from backend.domains.trackers.book_text_utils import normalize_book_text, utf8_safe_truncate
+from backend.domains.trackers.book_work_models import BookWork
 
 
 def _acquire_saga_lock(db: Session, lock_key: str) -> None:
@@ -140,6 +141,7 @@ def link_work_to_saga_sync(
                 )
             existing.position = payload.position
             existing.position_label = pos_label
+            work.saga_auto_link_blocked = True
             db.commit()
         return BookSagaMutationResponse(
             saga=get_single_saga_summary_sync(db, user_id=user_id, saga_id=saga.id),
@@ -237,6 +239,7 @@ def unlink_work_from_saga_admin_sync(
     if link is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Il libro non è collegato a questa saga.")
     db.delete(link)
+    work.saga_auto_link_blocked = True
     db.commit()
     return BookSagaMutationResponse(
         saga=get_single_saga_summary_sync(db, user_id=admin_user_id, saga_id=saga.id),
@@ -277,6 +280,15 @@ def delete_book_saga_admin_sync(
                 "linked_works_count": cnt,
             },
         )
+    linked_work_ids = list(
+        db.execute(select(BookWorkSaga.work_id).where(BookWorkSaga.saga_id == saga.id)).scalars().all()
+    )
+    if linked_work_ids:
+        works_to_block = list(
+            db.execute(select(BookWork).where(BookWork.id.in_(linked_work_ids))).scalars().all()
+        )
+        for w in works_to_block:
+            w.saga_auto_link_blocked = True
     db.delete(saga)
     db.commit()
     return BookSagaMutationResponse(deleted_saga_id=saga_id, unlinked_works_count=cnt)
