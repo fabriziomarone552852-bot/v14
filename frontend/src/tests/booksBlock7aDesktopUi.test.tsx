@@ -761,14 +761,7 @@ describe('Blocco 7A-BIS — Web Desktop Libri allineati 1:1 ai Film', () => {
         onBack={() => undefined}
         finishDate="2026-06-01"
         setFinishDate={() => undefined}
-        startDate=""
-        setStartDate={() => undefined}
-        dontRememberDay={false}
-        setDontRememberDay={() => undefined}
-        yearStr=""
-        setYearStr={() => undefined}
         readingFormat="paper"
-        setReadingFormat={() => undefined}
         visibility="friends_only"
         setVisibility={() => undefined}
         rating={0}
@@ -780,8 +773,11 @@ describe('Blocco 7A-BIS — Web Desktop Libri allineati 1:1 ai Film', () => {
         onSave={() => undefined}
       />
     );
-    expect(readHtml).toContain('Inizio (facoltativo)');
-    expect(readHtml).toContain('Non ricordo il giorno');
+    expect(readHtml).toContain('Nuova Recensione');
+    expect(readHtml).toContain('01/06/2026');
+    expect(readHtml).toContain('Rimuovi data');
+    expect(readHtml).not.toContain('Inizio (facoltativo)');
+    expect(readHtml).not.toContain('Non ricordo il giorno');
     expect(readHtml).not.toContain('Data completa');
     expect(readHtml).not.toContain('type="number"');
 

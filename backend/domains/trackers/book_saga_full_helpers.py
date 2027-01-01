@@ -39,7 +39,7 @@ from backend.domains.trackers.book_text_utils import (
 
 logger = logging.getLogger(__name__)
 
-SAGA_VOLUMES_CACHE_NS = "book_saga_full_volumes_v2"
+SAGA_VOLUMES_CACHE_NS = "book_saga_full_volumes_v3"
 SAGA_ENRICH_CACHE_NS = "book_saga_full_enrich_v2"
 SAGA_CACHE_TTL_S = 30 * 86400
 SAGA_STALE_TTL_S = 90 * 86400
@@ -47,23 +47,32 @@ SAGA_STALE_TTL_S = 90 * 86400
 _QID_RE = re.compile(r"(Q\d+)$")
 _HARD_EXCLUDE_INSTANCE_QIDS = frozenset({
     "Q11424", "Q24869", "Q506240", "Q5398426", "Q21191270", "Q7889", "Q482994",
-    "Q2188189", "Q25379", "Q1406224", "Q20540385", "Q105420", "Q1279564",
+    "Q2188189", "Q25379", "Q1406224", "Q20540385", "Q105420",
     "Q277759", "Q1667921", "Q21198342", "Q14406742", "Q95074", "Q15632617",
-    "Q212085", "Q3331189",
+    "Q212085", "Q3331189", "Q17537576", "Q115669441", "Q13417250", "Q16010345",
 })
+_STORY_COLLECTION_QIDS = frozenset({"Q1279564", "Q49084", "Q149537"})
+_STORY_COLLECTION_TITLE_RE = re.compile(
+    r"\b(racconti|storie\s+di|altri\s+casi|tre\s+indagini|un\s+mese\s+con|"
+    r"gli\s+arancini\s+di|la\s+paura\s+di|la\s+prima\s+indagine|morte\s+in\s+mare\s+aperto|"
+    r"le\s+indagini\s+del|i\s+racconti)\b",
+    re.IGNORECASE,
+)
 _EXCLUDE_INSTANCE_QIDS = _HARD_EXCLUDE_INSTANCE_QIDS | frozenset({"Q747381"})
 _BOOK_INSTANCE_QIDS = frozenset({
     "Q7725634", "Q8261", "Q149537", "Q49084", "Q47461344",
-    "Q571", "Q12132683", "Q12132681", "Q8253", "Q17518461",
+    "Q571", "Q12132683", "Q12132681", "Q8253", "Q17518461", "Q1279564",
 })
 _EXCLUDED_TITLE_RE = re.compile(
     r"\b(box\s*set|cofanetto|omnibus|complete\s+(?:series|collection|trilogy|set)|"
     r"ciclo\s+completo|saga\s+completa|serie\s+completa|"
-    r"trilog[iy]a?\b|quadrilog[iy]a?|raccolta|anthology|antologia|integrale|"
+    r"trilog[iy]a?\b|quadrilog[iy]a?|anthology|antologia|integrale|"
     r"companion|guida\s+(?:ufficiale|completa)|guide\s+to|encyclop|enciclopedia|"
+    r"world\s+of\s+ice|lands\s+of\s+ice|fire\s*&\s*blood|fuoco\s+e\s+sangue|"
     r"coloring\s+book|soundtrack|colonna\s+sonora|screenplay|sceneggiatura|"
     r"making\s+of|art\s+of|film\s+tie-in|deluxe\s+collection|volumes?\s+\d+\s*[-–]\s*\d+|"
-    r"libri\s+\d+\s*[-–]\s*\d+|books?\s+\d+\s*[-–]\s*\d+|vol\.\s*\d+\s*[-–]\s*\d+)\b",
+    r"libri\s+\d+\s*[-–]\s*\d+|books?\s+\d+\s*[-–]\s*\d+|vol\.\s*\d+\s*[-–]\s*\d+|"
+    r"blood\s+of\s+the\s+dragon|arms\s+of\s+the\s+kraken|path\s+of\s+the\s+dragon)\b",
     re.IGNORECASE,
 )
 _NOISY_TITLE_SUFFIX_RE = re.compile(
@@ -117,10 +126,12 @@ async def fetch_wikidata_saga_volumes_raw(
     async def _fetch_live() -> Dict[str, Any]:
         sparql = (
             "SELECT ?item ?itLabel ?enLabel ?ord (MIN(YEAR(?pubDate)) AS ?pubYear) "
+            "(MIN(STR(?pubDate)) AS ?minPubDate) "
             "(GROUP_CONCAT(DISTINCT STR(?inst); separator='|') AS ?insts) "
             "(SAMPLE(?authorLabel) AS ?authorName) WHERE { "
             "  ?item p:P179 ?stmt . "
             f"  ?stmt ps:P179 wd:{saga_qid} . "
+            "  FILTER NOT EXISTS { ?item wdt:P629 ?origWork . } "
             "  OPTIONAL { ?stmt pq:P1545 ?ord . } "
             "  OPTIONAL { ?item wdt:P577 ?pubDate . } "
             "  OPTIONAL { ?item wdt:P31 ?inst . } "
@@ -184,8 +195,13 @@ def _parse_wikidata_saga_bindings(bindings: Sequence[Dict[str, Any]]) -> Dict[st
         if inst_qids & _EXCLUDE_INSTANCE_QIDS and not (inst_qids & _BOOK_INSTANCE_QIDS):
             continue
 
+        is_story_collection = (
+            (bool(inst_qids & _STORY_COLLECTION_QIDS) and not bool(inst_qids & {"Q8261", "Q12132683", "Q12132681"}))
+            or bool(_STORY_COLLECTION_TITLE_RE.search(best_title))
+        )
         ord_num = parse_ordinal_number((row.get("ord") or {}).get("value"))
         raw_yr = (row.get("pubYear") or {}).get("value")
+        raw_pub_date = str((row.get("minPubDate") or {}).get("value") or "").strip()[:10] or None
         pub_year: Optional[int] = None
         if raw_yr is not None:
             try:
@@ -204,7 +220,9 @@ def _parse_wikidata_saga_bindings(bindings: Sequence[Dict[str, Any]]) -> Dict[st
                 "en_label": en_label,
                 "ord": ord_num,
                 "pub_year": pub_year,
+                "pub_date": raw_pub_date,
                 "author": author_name,
+                "is_story_collection": is_story_collection,
             }
         else:
             if not existing["it_label"] and it_label:
@@ -215,8 +233,11 @@ def _parse_wikidata_saga_bindings(bindings: Sequence[Dict[str, Any]]) -> Dict[st
                 existing["ord"] = ord_num
             if pub_year is not None and (existing["pub_year"] is None or pub_year < existing["pub_year"]):
                 existing["pub_year"] = pub_year
+                existing["pub_date"] = raw_pub_date
             if not existing["author"] and author_name:
                 existing["author"] = author_name
+            if not is_story_collection:
+                existing["is_story_collection"] = False
 
     raw_list = list(by_qid.values())
     # Calcola coerenza ordine di pubblicazione tra volumi principali (interi >= 1)
@@ -341,18 +362,10 @@ async def fetch_batch_saga_covers_it(
 
 
 def match_candidate_for_volume(
-    *,
-    it_label: Optional[str],
-    en_label: Optional[str],
-    author_hint: Optional[str],
-    candidates: Sequence[Dict[str, Any]],
+    *, it_label: Optional[str], en_label: Optional[str], author_hint: Optional[str], candidates: Sequence[Dict[str, Any]],
 ) -> Optional[Dict[str, Any]]:
     """Abbina un candidato Apple/Open Library al volume Wikidata tramite titolo IT/EN normalizzato."""
-    targets = []
-    for raw in (it_label, en_label):
-        nt = normalize_edition_grouping_title(raw, 160)
-        if nt and nt not in targets:
-            targets.append(nt)
+    targets = list(dict.fromkeys(nt for raw in (it_label, en_label) if (nt := normalize_edition_grouping_title(raw, 160))))
     if not targets:
         return None
     author_surname = extract_primary_author_norm([author_hint]) if author_hint else ""
@@ -369,10 +382,8 @@ def match_candidate_for_volume(
                 score = max(score, 75 - idx * 5)
         if score == 0:
             continue
-        if author_surname:
-            cand_auth = extract_primary_author_norm(cand.get("authors") or [])
-            if cand_auth and cand_auth == author_surname:
-                score += 15
+        if author_surname and extract_primary_author_norm(cand.get("authors") or []) == author_surname:
+            score += 15
         if str(cand.get("language") or "").lower().startswith("it"):
             score += 20
         if cand.get("cover_url"):

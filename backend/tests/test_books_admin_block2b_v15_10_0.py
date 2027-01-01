@@ -299,9 +299,9 @@ def _seed_rich_two_works_scenario(db):
     q_b = BookQuote(user_id=u_both.id, book_id=None, work_id=w_b.id, quote_text="CANARY_QUOTE_USER2_B")
     db.add_all([q_a, q_b])
 
-    # Stesso formato posseduto ('paper') su entrambe le Opere (copies 1 + 2 = 3)
-    own_a = UserMediaOwnership(user_id=u_both.id, media_type="book", book_work_id=w_a.id, book_edition_id=ed_a.id, owned_format="paper", copies_count=1)
-    own_b = UserMediaOwnership(user_id=u_both.id, media_type="book", book_work_id=w_b.id, book_edition_id=ed_b.id, owned_format="paper", copies_count=2)
+    # Stesso formato posseduto generico ('paper', senza edizione) su entrambe le Opere (copies 1 + 2 = 3)
+    own_a = UserMediaOwnership(user_id=u_both.id, media_type="book", book_work_id=w_a.id, book_edition_id=None, owned_format="paper", copies_count=1)
+    own_b = UserMediaOwnership(user_id=u_both.id, media_type="book", book_work_id=w_b.id, book_edition_id=None, owned_format="paper", copies_count=2)
     db.add_all([own_a, own_b])
 
     # Stessa lista privata canarino contenente entrambe le Opere

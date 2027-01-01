@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from backend.core.concurrency import run_with_db_in_thread
 from backend.core.external_cache import get_or_fetch_cached
 from backend.domains.trackers.book_author_identity import are_author_names_compatible
+from backend.domains.trackers.book_enrichment_types import clean_title_for_external_lookup
 from backend.domains.trackers.book_provider_runtime import (
     PROVIDER_HTTP_TIMEOUT,
     acquire_book_http_client,
@@ -49,7 +50,7 @@ from backend.domains.trackers.book_work_models import BookWork
 logger = logging.getLogger(__name__)
 
 WIKIDATA_API_URL = "https://www.wikidata.org/w/api.php"
-SAGA_SUGGESTION_CACHE_NAMESPACE = "book_saga_suggestion_wikidata_v2"
+SAGA_SUGGESTION_CACHE_NAMESPACE = "book_saga_suggestion_wikidata_v3"
 SAGA_SUGGESTION_TTL_SECONDS = 30 * 24 * 3600.0
 SAGA_SUGGESTION_STALE_SECONDS = 60 * 24 * 3600.0
 _ITWIKI_DISAMBIG_RE = re.compile(r"\s*\([^)]*\)\s*$")
@@ -107,9 +108,9 @@ async def _fetch_wikidata_saga_for_work(
     if not surnames:
         return {"found": False}
 
-    # Rimuove eventuali suffissi edizione ("(Enhanced Edition)", "(illustrato)") prima di cercare su Wikidata
-    clean_search_title = re.sub(r"\s*\([^)]*\)\s*$", "", title.strip()).strip() or title.strip()
-    norm_clean_title = normalize_edition_grouping_title(title, 160)
+    # Rimuove eventuali suffissi edizione (`. Ediz. a colori`, `(Enhanced Edition)`, `(illustrato)`) prima di cercare su Wikidata
+    clean_search_title = clean_title_for_external_lookup(title) or title.strip()
+    norm_clean_title = normalize_edition_grouping_title(clean_search_title, 160)
 
     async with acquire_book_http_client() as client:
         qids: List[str] = []
@@ -320,8 +321,9 @@ async def fetch_or_cached_wikidata_saga_payload(
 ) -> Optional[Dict[str, Any]]:
     """Ritorna il payload Wikidata saga (da cache 30gg o fetch live, mai eccezioni verso chiamante)."""
     if not authors:
-        return None
-    raw_key = f"w:{normalize_edition_grouping_title(title, 120)}|{normalize_author_canonical_key(authors[0], 80)}"
+        return {"found": False}
+    clean_t = clean_title_for_external_lookup(title) or title
+    raw_key = f"w:{normalize_edition_grouping_title(clean_t, 120)}|{normalize_author_canonical_key(authors[0], 80)}"
     try:
         cached = await get_or_fetch_cached(
             namespace=SAGA_SUGGESTION_CACHE_NAMESPACE,
@@ -329,7 +331,7 @@ async def fetch_or_cached_wikidata_saga_payload(
             ttl_seconds=SAGA_SUGGESTION_TTL_SECONDS,
             max_stale_age_seconds=SAGA_SUGGESTION_STALE_SECONDS,
             fetcher=lambda: _fetch_wikidata_saga_for_work(
-                title=title, original_title=original_title, authors=authors
+                title=clean_t, original_title=original_title, authors=authors
             ),
             db=db,
             use_persistent_db=use_persistent_db,
@@ -338,6 +340,7 @@ async def fetch_or_cached_wikidata_saga_payload(
         )
         return cached.payload if isinstance(cached.payload, dict) else None
     except Exception:
+        # None indica errore transitorio (rete/timeout/HTTP): il chiamante non brucerà il throttle di 30gg
         return None
 
 

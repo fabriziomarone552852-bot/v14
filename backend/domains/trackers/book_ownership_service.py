@@ -66,6 +66,66 @@ def _list_user_work_ownerships(db: Session, *, user_id: int, work_id: int) -> Li
     )
 
 
+def _find_exact_ownership_row(
+    db: Session,
+    *,
+    user_id: int,
+    work_id: int,
+    owned_format: str,
+    book_edition_id: Optional[int],
+) -> Optional[UserMediaOwnership]:
+    ed_cond = (
+        UserMediaOwnership.book_edition_id == book_edition_id
+        if book_edition_id is not None
+        else UserMediaOwnership.book_edition_id.is_(None)
+    )
+    return db.execute(
+        select(UserMediaOwnership).where(
+            UserMediaOwnership.user_id == user_id,
+            UserMediaOwnership.media_type == "book",
+            UserMediaOwnership.book_work_id == work_id,
+            UserMediaOwnership.owned_format == owned_format,
+            ed_cond,
+        )
+    ).scalar_one_or_none()
+
+
+def detach_edition_ownerships_before_delete_sync(db: Session, edition_id: int) -> None:
+    """
+    Evita violazioni di `uq_user_book_ownership_no_edition` prima dell'eliminazione di una `BookEdition`:
+    se l'utente ha già una riga generica (`book_edition_id IS NULL`) sullo stesso formato, somma le copie
+    su quella riga e rimuove la riga duplicata; altrimenti azzera `book_edition_id` in sicurezza.
+    """
+    rows = list(
+        db.execute(
+            select(UserMediaOwnership)
+            .where(
+                UserMediaOwnership.media_type == "book",
+                UserMediaOwnership.book_edition_id == edition_id,
+            )
+            .order_by(UserMediaOwnership.id.asc())
+        ).scalars().all()
+    )
+    for row in rows:
+        if row.book_work_id is None:
+            row.book_edition_id = None
+            continue
+        generic = _find_exact_ownership_row(
+            db,
+            user_id=row.user_id,
+            work_id=row.book_work_id,
+            owned_format=row.owned_format,
+            book_edition_id=None,
+        )
+        if generic is not None and generic.id != row.id:
+            generic.copies_count = min(99, int(generic.copies_count or 1) + int(row.copies_count or 1))
+            db.delete(row)
+        else:
+            row.book_edition_id = None
+    if rows:
+        db.flush()
+
+
 def upsert_book_ownership_sync(
     db: Session,
     *,
@@ -74,7 +134,7 @@ def upsert_book_ownership_sync(
     payload: BookOwnershipUpsertRequest,
     now_utc: Optional[datetime] = None,
 ) -> BookOwnershipMutationResponse:
-    """Aggiunge o aggiorna un formato posseduto per un libro in libreria (doppio tocco sicuro)."""
+    """Aggiunge o aggiorna un'edizione/formato posseduto per un libro in libreria (multi-edizione, doppio tocco sicuro)."""
     ref_now = now_utc or datetime.now(timezone.utc)
     work, redirected_from = resolve_canonical_work_sync(db, work_id)
     cid = work.id
@@ -82,17 +142,33 @@ def upsert_book_ownership_sync(
     acquire_user_work_lock(db, user_id=user_id, work_id=cid)
     tracking = _load_tracking_in_library_or_409(db, user_id=user_id, work_id=cid)
 
+    eff_format = payload.owned_format
     if payload.book_edition_id is not None:
-        load_edition_for_work(db, work_id=cid, edition_id=payload.book_edition_id)
+        ed = load_edition_for_work(db, work_id=cid, edition_id=payload.book_edition_id)
+        if ed is not None and ed.format in _VALID_OWNED_FORMATS:
+            eff_format = ed.format
 
-    existing = db.execute(
-        select(UserMediaOwnership).where(
-            UserMediaOwnership.user_id == user_id,
-            UserMediaOwnership.media_type == "book",
-            UserMediaOwnership.book_work_id == cid,
-            UserMediaOwnership.owned_format == payload.owned_format,
+    existing: Optional[UserMediaOwnership] = None
+    if payload.ownership_id is not None:
+        existing = db.execute(
+            select(UserMediaOwnership).where(
+                UserMediaOwnership.id == payload.ownership_id,
+                UserMediaOwnership.user_id == user_id,
+                UserMediaOwnership.media_type == "book",
+                UserMediaOwnership.book_work_id == cid,
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            raise HTTPException(status_code=404, detail="Possesso non trovato per questo libro.")
+
+    if existing is None:
+        existing = _find_exact_ownership_row(
+            db,
+            user_id=user_id,
+            work_id=cid,
+            owned_format=eff_format,
+            book_edition_id=payload.book_edition_id,
         )
-    ).scalar_one_or_none()
 
     if existing is None:
         row = UserMediaOwnership(
@@ -100,7 +176,7 @@ def upsert_book_ownership_sync(
             media_type="book",
             book_work_id=cid,
             book_edition_id=payload.book_edition_id,
-            owned_format=payload.owned_format,
+            owned_format=eff_format,
             copies_count=int(payload.copies_count),
             obtained_at=ref_now,
             created_at=ref_now,
@@ -110,21 +186,32 @@ def upsert_book_ownership_sync(
                 db.add(row)
                 db.flush()
         except IntegrityError:
-            existing = db.execute(
-                select(UserMediaOwnership).where(
-                    UserMediaOwnership.user_id == user_id,
-                    UserMediaOwnership.media_type == "book",
-                    UserMediaOwnership.book_work_id == cid,
-                    UserMediaOwnership.owned_format == payload.owned_format,
-                )
-            ).scalar_one()
+            existing = _find_exact_ownership_row(
+                db,
+                user_id=user_id,
+                work_id=cid,
+                owned_format=eff_format,
+                book_edition_id=payload.book_edition_id,
+            )
+            if existing is None:
+                raise
             existing.copies_count = int(payload.copies_count)
-            if "book_edition_id" in payload.model_fields_set:
-                existing.book_edition_id = payload.book_edition_id
     else:
         existing.copies_count = int(payload.copies_count)
-        if "book_edition_id" in payload.model_fields_set:
-            existing.book_edition_id = payload.book_edition_id
+        if "book_edition_id" in payload.model_fields_set and existing.book_edition_id != payload.book_edition_id:
+            clash = _find_exact_ownership_row(
+                db,
+                user_id=user_id,
+                work_id=cid,
+                owned_format=eff_format,
+                book_edition_id=payload.book_edition_id,
+            )
+            if clash is not None and clash.id != existing.id:
+                clash.copies_count = min(99, int(clash.copies_count or 1) + int(payload.copies_count))
+                db.delete(existing)
+            else:
+                existing.book_edition_id = payload.book_edition_id
+                existing.owned_format = eff_format
 
     if tracking.obtained_at is None:
         tracking.obtained_at = ref_now
@@ -132,7 +219,7 @@ def upsert_book_ownership_sync(
     db.commit()
 
     rows = _list_user_work_ownerships(db, user_id=user_id, work_id=cid)
-    owned_fmts = [r.owned_format for r in rows]
+    owned_fmts = list(dict.fromkeys(r.owned_format for r in rows))
     return BookOwnershipMutationResponse(
         work_id=cid,
         redirected_from_work_id=redirected_from,
@@ -151,10 +238,12 @@ def delete_book_ownership_sync(
     user_id: int,
     work_id: int,
     owned_format: str,
+    ownership_id: Optional[int] = None,
+    book_edition_id: Optional[int] = None,
     now_utc: Optional[datetime] = None,
 ) -> BookOwnershipMutationResponse:
-    """Rimuove un formato posseduto; se era l'ultimo formato, azzera `obtained_at` (`is_obtained=False`)."""
-    if owned_format not in _VALID_OWNED_FORMATS:
+    """Rimuove un'edizione/formato posseduto; se era l'ultimo, azzera `obtained_at` (`is_obtained=False`)."""
+    if ownership_id is None and owned_format not in _VALID_OWNED_FORMATS:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Formato non valido. Valori ammessi: {', '.join(_VALID_OWNED_FORMATS)}.",
@@ -166,20 +255,47 @@ def delete_book_ownership_sync(
     acquire_user_work_lock(db, user_id=user_id, work_id=cid)
     tracking = _load_tracking_in_library_or_409(db, user_id=user_id, work_id=cid)
 
-    target = db.execute(
-        select(UserMediaOwnership).where(
-            UserMediaOwnership.user_id == user_id,
-            UserMediaOwnership.media_type == "book",
-            UserMediaOwnership.book_work_id == cid,
-            UserMediaOwnership.owned_format == owned_format,
+    if ownership_id is not None:
+        targets = list(
+            db.execute(
+                select(UserMediaOwnership).where(
+                    UserMediaOwnership.id == ownership_id,
+                    UserMediaOwnership.user_id == user_id,
+                    UserMediaOwnership.media_type == "book",
+                    UserMediaOwnership.book_work_id == cid,
+                )
+            ).scalars().all()
         )
-    ).scalar_one_or_none()
+    elif book_edition_id is not None:
+        targets = list(
+            db.execute(
+                select(UserMediaOwnership).where(
+                    UserMediaOwnership.user_id == user_id,
+                    UserMediaOwnership.media_type == "book",
+                    UserMediaOwnership.book_work_id == cid,
+                    UserMediaOwnership.owned_format == owned_format,
+                    UserMediaOwnership.book_edition_id == book_edition_id,
+                )
+            ).scalars().all()
+        )
+    else:
+        targets = list(
+            db.execute(
+                select(UserMediaOwnership).where(
+                    UserMediaOwnership.user_id == user_id,
+                    UserMediaOwnership.media_type == "book",
+                    UserMediaOwnership.book_work_id == cid,
+                    UserMediaOwnership.owned_format == owned_format,
+                )
+            ).scalars().all()
+        )
 
     changed = False
-    if target is not None:
+    for target in targets:
         db.delete(target)
-        db.flush()
         changed = True
+    if changed:
+        db.flush()
 
     remaining = _list_user_work_ownerships(db, user_id=user_id, work_id=cid)
     if not remaining:
@@ -187,7 +303,7 @@ def delete_book_ownership_sync(
     tracking.updated_at = ref_now
     db.commit()
 
-    owned_fmts = [r.owned_format for r in remaining]
+    owned_fmts = list(dict.fromkeys(r.owned_format for r in remaining))
     return BookOwnershipMutationResponse(
         work_id=cid,
         redirected_from_work_id=redirected_from,

@@ -70,6 +70,10 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
   const [backdropFailed, setBackdropFailed] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    setBackdropFailed(false);
+  }, [backdropUrl]);
+
   // Esc chiude prima il menu ⋮ aperto, senza chiudere la scheda sottostante
   useEffect(() => {
     if (!isMenuOpen) return;
@@ -148,11 +152,11 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
                         <Package className="w-4 h-4 text-gray-400 shrink-0" />
                       )}
                       <div className="flex flex-col min-w-0">
-                        <span>{isObtained ? 'Rimuovi da posseduti' : 'Segna come posseduto'}</span>
+                        <span>{isObtained ? 'Le mie edizioni' : 'Segna come posseduto'}</span>
                         <span className="text-[10px] font-normal text-gray-400 truncate">
                           {isObtained
                             ? `Posseduto: ${ownedSummary}`
-                            : 'Carta, eBook o audiolibro (anche insieme)'}
+                            : 'Gestisci le edizioni e copie che possiedi'}
                         </span>
                       </div>
                     </button>

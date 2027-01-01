@@ -314,21 +314,14 @@ describe('Blocco 7B-3-BIS — Correzioni Backend/Frontend & Regola Toast', () =>
     expect(html).not.toContain('#4');
   });
 
-  it('4) Form recensione inline: date semplificate (Fine + Inizio oppure Non ricordo il giorno -> Anno) e zero note private', () => {
+  it('4) Form recensione inline: riga unica allineata ai Film (Edizione + DatePicker + Privacy) e zero note private', () => {
     const htmlDay = renderToStaticMarkup(
       <BookReviewForm
         editingLogId={null}
         onBack={vi.fn()}
         finishDate="2026-06-15"
         setFinishDate={vi.fn()}
-        startDate="2026-06-01"
-        setStartDate={vi.fn()}
-        dontRememberDay={false}
-        setDontRememberDay={vi.fn()}
-        yearStr=""
-        setYearStr={vi.fn()}
         readingFormat="paper"
-        setReadingFormat={vi.fn()}
         visibility="friends_only"
         setVisibility={vi.fn()}
         rating={4.5}
@@ -341,9 +334,7 @@ describe('Blocco 7B-3-BIS — Correzioni Backend/Frontend & Regola Toast', () =>
       />
     );
     expect(htmlDay).toContain('Nuova Recensione');
-    expect(htmlDay).toContain('Fine:');
-    expect(htmlDay).toContain('Inizio (facoltativo):');
-    expect(htmlDay).toContain('Non ricordo il giorno');
+    expect(htmlDay).toContain('15/06/2026');
     expect(htmlDay).not.toContain('Data completa');
     expect(htmlDay).not.toContain('Solo anno');
     expect(htmlDay).not.toContain('Data sconosciuta');
@@ -355,14 +346,8 @@ describe('Blocco 7B-3-BIS — Correzioni Backend/Frontend & Regola Toast', () =>
         onBack={vi.fn()}
         finishDate=""
         setFinishDate={vi.fn()}
-        startDate=""
-        setStartDate={vi.fn()}
-        dontRememberDay={true}
-        setDontRememberDay={vi.fn()}
-        yearStr="2023"
-        setYearStr={vi.fn()}
+        preservedYear={2023}
         readingFormat="ebook"
-        setReadingFormat={vi.fn()}
         visibility="private"
         setVisibility={vi.fn()}
         rating={0}
@@ -375,8 +360,7 @@ describe('Blocco 7B-3-BIS — Correzioni Backend/Frontend & Regola Toast', () =>
       />
     );
     expect(htmlNoDay).toContain('Modifica Recensione');
-    expect(htmlNoDay).toContain('Anno (facoltativo):');
-    expect(htmlNoDay).toContain('value="2023"');
+    expect(htmlNoDay).toContain('Anno 2023');
     expect(htmlNoDay).not.toContain('Inizio (facoltativo):');
   });
 

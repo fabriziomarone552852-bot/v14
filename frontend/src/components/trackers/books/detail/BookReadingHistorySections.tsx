@@ -1,8 +1,9 @@
 // src/components/trackers/books/detail/BookReadingHistorySections.tsx
 // Sezioni storiche del tab "Lettura": sessioni della lettura attuale (paginate), letture completate
 // e tentativi abbandonati chiaramente distinti. Zero termini tecnici.
-import React, { useMemo } from 'react';
-import { Loader2, Pencil, Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Calendar, Loader2, Pencil, Trash2 } from 'lucide-react';
+import { DatePicker } from '@/components/shared/utils/DatePicker/DatePicker';
 import { StarRating } from '@/components/trackers/shared/detail/StarRating';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import {
@@ -60,6 +61,7 @@ export interface BookReadingHistorySectionsProps {
   onDeleteSession: (session: BookSessionPageItem) => void;
   onEditLog: (log: BookLogDetailItem) => void;
   onDeleteLog: (log: BookLogDetailItem) => void;
+  onUpdateLogStartDate?: (logId: number, startedRomeDate: string | null) => Promise<void>;
 }
 
 export const BookReadingHistorySections: React.FC<BookReadingHistorySectionsProps> = ({
@@ -74,7 +76,9 @@ export const BookReadingHistorySections: React.FC<BookReadingHistorySectionsProp
   onDeleteSession,
   onEditLog,
   onDeleteLog,
+  onUpdateLogStartDate,
 }) => {
+  const [editingStartLogId, setEditingStartLogId] = useState<number | null>(null);
   const currentSessions = useMemo(
     () => sessions.filter((s) => s.cycle_number === currentCycleNumber),
     [sessions, currentCycleNumber]
@@ -227,6 +231,35 @@ export const BookReadingHistorySections: React.FC<BookReadingHistorySectionsProp
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0 opacity-80 group-hover:opacity-100">
+                    {onUpdateLogStartDate && log.finished_date_precision === 'day' && (
+                      <DatePicker
+                        value={log.started_rome_date || ''}
+                        onChange={(next) => {
+                          setEditingStartLogId(null);
+                          void onUpdateLogStartDate(log.id, next || null);
+                        }}
+                        isOpen={editingStartLogId === log.id}
+                        onClose={() => setEditingStartLogId(null)}
+                        onToggle={() =>
+                          setEditingStartLogId((cur) => (cur === log.id ? null : log.id))
+                        }
+                        usePortal={true}
+                        customTrigger={
+                          <button
+                            type="button"
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                            title={
+                              log.started_rome_date
+                                ? `Correggi data di inizio (${formatItalianDate(log.started_rome_date)})`
+                                : 'Imposta data di inizio'
+                            }
+                            aria-label="Correggi data di inizio lettura"
+                          >
+                            <Calendar className="w-3.5 h-3.5" />
+                          </button>
+                        }
+                      />
+                    )}
                     <button
                       type="button"
                       onClick={() => onEditLog(log)}

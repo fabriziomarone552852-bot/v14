@@ -75,12 +75,22 @@ export const BookDetailOverlays: React.FC<BookDetailOverlaysProps> = ({
           onClose={() => logic.setIsOwnershipModalOpen(false)}
           workId={logic.canonicalWorkId}
           bookTitle={title}
+          editions={detail.editions}
+          activeReadingEditionId={detail.tracking?.edition_id ?? null}
           ownerships={detail.ownerships}
           onUpsertOwnership={(wid, payload) =>
             logic.mutations.upsertOwnershipAsync({ workId: wid, payload })
           }
-          onDeleteOwnership={(wid, fmt) =>
-            logic.mutations.deleteOwnershipAsync({ workId: wid, ownedFormat: fmt })
+          onDeleteOwnership={(wid, fmt, opts) =>
+            logic.mutations.deleteOwnershipAsync({
+              workId: wid,
+              ownedFormat: fmt,
+              ownershipId: opts?.ownershipId,
+              bookEditionId: opts?.bookEditionId,
+            })
+          }
+          onAddEdition={(wid, payload) =>
+            logic.mutations.addEditionToWorkAsync({ workId: wid, payload })
           }
         />
       )}

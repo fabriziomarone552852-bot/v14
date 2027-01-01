@@ -145,6 +145,10 @@ class BookWorkExternalInput(BaseModel):
     binding_detail: Optional[str] = None
     cover_url: Optional[str] = None
     cover_source: Optional[str] = None
+    fallback_cover_url: Optional[str] = None
+    fallback_cover_source: Optional[str] = None
+    fallback_overview: Optional[str] = None
+    fallback_overview_source: Optional[str] = None
     average_rating: Optional[float] = None
 
     @field_validator("format")

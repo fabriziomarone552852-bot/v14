@@ -303,6 +303,22 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                     })
                   )
                 }
+                onUpdateCurrentStartDate={(startedDate) =>
+                  runBookAction(() =>
+                    logic.mutations.patchTrackingAsync({
+                      workId: detail.work_id,
+                      payload: { started_rome_date: startedDate },
+                    })
+                  )
+                }
+                onUpdateLogStartDate={(logId, startedDate) =>
+                  runBookAction(() =>
+                    logic.mutations.updateLogAsync({
+                      logId,
+                      payload: { started_rome_date: startedDate },
+                    })
+                  )
+                }
                 onOpenProgress={() => logic.setIsProgressModalOpen(true)}
                 onOpenReadComplete={() => logic.openInlineReviewForm('standard')}
                 onResumeReading={() => runBookAction(() => logic.mutations.resumeReadingAsync(detail.work_id))}

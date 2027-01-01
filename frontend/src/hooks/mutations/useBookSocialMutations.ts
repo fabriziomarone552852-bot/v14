@@ -38,8 +38,17 @@ export function useBookSocialMutations() {
   });
 
   const deleteOwnershipMutation = useMutation({
-    mutationFn: ({ workId, ownedFormat }: { workId: number; ownedFormat: string }) =>
-      booksApi.deleteOwnership(workId, ownedFormat),
+    mutationFn: ({
+      workId,
+      ownedFormat,
+      ownershipId,
+      bookEditionId,
+    }: {
+      workId: number;
+      ownedFormat: string;
+      ownershipId?: number | null;
+      bookEditionId?: number | null;
+    }) => booksApi.deleteOwnership(workId, ownedFormat, { ownershipId, bookEditionId }),
     onSuccess: (res) => {
       applyCanonicalOwnershipMutation(queryClient, res);
     },

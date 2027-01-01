@@ -124,6 +124,7 @@ const BookPage: React.FC = () => {
 
       const payload = buildAddPayloadFromSearchResult(selectedItem, {
         existingWorkId: selectedItem.existing_work_id ?? undefined,
+        siblingItems: group.items,
       });
       void executeAddWork(payload);
     },

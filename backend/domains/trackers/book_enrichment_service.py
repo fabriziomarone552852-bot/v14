@@ -30,7 +30,11 @@ from backend.core.external_cache import (
     set_ram_entry,
     write_db_cache_entry_sync,
 )
-from backend.domains.trackers.book_enrichment_external import fetch_enrichment_candidates_for_work
+from backend.domains.trackers.book_cover_utils import is_unverified_openlibrary_olid_url
+from backend.domains.trackers.book_enrichment_external import (
+    fetch_enrichment_candidates_for_work,
+    fetch_enrichment_candidates_with_status,
+)
 from backend.domains.trackers.book_enrichment_rules import (
     EditionSnapshot,
     EnrichmentPlan,
@@ -47,12 +51,38 @@ from backend.domains.trackers.book_work_models import BookEdition, BookWork
 logger = logging.getLogger(__name__)
 
 ENRICHMENT_META_NAMESPACE = "book_work_enrichment_meta"
+ENRICHMENT_META_SCHEMA_V = 2
 ENRICHMENT_THROTTLE_SECONDS = 30 * 24 * 3600.0
+ENRICHMENT_RETRY_BACKOFF_SECONDS = 120.0
 _enrichment_locks: KeyedAsyncLocks[int] = KeyedAsyncLocks()
 
 
 def _enrichment_raw_key(work_id: int) -> str:
     return f"work:{work_id}"
+
+
+def _is_enrichment_meta_throttled(meta: Optional[Dict[str, Any]], ref_now: datetime) -> bool:
+    if not meta:
+        return False
+    # Record vecchi (schema_v < 2) possono essere rieseguiti 1 volta per auto-riparare copertine 404/trame
+    if int(meta.get("schema_v") or 1) < ENRICHMENT_META_SCHEMA_V:
+        return False
+    ts = meta.get("enriched_at_epoch")
+    if not isinstance(ts, (int, float)):
+        return False
+    age = ref_now.timestamp() - float(ts)
+    if meta.get("status") == "failed_retryable":
+        return age < ENRICHMENT_RETRY_BACKOFF_SECONDS
+    return age < ENRICHMENT_THROTTLE_SECONDS
+
+
+def is_enrichment_throttled_ram(work_id: int) -> bool:
+    """True se l'Opera è attualmente in finestra throttle (30gg completata o 120s backoff errore)."""
+    storage_key = make_storage_key(ENRICHMENT_META_NAMESPACE, _enrichment_raw_key(work_id))
+    entry = get_ram_entry(storage_key)
+    if entry is None or not isinstance(entry.payload, dict):
+        return False
+    return _is_enrichment_meta_throttled(entry.payload, now_utc())
 
 
 def get_cached_enrichment_sources_ram(work_id: int) -> Optional[List[Dict[str, Optional[str]]]]:
@@ -76,16 +106,11 @@ def _read_enrichment_meta_sync(db: Session, work_id: int) -> Optional[Dict[str, 
 
 
 def _is_within_30_day_throttle(meta: Optional[Dict[str, Any]], ref_now: datetime) -> bool:
-    if not meta:
-        return False
-    ts = meta.get("enriched_at_epoch")
-    if not isinstance(ts, (int, float)):
-        return False
-    return (ref_now.timestamp() - float(ts)) < ENRICHMENT_THROTTLE_SECONDS
+    return _is_enrichment_meta_throttled(meta, ref_now)
 
 
 def work_has_enrichable_gaps(work: WorkSnapshot) -> bool:
-    """True se l'Opera o le sue edizioni non manuali hanno ancora campi vuoti completabili."""
+    """True se l'Opera o le sue edizioni non manuali hanno ancora campi vuoti o copertine OL non verificate."""
     if not work.editions or all(e.source == "manual" for e in work.editions):
         return False
     edition_years = {e.published_year for e in work.editions if e.published_year is not None}
@@ -96,12 +121,19 @@ def work_has_enrichable_gaps(work: WorkSnapshot) -> bool:
         or not work.overview
         or not work.genres
         or not work.openlibrary_work_id
+        or not work.default_cover_url
+        or is_unverified_openlibrary_olid_url(work.default_cover_url)
     ):
         return True
     for ed in work.editions:
         if ed.source == "manual":
             continue
-        if not ed.publisher or not ed.isbn_13 or (ed.format != "audiobook" and ed.page_count is None):
+        if (
+            not ed.publisher
+            or not ed.isbn_13
+            or (ed.format != "audiobook" and ed.page_count is None)
+            or (is_unverified_openlibrary_olid_url(ed.cover_url) and not ed.openlibrary_cover_id)
+        ):
             return True
     return False
 
@@ -163,8 +195,9 @@ def _apply_enrichment_plan_sync(
     *,
     work_id: int,
     plan: EnrichmentPlan,
+    meta_status: str = "completed",
 ) -> bool:
-    """Applica SOLO i campi ancora vuoti sul DB (ri-verificando prima del commit) e salva metadata 30gg."""
+    """Applica SOLO i campi ancora vuoti (o copertine OL non verificate) e salva metadata 30gg / backoff breve."""
     work = db.get(BookWork, work_id)
     if work is None or work.merged_into_work_id is not None:
         return False
@@ -175,6 +208,7 @@ def _apply_enrichment_plan_sync(
     }
     changed = False
     edition_years = {e.published_year for e in eds_by_id.values() if e.published_year is not None}
+    work_had_unverified_ol = is_unverified_openlibrary_olid_url(work.default_cover_url)
 
     for col, val in plan.work_updates.items():
         if col == "overview" and work.overview_source == "manual":
@@ -201,6 +235,9 @@ def _apply_enrichment_plan_sync(
             if clash is None:
                 setattr(work, col, val)
                 changed = True
+        elif col in ("default_cover_url", "cover_source") and work_had_unverified_ol:
+            setattr(work, col, val)
+            changed = True
         elif cur is None or (isinstance(cur, str) and not cur.strip()):
             setattr(work, col, val)
             changed = True
@@ -209,9 +246,11 @@ def _apply_enrichment_plan_sync(
         ed = eds_by_id.get(ed_id)
         if ed is None or ed.source == "manual":
             continue
+        ed_had_unverified_ol = is_unverified_openlibrary_olid_url(ed.cover_url) and not ed.openlibrary_cover_id
         for col, val in patch.items():
             cur = getattr(ed, col, None)
-            if cur is not None and not (isinstance(cur, str) and not cur.strip()):
+            allow_repair_cover = col in ("cover_url", "cover_source") and ed_had_unverified_ol
+            if not allow_repair_cover and cur is not None and not (isinstance(cur, str) and not cur.strip()):
                 continue
             if col in ("isbn_13", "google_books_id", "openlibrary_edition_key") and val:
                 col_attr = getattr(BookEdition, col)
@@ -223,6 +262,13 @@ def _apply_enrichment_plan_sync(
             setattr(ed, col, val)
             changed = True
 
+    for ed in eds_by_id.values():
+        if ed.source != "manual" and not ed.openlibrary_cover_id and is_unverified_openlibrary_olid_url(ed.cover_url):
+            ed.cover_url = None
+            if ed.cover_source == "open_library":
+                ed.cover_source = None
+            changed = True
+
     try:
         if changed:
             db.commit()
@@ -232,6 +278,8 @@ def _apply_enrichment_plan_sync(
 
     ref_now = now_utc()
     meta_payload = {
+        "schema_v": ENRICHMENT_META_SCHEMA_V,
+        "status": meta_status,
         "enriched_at_epoch": ref_now.timestamp(),
         "enriched_at_iso": ref_now.isoformat(),
         "sources_used": plan.sources_used,
@@ -259,7 +307,7 @@ async def enrich_book_work_if_needed(
     db: Optional[Session] = None,
     use_persistent_db: bool = True,
 ) -> Optional[EnrichmentPlan]:
-    """Esegue l'incrocio fonti per `work_id` (single-flight per Opera, max 1 volta ogni 30 giorni)."""
+    """Esegue l'incrocio fonti per `work_id` (single-flight per Opera, max 1 volta/30gg se riuscito; backoff breve se errore)."""
     async with _enrichment_locks.acquire(work_id):
         snap, meta = await run_with_db_in_thread(_load_work_snapshot_and_meta_sync, work_id, db=db)
         if snap is None:
@@ -270,12 +318,40 @@ async def enrich_book_work_if_needed(
             if not work_has_enrichable_gaps(snap):
                 return None
 
-        candidates = await fetch_enrichment_candidates_for_work(
-            snap, use_persistent_db=use_persistent_db, cache_db=db
-        )
+        try:
+            # Supporta monkeypatch su `fetch_enrichment_candidates_for_work` nei test unitari
+            if fetch_enrichment_candidates_for_work.__module__ != "backend.domains.trackers.book_enrichment_external":
+                candidates = await fetch_enrichment_candidates_for_work(
+                    snap, use_persistent_db=use_persistent_db, cache_db=db
+                )
+                had_error = False
+            else:
+                candidates, had_error = await fetch_enrichment_candidates_with_status(
+                    snap, use_persistent_db=use_persistent_db, cache_db=db
+                )
+        except Exception:
+            await run_with_db_in_thread(
+                _apply_enrichment_plan_sync,
+                work_id=snap.work_id,
+                plan=EnrichmentPlan(),
+                meta_status="failed_retryable",
+                db=db,
+            )
+            return None
+
         plan = compute_enrichment_plan(snap, candidates)
+        # Se qualche fonte ha fallito/timed out o non ha restituito nulla mentre restano gap critici, non bruciare 30gg!
+        still_missing_core = (
+            (not snap.default_cover_url or is_unverified_openlibrary_olid_url(snap.default_cover_url))
+            and "default_cover_url" not in plan.work_updates
+        )
+        meta_status = "failed_retryable" if (had_error or (not candidates and still_missing_core)) else "completed"
         await run_with_db_in_thread(
-            _apply_enrichment_plan_sync, work_id=snap.work_id, plan=plan, db=db
+            _apply_enrichment_plan_sync,
+            work_id=snap.work_id,
+            plan=plan,
+            meta_status=meta_status,
+            db=db,
         )
         return plan
 

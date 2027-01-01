@@ -13,7 +13,10 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from backend.domains.trackers.book_cover_utils import sanitize_persisted_cover_url
+from backend.domains.trackers.book_cover_utils import (
+    is_unverified_openlibrary_olid_url,
+    sanitize_persisted_cover_url,
+)
 from backend.domains.trackers.book_enrichment_types import (
     EDITION_FIELD_PRIORITY,
     MAX_PLAUSIBLE_AUDIO_MINUTES,
@@ -184,8 +187,19 @@ def compute_enrichment_plan(
                 for gs in genre_srcs:
                     _register_source(sources_map, gs.source, gs.source_url)
 
-    if not work.default_cover_url and work.cover_source != "manual":
-        for c in sorted(work_matches, key=lambda x: 0 if x.source == "open_library" else 1):
+    needs_work_cover = (
+        not work.default_cover_url or is_unverified_openlibrary_olid_url(work.default_cover_url)
+    )
+    if needs_work_cover and work.cover_source != "manual":
+        # Priorità: edizione italiana prima, poi altre; Apple Books o Open Library con cover_id confermato
+        ranked_cover_cands = sorted(
+            work_matches,
+            key=lambda x: (
+                0 if (x.language or "").lower().startswith("it") else 1,
+                0 if (x.source == "open_library" and x.openlibrary_cover_id) else (1 if x.source == "apple_books" else 2),
+            ),
+        )
+        for c in ranked_cover_cands:
             if c.source == "google_books":
                 continue
             cov_url, cov_src = sanitize_persisted_cover_url(
@@ -270,7 +284,12 @@ def compute_enrichment_plan(
                     _register_source(sources_map, c.source, c.source_url)
                     break
 
-        if not ed.cover_url and ed.cover_source != "manual":
+        needs_ed_cover = (
+            not ed.cover_url
+            or (is_unverified_openlibrary_olid_url(ed.cover_url) and not ed.openlibrary_cover_id)
+        )
+        if needs_ed_cover and ed.cover_source != "manual":
+            found_valid_ed_cov = False
             for c in ranked_ed:
                 if c.source == "google_books":
                     continue
@@ -286,7 +305,12 @@ def compute_enrichment_plan(
                     if c.openlibrary_cover_id and not ed.openlibrary_cover_id:
                         ed_patch["openlibrary_cover_id"] = int(c.openlibrary_cover_id)
                     _register_source(sources_map, c.source, c.source_url)
+                    found_valid_ed_cov = True
                     break
+            if not found_valid_ed_cov and ed.cover_url and is_unverified_openlibrary_olid_url(ed.cover_url):
+                ed_patch["cover_url"] = None
+                if ed.cover_source == "open_library":
+                    ed_patch["cover_source"] = None
 
         if ed_patch:
             plan.edition_updates[ed.edition_id] = ed_patch

@@ -128,29 +128,39 @@ export function useBookReviewTabLogic({
     return logs.some((l) => l.id === initialReviewLogId) ? initialReviewLogId : null;
   });
 
+  const handleOpenForm = useCallback(() => setView('form'), []);
+  const handleFormSaved = useCallback(() => setView('my_reviews'), []);
+
   // Stato form unificato estratto in `useBookReviewFormState`
   const formState = useBookReviewFormState({
     workId,
     detail,
     logsCount: logs.length,
     defaultFormat,
-    onOpenForm: () => setView('form'),
-    onSaved: () => setView('my_reviews'),
+    onOpenForm: handleOpenForm,
+    onSaved: handleFormSaved,
   });
   const { openEditReview, openCreateForm } = formState;
 
   // Dialog elimina recensione (= elimina lettura)
   const [deleteTargetLogId, setDeleteTargetLogId] = useState<number | null>(null);
+  const lastHandledTriggerRef = useRef<string>('');
 
   // Trigger esterni (menu ⋮ Inserimento Storico, tab Lettura L'ho letto / Modifica, header Amici)
   useEffect(() => {
+    const triggerKey = `${workId}:${launchNonce}:${initialEditLogId ?? ''}:${initialFormPreset ?? ''}:${initialFriendId ?? ''}:${initialView}`;
+    if (lastHandledTriggerRef.current === triggerKey) return;
+
     if (initialEditLogId) {
       const targetLog = logs.find((l) => l.id === initialEditLogId);
       if (targetLog) {
+        lastHandledTriggerRef.current = triggerKey;
         openEditReview(targetLog);
         return;
       }
+      return;
     }
+    lastHandledTriggerRef.current = triggerKey;
     if (initialFormPreset) {
       openCreateForm(initialFormPreset);
       return;
@@ -162,6 +172,7 @@ export function useBookReviewTabLogic({
       setView('friends_reviews');
     }
   }, [
+    workId,
     launchNonce,
     initialEditLogId,
     initialFormPreset,

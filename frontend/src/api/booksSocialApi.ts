@@ -33,10 +33,15 @@ export const booksSocialApi = {
 
   deleteOwnership: async (
     workId: number,
-    ownedFormat: string
+    ownedFormat: string,
+    options?: { ownershipId?: number | null; bookEditionId?: number | null }
   ): Promise<BookOwnershipMutationResponse> => {
+    const qs = new URLSearchParams();
+    if (options?.ownershipId != null) qs.set('ownership_id', String(options.ownershipId));
+    if (options?.bookEditionId != null) qs.set('book_edition_id', String(options.bookEditionId));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
     const res = await api.delete<BookOwnershipMutationResponse>(
-      `/trackers/books/${workId}/ownership/${encodeURIComponent(ownedFormat)}`
+      `/trackers/books/${workId}/ownership/${encodeURIComponent(ownedFormat)}${suffix}`
     );
     if (!res) throw new Error('Impossibile rimuovere il formato posseduto.');
     return res;

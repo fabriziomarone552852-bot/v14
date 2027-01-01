@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from backend.domains.trackers import book_providers
 from backend.domains.trackers.book_enrichment_rules import EnrichmentCandidate, WorkSnapshot
+from backend.domains.trackers.book_enrichment_types import clean_title_for_external_lookup
 from backend.domains.trackers.book_provider_runtime import (
     PROVIDER_HTTP_TIMEOUT,
     VITA_BOOK_USER_AGENT,
@@ -202,16 +203,21 @@ async def fetch_wikidata_work_basics(
     )
 
 
-async def fetch_enrichment_candidates_for_work(
+async def fetch_enrichment_candidates_with_status(
     work: WorkSnapshot,
     *,
     use_persistent_db: bool = True,
     cache_db: Optional[Session] = None,
-) -> List[EnrichmentCandidate]:
-    """Raccoglie candidati dalle fonti esterne SENZA sessioni DB aperte (parallelo con timeout)."""
+) -> tuple[List[EnrichmentCandidate], bool]:
+    """
+    Raccoglie candidati dalle fonti esterne SENZA sessioni DB aperte (parallelo con timeout).
+    Restituisce `(candidates, had_provider_error)` così i fallimenti di rete/timeout non bruciano il throttle 30gg.
+    """
     candidates: List[EnrichmentCandidate] = []
+    had_provider_error = False
     primary_author = work.authors[0] if work.authors else None
     isbns = sorted({e.isbn_13 for e in work.editions if e.isbn_13})
+    clean_title = clean_title_for_external_lookup(work.canonical_title) or work.canonical_title
 
     tasks: List[Any] = []
     for isbn in isbns[:2]:
@@ -229,14 +235,14 @@ async def fetch_enrichment_candidates_for_work(
         )
         tasks.append(fetch_ol_edition_by_isbn(isbn))
 
-    q_text = f"{work.canonical_title} {primary_author or ''}".strip()
+    q_text = f"{clean_title} {primary_author or ''}".strip()
     if q_text:
         tasks.append(
             book_providers.search_three_providers(
                 query=q_text,
                 page=1,
                 page_size=10,
-                lang=None,
+                lang="it",
                 use_persistent_db=use_persistent_db,
                 cache_db=cache_db,
                 soft_budget_seconds=3.5,
@@ -248,7 +254,7 @@ async def fetch_enrichment_candidates_for_work(
     if work.first_published_year is None or work.first_published_year in edition_years or not work.original_title:
         tasks.append(
             fetch_wikidata_work_basics(
-                title=work.canonical_title,
+                title=clean_title,
                 author=primary_author,
                 isbn_13=isbns[0] if isbns else None,
             )
@@ -256,12 +262,32 @@ async def fetch_enrichment_candidates_for_work(
 
     results = await asyncio.gather(*tasks, return_exceptions=True)
     for res in results:
-        if isinstance(res, Exception) or res is None:
+        if isinstance(res, Exception):
+            had_provider_error = True
+            continue
+        if res is None:
             continue
         if isinstance(res, EnrichmentCandidate):
             candidates.append(res)
         elif hasattr(res, "results_by_provider"):
+            statuses = getattr(res, "sources_status", None) or getattr(res, "provider_statuses", None) or {}
+            unavail = getattr(res, "unavailable_sources", None) or []
+            if unavail or any(st in ("unavailable", "pending", "error", "timeout") for st in statuses.values()):
+                had_provider_error = True
             for items in res.results_by_provider.values():
                 for it in items:
                     candidates.append(search_result_to_candidate(it))
+    return candidates, had_provider_error
+
+
+async def fetch_enrichment_candidates_for_work(
+    work: WorkSnapshot,
+    *,
+    use_persistent_db: bool = True,
+    cache_db: Optional[Session] = None,
+) -> List[EnrichmentCandidate]:
+    """Raccoglie candidati dalle fonti esterne SENZA sessioni DB aperte (parallelo con timeout)."""
+    candidates, _ = await fetch_enrichment_candidates_with_status(
+        work, use_persistent_db=use_persistent_db, cache_db=cache_db
+    )
     return candidates

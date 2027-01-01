@@ -503,3 +503,28 @@ Confronto elemento-per-elemento eseguito prima della scrittura del codice tra `M
    - Poiché Vita non ha più un campo `private_notes` separato su `book_user_logs`, durante l'anteprima dell'importazione CSV da Goodreads nella `v15.10.1`:
      - di default la colonna Goodreads `"Private Notes"` viene **ignorata** (mostrando nel riepilogo quante righe CSV la contengono, così l'utente lo sa prima di importare);
      - in alternativa facoltativa (casella spenta di base) l'utente può scegliere di importarla nel campo recensione **forzando automaticamente la visibilità della riga a `"Solo io"` (`private`)** quando non è già presente una recensione pubblica, così nessuna nota privata può mai diventare visibile agli amici.
+
+---
+
+## 🔧 Aggiornamenti Blocco 7B-4 — Chiusura della Scheda Libro, Migrazione `n2c3d4e5f6a7` & Resilienza Server
+
+1. **Arricchimento affidabile, copertine e auto-link saghe (fix Azkaban)**:
+   - I suffissi editoriali (`. Ediz. a colori`, `(Enhanced Edition)`, `- romanzo`) vengono rimossi prima di cercare l'Opera su Apple Books, Open Library e Wikidata (`clean_title_for_external_lookup`), garantendo lo stesso risultato completo aggiungendo da ricerca, scheda, Saga, consigliati, Autore o a mano.
+   - Open Library non genera più URL `/b/olid/{olid}-L.jpg?default=false` alla cieca senza `openlibrary_cover_id` confermato (evitando 404 salvati sul DB); `resolve_book_cover` + `BookDetailSidebar` + `BookSagaTab` provano le edizioni italiane di fallback e poi le altre edizioni valide.
+   - Errori di rete, timeout o riavvii del server non bruciano più il throttle di 30 giorni (`status: "failed_retryable"` con backoff breve di 120s, mai tentativi continui in loop).
+   - Auto-link saghe sorelle: se un'Opera in libreria corrisponde con certezza a un volume di una saga già riconosciuta per un altro libro in Vita, viene collegata automaticamente alla stessa saga.
+2. **Saghe pulite**:
+   - `"In uscita"` compare **solo** con una data futura certa e nessuna edizione già pubblicata; data mancante = nessuna etichetta.
+   - Escluse in SPARQL tutte le traduzioni/edizioni (`FILTER NOT EXISTS { ?item wdt:P629 ?origWork }`), fanfiction, cofanetti e libri di contorno; in *Montalbano* i romanzi precedono in ordine di pubblicazione le raccolte di racconti; in *Cronache del ghiaccio e del fuoco* solo i 7 volumi principali (eventuali racconti solo con edizione italiana, dopo i principali).
+3. **Migrazione `n2c3d4e5f6a7` (sopra `m1b2c3d4e5f6`) & `"Le mie edizioni"`**:
+   - Cambia esclusivamente il vincolo di unicità del possesso dei Libri su `user_media_ownerships`: sostituisce `uq_user_book_ownership_format` con due indici parziali (`uq_user_book_ownership_edition` su `(user_id, book_work_id, owned_format, book_edition_id) WHERE book_edition_id IS NOT NULL` e `uq_user_book_ownership_no_edition` su `(user_id, book_work_id, owned_format) WHERE book_edition_id IS NULL`). Film invariati; downgrade bloccato se esistono più edizioni nello stesso formato che andrebbero perse.
+   - `books_admin_merge_service` e `books_admin_revert_service` combinano i possessi per `(user_id, owned_format, book_edition_id)` preservando più edizioni di carta distinte; `detach_edition_ownerships_before_delete_sync` protegge il `SET NULL` se un'edizione viene eliminata.
+   - Dal menu `⋮` si apre **`"Le mie edizioni"`**: elenco delle edizioni possedute con formato, editore, anno, copie modificabili, badge `"In lettura"` sull'edizione attiva, aggiunta da edizioni conosciute o `"La mia edizione non c'è"`.
+4. **Riga `"Nuova recensione"` identica a Film e Serie TV & Data di inizio in `Lettura`**:
+   - Unica riga di testata: Menu Edizione (possedute → in lettura → altre → `"Altra edizione"`, es. `"Carta · Salani · 1998"`, preselezionata quella in lettura o l'unica posseduta), `DatePicker` con oggi e `"✕"` (vuoto = sconosciuta), Privacy.
+   - Rimossi `"Inizio (facoltativo)"`, `"Non ricordo il giorno"` e campo Anno dal form; una lettura salvata con solo anno mostra `"Anno YYYY"` e conserva l'anno se si modificano altri campi.
+   - Data di inizio presa in automatico da `"Inizia a leggere"` o dalla prima sessione, modificabile solo nella tab `Lettura` (anche per letture passate con data completa).
+   - **Note per `8A` (Mobile)**: riportare su Mobile Libri sia `"Le mie edizioni"` (multi-edizione posseduta) sia il selettore Edizione + DatePicker singolo nella recensione mobile.
+5. **Resilienza `test.bat` e `"Riprova"` anti-caricamento infinito (Web & Mobile)**:
+   - `test.bat` + `scripts/test_dev_ports.ps1` controllano porte `8014` e `5173` all'avvio (chiudendo vecchi server di Vita con i figli e avvisando senza toccare programmi esterni) e ripuliscono tutti i processi di Vita alla chiusura.
+   - `PageLoadingState.tsx` integra il timeout massimo (`DEFAULT_QUERY_SLOW_TIMEOUT_MS = 7000 ms`) con `QueryLoadIssueBanner` + `"Riprova"` su **ogni pagina Web e Mobile** anche al primo caricamento (mantenendo la richiesta attiva in sottofondo per reti lente), e `AuthContext` applica timeout esplicito `15s` a login/register.

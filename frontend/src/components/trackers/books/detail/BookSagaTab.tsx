@@ -218,6 +218,14 @@ export const BookSagaTab: React.FC<BookSagaTabProps> = ({
                     alt={vol.title}
                     className="w-full h-full object-cover"
                     loading="lazy"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (vol.cover_url && img.src !== vol.cover_url) {
+                        img.src = vol.cover_url;
+                      } else {
+                        img.style.display = 'none';
+                      }
+                    }}
                   />
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center p-3 bg-gradient-to-br from-slate-800 to-slate-900 text-slate-400">

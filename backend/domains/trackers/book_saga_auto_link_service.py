@@ -52,7 +52,9 @@ from backend.domains.trackers.book_work_models import BookEdition, BookWork
 logger = logging.getLogger(__name__)
 
 SAGA_AUTOLINK_META_NAMESPACE = "book_work_saga_autolink_meta"
+SAGA_AUTOLINK_SCHEMA_V = 2
 SAGA_AUTOLINK_THROTTLE_SECONDS = 30 * 24 * 3600.0
+SAGA_AUTOLINK_RETRY_BACKOFF_SECONDS = 120.0
 _autolink_locks: KeyedAsyncLocks[int] = KeyedAsyncLocks()
 
 
@@ -60,12 +62,26 @@ def _meta_raw_key(work_id: int) -> str:
     return f"work:{work_id}"
 
 
+def _is_autolink_meta_throttled(meta: Optional[Dict[str, Any]], ref_now: datetime) -> bool:
+    if not isinstance(meta, dict):
+        return False
+    # Record vecchi (schema_v < 2) con not_found si rivalutano 1 volta (auto-riparazione Azkaban)
+    if int(meta.get("schema_v") or 1) < SAGA_AUTOLINK_SCHEMA_V and meta.get("status") != "linked":
+        return False
+    ts = meta.get("checked_at_epoch")
+    if not isinstance(ts, (int, float)):
+        return False
+    age = ref_now.timestamp() - float(ts)
+    if meta.get("status") == "failed_retryable":
+        return age < SAGA_AUTOLINK_RETRY_BACKOFF_SECONDS
+    return age < SAGA_AUTOLINK_THROTTLE_SECONDS
+
+
 def is_saga_autolink_throttled_ram(work_id: int) -> bool:
     entry = get_ram_entry(make_storage_key(SAGA_AUTOLINK_META_NAMESPACE, _meta_raw_key(work_id)))
     if entry is None or not isinstance(entry.payload, dict):
         return False
-    ts = entry.payload.get("checked_at_epoch")
-    return isinstance(ts, (int, float)) and (now_utc().timestamp() - float(ts)) < SAGA_AUTOLINK_THROTTLE_SECONDS
+    return _is_autolink_meta_throttled(entry.payload, now_utc())
 
 
 def clear_saga_autolink_throttle_sync(db: Session, work_id: int) -> None:
@@ -142,6 +158,7 @@ def _load_autolink_candidate_sync(
 def _record_autolink_check_sync(db: Session, work_id: int, status_tag: str, saga_id: Optional[int] = None) -> None:
     ref_now = now_utc()
     payload = {
+        "schema_v": SAGA_AUTOLINK_SCHEMA_V,
         "checked_at_epoch": ref_now.timestamp(),
         "checked_at_iso": ref_now.isoformat(),
         "status": status_tag,
@@ -236,6 +253,64 @@ def _apply_auto_link_saga_sync(
     return saga_id
 
 
+async def _try_match_sibling_known_saga(
+    cand: Dict[str, Any],
+    *,
+    db: Optional[Session] = None,
+    use_persistent_db: bool = True,
+) -> Optional[Dict[str, Any]]:
+    """Se l'Opera fa parte di una saga già riconosciuta per un altro libro in Vita, la collega subito."""
+    from backend.domains.trackers.book_enrichment_types import clean_title_for_external_lookup
+    from backend.domains.trackers.book_saga_full_db import load_sibling_sagas_for_authors_sync
+    from backend.domains.trackers.book_saga_full_helpers import (
+        fetch_wikidata_saga_volumes_raw,
+        format_ordinal_label,
+    )
+    from backend.domains.trackers.book_text_utils import normalize_edition_grouping_title
+
+    siblings = await run_with_db_in_thread(load_sibling_sagas_for_authors_sync, cand["authors"], db=db)
+    if not siblings:
+        return None
+    target_norms = {
+        normalize_edition_grouping_title(clean_title_for_external_lookup(t), 160)
+        for t in (cand["title"], cand.get("original_title"))
+        if t
+    }
+    target_norms.discard("")
+    if not target_norms:
+        return None
+
+    for sib in siblings[:5]:
+        sib_payload = await fetch_or_cached_wikidata_saga_payload(
+            title=sib["sample_title"],
+            original_title=sib["sample_original_title"],
+            authors=sib["sample_authors"],
+            db=db,
+            use_persistent_db=use_persistent_db,
+        )
+        sqid = sib_payload.get("saga_qid") if isinstance(sib_payload, dict) else None
+        if not sqid:
+            continue
+        vols, unavail = await fetch_wikidata_saga_volumes_raw(sqid, db=db, use_persistent_db=use_persistent_db)
+        if unavail or not vols:
+            continue
+        for v in vols:
+            v_norms = {
+                normalize_edition_grouping_title(lbl, 160)
+                for lbl in (v.get("it_label"), v.get("en_label"))
+                if lbl
+            }
+            if target_norms & v_norms:
+                pos = format_ordinal_label(v.get("ord")) if v.get("order_consistent", True) else None
+                return {
+                    "saga_name": sib["saga_name"],
+                    "saga_qid": sqid,
+                    "aliases": [sib["saga_name"]],
+                    "position": pos,
+                }
+    return None
+
+
 async def auto_link_book_saga_if_needed(
     work_id: int,
     *,
@@ -243,16 +318,14 @@ async def auto_link_book_saga_if_needed(
     db: Optional[Session] = None,
     use_persistent_db: bool = True,
 ) -> Optional[int]:
-    """Collega automaticamente la saga se l'abbinamento Wikidata è certo e coerente (max 1 volta ogni 30gg)."""
+    """Collega automaticamente la saga se l'abbinamento Wikidata è certo e coerente (backoff breve su errori)."""
     async with _autolink_locks.acquire(work_id):
         cand = await run_with_db_in_thread(_load_autolink_candidate_sync, work_id, db=db)
         if cand is None:
             return None
         meta = cand.get("meta")
-        if not force and isinstance(meta, dict):
-            ts = meta.get("checked_at_epoch")
-            if isinstance(ts, (int, float)) and (now_utc().timestamp() - float(ts)) < SAGA_AUTOLINK_THROTTLE_SECONDS:
-                return None
+        if not force and _is_autolink_meta_throttled(meta, now_utc()):
+            return None
 
         payload = await fetch_or_cached_wikidata_saga_payload(
             title=cand["title"],
@@ -261,7 +334,23 @@ async def auto_link_book_saga_if_needed(
             db=db,
             use_persistent_db=use_persistent_db,
         )
-        if not payload or not payload.get("found"):
+        if payload is None:
+            # Errore transitorio di rete/timeout/HTTP: NON bruciare i 30 giorni!
+            await run_with_db_in_thread(_record_autolink_check_sync, work_id, "failed_retryable", db=db)
+            return None
+
+        if not payload.get("found"):
+            sib_match = await _try_match_sibling_known_saga(cand, db=db, use_persistent_db=use_persistent_db)
+            if sib_match is not None:
+                return await run_with_db_in_thread(
+                    _apply_auto_link_saga_sync,
+                    work_id=cand["work_id"],
+                    saga_name=sib_match["saga_name"],
+                    saga_qid=sib_match["saga_qid"],
+                    aliases=sib_match["aliases"],
+                    position=sib_match["position"],
+                    db=db,
+                )
             await run_with_db_in_thread(_record_autolink_check_sync, work_id, "not_found", db=db)
             return None
 

@@ -93,13 +93,31 @@ class UserMediaOwnership(Base):
 
     __table_args__ = (
         Index(
-            "uq_user_book_ownership_format",
+            "uq_user_book_ownership_edition",
+            "user_id",
+            "book_work_id",
+            "owned_format",
+            "book_edition_id",
+            unique=True,
+            postgresql_where=text(
+                "media_type = 'book' AND book_work_id IS NOT NULL AND book_edition_id IS NOT NULL"
+            ),
+            sqlite_where=text(
+                "media_type = 'book' AND book_work_id IS NOT NULL AND book_edition_id IS NOT NULL"
+            ),
+        ),
+        Index(
+            "uq_user_book_ownership_no_edition",
             "user_id",
             "book_work_id",
             "owned_format",
             unique=True,
-            postgresql_where=text("media_type = 'book' AND book_work_id IS NOT NULL"),
-            sqlite_where=text("media_type = 'book' AND book_work_id IS NOT NULL"),
+            postgresql_where=text(
+                "media_type = 'book' AND book_work_id IS NOT NULL AND book_edition_id IS NULL"
+            ),
+            sqlite_where=text(
+                "media_type = 'book' AND book_work_id IS NOT NULL AND book_edition_id IS NULL"
+            ),
         ),
     )
 

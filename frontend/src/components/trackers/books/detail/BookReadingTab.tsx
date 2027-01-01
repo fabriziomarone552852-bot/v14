@@ -27,6 +27,8 @@ export interface BookReadingTabProps {
   positionMismatchNotice: string | null;
   isBusy: boolean;
   onStartReading: (startedRomeDate: string) => Promise<void>;
+  onUpdateCurrentStartDate?: (startedRomeDate: string | null) => Promise<void>;
+  onUpdateLogStartDate?: (logId: number, startedRomeDate: string | null) => Promise<void>;
   onOpenProgress: () => void;
   onOpenReadComplete: () => void;
   onResumeReading: () => Promise<void>;
@@ -66,6 +68,8 @@ export const BookReadingTab: React.FC<BookReadingTabProps> = ({
   positionMismatchNotice,
   isBusy,
   onStartReading,
+  onUpdateCurrentStartDate,
+  onUpdateLogStartDate,
   onOpenProgress,
   onOpenReadComplete,
   onResumeReading,
@@ -78,6 +82,7 @@ export const BookReadingTab: React.FC<BookReadingTabProps> = ({
 }) => {
   const [startDate, setStartDate] = useState(getTodayRomeDateString());
   const [isStartPickerOpen, setIsStartPickerOpen] = useState(false);
+  const [isCurrentStartPickerOpen, setIsCurrentStartPickerOpen] = useState(false);
 
   const statusConfig = getMediaStatusConfig(tracking.status, 'Book');
   const pct = Math.min(100, Math.max(0, Math.round(tracking.progress_percent || 0)));
@@ -100,10 +105,40 @@ export const BookReadingTab: React.FC<BookReadingTabProps> = ({
               </span>
             )}
           </div>
-          {tracking.started_rome_date && tracking.status !== 'to_read' && (
-            <span className="text-xs text-gray-400 font-medium">
-              Iniziato il {formatItalianDate(tracking.started_rome_date)}
-            </span>
+          {tracking.status !== 'to_read' && tracking.status !== 'read' && (
+            <div className="flex items-center gap-1.5">
+              {onUpdateCurrentStartDate ? (
+                <DatePicker
+                  value={tracking.started_rome_date || ''}
+                  onChange={(next) => {
+                    setIsCurrentStartPickerOpen(false);
+                    void onUpdateCurrentStartDate(next || null);
+                  }}
+                  isOpen={isCurrentStartPickerOpen}
+                  onClose={() => setIsCurrentStartPickerOpen(false)}
+                  onToggle={() => setIsCurrentStartPickerOpen((v) => !v)}
+                  usePortal={true}
+                  customTrigger={
+                    <button
+                      type="button"
+                      onClick={() => setIsCurrentStartPickerOpen((v) => !v)}
+                      className="text-xs text-gray-500 hover:text-blue-600 font-medium hover:underline cursor-pointer"
+                      title="Correggi data di inizio"
+                    >
+                      {tracking.started_rome_date
+                        ? `Iniziato il ${formatItalianDate(tracking.started_rome_date)}`
+                        : 'Imposta data di inizio'}
+                    </button>
+                  }
+                />
+              ) : (
+                tracking.started_rome_date && (
+                  <span className="text-xs text-gray-400 font-medium">
+                    Iniziato il {formatItalianDate(tracking.started_rome_date)}
+                  </span>
+                )
+              )}
+            </div>
           )}
         </div>
 
@@ -253,6 +288,7 @@ export const BookReadingTab: React.FC<BookReadingTabProps> = ({
         onDeleteSession={onDeleteSession}
         onEditLog={onEditLog}
         onDeleteLog={onDeleteLog}
+        onUpdateLogStartDate={onUpdateLogStartDate}
       />
     </div>
   );

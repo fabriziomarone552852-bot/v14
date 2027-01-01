@@ -131,12 +131,28 @@ def create_work_from_external(
     persisted_overview_source: Optional[str] = (
         None if (src == "google_books" or not persisted_overview) else utf8_safe_truncate(src, 32)
     )
+    if (
+        not persisted_overview
+        and ext.fallback_overview
+        and ext.fallback_overview.strip()
+        and (ext.fallback_overview_source or "").strip().lower() not in ("", "google_books")
+    ):
+        persisted_overview = ext.fallback_overview.strip()
+        persisted_overview_source = utf8_safe_truncate(ext.fallback_overview_source.strip().lower(), 32)
+
     persisted_cover, persisted_cover_src = sanitize_persisted_cover_url(
         ext.cover_url,
         src,
         openlibrary_cover_id=ext.openlibrary_cover_id,
         openlibrary_edition_key=ext.openlibrary_edition_key,
     )
+    if not persisted_cover and ext.fallback_cover_url:
+        fb_src = (ext.fallback_cover_source or "").strip().lower()
+        if fb_src and fb_src != "google_books":
+            persisted_cover, persisted_cover_src = sanitize_persisted_cover_url(
+                ext.fallback_cover_url,
+                fb_src,
+            )
     persisted_rating = None if src == "google_books" else ext.average_rating
 
     work = BookWork(

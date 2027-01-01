@@ -7,8 +7,6 @@ import { useAuth } from '@/context/AuthContext';
 import { useBookMutations } from '@/hooks/mutations/useBookMutations';
 import { bookKeys } from '@/hooks/queries/bookKeys';
 import { booksApi } from '@/api/booksApi';
-import { pickPreferredEdition } from '@/utils/bookDisplayUtils';
-import { findBookSummaryMatch } from '@/utils/bookLibraryMembership';
 import { buildAddPayloadFromSearchResult } from '@/components/trackers/books/BookAddChoiceModal';
 import type {
   BookFormat,
@@ -19,7 +17,6 @@ import type {
   BookWorkDetailResponse,
   BookWorkRecommendationItem,
 } from '@/types/books';
-import type { BookSagaFullVolumeItem } from '@/types/bookSocial';
 import type { BookDetailTabType } from './BookDetailSidebar';
 import type { BookReviewFormPreset } from './useBookReviewTabLogic';
 import {
@@ -27,13 +24,13 @@ import {
   seedBookDetailCacheFromPreview,
 } from './bookDetailCacheUtils';
 import { deriveBookDetailViewModel } from './bookDetailViewModel';
-import {
-  buildPreviewGroupFromRecommendation,
-  buildPreviewGroupFromSagaVolume,
-} from './bookRecommendationTargetUtils';
 import { useBookDetailActions } from './useBookDetailActions';
 import { useBookDetailOverlayState } from './useBookDetailOverlayState';
 import { useBookDetailQueries } from './useBookDetailQueries';
+import {
+  resolveInitialPreviewIndex,
+  useBookDetailTargetHandlers,
+} from './useBookDetailTargetHandlers';
 
 export type BookDetailTarget =
   | { mode: 'work'; workId: number; initialSummary?: BookSummaryItem | null }
@@ -68,16 +65,6 @@ export interface UseBookDetailModalLogicParams {
 }
 
 const EMPTY_FORMATS: ReadonlyArray<BookFormat> = [];
-
-function resolveInitialPreviewIndex(
-  target: BookDetailTarget | null,
-  preferredFormats: ReadonlyArray<BookFormat>
-): number {
-  if (target?.mode !== 'preview' || target.group.items.length === 0) return 0;
-  const pref = pickPreferredEdition(target.group.items, preferredFormats);
-  const idx = target.group.items.indexOf(pref);
-  return idx >= 0 ? idx : 0;
-}
 
 export function useBookDetailModalLogic({
   isOpen,
@@ -305,6 +292,7 @@ export function useBookDetailModalLogic({
       }
       const payload = buildAddPayloadFromSearchResult(previewItem, {
         existingWorkId: previewItem.existing_work_id ?? undefined,
+        siblingItems: currentTarget.group.items,
       });
       void executeAddFromPreview(payload);
       return;
@@ -314,58 +302,18 @@ export function useBookDetailModalLogic({
     }
   }, [queries.isTracked, queries.canonicalWorkId, currentTarget, previewItem, executeAddFromPreview, overlays]);
 
-  const handleSelectRecommendation = useCallback(
-    (rec: BookWorkRecommendationItem) => {
-      const liveMatch = findBookSummaryMatch(allUserBooks, {
-        workId: rec.open_work_id, title: rec.title, authors: rec.authors, isbn13: rec.isbn_13,
-      });
-      if (liveMatch && liveMatch.work_id > 0) {
-        if (liveMatch.work_id !== queries.canonicalWorkId) pushTarget({ mode: 'work', workId: liveMatch.work_id, initialSummary: liveMatch });
-        return;
-      }
-      if (rec.action_mode === 'search_in_vita') {
-        onCloseRoot();
-        onSearchInVita?.(rec.search_query || `${rec.title} ${rec.authors[0] ?? ''}`.trim());
-        return;
-      }
-      if (rec.open_work_id && rec.open_work_id > 0) {
-        if (rec.open_work_id !== queries.canonicalWorkId) pushTarget({ mode: 'work', workId: rec.open_work_id });
-        return;
-      }
-      pushTarget({ mode: 'preview', group: buildPreviewGroupFromRecommendation(rec) });
-    },
-    [allUserBooks, queries.canonicalWorkId, onCloseRoot, onSearchInVita, pushTarget]
-  );
-
-  const handleSelectSagaVolume = useCallback(
-    (vol: BookSagaFullVolumeItem) => {
-      const liveMatch = findBookSummaryMatch(allUserBooks, {
-        workId: vol.work_id, title: vol.title, authors: vol.authors,
-        isbn13: vol.isbn_13, appleTrackId: vol.apple_track_id, openLibraryWorkId: vol.openlibrary_work_id,
-      });
-      if (liveMatch && liveMatch.work_id > 0) {
-        if (liveMatch.work_id !== queries.canonicalWorkId) pushTarget({ mode: 'work', workId: liveMatch.work_id, initialSummary: liveMatch });
-        return;
-      }
-      if (vol.work_id && vol.work_id > 0) {
-        if (vol.work_id !== queries.canonicalWorkId) pushTarget({ mode: 'work', workId: vol.work_id });
-        return;
-      }
-      pushTarget({ mode: 'preview', group: buildPreviewGroupFromSagaVolume(vol) });
-    },
-    [allUserBooks, queries.canonicalWorkId, pushTarget]
-  );
-
-  const handleQuickAddSagaVolume = useCallback(
-    (vol: BookSagaFullVolumeItem) => {
-      if (vol.work_id && vol.work_id > 0) {
-        void mutations.addBookWorkAsync({ existing_work_id: vol.work_id, status: 'to_read' });
-        return;
-      }
-      void mutations.addBookWorkAsync(buildAddPayloadFromSearchResult(buildPreviewGroupFromSagaVolume(vol).items[0]));
-    },
-    [mutations]
-  );
+  const {
+    handleSelectRecommendation,
+    handleSelectSagaVolume,
+    handleQuickAddSagaVolume,
+  } = useBookDetailTargetHandlers({
+    allUserBooks,
+    canonicalWorkId: queries.canonicalWorkId,
+    onCloseRoot,
+    onSearchInVita,
+    pushTarget,
+    addBookWorkAsync: mutations.addBookWorkAsync,
+  });
 
   const handleFetchSimilarLive = useCallback(async () => {
     if (!queries.canonicalWorkId) return;

@@ -25,45 +25,104 @@ function toSafeBookFormat(raw: string | null | undefined): BookFormat {
   return 'paper';
 }
 
+function pickGroupFallbackCoverAndOverview(
+  item: BookSearchResult,
+  siblings?: ReadonlyArray<BookSearchResult>
+): {
+  fallback_cover_url: string | null;
+  fallback_cover_source: string | null;
+  fallback_overview: string | null;
+  fallback_overview_source: string | null;
+} {
+  const pool = siblings && siblings.length > 0 ? siblings : [item];
+  const ranked = [...pool].sort((a, b) => {
+    const aIt = (a.language || '').toLowerCase().startsWith('it') ? 0 : 1;
+    const bIt = (b.language || '').toLowerCase().startsWith('it') ? 0 : 1;
+    if (aIt !== bIt) return aIt - bIt;
+    const aSrc = a.source === 'apple_books' ? 0 : a.source === 'open_library' ? 1 : 2;
+    const bSrc = b.source === 'apple_books' ? 0 : b.source === 'open_library' ? 1 : 2;
+    return aSrc - bSrc;
+  });
+
+  let fbCoverUrl: string | null = null;
+  let fbCoverSrc: string | null = null;
+  for (const cand of ranked) {
+    const cSrc = (cand.cover_source || cand.source || '').toLowerCase();
+    if (cSrc === 'google_books' || cSrc === 'google_books_runtime' || cSrc === 'google_books_no_cover') {
+      continue;
+    }
+    if (cand.cover_url && !cand.cover_url.includes('/b/olid/')) {
+      fbCoverUrl = cand.cover_url;
+      fbCoverSrc = cSrc || 'apple_books';
+      break;
+    }
+  }
+
+  let fbOv: string | null = null;
+  let fbOvSrc: string | null = null;
+  for (const cand of ranked) {
+    const oSrc = (cand.overview_source || cand.source || '').toLowerCase();
+    if (oSrc === 'google_books') continue;
+    if (cand.overview && cand.overview.trim().length >= 20) {
+      fbOv = cand.overview.trim();
+      fbOvSrc = oSrc || 'apple_books';
+      break;
+    }
+  }
+  return {
+    fallback_cover_url: fbCoverUrl,
+    fallback_cover_source: fbCoverSrc,
+    fallback_overview: fbOv,
+    fallback_overview_source: fbOvSrc,
+  };
+}
+
 export function buildAddPayloadFromSearchResult(
   item: BookSearchResult,
-  options?: { existingWorkId?: number | null; forceNewWork?: boolean }
+  options?: {
+    existingWorkId?: number | null;
+    forceNewWork?: boolean;
+    siblingItems?: ReadonlyArray<BookSearchResult>;
+  }
 ): BookWorkAddRequest {
   const safeFormat = toSafeBookFormat(item.format);
+  const fb = pickGroupFallbackCoverAndOverview(item, options?.siblingItems);
+  const externalBase = {
+    source: item.source,
+    source_url: item.source_url,
+    apple_track_id: item.apple_track_id,
+    google_books_id: item.google_books_id,
+    openlibrary_work_id: item.openlibrary_work_id,
+    openlibrary_edition_key: item.openlibrary_edition_key,
+    openlibrary_cover_id: item.openlibrary_cover_id,
+    isbn_10: item.isbn_10,
+    isbn_13: item.isbn_13,
+    title: item.title,
+    subtitle: item.subtitle,
+    authors: item.authors,
+    overview: item.overview_source === 'google_books' ? null : item.overview,
+    publisher: item.publisher,
+    published_date: item.published_date,
+    italy_release_date: item.italy_release_date,
+    published_year: item.published_year,
+    page_count: item.page_count,
+    language: item.language,
+    genres: item.genres,
+    format: safeFormat,
+    cover_url: item.cover_source === 'google_books' ? null : item.cover_url,
+    cover_source: item.cover_source ?? undefined,
+    fallback_cover_url: fb.fallback_cover_url,
+    fallback_cover_source: fb.fallback_cover_source,
+    fallback_overview: fb.fallback_overview,
+    fallback_overview_source: fb.fallback_overview_source,
+  };
   if (options?.existingWorkId) {
     return {
       existing_work_id: options.existingWorkId,
       existing_edition_id: item.existing_edition_id ?? undefined,
       status: 'to_read',
       preferred_format: safeFormat,
-      external_data:
-        item.existing_edition_id != null
-          ? undefined
-          : {
-              source: item.source,
-              source_url: item.source_url,
-              apple_track_id: item.apple_track_id,
-              google_books_id: item.google_books_id,
-              openlibrary_work_id: item.openlibrary_work_id,
-              openlibrary_edition_key: item.openlibrary_edition_key,
-              openlibrary_cover_id: item.openlibrary_cover_id,
-              isbn_10: item.isbn_10,
-              isbn_13: item.isbn_13,
-              title: item.title,
-              subtitle: item.subtitle,
-              authors: item.authors,
-              overview: item.overview_source === 'google_books' ? null : item.overview,
-              publisher: item.publisher,
-              published_date: item.published_date,
-              italy_release_date: item.italy_release_date,
-              published_year: item.published_year,
-              page_count: item.page_count,
-              language: item.language,
-              genres: item.genres,
-              format: safeFormat,
-              cover_url: item.cover_source === 'google_books' ? null : item.cover_url,
-              cover_source: item.cover_source ?? undefined,
-            },
+      external_data: item.existing_edition_id != null ? undefined : externalBase,
     };
   }
 
@@ -71,31 +130,7 @@ export function buildAddPayloadFromSearchResult(
     force_new_work: Boolean(options?.forceNewWork),
     status: 'to_read',
     preferred_format: safeFormat,
-    external_data: {
-      source: item.source,
-      source_url: item.source_url,
-      apple_track_id: item.apple_track_id,
-      google_books_id: item.google_books_id,
-      openlibrary_work_id: item.openlibrary_work_id,
-      openlibrary_edition_key: item.openlibrary_edition_key,
-      openlibrary_cover_id: item.openlibrary_cover_id,
-      isbn_10: item.isbn_10,
-      isbn_13: item.isbn_13,
-      title: item.title,
-      subtitle: item.subtitle,
-      authors: item.authors,
-      overview: item.overview_source === 'google_books' ? null : item.overview,
-      publisher: item.publisher,
-      published_date: item.published_date,
-      italy_release_date: item.italy_release_date,
-      published_year: item.published_year,
-      page_count: item.page_count,
-      language: item.language,
-      genres: item.genres,
-      format: safeFormat,
-      cover_url: item.cover_source === 'google_books' ? null : item.cover_url,
-      cover_source: item.cover_source ?? undefined,
-    },
+    external_data: externalBase,
   };
 }
 

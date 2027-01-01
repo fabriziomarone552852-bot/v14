@@ -247,6 +247,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const res = await axios.post<TokenResponse>(apiUrl('/auth/login'), body, {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        timeout: 15000,
       });
 
       const tokenData = res.data;
@@ -259,6 +260,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!needsPasswordChange) {
         const userRes = await axios.get<UserResponse>(apiUrl('/users/me'), {
           headers: { Authorization: `Bearer ${tokenData.access_token}` },
+          timeout: 15000,
         });
         userData = userRes.data;
         lastSyncedTokenRef.current = tokenData.access_token;

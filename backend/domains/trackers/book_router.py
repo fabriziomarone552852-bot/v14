@@ -322,7 +322,8 @@ def get_book_work_detail(
         db, user_id=current_user.id, work_id=work_id
     )
     if detail.in_user_library and detail.editions and not all(e.source == "manual" for e in detail.editions):
-        cached_ram = enrichment_service.get_cached_enrichment_sources_ram(detail.work_id)
+        from backend.domains.trackers.book_cover_utils import is_unverified_openlibrary_olid_url
+
         ed_years = {e.published_year for e in detail.editions if e.published_year is not None}
         has_gaps = (
             detail.first_published_year is None
@@ -330,12 +331,20 @@ def get_book_work_detail(
             or not detail.original_title
             or not detail.overview
             or not detail.genres
+            or not detail.cover_url
+            or is_unverified_openlibrary_olid_url(detail.cover_url)
             or any(
-                e.source != "manual" and (not e.publisher or not e.isbn_13 or (e.format != "audiobook" and e.page_count is None))
+                e.source != "manual"
+                and (
+                    not e.publisher
+                    or not e.isbn_13
+                    or (e.format != "audiobook" and e.page_count is None)
+                    or is_unverified_openlibrary_olid_url(e.cover_url)
+                )
                 for e in detail.editions
             )
         )
-        if cached_ram is None and has_gaps:
+        if not enrichment_service.is_enrichment_throttled_ram(detail.work_id) and has_gaps:
             detail.enrichment_pending = enrichment_service.schedule_book_work_enrichment(detail.work_id)
         elif not detail.sagas and not saga_auto_link_service.is_saga_autolink_throttled_ram(detail.work_id):
             if saga_auto_link_service.schedule_book_saga_auto_link(detail.work_id):

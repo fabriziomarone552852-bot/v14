@@ -5,14 +5,36 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import re
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from backend.domains.trackers.book_author_identity import are_author_names_compatible
 from backend.domains.trackers.book_text_utils import (
     core_title_without_articles,
     normalize_author_canonical_key,
+    normalize_edition_grouping_title,
     normalize_isbn_pair,
 )
+
+_LOOKUP_EDITION_SUFFIX_RE = re.compile(
+    r"(?:\s*\((?:illustrato|enhanced edition|edizione\s+[^)]+|ediz\.[^)]*|romanzo|libro|special edition|illustrated edition)[^)]*\)"
+    r"|\.\s*(?:ediz\.|edizione|illustrato|illustrazioni|con\s+illustrazioni|a\s+colori)[^.]*"
+    r"|\s*[-–:]\s*(?:romanzo|ediz\.[^-–]*|edizione\s+[^-–]*|illustrato[^-–]*))$",
+    re.IGNORECASE,
+)
+
+
+def clean_title_for_external_lookup(raw: Optional[str]) -> str:
+    """Rimuove suffissi editoriali (`. Ediz. a colori`, `(Enhanced Edition)`, `- romanzo`) per interrogare fonti esterne."""
+    if not raw or not str(raw).strip():
+        return ""
+    cur = str(raw).strip()
+    for _ in range(3):
+        nxt = _LOOKUP_EDITION_SUFFIX_RE.sub("", cur).strip(" .:-–")
+        if not nxt or nxt == cur:
+            break
+        cur = nxt
+    return cur or str(raw).strip()
 
 MAX_PLAUSIBLE_PAGES = 10_000
 MAX_PLAUSIBLE_AUDIO_MINUTES = 30_000
@@ -167,12 +189,24 @@ def candidate_matches_work_certain(work: WorkSnapshot, cand: EnrichmentCandidate
     work_cores = {
         c
         for raw in (work.canonical_title, work.original_title, *(e.title for e in work.editions))
-        if raw and (c := core_title_without_articles(raw, 200))
+        if raw
+        for c in (
+            core_title_without_articles(raw, 200),
+            normalize_edition_grouping_title(raw, 200),
+            core_title_without_articles(clean_title_for_external_lookup(raw), 200),
+        )
+        if c
     }
     cand_cores = {
         c
         for raw in (cand.title, cand.original_title)
-        if raw and (c := core_title_without_articles(raw, 200))
+        if raw
+        for c in (
+            core_title_without_articles(raw, 200),
+            normalize_edition_grouping_title(raw, 200),
+            core_title_without_articles(clean_title_for_external_lookup(raw), 200),
+        )
+        if c
     }
     if not work_cores or not cand_cores:
         return False

@@ -262,6 +262,7 @@ Questo documento traccia in modo strutturato, prioritizzato e costantemente aggi
 ### [AI-002] Consigli Personalizzati (Film, Serie TV, Libri) *(Non pianificata prima di Libri `v15.10.0` e pulizia Serie TV `TRACKERS-065`)*
 - **Descrizione**: Sistema di raccomandazioni personalizzate per Film, Serie TV e Libri strutturato in due fasi progressive:
   1. **Fase 1 (senza AI)**: calcolo di un punteggio deterministico basato su generi, persone (registi, attori, autori), voti e statistiche dell'utente; esclude automaticamente i titoli già visti/letti o scartati; mostra in chiaro il **motivo del consiglio** e include il pulsante **"Non mi interessa"**.
+     - **Consigli Libri più precisi con dati liberi** *(da valutare dopo la `v15.10.1`, nessuno sviluppo ora)*: arricchire i consigli Libri usando dati liberi CC0 da Wikidata (argomenti, epoca, ambientazione, premi e movimento letterario), con risultati salvabili in cache/DB nel rispetto dei termini, e in seguito pesare i voti personali dell'utente.
   2. **Fase 2 (facoltativa, con AI)**: richieste libere in linguaggio naturale e spiegazioni discorsive (nel rispetto delle *Regole Comuni AI*). Tutti i titoli proposti dall'AI vanno **sempre verificati sul catalogo reale** (TMDB / catalogo libri) prima di essere mostrati all'utente.
 - **Stato**: 🔴 Da Progettare *(Non pianificata prima di Libri `v15.10.0` e pulizia Serie TV `TRACKERS-065`)*.
 

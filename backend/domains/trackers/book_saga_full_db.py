@@ -212,6 +212,37 @@ def match_user_book_for_saga(
     }
     if not norms:
         return None
+
+
+def load_sibling_sagas_for_authors_sync(
+    db: Any,
+    authors: Sequence[str],
+) -> List[Dict[str, Any]]:
+    """Trova saghe già riconosciute in Vita che contengono almeno un libro dello stesso autore compatibile."""
+    from backend.domains.trackers.book_author_identity import are_author_names_compatible
+
+    rows = db.execute(
+        select(BookSaga.id, BookSaga.name, BookWork.canonical_title, BookWork.original_title, BookWork.authors)
+        .join(BookWorkSaga, BookWorkSaga.saga_id == BookSaga.id)
+        .join(BookWork, BookWork.id == BookWorkSaga.work_id)
+        .where(BookWork.merged_into_work_id.is_(None))
+        .order_by(BookSaga.id.asc(), BookWork.id.asc())
+    ).all()
+    seen_sagas: Dict[int, Dict[str, Any]] = {}
+    for sid, sname, wtitle, worig, wauthors in rows:
+        sid_i = int(sid)
+        if sid_i in seen_sagas:
+            continue
+        wa_list = [str(a).strip() for a in (wauthors or []) if str(a).strip()]
+        if any(are_author_names_compatible(a, wa) for a in authors for wa in wa_list):
+            seen_sagas[sid_i] = {
+                "saga_id": sid_i,
+                "saga_name": str(sname),
+                "sample_title": str(wtitle),
+                "sample_original_title": str(worig) if worig else None,
+                "sample_authors": wa_list,
+            }
+    return list(seen_sagas.values())
     author_sn = extract_primary_author_norm([author_hint]) if author_hint else ""
     for ub in user_books:
         ub_norms = {
@@ -226,3 +257,34 @@ def match_user_book_for_saga(
             if not ub_sn or ub_sn == author_sn:
                 return ub
     return None
+
+
+def load_sibling_sagas_for_authors_sync(
+    db: Any,
+    authors: Sequence[str],
+) -> List[Dict[str, Any]]:
+    """Trova saghe già riconosciute in Vita che contengono almeno un libro dello stesso autore compatibile."""
+    from backend.domains.trackers.book_author_identity import are_author_names_compatible
+
+    rows = db.execute(
+        select(BookSaga.id, BookSaga.name, BookWork.canonical_title, BookWork.original_title, BookWork.authors)
+        .join(BookWorkSaga, BookWorkSaga.saga_id == BookSaga.id)
+        .join(BookWork, BookWork.id == BookWorkSaga.work_id)
+        .where(BookWork.merged_into_work_id.is_(None))
+        .order_by(BookSaga.id.asc(), BookWork.id.asc())
+    ).all()
+    seen_sagas: Dict[int, Dict[str, Any]] = {}
+    for sid, sname, wtitle, worig, wauthors in rows:
+        sid_i = int(sid)
+        if sid_i in seen_sagas:
+            continue
+        wa_list = [str(a).strip() for a in (wauthors or []) if str(a).strip()]
+        if any(are_author_names_compatible(a, wa) for a in authors for wa in wa_list):
+            seen_sagas[sid_i] = {
+                "saga_id": sid_i,
+                "saga_name": str(sname),
+                "sample_title": str(wtitle),
+                "sample_original_title": str(worig) if worig else None,
+                "sample_authors": wa_list,
+            }
+    return list(seen_sagas.values())

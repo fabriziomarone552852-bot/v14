@@ -159,6 +159,15 @@ def get_book_work_detail_sync(
             and e.cover_source in ("apple_books", "open_library", "manual")
         ),
         None,
+    ) or next(
+        (
+            e
+            for e in editions
+            if (chosen_ed is None or e.id != chosen_ed.id)
+            and e.cover_url
+            and e.cover_source in ("apple_books", "open_library", "manual")
+        ),
+        None,
     )
     work_cover, work_cover_src = resolve_book_cover(
         custom_poster_path=tracking.custom_poster_path if tracking else None,

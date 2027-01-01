@@ -195,6 +195,10 @@ export interface BookWorkExternalInput {
   binding_detail?: BookBindingDetail | null;
   cover_url?: string | null;
   cover_source?: string | null;
+  fallback_cover_url?: string | null;
+  fallback_cover_source?: string | null;
+  fallback_overview?: string | null;
+  fallback_overview_source?: string | null;
   average_rating?: number | null;
 }
 

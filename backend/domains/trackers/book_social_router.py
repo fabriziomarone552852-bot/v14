@@ -222,12 +222,19 @@ def upsert_book_ownership(
 def delete_book_ownership(
     work_id: int,
     owned_format: str,
+    ownership_id: Optional[int] = Query(None, ge=1),
+    book_edition_id: Optional[int] = Query(None, ge=1),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_app_user),
 ):
-    """Rimuove un formato posseduto 'Ce l'ho' (se era l'ultimo, il libro non risulta più posseduto)."""
+    """Rimuove un'edizione o formato posseduto 'Ce l'ho' (se era l'ultimo, il libro non risulta più posseduto)."""
     return ownership_service.delete_book_ownership_sync(
-        db, user_id=current_user.id, work_id=work_id, owned_format=owned_format
+        db,
+        user_id=current_user.id,
+        work_id=work_id,
+        owned_format=owned_format,
+        ownership_id=ownership_id,
+        book_edition_id=book_edition_id,
     )
 
 

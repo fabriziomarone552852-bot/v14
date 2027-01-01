@@ -8,7 +8,7 @@ from datetime import date, datetime, time, timezone
 from typing import Optional, Tuple
 
 from fastapi import HTTPException, status
-from sqlalchemy import desc, select, update
+from sqlalchemy import desc, func, select, update
 from sqlalchemy.orm import Session
 
 from backend.domains.trackers import review_tag_service
@@ -196,8 +196,23 @@ def complete_book_read_sync(
     eff_fmt, eff_pages, eff_mins = resolve_effective_format_and_totals(tracking, edition)
     if payload.reading_format is not None:
         eff_fmt = payload.reading_format
+    elif payload.edition_id is not None and edition is not None and edition.format:
+        eff_fmt = edition.format
 
     sess_count, _, _, last_sess_d = sum_cycle_logged(db, user_id=user_id, work_id=cid, cycle_number=cycle_num)
+    first_sess_d = (
+        db.execute(
+            select(func.min(UserBookReadingSession.session_rome_date)).where(
+                UserBookReadingSession.user_id == user_id,
+                UserBookReadingSession.work_id == cid,
+                UserBookReadingSession.cycle_number == cycle_num,
+            )
+        ).scalar_one_or_none()
+        if (sess_count > 0 and not direct_reread)
+        else None
+    )
+    if default_start_d is None and first_sess_d is not None:
+        default_start_d = first_sess_d
     logged_seg_p, logged_seg_m = (
         (0, 0)
         if direct_reread
@@ -325,9 +340,14 @@ def update_book_log_sync(
     acquire_user_work_lock(db, user_id=user_id, work_id=cid)
     fields = payload.model_fields_set
 
-    if "edition_id" in fields and payload.edition_id is not None:
-        ed = load_edition_for_work(db, work_id=cid, edition_id=payload.edition_id)
-        log.edition_id = ed.id if ed else None
+    if "edition_id" in fields:
+        if payload.edition_id is not None:
+            ed = load_edition_for_work(db, work_id=cid, edition_id=payload.edition_id)
+            log.edition_id = ed.id if ed else None
+            if ed is not None and "reading_format" not in fields and ed.format in ("paper", "ebook", "audiobook"):
+                log.reading_format = ed.format
+        else:
+            log.edition_id = None
     if "reading_format" in fields and payload.reading_format is not None:
         log.reading_format = payload.reading_format
     if "rating" in fields:

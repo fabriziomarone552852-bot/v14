@@ -27,11 +27,12 @@ BookOwnedFormatLiteral = Literal["paper", "ebook", "audiobook"]
 # ============================================================================
 
 class BookOwnershipUpsertRequest(StrictBaseModel):
-    """Aggiunge o aggiorna un formato posseduto per un libro in libreria (prestiti/scaffali esclusi)."""
+    """Aggiunge o aggiorna un'edizione o formato posseduto per un libro in libreria (prestiti/scaffali esclusi)."""
 
     owned_format: BookOwnedFormatLiteral
     copies_count: int = Field(default=1, ge=1, le=99)
     book_edition_id: Optional[int] = Field(default=None, ge=1)
+    ownership_id: Optional[int] = Field(default=None, ge=1)
 
 
 class BookOwnershipMutationResponse(BaseModel):

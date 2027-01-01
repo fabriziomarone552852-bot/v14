@@ -215,9 +215,9 @@ def merge_book_works(
                     li.book_work_id = target_work_id
                     tgt_list_ids.add(li.list_id)
 
-            # 7. Possessi "Ce l'ho" (combina senza violare UNIQUE su user_id + work + format)
-            tgt_own_map: Dict[Tuple[int, str], UserMediaOwnership] = {
-                (o.user_id, o.owned_format): o
+            # 7. Possessi "Ce l'ho" (combina solo se stesso (user, format, edition_id): 2 edizioni diverse restano distinte!)
+            tgt_own_map: Dict[Tuple[int, str, Optional[int]], UserMediaOwnership] = {
+                (o.user_id, o.owned_format, o.book_edition_id): o
                 for o in db.execute(
                     select(UserMediaOwnership).where(
                         UserMediaOwnership.media_type == "book",
@@ -231,7 +231,7 @@ def merge_book_works(
                     UserMediaOwnership.book_work_id == source_work_id,
                 )
             ).scalars().all():
-                key = (own.user_id, own.owned_format)
+                key = (own.user_id, own.owned_format, own.book_edition_id)
                 existing_own = tgt_own_map.get(key)
                 if existing_own is not None:
                     added_copies = int(own.copies_count or 1)

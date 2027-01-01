@@ -1,11 +1,13 @@
 // src/components/trackers/books/detail/useBookReviewFormState.ts
-// Stato e salvataggio del form inline unificato Recensione / "L'ho letto" / Inserimento Storico.
+// Stato e salvataggio del form inline unificato Recensione / "L'ho letto" / Inserimento Storico (Blocco 7B-4):
+// - Stessa riga di Film: Edizione (che decide il formato), Data fine con DatePicker + X (vuoto = sconosciuta), Privacy.
+// - Una lettura già salvata con solo anno conserva l'anno se si modificano altri campi senza toccare la data.
 import { useCallback, useState } from 'react';
 import { useBookMutations } from '@/hooks/mutations/useBookMutations';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { extractApiErrorMessage } from '@/utils/apiErrorUtils';
-import { parseDecimalValue } from '@/utils/decimalUtils';
 import { getTodayRomeDateString } from '@/utils/bookDisplayUtils';
+import { resolveDefaultReviewEditionId } from '@/utils/bookEditionLabelUtils';
 import type {
   BookDatePrecision,
   BookFormat,
@@ -36,10 +38,9 @@ export function useBookReviewFormState({
 
   const [editingLogId, setEditingLogId] = useState<number | null>(null);
   const [createAsReread, setCreateAsReread] = useState<boolean>(false);
-  const [finishDate, setFinishDate] = useState<string>(getTodayRomeDateString);
-  const [startDate, setStartDate] = useState<string>('');
-  const [dontRememberDay, setDontRememberDay] = useState<boolean>(false);
-  const [yearStr, setYearStr] = useState<string>('');
+  const [finishDate, setFinishDateRaw] = useState<string>(getTodayRomeDateString);
+  const [preservedYear, setPreservedYear] = useState<number | null>(null);
+  const [selectedEditionId, setSelectedEditionId] = useState<number | null>(null);
   const [readingFormat, setReadingFormat] = useState<BookFormat>(defaultFormat);
   const [visibility, setVisibility] = useState<BookReviewVisibility>('friends_only');
   const [rating, setRating] = useState<number>(0);
@@ -48,15 +49,43 @@ export function useBookReviewFormState({
   const [formError, setFormError] = useState<string | null>(null);
   const [isSavingReview, setIsSavingReview] = useState(false);
 
+  const setFinishDate = useCallback((nextDate: string) => {
+    setPreservedYear(null);
+    setFinishDateRaw(nextDate);
+  }, []);
+
+  const handleSelectEdition = useCallback(
+    (editionId: number | null, fallbackFormat?: BookFormat) => {
+      setSelectedEditionId(editionId);
+      if (editionId != null) {
+        const matched = detail?.editions.find((e) => e.id === editionId);
+        if (matched && (matched.format === 'paper' || matched.format === 'ebook' || matched.format === 'audiobook')) {
+          setReadingFormat(matched.format);
+          return;
+        }
+      }
+      if (fallbackFormat) {
+        setReadingFormat(fallbackFormat);
+      }
+    },
+    [detail?.editions]
+  );
+
   const openEditReview = useCallback(
     (log: BookLogDetailItem) => {
       setEditingLogId(log.id);
       setCreateAsReread(false);
-      const isNoDay = log.finished_date_precision === 'year' || log.finished_date_precision === 'unknown';
-      setDontRememberDay(isNoDay);
-      setFinishDate(log.finished_rome_date || getTodayRomeDateString());
-      setStartDate(log.started_rome_date || '');
-      setYearStr(log.finished_year != null ? String(log.finished_year) : '');
+      if (log.finished_date_precision === 'year' && log.finished_year != null) {
+        setPreservedYear(log.finished_year);
+        setFinishDateRaw('');
+      } else if (log.finished_date_precision === 'unknown') {
+        setPreservedYear(null);
+        setFinishDateRaw('');
+      } else {
+        setPreservedYear(null);
+        setFinishDateRaw(log.finished_rome_date || getTodayRomeDateString());
+      }
+      setSelectedEditionId(log.edition_id ?? null);
       setReadingFormat((log.reading_format as BookFormat) || defaultFormat);
       setVisibility((log.review_visibility as BookReviewVisibility) || 'friends_only');
       setRating(typeof log.rating === 'number' && log.rating > 0 ? log.rating / 2 : 0);
@@ -74,11 +103,22 @@ export function useBookReviewFormState({
       const isReadAlready = detail?.tracking?.status === 'read' && logsCount > 0;
       setCreateAsReread(preset === 'reread' || isReadAlready);
       const isHistoric = preset === 'historic';
-      setDontRememberDay(isHistoric);
-      setFinishDate(getTodayRomeDateString());
-      setStartDate(!isHistoric && detail?.tracking?.started_rome_date ? detail.tracking.started_rome_date : '');
-      setYearStr('');
-      setReadingFormat(defaultFormat);
+      setPreservedYear(null);
+      setFinishDateRaw(isHistoric ? '' : getTodayRomeDateString());
+
+      const defaultEdId = resolveDefaultReviewEditionId(
+        detail?.editions ?? [],
+        detail?.ownerships ?? [],
+        detail?.tracking?.edition_id
+      );
+      setSelectedEditionId(defaultEdId);
+      const matchedEd = defaultEdId != null ? detail?.editions.find((e) => e.id === defaultEdId) : null;
+      const derivedFmt =
+        matchedEd && (matchedEd.format === 'paper' || matchedEd.format === 'ebook' || matchedEd.format === 'audiobook')
+          ? matchedEd.format
+          : defaultFormat;
+      setReadingFormat(derivedFmt);
+
       setVisibility('friends_only');
       setRating(0);
       setReview('');
@@ -86,35 +126,23 @@ export function useBookReviewFormState({
       setFormError(null);
       onOpenForm();
     },
-    [detail?.tracking?.status, detail?.tracking?.started_rome_date, logsCount, defaultFormat, onOpenForm]
+    [detail?.tracking?.status, detail?.tracking?.edition_id, detail?.editions, detail?.ownerships, logsCount, defaultFormat, onOpenForm]
   );
 
   const handleSaveReview = useCallback(async () => {
     if (isSavingReview) return;
     setFormError(null);
 
-    let precision: BookDatePrecision = 'day';
+    let precision: BookDatePrecision;
     let effFinishDate: string | null = null;
-    let effStartDate: string | null = null;
     let effYear: number | null = null;
 
-    if (!dontRememberDay) {
-      precision = 'day';
-      effFinishDate = finishDate || getTodayRomeDateString();
-      effStartDate = startDate || null;
-      if (effStartDate && effStartDate > effFinishDate) {
-        setFormError('La data di inizio non può essere successiva alla data di fine.');
-        return;
-      }
-    } else if (yearStr.trim()) {
-      const parsed = parseDecimalValue(yearStr.trim());
-      const curYear = new Date().getFullYear();
-      if (parsed === null || !Number.isInteger(parsed) || parsed < 1900 || parsed > curYear) {
-        setFormError('Inserisci un anno valido (non futuro).');
-        return;
-      }
+    if (preservedYear !== null) {
       precision = 'year';
-      effYear = parsed;
+      effYear = preservedYear;
+    } else if (finishDate.trim()) {
+      precision = 'day';
+      effFinishDate = finishDate.trim();
     } else {
       precision = 'unknown';
     }
@@ -125,6 +153,7 @@ export function useBookReviewFormState({
         await mutations.updateLogAsync({
           logId: editingLogId,
           payload: {
+            edition_id: selectedEditionId,
             reading_format: readingFormat,
             rating: rating > 0 ? Math.round(rating * 2) : null,
             notes: review.trim() || null,
@@ -133,7 +162,6 @@ export function useBookReviewFormState({
             finished_date_precision: precision,
             finished_rome_date: effFinishDate,
             finished_year: effYear,
-            started_rome_date: effStartDate,
           },
         });
       } else {
@@ -141,10 +169,10 @@ export function useBookReviewFormState({
         await mutations.completeReadAsync({
           workId,
           payload: {
+            edition_id: selectedEditionId,
             finished_date_precision: precision,
             finished_rome_date: effFinishDate,
             finished_year: effYear,
-            started_rome_date: effStartDate,
             reading_format: readingFormat,
             rating: rating > 0 ? Math.round(rating * 2) : null,
             notes: review.trim() || null,
@@ -166,12 +194,11 @@ export function useBookReviewFormState({
     }
   }, [
     isSavingReview,
-    dontRememberDay,
+    preservedYear,
     finishDate,
-    startDate,
-    yearStr,
     editingLogId,
     mutations,
+    selectedEditionId,
     readingFormat,
     rating,
     review,
@@ -187,12 +214,9 @@ export function useBookReviewFormState({
     editingLogId,
     finishDate,
     setFinishDate,
-    startDate,
-    setStartDate,
-    dontRememberDay,
-    setDontRememberDay,
-    yearStr,
-    setYearStr,
+    preservedYear,
+    selectedEditionId,
+    handleSelectEdition,
     readingFormat,
     setReadingFormat,
     visibility,

@@ -258,24 +258,32 @@ def test_merge_case_06_abandoned_attempts_colliding_cycle_renumbered_and_restore
     engine.dispose()
 
 
-# 7. Stesso formato posseduto
+# 7. Stesso formato posseduto (generico combina copie; edizioni distinte restano separate — Blocco 7B-4)
 def test_merge_case_07_same_owned_format_combines_copies_and_restores_exact_counts():
     engine, SL = _make_sqlite_db()
     with SL() as db:
         _, u1, _, w_a, w_b, ed_a, ed_b = _seed_base_works(db)
-        o_a = UserMediaOwnership(user_id=u1.id, media_type="book", book_work_id=w_a.id, book_edition_id=ed_a.id, owned_format="paper", copies_count=2)
-        o_b = UserMediaOwnership(user_id=u1.id, media_type="book", book_work_id=w_b.id, book_edition_id=ed_b.id, owned_format="paper", copies_count=3)
-        db.add_all([o_a, o_b])
+        # Due righe generiche (senza edizione) nello stesso formato -> combinano le copie (2+3=5) e ripristinano (2,3)
+        o_a = UserMediaOwnership(user_id=u1.id, media_type="book", book_work_id=w_a.id, book_edition_id=None, owned_format="paper", copies_count=2)
+        o_b = UserMediaOwnership(user_id=u1.id, media_type="book", book_work_id=w_b.id, book_edition_id=None, owned_format="paper", copies_count=3)
+        # Due edizioni distinte nello stesso formato eBook -> restano 2 righe separate senza schiacciarsi!
+        o_ea = UserMediaOwnership(user_id=u1.id, media_type="book", book_work_id=w_a.id, book_edition_id=ed_a.id, owned_format="ebook", copies_count=1)
+        o_eb = UserMediaOwnership(user_id=u1.id, media_type="book", book_work_id=w_b.id, book_edition_id=ed_b.id, owned_format="ebook", copies_count=2)
+        db.add_all([o_a, o_b, o_ea, o_eb])
         db.commit()
 
         res = merge_service.merge_book_works(db, source_work_id=w_a.id, target_work_id=w_b.id, admin_user_id=1)
-        rows_after = list(db.execute(select(UserMediaOwnership).where(UserMediaOwnership.user_id == u1.id)).scalars().all())
-        assert len(rows_after) == 1 and rows_after[0].book_work_id == w_b.id and rows_after[0].copies_count == 5
+        paper_after = list(db.execute(select(UserMediaOwnership).where(UserMediaOwnership.user_id == u1.id, UserMediaOwnership.owned_format == "paper")).scalars().all())
+        ebook_after = list(db.execute(select(UserMediaOwnership).where(UserMediaOwnership.user_id == u1.id, UserMediaOwnership.owned_format == "ebook")).scalars().all())
+        assert len(paper_after) == 1 and paper_after[0].book_work_id == w_b.id and paper_after[0].copies_count == 5
+        assert len(ebook_after) == 2 and sorted(o.copies_count for o in ebook_after) == [1, 2]
 
         revert_service.revert_merge_ledger_entry(db, ledger_id=res.ledger_id, admin_user_id=1)
-        c_a = db.execute(select(UserMediaOwnership.copies_count).where(UserMediaOwnership.book_work_id == w_a.id)).scalar_one()
-        c_b = db.execute(select(UserMediaOwnership.copies_count).where(UserMediaOwnership.book_work_id == w_b.id)).scalar_one()
-        assert (c_a, c_b) == (2, 3)
+        c_a = db.execute(select(UserMediaOwnership.copies_count).where(UserMediaOwnership.book_work_id == w_a.id, UserMediaOwnership.owned_format == "paper")).scalar_one()
+        c_b = db.execute(select(UserMediaOwnership.copies_count).where(UserMediaOwnership.book_work_id == w_b.id, UserMediaOwnership.owned_format == "paper")).scalar_one()
+        e_a = db.execute(select(UserMediaOwnership.copies_count).where(UserMediaOwnership.book_work_id == w_a.id, UserMediaOwnership.owned_format == "ebook")).scalar_one()
+        e_b = db.execute(select(UserMediaOwnership.copies_count).where(UserMediaOwnership.book_work_id == w_b.id, UserMediaOwnership.owned_format == "ebook")).scalar_one()
+        assert (c_a, c_b, e_a, e_b) == (2, 3, 1, 2)
     engine.dispose()
 
 
@@ -413,8 +421,8 @@ def test_merge_case_12_data_modified_after_merge_is_preserved_on_revert():
         lg_u2_b = UserBookLog(user_id=u2.id, book_id=None, work_id=w_b.id, edition_id=ed_b.id, cycle_number=1, rating=7.0, notes="Vecchio B")
         lg_u1_a = UserBookLog(user_id=u1.id, book_id=None, work_id=w_a.id, edition_id=ed_a.id, cycle_number=1, rating=8.0, notes="Nota prima")
         q_u1_a = BookQuote(user_id=u1.id, book_id=None, work_id=w_a.id, quote_text="Testo prima")
-        o_a = UserMediaOwnership(user_id=u1.id, media_type="book", book_work_id=w_a.id, book_edition_id=ed_a.id, owned_format="paper", copies_count=1)
-        o_b = UserMediaOwnership(user_id=u1.id, media_type="book", book_work_id=w_b.id, book_edition_id=ed_b.id, owned_format="paper", copies_count=2)
+        o_a = UserMediaOwnership(user_id=u1.id, media_type="book", book_work_id=w_a.id, book_edition_id=None, owned_format="paper", copies_count=1)
+        o_b = UserMediaOwnership(user_id=u1.id, media_type="book", book_work_id=w_b.id, book_edition_id=None, owned_format="paper", copies_count=2)
         db.add_all([tr_u1_a, tr_u1_b, tr_u2_a, lg_u2_b, lg_u1_a, q_u1_a, o_a, o_b])
         db.commit()
         tr_u1_b_id, tr_u2_a_id, lg_u1_a_id, q_u1_a_id, o_b_id = tr_u1_b.id, tr_u2_a.id, lg_u1_a.id, q_u1_a.id, o_b.id

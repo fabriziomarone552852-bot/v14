@@ -292,12 +292,18 @@ def revert_merge_ledger_entry(
 
             for comb in snap.get("combined_ownerships") or []:
                 uid, fmt, added = int(comb["user_id"]), str(comb["owned_format"]), int(comb.get("added_copies") or 1)
+                comb_ed_id = comb.get("book_edition_id")
                 tgt_own = db.get(UserMediaOwnership, int(comb["target_ownership_id"]))
                 if tgt_own is None:
                     continue
                 tgt_own.copies_count = max(1, int(tgt_own.copies_count or 1) - added)
-                if db.execute(select(UserMediaOwnership.id).where(UserMediaOwnership.user_id == uid, UserMediaOwnership.media_type == "book", UserMediaOwnership.book_work_id == source_work_id, UserMediaOwnership.owned_format == fmt)).first() is None:
-                    db.add(UserMediaOwnership(user_id=uid, media_type="book", book_work_id=source_work_id, book_edition_id=comb.get("book_edition_id"), owned_format=fmt, copies_count=added, obtained_at=_parse_dt(comb.get("obtained_at")) or now_utc, created_at=_parse_dt(comb.get("created_at")) or now_utc))
+                ed_cond = (
+                    UserMediaOwnership.book_edition_id == comb_ed_id
+                    if comb_ed_id is not None
+                    else UserMediaOwnership.book_edition_id.is_(None)
+                )
+                if db.execute(select(UserMediaOwnership.id).where(UserMediaOwnership.user_id == uid, UserMediaOwnership.media_type == "book", UserMediaOwnership.book_work_id == source_work_id, UserMediaOwnership.owned_format == fmt, ed_cond)).first() is None:
+                    db.add(UserMediaOwnership(user_id=uid, media_type="book", book_work_id=source_work_id, book_edition_id=comb_ed_id, owned_format=fmt, copies_count=added, obtained_at=_parse_dt(comb.get("obtained_at")) or now_utc, created_at=_parse_dt(comb.get("created_at")) or now_utc))
 
             # 8. Riporta saghe + ricrea i link deduplicati
             for sl_id in snap.get("moved_saga_link_ids") or []:

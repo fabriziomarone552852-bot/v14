@@ -7,6 +7,7 @@ export interface BookOwnershipUpsertRequest {
   owned_format: BookFormat;
   copies_count?: number;
   book_edition_id?: number | null;
+  ownership_id?: number | null;
 }
 
 export interface BookOwnershipMutationResponse {

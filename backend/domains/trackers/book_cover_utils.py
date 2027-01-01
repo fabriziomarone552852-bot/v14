@@ -54,17 +54,27 @@ def is_known_placeholder_cover_url(url: Optional[str]) -> bool:
     return False
 
 
+def is_unverified_openlibrary_olid_url(url: Optional[str]) -> bool:
+    """True se l'URL usa `/b/olid/OL...M-L.jpg` senza `cover_id` confermato (spesso 404)."""
+    if not url or not isinstance(url, str):
+        return False
+    return "covers.openlibrary.org/b/olid/" in url.lower()
+
+
 def build_openlibrary_cover_url(
     cover_id: Optional[int] = None,
     edition_key: Optional[str] = None,
+    *,
+    allow_olid_fallback: bool = False,
 ) -> Optional[str]:
     """
-    Costruisce l'URL copertina Open Library SOLO da Cover ID o OLID con `?default=false`.
-    Non usa MAI l'endpoint `/b/isbn/` (soggetto a limite 100 req/5min -> 403).
+    Costruisce l'URL copertina Open Library da `cover_id` confermato (`?default=false`),
+    mai da `/b/isbn/`. L'OLID (`/b/olid/`) è usato SOLO se esplicitamente richiesto/verificato,
+    perché Open Library restituisce 404 quando l'edizione non possiede `covers`.
     """
     if isinstance(cover_id, int) and cover_id > 0:
         return OPEN_LIBRARY_COVER_ID_TEMPLATE.format(cover_id=cover_id)
-    if edition_key and edition_key.strip():
+    if allow_olid_fallback and edition_key and edition_key.strip():
         clean_olid = edition_key.strip().split("/")[-1]
         if re.fullmatch(r"OL\d+M", clean_olid):
             return OPEN_LIBRARY_COVER_OLID_TEMPLATE.format(olid=clean_olid)
@@ -118,7 +128,13 @@ def sanitize_persisted_cover_url(
         ol_url = build_openlibrary_cover_url(openlibrary_cover_id, openlibrary_edition_key)
         if ol_url:
             return ol_url, "open_library"
-        if cover_url and not is_forbidden_openlibrary_isbn_cover(cover_url) and "covers.openlibrary.org/b/" in cover_url:
+        if (
+            cover_url
+            and not is_forbidden_openlibrary_isbn_cover(cover_url)
+            and not is_unverified_openlibrary_olid_url(cover_url)
+            and "covers.openlibrary.org/b/id/" in cover_url
+            and not is_known_placeholder_cover_url(cover_url)
+        ):
             normalized = cover_url if "default=false" in cover_url else f"{cover_url}?default=false"
             return normalized[:500], "open_library"
         return None, None
@@ -170,6 +186,7 @@ def resolve_book_cover(
         edition_cover_source == "open_library"
         and edition_cover_url
         and not is_forbidden_openlibrary_isbn_cover(edition_cover_url)
+        and not is_unverified_openlibrary_olid_url(edition_cover_url)
         and not is_known_placeholder_cover_url(edition_cover_url)
     ):
         return edition_cover_url, "open_library"
@@ -182,6 +199,7 @@ def resolve_book_cover(
     if (
         fallback_italian_cover_url
         and not is_google_cover_url(fallback_italian_cover_url)
+        and not is_unverified_openlibrary_olid_url(fallback_italian_cover_url)
         and not is_known_placeholder_cover_url(fallback_italian_cover_url)
     ):
         return fallback_italian_cover_url, fallback_italian_cover_source or "apple_books"
@@ -195,6 +213,7 @@ def resolve_book_cover(
         edition_cover_url
         and not is_google_cover_url(edition_cover_url)
         and not is_forbidden_openlibrary_isbn_cover(edition_cover_url)
+        and not is_unverified_openlibrary_olid_url(edition_cover_url)
         and not is_known_placeholder_cover_url(edition_cover_url)
     ):
         return edition_cover_url, edition_cover_source or "manual"
@@ -202,6 +221,7 @@ def resolve_book_cover(
         work_default_cover_url
         and not is_google_cover_url(work_default_cover_url)
         and not is_forbidden_openlibrary_isbn_cover(work_default_cover_url)
+        and not is_unverified_openlibrary_olid_url(work_default_cover_url)
         and not is_known_placeholder_cover_url(work_default_cover_url)
     ):
         return work_default_cover_url, work_cover_source or "manual"
