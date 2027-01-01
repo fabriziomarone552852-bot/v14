@@ -16,19 +16,22 @@ export const ProfileSocialHub: React.FC = () => {
   
   const [searchQuery, setSearchQuery] = useState('');
   const [foundUser, setFoundUser] = useState<FriendStatusResponse | null>(null);
+  const [notFoundNotice, setNotFoundNotice] = useState(false);
 
   if (!user) return null;
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
+    setNotFoundNotice(false);
     
     searchUser.mutate(searchQuery.trim(), {
       onSuccess: (res) => {
         if (res && res.length > 0) {
           setFoundUser(res[0]);
+          setNotFoundNotice(false);
         } else {
-          showTrackerToast('Utente non trovato', 'info', 3000);
+          setNotFoundNotice(true);
         }
       },
       onError: () => showTrackerToast('Errore durante la ricerca', 'warning', 3500)
@@ -59,7 +62,10 @@ export const ProfileSocialHub: React.FC = () => {
             <input
               type="text"
               value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
+              onChange={e => {
+                setSearchQuery(e.target.value);
+                if (notFoundNotice) setNotFoundNotice(false);
+              }}
               placeholder="Ricerca tra i tuoi amici o ricercane di nuovi"
               className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:border-blue-500 shadow-sm transition-colors min-w-0"
               disabled={searchUser.isPending}
@@ -72,6 +78,11 @@ export const ProfileSocialHub: React.FC = () => {
               {searchUser.isPending ? <LoadingIcon className="w-5 h-5 animate-spin" /> : 'Cerca'}
             </button>
           </form>
+          {notFoundNotice && (
+            <p className="mt-1.5 text-xs font-medium text-slate-500">
+              Nessun utente trovato con questo nome.
+            </p>
+          )}
         </div>
 
         {/* Area Scrollabile (Richieste & Amici) */}

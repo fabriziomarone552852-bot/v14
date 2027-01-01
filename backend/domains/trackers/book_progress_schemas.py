@@ -83,7 +83,6 @@ class BookReadCompleteRequest(StrictBaseModel):
     started_rome_date: Optional[date] = None
     rating: Optional[float] = Field(default=None, ge=1.0, le=10.0)
     notes: Optional[str] = Field(default=None, max_length=20000)
-    private_notes: Optional[str] = Field(default=None, max_length=20000)
     review_visibility: BookVisibilityLiteral = "friends_only"
     as_reread: bool = False
     edition_id: Optional[int] = Field(default=None, ge=1)
@@ -133,7 +132,7 @@ class BookSessionUpdateRequest(StrictBaseModel):
 
 
 class BookLogUpdateRequest(StrictBaseModel):
-    """Modifica di una lettura finita (date, precisione, voto, recensione, note private, visibilità)."""
+    """Modifica di una lettura finita (date, precisione, voto, recensione, visibilità)."""
 
     finished_date_precision: Optional[BookPrecisionLiteral] = None
     finished_rome_date: Optional[date] = None
@@ -141,7 +140,6 @@ class BookLogUpdateRequest(StrictBaseModel):
     started_rome_date: Optional[date] = None
     rating: Optional[float] = Field(default=None, ge=1.0, le=10.0)
     notes: Optional[str] = Field(default=None, max_length=20000)
-    private_notes: Optional[str] = Field(default=None, max_length=20000)
     review_visibility: Optional[BookVisibilityLiteral] = None
     reading_format: Optional[BookFormatLiteral] = None
     edition_id: Optional[int] = Field(default=None, ge=1)

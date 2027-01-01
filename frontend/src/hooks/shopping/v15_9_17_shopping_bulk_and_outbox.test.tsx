@@ -121,7 +121,15 @@ describe('v15.9.17 Blocco B — Bulk Spesa per differenza & Offline Outbox', () 
     vi.restoreAllMocks();
   });
 
-  it('formatta i messaggi toast esattamente secondo la specifica per differenza', () => {
+  it('formatta i messaggi toast esattamente secondo la specifica per differenza (silenzioso su successo pieno)', () => {
+    const pureSuccess = formatBulkMoveOrCopyToastMessage({
+      action: 'copy',
+      processedCount: 3,
+      skippedCount: 0,
+      skippedItems: [],
+    });
+    expect(pureSuccess).toBeNull();
+
     const partial = formatBulkMoveOrCopyToastMessage({
       action: 'copy',
       processedCount: 12,
@@ -132,7 +140,8 @@ describe('v15.9.17 Blocco B — Bulk Spesa per differenza & Offline Outbox', () 
         { sourceItemId: 3, productName: 'uova', nameNormalized: 'uova', reason: 'already_open_in_target' },
       ],
     });
-    expect(partial.message).toBe('12 articoli copiati, 3 già presenti: latte, pane, uova');
+    expect(partial?.message).toBe('12 articoli copiati, 3 già presenti: latte, pane, uova');
+    expect(partial?.type).toBe('warning');
 
     const manySkipped = formatBulkMoveOrCopyToastMessage({
       action: 'move',
@@ -145,7 +154,8 @@ describe('v15.9.17 Blocco B — Bulk Spesa per differenza & Offline Outbox', () 
         reason: 'already_open_in_target' as const,
       })),
     });
-    expect(manySkipped.message).toBe('4 articoli spostati, 5 già presenti: latte, pane, uova + altri 2');
+    expect(manySkipped?.message).toBe('4 articoli spostati, 5 già presenti: latte, pane, uova + altri 2');
+    expect(manySkipped?.type).toBe('warning');
 
     const allSkipped = formatBulkMoveOrCopyToastMessage({
       action: 'copy',
@@ -156,7 +166,8 @@ describe('v15.9.17 Blocco B — Bulk Spesa per differenza & Offline Outbox', () 
         { sourceItemId: 2, productName: 'pane', nameNormalized: 'pane', reason: 'already_open_in_target' },
       ],
     });
-    expect(allSkipped.message).toBe('Tutti gli articoli sono già nella lista');
+    expect(allSkipped?.message).toBe('Tutti gli articoli sono già nella lista');
+    expect(allSkipped?.type).toBe('warning');
   });
 
   it('predice offline bulk-move per differenza lasciando i saltati nella lista di origine e intatti a destinazione', () => {

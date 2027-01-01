@@ -292,7 +292,6 @@ def test_block4c2_four_roles_three_visibilities_canary_and_removed_book(db_sessi
                 finished_rome_date=date(2026, 10, 10),
                 rating=8.5,
                 notes=notes_txt,
-                private_notes=canary_priv_notes,
                 review_visibility=vis,  # type: ignore[arg-type]
                 tag_ids=tags,
             ),
@@ -305,7 +304,6 @@ def test_block4c2_four_roles_three_visibilities_canary_and_removed_book(db_sessi
             finished_rome_date=date(2026, 10, 12),
             rating=9.0,
             notes="Seconda lettura ancora migliore",
-            private_notes=canary_priv_notes,
             review_visibility="public",
             as_reread=True,
             tag_ids=[tag_pub.id],
@@ -353,9 +351,8 @@ def test_block4c2_four_roles_three_visibilities_canary_and_removed_book(db_sessi
             )
         assert exc_str.value.status_code == 403
 
-    # Verifica Proprietario vede private_notes solo nella PROPRIA scheda dettaglio
+    # Verifica Proprietario vede la propria recensione privata nella PROPRIA scheda dettaglio
     own_det = get_book_work_detail_sync(db_session, user_id=owner.id, work_id=w_prv.id)
-    assert own_det.logs[0].private_notes == canary_priv_notes
     assert own_det.logs[0].notes == canary_priv_rev
 
     # Verifica Amico su public, friends_only, private (tramite nuova Sezione Amici Unificata 4D)

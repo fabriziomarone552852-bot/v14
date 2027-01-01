@@ -9,7 +9,7 @@ import { logger } from '@/utils/logger';
 import { extractErrorMessage } from '@/utils/errorUtils';
 
 export interface SettingsNotification {
-  type: 'success' | 'error';
+  type: 'error';
   message: string;
 }
 
@@ -30,6 +30,9 @@ export const useMobileSettingsLogic = () => {
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState<boolean>(false);
   const [passwordLoading, setPasswordLoading] = useState<boolean>(false);
   const [notification, setNotification] = useState<SettingsNotification | null>(null);
+  const [emailSavedNotice, setEmailSavedNotice] = useState(false);
+  const [passwordSavedNotice, setPasswordSavedNotice] = useState(false);
+  const [cacheClearedNotice, setCacheClearedNotice] = useState(false);
 
   // Chiudi dialogo conferma logout con tasto Back hardware (LIFO)
   useBackHandler(
@@ -83,22 +86,40 @@ export const useMobileSettingsLogic = () => {
     return () => clearTimeout(timer);
   }, [notification]);
 
+  useEffect(() => {
+    if (!emailSavedNotice) return;
+    const timer = setTimeout(() => setEmailSavedNotice(false), 2200);
+    return () => clearTimeout(timer);
+  }, [emailSavedNotice]);
+
+  useEffect(() => {
+    if (!passwordSavedNotice) return;
+    const timer = setTimeout(() => setPasswordSavedNotice(false), 2500);
+    return () => clearTimeout(timer);
+  }, [passwordSavedNotice]);
+
+  useEffect(() => {
+    if (!cacheClearedNotice) return;
+    const timer = setTimeout(() => setCacheClearedNotice(false), 2500);
+    return () => clearTimeout(timer);
+  }, [cacheClearedNotice]);
+
   // Salvataggio Impostazioni Utente (Email)
   const handleSaveEmail = useCallback(async () => {
     if (!settings) return;
     const trimmed = email.trim();
     if (trimmed === (settings.email ?? '').trim()) {
-      setNotification({ type: 'success', message: 'Nessuna modifica da salvare.' });
       return;
     }
     setSavingUser(true);
     setNotification(null);
+    setEmailSavedNotice(false);
     try {
       const updated = await api.patch<UserServerSettings>('/users/me/settings', { email: trimmed });
       if (updated) {
         setSettings(updated);
         setEmail(updated.email ?? '');
-        setNotification({ type: 'success', message: 'Email aggiornata con successo!' });
+        setEmailSavedNotice(true);
       }
     } catch (err: unknown) {
       logger.error("Errore salvataggio email:", err);
@@ -114,6 +135,7 @@ export const useMobileSettingsLogic = () => {
     async (currentPw: string, newPw: string, confirmPw: string) => {
       setPasswordLoading(true);
       setNotification(null);
+      setPasswordSavedNotice(false);
       try {
         const payload: UserSettingsUpdatePayload = {
           current_password: currentPw,
@@ -124,7 +146,7 @@ export const useMobileSettingsLogic = () => {
         if (updated) {
           setSettings(updated);
           setIsPasswordModalOpen(false);
-          setNotification({ type: 'success', message: 'Password aggiornata con successo!' });
+          setPasswordSavedNotice(true);
         }
       } catch (err: unknown) {
         logger.error("Errore cambio password:", err);
@@ -148,7 +170,6 @@ export const useMobileSettingsLogic = () => {
       });
       if (updated) {
         setSettings(updated);
-        setNotification({ type: 'success', message: `Profondità task impostata a ${newDepth} livelli.` });
       }
     } catch (err: unknown) {
       logger.error('Errore salvataggio maxDepth:', err);
@@ -162,6 +183,7 @@ export const useMobileSettingsLogic = () => {
   // Pulizia Cache Locale
   const handleClearCache = useCallback(() => {
     setIsClearingCache(true);
+    setNotification(null);
     try {
       const token = localStorage.getItem('token');
       const refreshToken = localStorage.getItem('refreshToken');
@@ -173,7 +195,7 @@ export const useMobileSettingsLogic = () => {
       if (refreshToken) localStorage.setItem('refreshToken', refreshToken);
       if (storedUser) localStorage.setItem('user', storedUser);
 
-      setNotification({ type: 'success', message: 'Cache locale ripulita con successo!' });
+      setCacheClearedNotice(true);
     } catch {
       setNotification({ type: 'error', message: 'Impossibile svuotare la cache.' });
     } finally {
@@ -198,6 +220,9 @@ export const useMobileSettingsLogic = () => {
     setIsPasswordModalOpen,
     passwordLoading,
     notification,
+    emailSavedNotice,
+    passwordSavedNotice,
+    cacheClearedNotice,
     googleSync,
     displayUsername,
     roleName,

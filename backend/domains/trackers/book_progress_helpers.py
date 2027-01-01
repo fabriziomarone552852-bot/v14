@@ -285,7 +285,6 @@ def build_log_detail_item(db: Session, log: UserBookLog) -> BookLogDetailItem:
         reading_format=log.reading_format,
         rating=log.rating,
         notes=log.notes,
-        private_notes=log.private_notes,
         review_visibility=log.review_visibility or "friends_only",
         started_rome_date=log.started_rome_date,
         finished_rome_date=log.finished_rome_date,

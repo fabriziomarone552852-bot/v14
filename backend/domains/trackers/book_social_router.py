@@ -16,7 +16,9 @@ from sqlalchemy.orm import Session
 from backend.core.deps import get_current_app_user, get_db, require_superuser
 from backend.domains.trackers import book_ownership_service as ownership_service
 from backend.domains.trackers import book_quotes_service as quotes_service
+from backend.domains.trackers import book_saga_full_service as saga_full_service
 from backend.domains.trackers import book_saga_service as saga_service
+from backend.domains.trackers.book_saga_full_schemas import BookSagaFullResponse
 from backend.domains.trackers.book_social_schemas import (
     BookDailyQuoteResponse,
     BookOwnershipMutationResponse,
@@ -105,6 +107,24 @@ def create_book_saga(
 ):
     """Crea una saga (tutti gli utenti; stesso nome normalizzato -> propone l'esistente)."""
     return saga_service.create_book_saga_sync(db, user_id=current_user.id, payload=payload)
+
+
+@social_static_router.get("/sagas/full", response_model=BookSagaFullResponse)
+async def get_book_full_sagas(
+    work_id: Optional[int] = Query(None, ge=1),
+    title: Optional[str] = Query(None, max_length=240),
+    author: Optional[str] = Query(None, max_length=160),
+    original_title: Optional[str] = Query(None, max_length=240),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Saga completa di un libro (tutti i volumi conosciuti anche in anteprima, senza scrivere in DB)."""
+    return await saga_full_service.get_full_sagas_for_book(
+        user_id=current_user.id,
+        work_id=work_id,
+        title=title,
+        author=author,
+        original_title=original_title,
+    )
 
 
 @social_static_router.get("/sagas/{saga_id}/delete-preview", response_model=BookSagaDeletePreviewResponse)

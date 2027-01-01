@@ -6,6 +6,11 @@ import { booksApi } from '@/api/booksApi';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { bookKeys } from '@/hooks/queries/bookKeys';
 import {
+  clearPendingBookAddAlias,
+  clearRemovedBookAliases,
+  recordResolvedBookAdd,
+} from '@/utils/bookLibraryMembership';
+import {
   buildCanonicalSummaryFromIngest,
   buildOptimisticSummaryFromAdd,
   getBookAddDedupeKey,
@@ -59,13 +64,17 @@ export function useBookMutations() {
       const prevSummary = queryClient.getQueryData<BookSummaryItem[]>(bookKeys.summary());
       const tempWorkId = payload.existing_work_id ?? -Date.now();
       const optimisticItem = buildOptimisticSummaryFromAdd(payload, tempWorkId);
-      if (prevSummary && !prevSummary.some((b) => b.work_id === tempWorkId)) {
-        queryClient.setQueryData<BookSummaryItem[]>(bookKeys.summary(), [optimisticItem, ...prevSummary]);
+      const baseList = prevSummary ?? [];
+      if (!baseList.some((b) => b.work_id === tempWorkId)) {
+        queryClient.setQueryData<BookSummaryItem[]>(bookKeys.summary(), [optimisticItem, ...baseList]);
       }
       return { prevSummary, tempWorkId };
     },
     onSuccess: (created, payload, ctx) => {
       if (!created || isOfflineQueuedBookResponse(created)) return;
+      if (ctx?.tempWorkId !== undefined && ctx.tempWorkId < 0 && created.work_id > 0) {
+        recordResolvedBookAdd(ctx.tempWorkId, created.work_id);
+      }
       const canonicalSummary = buildCanonicalSummaryFromIngest(created, payload);
       upsertBookSummaryItem(queryClient, canonicalSummary, ctx?.tempWorkId);
       void queryClient.invalidateQueries({ queryKey: bookKeys.summary(), refetchType: 'active' });
@@ -73,8 +82,15 @@ export function useBookMutations() {
       invalidateBookDerivedAggregates(queryClient);
     },
     onError: (err: unknown, _payload, ctx) => {
+      if (ctx?.tempWorkId !== undefined && ctx.tempWorkId < 0) {
+        clearPendingBookAddAlias(ctx.tempWorkId);
+      }
       if (ctx?.prevSummary) {
         queryClient.setQueryData(bookKeys.summary(), ctx.prevSummary);
+      } else {
+        queryClient.setQueryData<BookSummaryItem[]>(bookKeys.summary(), (prev) =>
+          (prev ?? []).filter((b) => b.work_id !== ctx?.tempWorkId)
+        );
       }
       showTrackerToast(
         err instanceof Error ? err.message : "Errore durante l'aggiunta del libro.",
@@ -152,21 +168,11 @@ export function useBookMutations() {
 
   // --- Cambio edizione a tratti ---
   const confirmSwitchEditionMutation = useMutation({
-    mutationFn: ({
-      workId,
-      payload,
-    }: {
-      workId: number;
-      payload: BookEditionSwitchConfirmRequest;
-    }) => booksApi.confirmSwitchEdition(workId, payload),
-    onSuccess: (res) => {
-      applyCanonicalBookMutation(queryClient, res);
-    },
+    mutationFn: ({ workId, payload }: { workId: number; payload: BookEditionSwitchConfirmRequest }) =>
+      booksApi.confirmSwitchEdition(workId, payload),
+    onSuccess: (res) => applyCanonicalBookMutation(queryClient, res),
     onError: (err: unknown) => {
-      showTrackerToast(
-        err instanceof Error ? err.message : 'Impossibile cambiare edizione.',
-        'warning'
-      );
+      showTrackerToast(err instanceof Error ? err.message : 'Impossibile cambiare edizione.', 'warning');
     },
   });
 
@@ -174,14 +180,9 @@ export function useBookMutations() {
   const completeReadMutation = useMutation({
     mutationFn: ({ workId, payload }: { workId: number; payload: BookReadCompleteRequest }) =>
       booksApi.completeRead(workId, payload),
-    onSuccess: (res) => {
-      applyCanonicalBookMutation(queryClient, res);
-    },
+    onSuccess: (res) => applyCanonicalBookMutation(queryClient, res),
     onError: (err: unknown) => {
-      showTrackerToast(
-        err instanceof Error ? err.message : 'Errore nel completare la lettura.',
-        'warning'
-      );
+      showTrackerToast(err instanceof Error ? err.message : 'Errore nel completare la lettura.', 'warning');
     },
   });
 
@@ -343,7 +344,10 @@ export function useBookMutations() {
       confirmPurgeHistory?: boolean;
     }) =>
       booksApi.removeFromLibrary(workId, { confirm, purgeHistory, confirmPurgeHistory }),
-    onSuccess: (res) => applyCanonicalBookMutation(queryClient, res),
+    onSuccess: (res, vars) => {
+      clearRemovedBookAliases(vars.workId);
+      applyCanonicalBookMutation(queryClient, res);
+    },
     onError: (err: unknown) => {
       showTrackerToast(
         err instanceof Error ? err.message : 'Errore nella rimozione del libro.',

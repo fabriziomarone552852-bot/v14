@@ -383,7 +383,6 @@ def test_partial_unique_indexes_and_backup_restore_isolated_db_with_merged_into_
             cycle_number=2,
             rating=9.0,
             notes="Capolavoro",
-            private_notes="Nota segreta",
             review_visibility="public",
             reading_format="paper",
             started_rome_date=date(2026, 12, 20),
@@ -507,7 +506,7 @@ def test_purge_deleted_user_cleans_book_personal_data_and_preserves_shared_catal
         db.flush()
 
         db.add(UserBookTracking(user_id=victim.id, book_id=None, work_id=work_a.id, edition_id=ed.id, status="reading"))
-        log = UserBookLog(user_id=victim.id, book_id=None, work_id=work_a.id, edition_id=ed.id, rating=10.0, private_notes="segreto")
+        log = UserBookLog(user_id=victim.id, book_id=None, work_id=work_a.id, edition_id=ed.id, rating=10.0)
         db.add(log)
         db.flush()
         db.add(TrackerReviewTag(user_id=victim.id, category_id=cat.id, book_log_id=log.id))

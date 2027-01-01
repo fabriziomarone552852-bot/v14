@@ -119,7 +119,7 @@ async def _fetch_wikidata_saga_for_work(
         for term, lang in search_terms:
             resp = await client.get(
                 WIKIDATA_API_URL,
-                params={"action": "wbsearchentities", "search": term, "language": lang, "limit": 6, "format": "json"},
+                params={"action": "wbsearchentities", "search": term, "language": lang, "limit": 10, "format": "json"},
                 headers={"User-Agent": ua},
                 timeout=PROVIDER_HTTP_TIMEOUT,
             )
@@ -140,7 +140,7 @@ async def _fetch_wikidata_saga_for_work(
             WIKIDATA_API_URL,
             params={
                 "action": "wbgetentities",
-                "ids": "|".join(qids[:8]),
+                "ids": "|".join(qids[:12]),
                 "props": "claims|labels",
                 "languages": "it|mul|en",
                 "format": "json",
@@ -155,7 +155,7 @@ async def _fetch_wikidata_saga_for_work(
 
         author_qids: Set[str] = set()
         candidates: List[Tuple[str, Dict[str, Any], List[str]]] = []
-        for qid in qids[:8]:
+        for qid in qids[:12]:
             ent = entities.get(qid) or {}
             p50 = (ent.get("claims") or {}).get("P50") or []
             a_ids = [
@@ -189,20 +189,32 @@ async def _fetch_wikidata_saga_for_work(
 
         matched_ent: Optional[Dict[str, Any]] = None
         matched_qid: Optional[str] = None
+        fallback_ent: Optional[Dict[str, Any]] = None
+        fallback_qid: Optional[str] = None
         for qid, ent, a_ids in candidates:
+            author_ok = False
             for aid in a_ids:
                 lbls = (auth_ents.get(aid) or {}).get("labels") or {}
                 for lobj in lbls.values():
                     val_str = str(lobj.get("value") or "")
                     akey = normalize_author_canonical_key(val_str, 120)
                     if akey in author_keys or any(are_author_names_compatible(val_str, a) for a in authors):
-                        matched_ent = ent
-                        matched_qid = qid
+                        author_ok = True
                         break
-                if matched_ent is not None:
+                if author_ok:
                     break
-            if matched_ent is not None:
+            if not author_ok:
+                continue
+            if fallback_ent is None:
+                fallback_ent = ent
+                fallback_qid = qid
+            if (ent.get("claims") or {}).get("P179"):
+                matched_ent = ent
+                matched_qid = qid
                 break
+        if matched_ent is None:
+            matched_ent = fallback_ent
+            matched_qid = fallback_qid
         if matched_ent is None:
             return {"found": False}
 

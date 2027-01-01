@@ -33,9 +33,11 @@ export const bookKeys = {
   readingCalendar: (year: number, month: number) =>
     ['trackers', 'books', 'reading-calendar', year, month] as const,
   sagasSummary: () => ['trackers', 'books', 'sagas-summary'] as const,
+  sagasFull: (lookupKey: string) => ['trackers', 'books', 'sagas-full', lookupKey] as const,
   sagaDetail: (sagaId?: number | null) =>
     ['trackers', 'books', 'sagas', sagaId ?? null] as const,
   quotesAll: () => ['trackers', 'books', 'quotes'] as const,
+  quotesListRoot: () => ['trackers', 'books', 'quotes', 'list'] as const,
   quotes: (workId?: number | null) =>
     ['trackers', 'books', 'quotes', 'list', workId ?? null] as const,
   dailyQuote: () => ['trackers', 'books', 'quotes', 'daily'] as const,

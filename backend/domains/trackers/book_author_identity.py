@@ -288,6 +288,18 @@ def are_author_names_compatible(
     if pa.suffix != pb.suffix:
         return False
     if pa.surname_tokens != pb.surname_tokens:
+        # Supporto ordine cognome-nome (es. "Liu Cixin" vs "Cixin Liu", 2 token esatti >= 2 char ciascuno)
+        if (
+            len(pa.given_tokens) == 1
+            and len(pa.surname_tokens) == 1
+            and len(pb.given_tokens) == 1
+            and len(pb.surname_tokens) == 1
+            and len(pa.given_tokens[0]) >= 2
+            and len(pa.surname_tokens[0]) >= 2
+            and pa.given_tokens == pb.surname_tokens
+            and pa.surname_tokens == pb.given_tokens
+        ):
+            return True
         return False
     if not pa.given_tokens or not pb.given_tokens:
         return False

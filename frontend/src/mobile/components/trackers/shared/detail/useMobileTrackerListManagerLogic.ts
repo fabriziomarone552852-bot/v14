@@ -127,7 +127,6 @@ export function useMobileTrackerListManagerLogic({
       setNewListName('');
       setIsCreatingSectionOpen(false);
       setIsPrivacyModalOpen(false);
-      showTrackerToast('Liste aggiornate con successo', 'success');
       onClose();
     } catch (error) {
       logger.error('Errore durante il salvataggio delle liste:', error);

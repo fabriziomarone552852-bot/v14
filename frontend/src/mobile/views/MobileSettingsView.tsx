@@ -46,6 +46,9 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({ subview:
     setIsPasswordModalOpen,
     passwordLoading,
     notification,
+    emailSavedNotice,
+    passwordSavedNotice,
+    cacheClearedNotice,
     googleSync,
     displayUsername,
     roleName,
@@ -63,6 +66,8 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({ subview:
         setEmail={setEmail}
         loading={loading}
         savingUser={savingUser}
+        emailSavedNotice={emailSavedNotice}
+        passwordSavedNotice={passwordSavedNotice}
         notification={notification}
         isPasswordModalOpen={isPasswordModalOpen}
         setIsPasswordModalOpen={setIsPasswordModalOpen}
@@ -80,6 +85,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({ subview:
         systemMaxDepth={settings?.system_max_subtask_depth}
         savingApp={savingApp}
         isClearingCache={isClearingCache}
+        cacheClearedNotice={cacheClearedNotice}
         notification={notification}
         onSaveMaxDepth={handleSaveMaxDepth}
         onClearCache={handleClearCache}

@@ -46,7 +46,6 @@ export function useBookPageLogic() {
   // Unica scheda unificata Libro (modalità work o anteprima) + modali rapidi barra laterale
   const [detailTarget, setDetailTarget] = useState<BookDetailTarget | null>(null);
   const [progressBook, setProgressBook] = useState<BookSummaryItem | null>(null);
-  const [readCompleteBook, setReadCompleteBook] = useState<BookSummaryItem | null>(null);
 
   // Esattamente 3 richieste Libri all'apertura
   const summaryQuery = useBooksSummary();
@@ -190,11 +189,6 @@ export function useBookPageLogic() {
     return books.find((b) => b.work_id === progressBook.work_id) ?? progressBook;
   }, [books, progressBook]);
 
-  const activeReadCompleteBook = useMemo(() => {
-    if (!readCompleteBook) return null;
-    return books.find((b) => b.work_id === readCompleteBook.work_id) ?? readCompleteBook;
-  }, [books, readCompleteBook]);
-
   return {
     books,
     displayBooks,
@@ -238,7 +232,5 @@ export function useBookPageLogic() {
     handleSearchInVita,
     progressBook: activeProgressBook,
     setProgressBook,
-    readCompleteBook: activeReadCompleteBook,
-    setReadCompleteBook,
   };
 }

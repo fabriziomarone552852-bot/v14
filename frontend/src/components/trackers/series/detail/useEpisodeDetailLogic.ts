@@ -1,5 +1,5 @@
 // src/components/trackers/series/detail/useEpisodeDetailLogic.ts
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import type {
   TMDBEpisode,
   TMDBSeries,
@@ -12,6 +12,7 @@ import { useTrackersMutations } from '@/hooks/mutations/useTrackersMutations';
 import type { EpisodeLogMutationPayload } from '@/hooks/mutations/useEpisodeLogMutations';
 import { useConfirm } from '@/context/ConfirmContext';
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
+import { extractApiErrorMessage } from '@/utils/apiErrorUtils';
 import { buildUnifiedPlatforms } from '@/components/trackers/shared/platformUtils';
 import { useUnifiedFriendsSection } from '@/components/trackers/shared/detail/useUnifiedFriendsSection';
 import { mapFriendLogEntryToUnifiedReview } from '@/components/trackers/shared/detail/friendSectionAdapter';
@@ -223,6 +224,7 @@ export const useEpisodeDetailLogic = ({
   const serverWatchCount = episode.watch_count ?? (logs.length > 0 ? logs.length : 0);
   const [optimisticWatchCount, setOptimisticWatchCount] = useState<number>(serverWatchCount);
   const [localQuotes, setLocalQuotes] = useState<SeriesQuote[]>(episode.quotes || []);
+  const savingQuoteRef = useRef(false);
 
   useEffect(() => {
     const count = episode.watch_count ?? (logs.length > 0 ? logs.length : 0);
@@ -248,17 +250,36 @@ export const useEpisodeDetailLogic = ({
 
   const handleSaveQuote = useCallback(
     (text: string, quoteId?: number | null) => {
+      if (savingQuoteRef.current) return;
+      const clean = text.trim();
+      if (!clean) return;
+      savingQuoteRef.current = true;
+      const previousQuotes = localQuotes;
+
       if (quoteId) {
         setLocalQuotes((prev) =>
-          prev.map((q) => (q.id === quoteId ? { ...q, quote_text: text } : q))
+          prev.map((q) => (q.id === quoteId ? { ...q, quote_text: clean } : q))
         );
-        updateQuote({ quote_id: quoteId, payload: { quote_text: text } });
-        showTrackerToast('Citazione modificata con successo', 'success');
+        updateQuote(
+          { quote_id: quoteId, payload: { quote_text: clean } },
+          {
+            onError: (err: unknown) => {
+              setLocalQuotes(previousQuotes);
+              showTrackerToast(
+                extractApiErrorMessage(err, 'Impossibile modificare la citazione.'),
+                'warning'
+              );
+            },
+            onSettled: () => {
+              savingQuoteRef.current = false;
+            },
+          }
+        );
       } else {
         const tempQuote: SeriesQuote = {
-          id: Date.now(),
+          id: -Date.now(),
           episode_id: episode.id,
-          quote_text: text,
+          quote_text: clean,
           created_at: new Date().toISOString(),
           series_title: tmdbSeries?.title || '',
           season_number: episode.season_number,
@@ -266,8 +287,21 @@ export const useEpisodeDetailLogic = ({
           series_poster_path: tmdbSeries?.poster_path || null,
         };
         setLocalQuotes((prev) => [tempQuote, ...prev]);
-        addQuote({ episode_id: episode.id, quote_text: text });
-        showTrackerToast('Citazione salvata con successo', 'success');
+        addQuote(
+          { episode_id: episode.id, quote_text: clean },
+          {
+            onError: (err: unknown) => {
+              setLocalQuotes(previousQuotes);
+              showTrackerToast(
+                extractApiErrorMessage(err, 'Impossibile salvare la citazione.'),
+                'warning'
+              );
+            },
+            onSettled: () => {
+              savingQuoteRef.current = false;
+            },
+          }
+        );
       }
     },
     [
@@ -275,6 +309,7 @@ export const useEpisodeDetailLogic = ({
       episode.episode_number,
       episode.id,
       episode.season_number,
+      localQuotes,
       tmdbSeries?.poster_path,
       tmdbSeries?.title,
       updateQuote,
@@ -283,11 +318,19 @@ export const useEpisodeDetailLogic = ({
 
   const handleDeleteQuote = useCallback(
     (quoteId: number) => {
+      const previousQuotes = localQuotes;
       setLocalQuotes((prev) => prev.filter((q) => q.id !== quoteId));
-      deleteQuote(quoteId);
-      showTrackerToast('Citazione eliminata', 'info');
+      deleteQuote(quoteId, {
+        onError: (err: unknown) => {
+          setLocalQuotes(previousQuotes);
+          showTrackerToast(
+            extractApiErrorMessage(err, 'Impossibile eliminare la citazione.'),
+            'warning'
+          );
+        },
+      });
     },
-    [deleteQuote]
+    [deleteQuote, localQuotes]
   );
 
   return {

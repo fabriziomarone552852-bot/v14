@@ -16,19 +16,22 @@ export const MobileSocialHubSection: React.FC = () => {
   
   const [searchQuery, setSearchQuery] = useState('');
   const [foundUser, setFoundUser] = useState<FriendStatusResponse | null>(null);
+  const [notFoundNotice, setNotFoundNotice] = useState(false);
 
   if (!user) return null;
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
+    setNotFoundNotice(false);
     
     searchUser.mutate(searchQuery.trim(), {
       onSuccess: (res) => {
         if (res && res.length > 0) {
           setFoundUser(res[0]);
+          setNotFoundNotice(false);
         } else {
-          showTrackerToast('Utente non trovato', 'info', 3000);
+          setNotFoundNotice(true);
         }
       },
       onError: () => showTrackerToast('Errore durante la ricerca', 'warning', 3500)
@@ -59,7 +62,10 @@ export const MobileSocialHubSection: React.FC = () => {
             <input
               type="text"
               value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
+              onChange={e => {
+                setSearchQuery(e.target.value);
+                if (notFoundNotice) setNotFoundNotice(false);
+              }}
               placeholder="Ricerca tra i tuoi amici o ricercane di nuovi"
               className="w-full pl-10 pr-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm transition-colors"
               disabled={searchUser.isPending}
@@ -73,6 +79,11 @@ export const MobileSocialHubSection: React.FC = () => {
             {searchUser.isPending ? <LoadingIcon className="w-5 h-5 animate-spin" /> : 'Cerca'}
           </button>
         </form>
+        {notFoundNotice && (
+          <p className="text-xs font-medium text-gray-500">
+            Nessun utente trovato con questo nome.
+          </p>
+        )}
 
         <div className="border-t border-gray-100 pt-4">
           <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-2">

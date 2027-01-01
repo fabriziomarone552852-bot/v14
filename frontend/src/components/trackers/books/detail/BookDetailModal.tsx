@@ -1,8 +1,8 @@
 // src/components/trackers/books/detail/BookDetailModal.tsx
-// Unica scheda Desktop del Libro (Blocco 7B-1) allineata 1:1 a MovieDetailModal:
-// - Sostituisce sia BookPreviewModal sia BookProvisionalDetailModal.
+// Unica scheda Desktop del Libro (Blocco 7B-3-BIS) allineata 1:1 a MovieDetailModal:
 // - Modalità anteprima se il libro non è in libreria; "+" aggiunge e passa subito a scheda normale.
-// - Copertina e titolo compaiono a 0ms; dettagli in sovraimpressione senza spostamenti.
+// - Saga completa subito (anche in anteprima e con 1 solo libro in libreria).
+// - Recensioni, "L'ho letto" e "Inserimento Storico" tutte inline dentro la tab Recensioni & Citazioni.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import BaseModal from '@/components/shared/dialog/BaseModal';
 import { PersonDetailModal } from '@/components/trackers/shared/detail/PersonDetailModal';
@@ -15,7 +15,7 @@ import { BookReadingTab } from './BookReadingTab';
 import { BookReviewTab } from './BookReviewTab';
 import { BookSagaTab } from './BookSagaTab';
 import { BookDetailOverlays } from './BookDetailOverlays';
-import { countOwnReviewsAndQuotes } from '@/components/trackers/shared/detail/friendSectionAdapter';
+import type { BookReviewFormPreset } from './useBookReviewTabLogic';
 import {
   buildAuthorWorkPreviewGroup,
   deriveBookDetailViewModel,
@@ -32,6 +32,7 @@ export interface BookDetailModalProps {
   target: BookDetailTarget | null;
   initialTab?: 'overview' | 'reading' | 'saga' | 'review';
   initialReviewLogId?: number | null;
+  initialReviewFormPreset?: BookReviewFormPreset | null;
   allUserBooks: ReadonlyArray<BookSummaryItem>;
   preferredFormats?: ReadonlyArray<BookFormat>;
   onClose: () => void;
@@ -49,6 +50,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
   target,
   initialTab = 'overview',
   initialReviewLogId = null,
+  initialReviewFormPreset = null,
   allUserBooks,
   preferredFormats = EMPTY_PREFERRED_FORMATS,
   onClose,
@@ -71,6 +73,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
     initialTarget: target,
     initialTab,
     initialReviewLogId,
+    initialReviewFormPreset,
     allUserBooks,
     preferredFormats,
     onCloseRoot: onClose,
@@ -81,10 +84,8 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
   const detail = logic.detail;
   const previewData = logic.previewQuery.data ?? null;
   const friendsList = logic.friendsSummaryQuery.data?.friends ?? [];
-  const reviewsBadgeCount = useMemo(
-    () => countOwnReviewsAndQuotes(detail?.logs ?? [], detail?.quotes?.length ?? 0),
-    [detail?.logs, detail?.quotes?.length]
-  );
+  // Regola 7B-3-BIS Punto 7: conta SOLO le letture registrate (anche senza voto), MAI le citazioni
+  const reviewsBadgeCount = (detail?.logs ?? []).length;
 
   const vm = useMemo(
     () =>
@@ -117,7 +118,9 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
   const patchStatus = (status: 'on_hold' | 'dropped') => {
     if (!logic.canonicalWorkId) return;
     void logic.runBusyAction(() =>
-      logic.mutations.patchTrackingAsync({ workId: logic.canonicalWorkId!, payload: { status } }).then(() => undefined)
+      logic.mutations
+        .patchTrackingAsync({ workId: logic.canonicalWorkId!, payload: { status } })
+        .then(() => undefined)
     );
   };
 
@@ -143,11 +146,12 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
           status={vm.status}
           ownedFormats={vm.ownedFormats}
           onOpenOwnershipModal={() => logic.setIsOwnershipModalOpen(true)}
-          onMarkHistoric={() => logic.setReadCompleteState({ open: true, precision: 'unknown' })}
+          onMarkHistoric={() => logic.openInlineReviewForm('historic')}
           onOpenEditionAndSaga={() => logic.setIsEditionAndSagaOpen(true)}
           onPauseReading={() => patchStatus('on_hold')}
           onResumeReading={() => {
-            if (logic.canonicalWorkId) void runBookAction(() => logic.mutations.resumeReadingAsync(logic.canonicalWorkId!));
+            if (logic.canonicalWorkId)
+              void runBookAction(() => logic.mutations.resumeReadingAsync(logic.canonicalWorkId!));
           }}
           onDropBook={() => patchStatus('dropped')}
           genres={vm.genres}
@@ -250,6 +254,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                   setActiveAuthor({ name: author, workId: logic.canonicalWorkId ?? null });
                 }}
                 isPreviewMode={!logic.isTracked}
+                allUserBooks={allUserBooks}
                 recommendations={
                   logic.canonicalWorkId
                     ? logic.recsQuery.data?.recommendations ??
@@ -263,9 +268,7 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                     : logic.previewRecsQuery.isLoading || logic.previewRecsQuery.isFetching
                 }
                 hasRecommendationsError={
-                  logic.canonicalWorkId
-                    ? logic.recsQuery.isError
-                    : logic.previewRecsQuery.isError
+                  logic.canonicalWorkId ? logic.recsQuery.isError : logic.previewRecsQuery.isError
                 }
                 onRetryRecommendations={() => {
                   if (logic.canonicalWorkId) void logic.recsQuery.refetch();
@@ -301,31 +304,28 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                   )
                 }
                 onOpenProgress={() => logic.setIsProgressModalOpen(true)}
-                onOpenReadComplete={() => logic.setReadCompleteState({ open: true, precision: 'day' })}
+                onOpenReadComplete={() => logic.openInlineReviewForm('standard')}
                 onResumeReading={() => runBookAction(() => logic.mutations.resumeReadingAsync(detail.work_id))}
                 onRestartAfterDrop={() => runBookAction(() => logic.mutations.restartAfterDropAsync({ workId: detail.work_id }))}
                 onStartReread={() => runBookAction(() => logic.mutations.startRereadAsync({ workId: detail.work_id }))}
                 onEditSession={(s) => logic.setEditingSession(s)}
                 onDeleteSession={logic.handleDeleteSessionWithConfirm}
-                onEditLog={(l) => logic.setEditingLog(l)}
+                onEditLog={(l) => logic.openInlineReviewForm('standard', l.id)}
                 onDeleteLog={(l) => void logic.handleDeleteLogWithPreview(l)}
               />
             )}
 
-            {logic.activeTab === 'saga' && logic.canonicalWorkId && (
+            {logic.activeTab === 'saga' && (
               <BookSagaTab
-                sagas={logic.multiBookSagas}
+                sagas={logic.fullSagas}
+                allUserBooks={allUserBooks}
                 currentWorkId={logic.canonicalWorkId}
-                isLoading={logic.sagasSummaryQuery.isLoading}
-                hasError={logic.sagasSummaryQuery.isError}
-                onRetry={() => void logic.sagasSummaryQuery.refetch()}
-                onSelectWork={(wid) => {
-                  if (wid === logic.canonicalWorkId) return;
-                  logic.pushTarget({ mode: 'work', workId: wid });
-                }}
-                onQuickAddWork={(wid) => {
-                  void logic.mutations.addBookWorkAsync({ existing_work_id: wid, status: 'to_read' });
-                }}
+                isLoading={logic.fullSagasQuery.isLoading}
+                hasError={logic.fullSagasQuery.isError}
+                sourceUnavailable={Boolean(logic.fullSagasQuery.data?.source_unavailable)}
+                onRetry={() => void logic.fullSagasQuery.refetch()}
+                onSelectVolume={logic.handleSelectSagaVolume}
+                onQuickAddVolume={logic.handleQuickAddSagaVolume}
               />
             )}
 
@@ -336,14 +336,9 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
                 initialView={logic.reviewLaunchState.view}
                 initialFriendId={logic.reviewLaunchState.friendId}
                 initialReviewLogId={logic.reviewLaunchState.logId}
-                onRequestMarkAsReadWithReview={({ asReread }) =>
-                  logic.setReadCompleteState({
-                    open: true,
-                    precision: 'day',
-                    includeReviewFields: true,
-                    asReread: Boolean(asReread),
-                  })
-                }
+                initialFormPreset={logic.reviewLaunchState.formPreset}
+                initialEditLogId={logic.reviewLaunchState.editLogId}
+                launchNonce={logic.reviewLaunchState.nonce}
               />
             )}
           </div>

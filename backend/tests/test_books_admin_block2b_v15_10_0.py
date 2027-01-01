@@ -279,8 +279,8 @@ def _seed_rich_two_works_scenario(db):
     db.add_all([tr_both_a, tr_both_b, tr_only_a])
 
     # Riletture (log) + note private canarino
-    log_a = UserBookLog(user_id=u_both.id, book_id=None, work_id=w_a.id, edition_id=ed_a.id, cycle_number=1, rating=9.0, notes="CANARY_PUBLIC_NOTE_A", private_notes="CANARY_PRIVATE_NOTE_A")
-    log_b = UserBookLog(user_id=u_both.id, book_id=None, work_id=w_b.id, edition_id=ed_b.id, cycle_number=1, rating=8.5, notes="CANARY_PUBLIC_NOTE_B", private_notes="CANARY_PRIVATE_NOTE_B")
+    log_a = UserBookLog(user_id=u_both.id, book_id=None, work_id=w_a.id, edition_id=ed_a.id, cycle_number=1, rating=9.0, notes="CANARY_PUBLIC_NOTE_A")
+    log_b = UserBookLog(user_id=u_both.id, book_id=None, work_id=w_b.id, edition_id=ed_b.id, cycle_number=1, rating=8.5, notes="CANARY_PUBLIC_NOTE_B")
     db.add_all([log_a, log_b])
     db.flush()
 

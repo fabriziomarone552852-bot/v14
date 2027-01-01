@@ -103,11 +103,15 @@ function getEditionCompletenessTuple(
   const hasLength =
     fmt === 'audiobook'
       ? Number(ext.audio_duration_minutes ?? 0) > 0
-        ? 1
-        : 0
-      : Number(it.page_count ?? 0) > 0
-      ? 1
-      : 0;
+      : Number(it.page_count ?? 0) > 0;
+  // Priorità Blocco 7B-3-BIS Punto 2: carta con pagine (3) > eBook con pagine (2) > altro con lunghezza (1) > senza pagine (0)
+  const formatLengthTier = hasLength
+    ? fmt === 'paper'
+      ? 3
+      : fmt === 'ebook'
+      ? 2
+      : 1
+    : 0;
   const hasPublisher = it.publisher && it.publisher.trim().length > 0 ? 1 : 0;
   const hasIsbn =
     (it.isbn_13 && it.isbn_13.trim().length > 0) || (it.isbn_10 && it.isbn_10.trim().length > 0)
@@ -115,7 +119,7 @@ function getEditionCompletenessTuple(
       : 0;
   const isPaper = fmt === 'paper' ? 1 : 0;
   const hasCover = it.cover_url || it.runtime_cover_url ? 1 : 0;
-  return [hasLength, hasPublisher, hasIsbn, isPaper, hasCover, -originalIndex];
+  return [formatLengthTier, hasPublisher, hasIsbn, isPaper, hasCover, -originalIndex];
 }
 
 function pickMostCompleteEdition(pool: ReadonlyArray<BookSearchResult>): BookSearchResult {

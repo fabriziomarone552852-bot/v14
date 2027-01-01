@@ -1,6 +1,6 @@
 // src/mobile/components/settings/MobileUserSettingsSection.tsx
 import React from 'react';
-import { Key, CheckCircle2, AlertCircle, Save, Loader2 } from 'lucide-react';
+import { Key, AlertCircle, Save, Loader2 } from 'lucide-react';
 import MobileChangePasswordModal from '@/mobile/components/modals/MobileChangePasswordModal';
 import type { SettingsNotification } from '@/mobile/hooks/useMobileSettingsLogic';
 
@@ -10,6 +10,8 @@ export interface MobileUserSettingsSectionProps {
   setEmail: (val: string) => void;
   loading: boolean;
   savingUser: boolean;
+  emailSavedNotice?: boolean;
+  passwordSavedNotice?: boolean;
   notification: SettingsNotification | null;
   isPasswordModalOpen: boolean;
   setIsPasswordModalOpen: (val: boolean) => void;
@@ -24,6 +26,8 @@ export const MobileUserSettingsSection: React.FC<MobileUserSettingsSectionProps>
   setEmail,
   loading,
   savingUser,
+  emailSavedNotice = false,
+  passwordSavedNotice = false,
   notification,
   isPasswordModalOpen,
   setIsPasswordModalOpen,
@@ -38,20 +42,13 @@ export const MobileUserSettingsSection: React.FC<MobileUserSettingsSectionProps>
         <p className="text-xs text-gray-500 mt-0.5">Gestisci la tua email e le credenziali di accesso</p>
       </div>
 
-      {/* Notifica Feedback */}
+      {/* Notifica Errore */}
       {notification && (
         <div
-          className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 animate-fadeIn ${
-            notification.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border border-rose-200'
-          }`}
+          role="alert"
+          className="p-3 rounded-xl text-xs font-semibold flex items-center gap-2 animate-fadeIn bg-rose-50 text-rose-800 border border-rose-200"
         >
-          {notification.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          ) : (
-            <AlertCircle className="w-4 h-4 text-rose-600" />
-          )}
+          <AlertCircle className="w-4 h-4 text-rose-600" />
           <span>{notification.message}</span>
         </div>
       )}
@@ -90,10 +87,12 @@ export const MobileUserSettingsSection: React.FC<MobileUserSettingsSectionProps>
               type="button"
               onClick={onSaveEmail}
               disabled={loading || savingUser}
-              className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50 shrink-0 cursor-pointer"
+              className={`px-4 py-2.5 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50 shrink-0 cursor-pointer ${
+                emailSavedNotice ? 'bg-emerald-600' : 'bg-blue-600 hover:bg-blue-700'
+              }`}
             >
               {savingUser ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              <span>Salva</span>
+              <span>{emailSavedNotice ? '✓ Salvata' : 'Salva'}</span>
             </button>
           </div>
         </div>
@@ -108,7 +107,9 @@ export const MobileUserSettingsSection: React.FC<MobileUserSettingsSectionProps>
             </div>
             <div>
               <h3 className="text-sm font-bold text-gray-900">Sicurezza & Password</h3>
-              <p className="text-xs text-gray-500">Aggiorna la tua chiave di accesso</p>
+              <p className="text-xs text-gray-500">
+                {passwordSavedNotice ? '✓ Password aggiornata' : 'Aggiorna la tua chiave di accesso'}
+              </p>
             </div>
           </div>
           <button

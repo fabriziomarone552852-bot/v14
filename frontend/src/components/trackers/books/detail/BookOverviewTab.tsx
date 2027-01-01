@@ -9,6 +9,7 @@ import {
   getBookFormatLabel,
   type BookEditionDetailItem,
   type BookSearchResult,
+  type BookSummaryItem,
   type BookWorkRecommendationItem,
 } from '@/types/books';
 import { formatBookTitleWithSubtitle } from '@/utils/bookCoverGuard';
@@ -51,6 +52,7 @@ export interface BookOverviewTabProps {
   onSelectPreviewEdition?: (idx: number) => void;
   onAuthorClick?: (author: string) => void;
   isPreviewMode: boolean;
+  allUserBooks?: ReadonlyArray<BookSummaryItem>;
   recommendations: ReadonlyArray<BookWorkRecommendationItem>;
   isLoadingRecommendations: boolean;
   hasRecommendationsError?: boolean;
@@ -116,6 +118,7 @@ export const BookOverviewTab: React.FC<BookOverviewTabProps> = ({
   onSelectPreviewEdition,
   onAuthorClick,
   isPreviewMode,
+  allUserBooks,
   recommendations,
   isLoadingRecommendations,
   hasRecommendationsError = false,
@@ -269,6 +272,7 @@ export const BookOverviewTab: React.FC<BookOverviewTabProps> = ({
 
       <BookRecommendationsColumn
         recommendations={recommendations}
+        allUserBooks={allUserBooks}
         isLoading={isLoadingRecommendations}
         hasError={hasRecommendationsError}
         onRetry={onRetryRecommendations}

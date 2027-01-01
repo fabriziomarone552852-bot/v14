@@ -3,6 +3,7 @@
 // consigliati Motore di Vita, saghe, liste personali e sessioni a cursore).
 import { useMemo } from 'react';
 import {
+  useBookFullSagas,
   useBookGoogleOverview,
   useBookPreview,
   useBookPreviewRecommendations,
@@ -13,6 +14,11 @@ import {
 } from '@/hooks/queries/useBookQueries';
 import { useMediaLists } from '@/hooks/queries/useTrackersQueries';
 import { useFriendsSectionSummary } from '@/hooks/queries/useFriendsSectionQueries';
+import {
+  findBookSummaryMatch,
+  resolveAliasedBookWorkId,
+  useBookLibraryRegistryVersion,
+} from '@/utils/bookLibraryMembership';
 import type {
   BookPreviewRecommendationsRequest,
   BookSearchResult,
@@ -39,11 +45,35 @@ export function useBookDetailQueries({
   isSagaLinkOpen,
   allUserBooks,
 }: UseBookDetailQueriesParams) {
-  const requestedWorkId =
+  const registryVersion = useBookLibraryRegistryVersion();
+
+  const rawRequestedWorkId =
     currentTarget?.mode === 'work'
-      ? currentTarget.workId
+      ? resolveAliasedBookWorkId(currentTarget.workId)
       : currentTarget?.mode === 'preview'
       ? currentTarget.group.existing_vita_work_id
+      : null;
+
+  // Unica fonte di verità sullo stato in libreria (anche per preview e aggiunte in corso con work_id < 0)
+  const summaryMatch = useMemo(() => {
+    void registryVersion;
+    const hit = findBookSummaryMatch(allUserBooks, {
+      workId: rawRequestedWorkId,
+      group: currentTarget?.mode === 'preview' ? currentTarget.group : null,
+      item: previewItem,
+    });
+    if (hit) return hit;
+    if (currentTarget?.mode === 'work' && currentTarget.initialSummary) {
+      return currentTarget.initialSummary;
+    }
+    return null;
+  }, [allUserBooks, rawRequestedWorkId, currentTarget, previewItem, registryVersion]);
+
+  const requestedWorkId =
+    summaryMatch && summaryMatch.work_id > 0
+      ? summaryMatch.work_id
+      : rawRequestedWorkId && rawRequestedWorkId > 0
+      ? rawRequestedWorkId
       : null;
 
   const isWorkMode = Boolean(requestedWorkId && requestedWorkId > 0);
@@ -51,17 +81,8 @@ export function useBookDetailQueries({
   const detail = detailQuery.data ?? null;
   const canonicalWorkId = detail?.work_id ?? requestedWorkId ?? null;
 
-  const summaryMatch = useMemo(() => {
-    if (!canonicalWorkId) return null;
-    const fromList = allUserBooks.find((b) => b.work_id === canonicalWorkId);
-    if (fromList) return fromList;
-    if (currentTarget?.mode === 'work' && currentTarget.initialSummary) {
-      return currentTarget.initialSummary;
-    }
-    return null;
-  }, [allUserBooks, canonicalWorkId, currentTarget]);
-
-  const isTracked = Boolean(detail?.in_user_library ?? summaryMatch);
+  // Se il libro è appena stato aggiunto dalla griglia (anche in volo con work_id < 0), `summaryMatch` è già presente!
+  const isTracked = Boolean(summaryMatch || detail?.in_user_library);
 
   const previewParams = useMemo(() => {
     const needsPreviewLookup =
@@ -140,6 +161,54 @@ export function useBookDetailQueries({
     enabled: isOpen && (Boolean(canonicalWorkId) || isSagaLinkOpen),
   });
 
+  const fullSagaLookup = useMemo(() => {
+    if (!isOpen) return null;
+    if (canonicalWorkId && canonicalWorkId > 0) {
+      return {
+        workId: canonicalWorkId,
+        title: detail?.canonical_title ?? summaryMatch?.title ?? null,
+        author: (detail?.authors ?? summaryMatch?.authors ?? [])[0] ?? null,
+        originalTitle: detail?.original_title ?? null,
+      };
+    }
+    const pData = previewQuery.data;
+    const t =
+      pData?.title ??
+      previewItem?.title ??
+      (currentTarget?.mode === 'preview' ? currentTarget.group.display_title : '');
+    if (!t.trim()) return null;
+    const a =
+      (pData?.authors?.[0] ?? previewItem?.authors?.[0] ?? (currentTarget?.mode === 'preview' ? currentTarget.group.display_authors[0] : null)) ||
+      null;
+    return {
+      workId: null,
+      title: t,
+      author: a,
+      originalTitle: pData?.original_title ?? null,
+    };
+  }, [
+    isOpen,
+    canonicalWorkId,
+    detail?.canonical_title,
+    detail?.authors,
+    detail?.original_title,
+    summaryMatch?.title,
+    summaryMatch?.authors,
+    previewQuery.data,
+    previewItem?.title,
+    previewItem?.authors,
+    currentTarget,
+  ]);
+
+  const fullSagasQuery = useBookFullSagas(fullSagaLookup, {
+    enabled: isOpen && Boolean(fullSagaLookup),
+  });
+
+  const fullSagas = useMemo(
+    () => (fullSagasQuery.data?.sagas ?? []).filter((s) => s.volumes.length >= 2),
+    [fullSagasQuery.data?.sagas]
+  );
+
   const bookSagas = useMemo(() => {
     if (!canonicalWorkId) return [];
     const all = sagasSummaryQuery.data ?? [];
@@ -204,8 +273,10 @@ export function useBookDetailQueries({
     recsQuery,
     previewRecsQuery,
     sagasSummaryQuery,
+    fullSagasQuery,
+    fullSagas,
     multiBookSagas,
-    hasSagaTab: multiBookSagas.length > 0 || activeTab === 'saga',
+    hasSagaTab: fullSagas.length > 0 || multiBookSagas.length > 0 || activeTab === 'saga',
     listsWithBook,
     sessionsInfiniteQuery,
     mergedSessions,

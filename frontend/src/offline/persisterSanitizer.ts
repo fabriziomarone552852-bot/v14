@@ -1,16 +1,11 @@
 // src/offline/persisterSanitizer.ts
 // Sanitizzazione dei payload prima della scrittura su IndexedDB:
-// 1. Mantiene sola 1ª pagina per storici/feed infiniti (diary, sessioni libri, citazioni libri).
-// 2. Rimuove sempre `private_notes` dalle schede libro persistite su dispositivo (zero leak in cache locale).
+// mantiene sola 1ª pagina per storici/feed infiniti (diary, sessioni libri, citazioni libri).
 import type { PersistedQuery } from '@tanstack/react-query-persist-client';
 
 interface InfinitePagesShape {
   pages?: unknown[];
   pageParams?: unknown[];
-}
-
-interface BookDetailLogsShape {
-  logs?: Array<Record<string, unknown>>;
 }
 
 export function sanitizePersistedQuery(persistedQuery: PersistedQuery): PersistedQuery {
@@ -40,32 +35,6 @@ export function sanitizePersistedQuery(persistedQuery: PersistedQuery): Persiste
           },
         },
       };
-    }
-    return persistedQuery;
-  }
-
-  if (key[1] === 'book-detail') {
-    const rawData = persistedQuery.state?.data as BookDetailLogsShape | undefined;
-    if (rawData && Array.isArray(rawData.logs)) {
-      const hasPrivateNotes = rawData.logs.some(
-        (log) => log && typeof log === 'object' && 'private_notes' in log && log.private_notes != null
-      );
-      if (hasPrivateNotes) {
-        return {
-          ...persistedQuery,
-          state: {
-            ...persistedQuery.state,
-            data: {
-              ...rawData,
-              logs: rawData.logs.map((log) =>
-                log && typeof log === 'object' && 'private_notes' in log
-                  ? { ...log, private_notes: null }
-                  : log
-              ),
-            },
-          },
-        };
-      }
     }
   }
 

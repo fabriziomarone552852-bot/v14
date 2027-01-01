@@ -33,6 +33,8 @@ from sqlalchemy import create_engine, delete, func, select, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from backend.tests.pg17_load_guard import require_pg17_load_process
+
 import backend.core.database as core_db
 from backend.core import deps
 from backend.core.database import Base
@@ -154,7 +156,6 @@ def test_block4a_summary_constant_4_queries_0_3_25_500_books_and_lightweight_pay
                             cycle_number=1,
                             rating=9.0,
                             notes="CANARY_REVIEW_NOTE",
-                            private_notes="CANARY_PRIVATE_NOTE",
                         )
                     )
                     db.add(
@@ -239,8 +240,8 @@ def test_block4a_detail_privacy_canary_merged_chain_non_library_404_minimal_book
         db.add_all([
             UserBookTracking(user_id=1, book_id=None, work_id=w_c.id, edition_id=ed_c.id, status="reading", current_page=40),
             UserBookTracking(user_id=2, book_id=None, work_id=w_c.id, edition_id=ed_c.id, status="read", current_page=300, custom_poster_path="https://bob.ex/poster.jpg"),
-            UserBookLog(user_id=1, book_id=None, work_id=w_c.id, edition_id=ed_c.id, cycle_number=1, rating=8.0, notes="ALICE_NOTE", private_notes="ALICE_PRIVATE"),
-            UserBookLog(user_id=2, book_id=None, work_id=w_c.id, edition_id=ed_c.id, cycle_number=1, rating=10.0, notes="BOB_CANARY_NOTE", private_notes="BOB_CANARY_PRIVATE"),
+            UserBookLog(user_id=1, book_id=None, work_id=w_c.id, edition_id=ed_c.id, cycle_number=1, rating=8.0, notes="ALICE_NOTE"),
+            UserBookLog(user_id=2, book_id=None, work_id=w_c.id, edition_id=ed_c.id, cycle_number=1, rating=10.0, notes="BOB_CANARY_NOTE"),
             BookQuote(user_id=1, book_id=None, work_id=w_c.id, quote_text="ALICE_QUOTE"),
             BookQuote(user_id=2, book_id=None, work_id=w_c.id, quote_text="BOB_CANARY_QUOTE"),
             UserBookReadingSession(user_id=2, book_id=None, work_id=w_c.id, cycle_number=1, pages_read=90, session_date=datetime(2026, 12, 10, tzinfo=timezone.utc), note="BOB_CANARY_SESSION"),
@@ -264,7 +265,7 @@ def test_block4a_detail_privacy_canary_merged_chain_non_library_404_minimal_book
     assert body["redirected_from_work_id"] == wa_id
     assert body["in_user_library"] is True
     assert body["google_overview_available"] is True
-    assert len(body["logs"]) == 1 and body["logs"][0]["private_notes"] == "ALICE_PRIVATE"
+    assert len(body["logs"]) == 1 and body["logs"][0]["notes"] == "ALICE_NOTE"
     assert len(body["abandoned_attempts"]) == 1
     assert len(body["quotes"]) == 1 and body["quotes"][0]["quote_text"] == "ALICE_QUOTE"
     # ZERO dati di Bob nella scheda di Alice!
@@ -406,12 +407,14 @@ def test_block4a_sessions_cursor_same_timestamp_altered_expired_and_live_insert_
     eng.dispose()
 
 
+@pytest.mark.load_pg17
 def test_block4a_pg17_500_books_5000_sessions_benchmark_and_cleanup():
     """
     Benchmark reale su PostgreSQL 17 (`test-smart`) con 500 libri e 5.000 sessioni temporanei
     (rimossi integralmente nel `finally`): misura query, tempo server, tempo rete e peso GZip.
     Obiettivo `/summary`: `< 120 ms` (tempo server) e `< 180 KB` GZip.
     """
+    require_pg17_load_process()
     if core_db.engine.dialect.name != "postgresql":
         pytest.skip("Richiede PostgreSQL 17 (test-smart)")
 

@@ -9,6 +9,10 @@ import { QueryLoadIssueBanner } from '@/components/shared/feedback/QueryLoadIssu
 import type { BookAuthorWorkItem, BookSummaryItem } from '@/types/books';
 import { normalizeEditionGroupingTitleClient } from '@/utils/bookCoverGuard';
 import { normalizeBookSearchText } from '@/utils/bookDisplayUtils';
+import {
+  findBookSummaryMatch,
+  useBookLibraryRegistryVersion,
+} from '@/utils/bookLibraryMembership';
 import { PersonDetailHeader } from './PersonDetailHeader';
 import { PersonBioCurtainOverlay } from './PersonBioCurtainOverlay';
 import { BookAuthorWorksGrid } from './BookAuthorWorksGrid';
@@ -90,22 +94,17 @@ export const BookAuthorModalContent: React.FC<BookAuthorModalContentProps> = ({
   const birthDeathLabel = formatBirthDeathLabel(detail?.birth_date, detail?.death_date);
   const canExpandBio = Boolean(detail?.biography && detail.biography.length > 220);
 
-  const { libraryWorks, allWorks } = useMemo(() => {
-    const byWorkId = new Map<number, BookSummaryItem>();
-    const byIsbn = new Map<string, BookSummaryItem>();
-    const byTitle = new Map<string, BookSummaryItem>();
-    for (const ub of allUserBooks) {
-      byWorkId.set(ub.work_id, ub);
-      if (ub.isbn_13) byIsbn.set(ub.isbn_13, ub);
-      const nt = normalizeEditionGroupingTitleClient(ub.title);
-      if (nt) byTitle.set(nt, ub);
-    }
+  const registryVersion = useBookLibraryRegistryVersion();
 
+  const { libraryWorks, allWorks } = useMemo(() => {
+    void registryVersion;
     const reconcile = (w: BookAuthorWorkItem): BookAuthorWorkItem => {
-      const hit =
-        (w.work_id != null ? byWorkId.get(w.work_id) : undefined) ??
-        (w.isbn_13 ? byIsbn.get(w.isbn_13) : undefined) ??
-        byTitle.get(normalizeEditionGroupingTitleClient(w.title));
+      const hit = findBookSummaryMatch(allUserBooks, {
+        workId: w.work_id,
+        isbn13: w.isbn_13,
+        title: w.title,
+        authors: [displayName],
+      });
       if (hit) {
         return {
           ...w,
@@ -115,7 +114,7 @@ export const BookAuthorModalContent: React.FC<BookAuthorModalContentProps> = ({
           cover_url: hit.cover_url || w.cover_url,
         };
       }
-      if (allUserBooks.length > 0 && w.in_user_library) {
+      if (w.in_user_library) {
         return { ...w, in_user_library: false, user_status: null };
       }
       return w;

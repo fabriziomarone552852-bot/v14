@@ -48,12 +48,8 @@ export const TimeCapsulePage: React.FC = () => {
     <div className="h-full flex flex-col gap-3 w-full max-w-[1600px] mx-auto relative z-10 overflow-hidden">
       {logic.feedback && (
         <div
-          role="status"
-          className={`shrink-0 px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-between gap-3 animate-fadeIn ${
-            logic.feedback.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
-          }`}
+          role="alert"
+          className="shrink-0 px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-between gap-3 animate-fadeIn bg-rose-50 border-rose-200 text-rose-800"
         >
           <span>{logic.feedback.message}</span>
           <button

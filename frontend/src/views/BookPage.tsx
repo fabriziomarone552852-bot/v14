@@ -10,7 +10,6 @@ import PageLoadingState from '@/components/shared/feedback/PageLoadingState';
 import { QueryLoadIssueBanner } from '@/components/shared/feedback/QueryLoadIssueBanner';
 import { TrackerHeader } from '@/components/trackers/shared/TrackerHeader';
 import RandomTrackerModal, { type RandomMediaItem } from '@/components/trackers/shared/RandomTrackerModal';
-import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { TopBookCards } from '@/components/trackers/books/TopBookCards';
 import { BookLibrary } from '@/components/trackers/books/BookLibrary';
 import { BookQuoteWidget } from '@/components/trackers/books/BookQuoteWidget';
@@ -24,9 +23,9 @@ import {
 } from '@/components/trackers/books/BookAddChoiceModal';
 import { BookManualCreateModal } from '@/components/trackers/books/BookManualCreateModal';
 import { BookProgressModal } from '@/components/trackers/books/BookProgressModal';
-import { BookReadCompleteModal } from '@/components/trackers/books/BookReadCompleteModal';
 import { BookConflictModal } from '@/components/trackers/books/BookConflictModal';
 import { BookDetailModal } from '@/components/trackers/books/detail/BookDetailModal';
+import type { BookReviewFormPreset } from '@/components/trackers/books/detail/useBookReviewTabLogic';
 import { useBookPageLogic } from '@/hooks/trackers/useBookPageLogic';
 import { useBookProgressiveSearch } from '@/hooks/queries/useBookProgressiveSearch';
 import { useBookMutations } from '@/hooks/mutations/useBookMutations';
@@ -53,6 +52,7 @@ const BookPage: React.FC = () => {
   const [deepLinkReview, setDeepLinkReview] = useState<{
     tab?: 'overview' | 'reading' | 'saga' | 'review';
     logId?: number | null;
+    formPreset?: BookReviewFormPreset | null;
   }>({});
 
   // Deep-link da notifica commento recensione libro (?book_id=...&open_review=true&open_review_log_id=...)
@@ -94,7 +94,6 @@ const BookPage: React.FC = () => {
     if (res.previously_read) {
       const msg = res.previously_read_notice || `Hai già letto questo libro (${res.canonical_title}).`;
       setPreviouslyReadBanner(msg);
-      showTrackerToast(msg, 'info', 5500);
     }
   }, []);
 
@@ -243,7 +242,10 @@ const BookPage: React.FC = () => {
             readingBooks={logic.currentlyReadingBooks}
             onOpenBook={logic.handleOpenBookById}
             onOpenProgress={(book) => logic.setProgressBook(book)}
-            onOpenReadComplete={(book) => logic.setReadCompleteBook(book)}
+            onOpenReadComplete={(book) => {
+              setDeepLinkReview({ tab: 'review', formPreset: 'standard' });
+              logic.handleOpenBookById(book.work_id);
+            }}
           />
 
           <div className="mx-2 mb-4 flex-1 flex flex-col min-h-0">
@@ -319,17 +321,11 @@ const BookPage: React.FC = () => {
         onCorrectSession={(sessionId, payload) =>
           mutations.updateSessionAsync({ sessionId, payload })
         }
-        onOpenMarkAsRead={(book) => logic.setReadCompleteBook(book)}
-      />
-
-      <BookReadCompleteModal
-        isOpen={Boolean(logic.readCompleteBook)}
-        onClose={() => logic.setReadCompleteBook(null)}
-        book={logic.readCompleteBook}
-        isSubmitting={false}
-        onConfirmRead={(workId, payload) =>
-          mutations.completeReadAsync({ workId, payload })
-        }
+        onOpenMarkAsRead={(book) => {
+          logic.setProgressBook(null);
+          setDeepLinkReview({ tab: 'review', formPreset: 'standard' });
+          logic.handleOpenBookById(book.work_id);
+        }}
       />
 
       <BookConflictModal
@@ -349,6 +345,7 @@ const BookPage: React.FC = () => {
         target={logic.detailTarget}
         initialTab={deepLinkReview.tab}
         initialReviewLogId={deepLinkReview.logId}
+        initialReviewFormPreset={deepLinkReview.formPreset}
         allUserBooks={logic.books}
         preferredFormats={logic.filters.formats}
         onClose={() => {

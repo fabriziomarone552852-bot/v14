@@ -79,6 +79,7 @@ const VOLATILE_TRACKER_SEGMENTS = new Set<string>([
   'google-overview',
   'similar-live',
   'recommendations',
+  'sagas-full',
 ]);
 
 export function shouldPersistQueryKey(key: unknown): boolean {

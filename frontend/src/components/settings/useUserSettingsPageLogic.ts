@@ -33,7 +33,9 @@ export const useUserSettingsPageLogic = () => {
   const [isClearingCache, setIsClearingCache] = useState<boolean>(false);
 
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [passwordSavedNotice, setPasswordSavedNotice] = useState(false);
+  const [cacheClearedNotice, setCacheClearedNotice] = useState(false);
 
   const [form, setForm] = useState<UserSettingsFormState>({
     email: '',
@@ -42,12 +44,24 @@ export const useUserSettingsPageLogic = () => {
     modulePreferences: {},
   });
 
-  // Auto-dismiss del toast di successo
+  // Reset automatico dei segnali inline discreti sul punto dell'azione
   useEffect(() => {
-    if (!success) return;
-    const timer = window.setTimeout(() => setSuccess(null), 3000);
+    if (!savedNotice) return;
+    const timer = window.setTimeout(() => setSavedNotice(false), 2200);
     return () => window.clearTimeout(timer);
-  }, [success]);
+  }, [savedNotice]);
+
+  useEffect(() => {
+    if (!passwordSavedNotice) return;
+    const timer = window.setTimeout(() => setPasswordSavedNotice(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [passwordSavedNotice]);
+
+  useEffect(() => {
+    if (!cacheClearedNotice) return;
+    const timer = window.setTimeout(() => setCacheClearedNotice(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [cacheClearedNotice]);
 
   // Caricamento dati iniziali
   useEffect(() => {
@@ -113,7 +127,7 @@ export const useUserSettingsPageLogic = () => {
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setError(null);
-    setSuccess(null);
+    setSavedNotice(false);
 
     if (!settings) {
       setError('Impostazioni non disponibili.');
@@ -143,7 +157,6 @@ export const useUserSettingsPageLogic = () => {
     }
 
     if (Object.keys(payload).length === 0) {
-      setSuccess('Nessuna modifica da salvare.');
       return;
     }
 
@@ -162,7 +175,7 @@ export const useUserSettingsPageLogic = () => {
         // Refetch user data and update global AuthContext
         const meRes = await api.get<UserResponse>('/users/me');
         if (meRes) updateUser(meRes);
-        setSuccess('Impostazioni salvate con successo.');
+        setSavedNotice(true);
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Errore nel salvataggio delle impostazioni.';
@@ -188,7 +201,7 @@ export const useUserSettingsPageLogic = () => {
       const updated = await api.patch<UserServerSettings>('/users/me/settings', payload);
       if (updated) {
         setSettings(updated);
-        setSuccess('Password aggiornata con successo.');
+        setPasswordSavedNotice(true);
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Errore durante l\'aggiornamento della password.';
@@ -222,7 +235,7 @@ export const useUserSettingsPageLogic = () => {
       if (refreshToken) localStorage.setItem('refreshToken', refreshToken);
       if (user) localStorage.setItem('user', user);
 
-      setSuccess('Cache locale ripulita con successo. Dati risincronizzati.');
+      setCacheClearedNotice(true);
     } catch {
       setError('Impossibile svuotare la memoria locale.');
     } finally {
@@ -242,8 +255,9 @@ export const useUserSettingsPageLogic = () => {
     isClearingCache,
     error,
     setError,
-    success,
-    setSuccess,
+    savedNotice,
+    passwordSavedNotice,
+    cacheClearedNotice,
     hasChanges,
     handleResetForm,
     handleSubmit,

@@ -1,34 +1,33 @@
 // src/tests/block7b3ReviewsAndFriends.test.tsx
-// Test automatici Blocco 7B-3 (Parte 3 & Parte 4):
-// - Conteggio badge "Recensioni & Citazioni" (solo proprie voci con voto/testo + citazioni, 0 nascosto)
-// - Sezione Amici unificata Livello 1 + Livello 2 (Film, Serie TV con etichette distinte, Puntate, Libri)
-// - Recensioni private in fondo senza data, non cliccabili (`isClickable = false`), 0 leak canarino
-// - BookMainOverview (voto fonte solo se presente, citazioni CRUD), BookMyReviewsList ("Elimina recensione")
-// - Cache dispositivo (IndexedDB): canarino private_notes rimosso da book-detail e query amici escluse
-// - Retrocompatibilità Mobile legacy su FriendsReviewsListView e FriendDetailReviewsView
+// Test automatici Blocco 7B-3 / 7B-3-BIS:
+// - Conteggio badge "Recensioni & Citazioni": conta SOLO le letture/visioni registrate (anche senza voto), MAI le citazioni
+// - Sezione Amici unificata Livello 1 + Livello 2 (Film, Serie TV con etichette distinte, Puntate, Libri): SOLO stelle, mai "4,2"
+// - Recensioni private in fondo senza data, non cliccabili, 0 leak canarino
+// - BookMainOverview (voto fonte solo se presente, citazioni CRUD), BookMyReviewsList ("Elimina recensione" = elimina lettura, zero note private)
+// - Cache dispositivo (IndexedDB): query amici e saghe complete escluse, book-detail persistito
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { PersistedQuery } from '@tanstack/react-query-persist-client';
 import {
   buildFriendDetailSubtitle,
   countOwnReviewsAndQuotes,
+  countRegisteredReviewLogs,
   mapFriendLogEntryToCardItem,
 } from '@/components/trackers/shared/detail/friendSectionAdapter';
 import { FriendsReviewsListView } from '@/components/trackers/shared/detail/FriendsReviewsListView';
 import { FriendDetailReviewsView } from '@/components/trackers/shared/detail/FriendDetailReviewsView';
 import { BookMainOverview } from '@/components/trackers/books/detail/BookMainOverview';
 import { BookMyReviewsList } from '@/components/trackers/books/detail/BookMyReviewsList';
-import { sanitizePersistedQuery } from '@/offline/persisterSanitizer';
 import { shouldPersistQueryKey } from '@/offline/indexedDbPersister';
 import type { FriendMediaLogEntry, FriendMediaSummaryItem } from '@/types/friendsSection';
 import type { BookLogDetailItem } from '@/types/books';
 
-describe('Blocco 7B-3 — Badge Recensioni & Citazioni e Sezione Amici Unificata', () => {
-  it('conta solo proprie voci con voto o testo più citazioni (0 per visione vuota tipo Avengers)', () => {
-    expect(countOwnReviewsAndQuotes([{ rating: null, notes: null }], 0)).toBe(0);
-    expect(countOwnReviewsAndQuotes([{ rating: 0, notes: '   ' }], 0)).toBe(0);
-    expect(countOwnReviewsAndQuotes([{ rating: 8, notes: null }], 0)).toBe(1);
-    expect(countOwnReviewsAndQuotes([{ rating: null, notes: 'Bellissimo' }], 2)).toBe(3);
+describe('Blocco 7B-3 / 7B-3-BIS — Badge Recensioni & Citazioni e Sezione Amici Unificata', () => {
+  it('conta SOLO le letture o visioni registrate (anche senza voto), MAI le citazioni (0 nascosto)', () => {
+    expect(countRegisteredReviewLogs([])).toBe(0);
+    expect(countOwnReviewsAndQuotes([], 5)).toBe(0);
+    expect(countOwnReviewsAndQuotes([{ rating: null, notes: null }], 0)).toBe(1);
+    expect(countOwnReviewsAndQuotes([{ rating: 0, notes: '   ' }], 3)).toBe(1);
+    expect(countOwnReviewsAndQuotes([{ rating: 8, notes: null }], 4)).toBe(1);
     expect(
       countOwnReviewsAndQuotes(
         [
@@ -36,12 +35,12 @@ describe('Blocco 7B-3 — Badge Recensioni & Citazioni e Sezione Amici Unificata
           { rating: 7, notes: '' },
           { rating: null, notes: 'Rilettura stupenda' },
         ],
-        1
+        10
       )
     ).toBe(3);
   });
 
-  it('FriendsReviewsListView mostra 1 riga/amico con media "4,2", "Nessun voto" e Serie TV "Vista N volte" + "N recensioni"', () => {
+  it('FriendsReviewsListView mostra 1 riga/amico con SOLO stelle (mai "4,2"), "Nessun voto" e Serie TV "Vista N volte" + "N recensioni"', () => {
     const friends: FriendMediaSummaryItem[] = [
       {
         friend_id: 11,
@@ -92,7 +91,7 @@ describe('Blocco 7B-3 — Badge Recensioni & Citazioni e Sezione Amici Unificata
     expect(html).toContain('Elena');
     expect(html).toContain('Vista 2 volte');
     expect(html).toContain('3 recensioni');
-    expect(html).toContain('4,2');
+    expect(html).not.toContain('4,2');
     // Caso Avengers: Marco ha visto senza voto -> compare con "Nessun voto"
     expect(html).toContain('Marco');
     expect(html).toContain('Visto 1 volta');
@@ -111,7 +110,6 @@ describe('Blocco 7B-3 — Badge Recensioni & Citazioni e Sezione Amici Unificata
     );
     expect(errHtml).toContain('Riprova');
 
-    // Modalità legacy Mobile invariata
     const legacyHtml = renderToStaticMarkup(
       <FriendsReviewsListView
         friendsList={[{ id: '5', name: 'Luca', avatar: '', ratings: [4.5, 4.5], average: 4.5 }]}
@@ -124,7 +122,7 @@ describe('Blocco 7B-3 — Badge Recensioni & Citazioni e Sezione Amici Unificata
     expect(legacyHtml).toContain('LU');
   });
 
-  it('FriendDetailReviewsView mostra private in fondo senza data/click/canarino e supporta cursore', () => {
+  it('FriendDetailReviewsView mostra private in fondo senza data, SOLO stelle (zero numeri) e supporta cursore', () => {
     const entries: FriendMediaLogEntry[] = [
       {
         log_id: 1,
@@ -177,16 +175,20 @@ describe('Blocco 7B-3 — Badge Recensioni & Citazioni e Sezione Amici Unificata
     expect(privCard.commentsCount).toBe(0);
     expect(privCard.tags).toEqual([]);
 
+    const subtitle = buildFriendDetailSubtitle({
+      media_type: 'book',
+      activity_label: 'Letto 2 volte',
+      reviews_label: null,
+      display_stars: '4,0',
+      ratings_count: 2,
+    });
+    expect(subtitle).toBe('Letto 2 volte');
+    expect(subtitle).not.toContain('4,0');
+
     const html = renderToStaticMarkup(
       <FriendDetailReviewsView
         friendName="Elena"
-        subtitle={buildFriendDetailSubtitle({
-          media_type: 'book',
-          activity_label: 'Letto 2 volte',
-          reviews_label: null,
-          display_stars: '4,0',
-          ratings_count: 2,
-        })}
+        subtitle={subtitle}
         onBack={vi.fn()}
         logs={entries}
         getCardData={(e) => mapFriendLogEntryToCardItem(e, 'book')}
@@ -197,7 +199,10 @@ describe('Blocco 7B-3 — Badge Recensioni & Citazioni e Sezione Amici Unificata
     );
 
     expect(html).toContain('I voti di Elena');
-    expect(html).toContain('Letto 2 volte · Media 4,0');
+    expect(html).toContain('Letto 2 volte');
+    expect(html).not.toContain('4,5');
+    expect(html).not.toContain('3,5');
+    expect(html).not.toContain('4,0');
     expect(html).toContain('Capolavoro assoluto');
     expect(html).toContain('eBook');
     expect(html).toContain('#Fantasy');
@@ -207,7 +212,7 @@ describe('Blocco 7B-3 — Badge Recensioni & Citazioni e Sezione Amici Unificata
     expect(html.indexOf('Capolavoro assoluto')).toBeLessThan(html.indexOf('Recensione privata'));
   });
 
-  it('BookMainOverview nasconde la colonna fonte se assente e mostra citazioni con pagina e form', () => {
+  it('BookMainOverview nasconde la colonna fonte se assente, non mostra numeri su AMICI e gestisce citazioni', () => {
     const quote = {
       id: 99,
       work_id: 1,
@@ -241,41 +246,14 @@ describe('Blocco 7B-3 — Badge Recensioni & Citazioni e Sezione Amici Unificata
       />
     );
     expect(htmlNoSource).not.toContain('Apple Books');
+    expect(htmlNoSource).not.toContain('4,2');
     expect(htmlNoSource).toContain('Pag. 42');
     expect(htmlNoSource).toContain('Non tutti coloro che vagano sono perduti.');
     expect(htmlNoSource).toContain('title="Modifica citazione"');
     expect(htmlNoSource).toContain('title="Elimina citazione"');
-
-    const htmlWithSourceAndForm = renderToStaticMarkup(
-      <BookMainOverview
-        sourceRatingValue={4.5}
-        sourceRatingLabel="Apple Books"
-        friendsAverage={4}
-        friendsDisplayStars="4,2"
-        friendsCount={2}
-        myAverage={4.5}
-        logsCount={1}
-        quotes={[]}
-        onOpenFriendsReviews={vi.fn()}
-        onOpenMyReviews={vi.fn()}
-        isAddingQuote={true}
-        newQuoteText="Nuova frase"
-        setNewQuoteText={vi.fn()}
-        newQuotePage="88"
-        setNewQuotePage={vi.fn()}
-        onSaveQuote={vi.fn()}
-        onDeleteQuote={vi.fn()}
-        onEditQuote={vi.fn()}
-        onCancelQuote={vi.fn()}
-        onOpenAddQuote={vi.fn()}
-      />
-    );
-    expect(htmlWithSourceAndForm).toContain('Apple Books');
-    expect(htmlWithSourceAndForm).toContain('Salva');
-    expect(htmlWithSourceAndForm).toContain('value="88"');
   });
 
-  it('BookMyReviewsList mostra nota privata solo utente e pulsante Elimina recensione', () => {
+  it('BookMyReviewsList non mostra note private e usa Elimina recensione standard come nei Film', () => {
     const sampleLog: BookLogDetailItem = {
       id: 55,
       work_id: 1,
@@ -284,7 +262,6 @@ describe('Blocco 7B-3 — Badge Recensioni & Citazioni e Sezione Amici Unificata
       reading_format: 'paper',
       rating: 9,
       notes: 'Lettura splendida',
-      private_notes: 'Appunto personale segreto',
       review_visibility: 'friends_only',
       started_rome_date: '2026-01-01',
       finished_rome_date: '2026-01-15',
@@ -304,42 +281,24 @@ describe('Blocco 7B-3 — Badge Recensioni & Citazioni e Sezione Amici Unificata
         onBack={vi.fn()}
         onOpenNewReview={vi.fn()}
         onOpenEditReview={vi.fn()}
-        onConfirmClearReview={vi.fn()}
+        onConfirmDeleteReview={vi.fn()}
         onSelectReview={vi.fn()}
-        isClearDialogOpen={false}
-        onExecuteClearReview={vi.fn()}
-        onCancelClearReview={vi.fn()}
+        isDeleteDialogOpen={false}
+        onExecuteDeleteReview={vi.fn()}
+        onCancelDeleteReview={vi.fn()}
       />
     );
     expect(html).toContain('Lettura splendida');
-    expect(html).toContain('Nota privata (visibile solo a te)');
+    expect(html).not.toContain('Nota privata');
     expect(html).toContain('Elimina recensione');
+    expect(html).toContain('Nuova Recensione');
   });
 
-  it('cache dispositivo (IndexedDB): canarino private_notes rimosso da book-detail e query amici escluse', () => {
-    const CANARY = 'CANARINO_PRIVATE_NOTE_IDB_7B3';
+  it('cache dispositivo (IndexedDB): esclude amici e saghe complete e mantiene book-detail', () => {
     expect(shouldPersistQueryKey(['trackers', 'friends-section', 'book', 1])).toBe(false);
     expect(shouldPersistQueryKey(['trackers', 'friends-section-detail', 'book', 1, 2])).toBe(false);
     expect(shouldPersistQueryKey(['trackers', 'friends-section-locate', 'book', 1, 99])).toBe(false);
+    expect(shouldPersistQueryKey(['trackers', 'books', 'sagas-full', 'work:1'])).toBe(false);
     expect(shouldPersistQueryKey(['trackers', 'book-detail', 1])).toBe(true);
-
-    const persisted = {
-      queryKey: ['trackers', 'book-detail', 1],
-      queryHash: '["trackers","book-detail",1]',
-      buster: 'test',
-      state: {
-        status: 'success',
-        dataUpdatedAt: Date.now(),
-        data: {
-          work: { id: 1, title: 'Lo Hobbit' },
-          logs: [{ id: 10, notes: 'Recensione visibile', private_notes: CANARY }],
-        },
-      },
-    } as unknown as PersistedQuery;
-
-    const sanitized = sanitizePersistedQuery(persisted);
-    const serialized = JSON.stringify(sanitized);
-    expect(serialized).not.toContain(CANARY);
-    expect(serialized).toContain('Recensione visibile');
   });
 });

@@ -7,10 +7,15 @@
 import React from 'react';
 import { BookOpen, ExternalLink, Loader2, Sparkles } from 'lucide-react';
 import { TrackerRecommendationCard } from '@/components/trackers/shared/detail/TrackerRecommendationCard';
-import type { BookWorkRecommendationItem } from '@/types/books';
+import {
+  findBookSummaryMatch,
+  useBookLibraryRegistryVersion,
+} from '@/utils/bookLibraryMembership';
+import type { BookSummaryItem, BookWorkRecommendationItem } from '@/types/books';
 
 export interface BookRecommendationsColumnProps {
   recommendations: ReadonlyArray<BookWorkRecommendationItem>;
+  allUserBooks?: ReadonlyArray<BookSummaryItem>;
   isLoading: boolean;
   hasError?: boolean;
   onRetry?: () => void;
@@ -27,6 +32,7 @@ export interface BookRecommendationsColumnProps {
 
 export const BookRecommendationsColumn: React.FC<BookRecommendationsColumnProps> = ({
   recommendations,
+  allUserBooks = [],
   isLoading,
   hasError = false,
   onRetry,
@@ -38,6 +44,8 @@ export const BookRecommendationsColumn: React.FC<BookRecommendationsColumnProps>
   isFetchingSimilarLive,
   onFetchSimilarLive,
 }) => {
+  const registryVersion = useBookLibraryRegistryVersion();
+  void registryVersion;
   const showBigBookResults = similarLiveItems !== null;
 
   return (
@@ -67,18 +75,27 @@ export const BookRecommendationsColumn: React.FC<BookRecommendationsColumnProps>
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2.5 pb-2">
-          {recommendations.slice(0, 6).map((rec) => (
-            <TrackerRecommendationCard
-              key={rec.item_key}
-              title={rec.title}
-              imageUrl={rec.cover_url}
-              aspectClass="aspect-[2/3]"
-              isInLibrary={rec.in_user_library}
-              inLibraryBadge={rec.in_library_badge}
-              fallbackIcon={<BookOpen className="w-6 h-6 -mt-4 opacity-50" />}
-              onClick={() => onSelectRecommendation(rec)}
-            />
-          ))}
+          {recommendations.slice(0, 6).map((rec) => {
+            const liveMatch = findBookSummaryMatch(allUserBooks, {
+              workId: rec.open_work_id,
+              title: rec.title,
+              authors: rec.authors,
+              isbn13: rec.isbn_13,
+            });
+            const inLib = Boolean(liveMatch) || (allUserBooks.length === 0 && rec.in_user_library);
+            return (
+              <TrackerRecommendationCard
+                key={rec.item_key}
+                title={rec.title}
+                imageUrl={liveMatch?.cover_url || rec.cover_url}
+                aspectClass="aspect-[2/3]"
+                isInLibrary={inLib}
+                inLibraryBadge={inLib ? rec.in_library_badge || 'Nella tua libreria' : null}
+                fallbackIcon={<BookOpen className="w-6 h-6 -mt-4 opacity-50" />}
+                onClick={() => onSelectRecommendation(rec)}
+              />
+            );
+          })}
         </div>
       )}
 

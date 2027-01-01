@@ -1,6 +1,6 @@
 // src/mobile/components/settings/MobileAppSettingsSection.tsx
 import React from 'react';
-import { Layers, Database, RefreshCw, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { Layers, Database, RefreshCw, AlertCircle, Loader2 } from 'lucide-react';
 import type { SettingsNotification } from '@/mobile/hooks/useMobileSettingsLogic';
 import { MobilePushNotificationsCard } from './MobilePushNotificationsCard';
 
@@ -9,6 +9,7 @@ export interface MobileAppSettingsSectionProps {
   systemMaxDepth?: number;
   savingApp: boolean;
   isClearingCache: boolean;
+  cacheClearedNotice?: boolean;
   notification: SettingsNotification | null;
   onSaveMaxDepth: (newDepth: number) => void;
   onClearCache: () => void;
@@ -19,6 +20,7 @@ export const MobileAppSettingsSection: React.FC<MobileAppSettingsSectionProps> =
   systemMaxDepth = 10,
   savingApp,
   isClearingCache,
+  cacheClearedNotice = false,
   notification,
   onSaveMaxDepth,
   onClearCache,
@@ -46,20 +48,13 @@ export const MobileAppSettingsSection: React.FC<MobileAppSettingsSectionProps> =
         <p className="text-xs text-gray-500 mt-0.5">Gerarchia task, preferenze interfaccia e memoria locale</p>
       </div>
 
-      {/* Notifica Feedback */}
+      {/* Notifica Errore */}
       {notification && (
         <div
-          className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 animate-fadeIn ${
-            notification.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border border-rose-200'
-          }`}
+          role="alert"
+          className="p-3 rounded-xl text-xs font-semibold flex items-center gap-2 animate-fadeIn bg-rose-50 text-rose-800 border border-rose-200"
         >
-          {notification.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          ) : (
-            <AlertCircle className="w-4 h-4 text-rose-600" />
-          )}
+          <AlertCircle className="w-4 h-4 text-rose-600" />
           <span>{notification.message}</span>
         </div>
       )}
@@ -167,14 +162,24 @@ export const MobileAppSettingsSection: React.FC<MobileAppSettingsSectionProps> =
           type="button"
           onClick={onClearCache}
           disabled={isClearingCache}
-          className="w-full py-2.5 px-4 bg-gray-50 hover:bg-gray-100 text-gray-700 font-bold text-xs rounded-xl border border-gray-200 flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+          className={`w-full py-2.5 px-4 font-bold text-xs rounded-xl border flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60 ${
+            cacheClearedNotice
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-200'
+          }`}
         >
           {isClearingCache ? (
             <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
           ) : (
             <RefreshCw className="w-4 h-4 text-gray-500" />
           )}
-          <span>{isClearingCache ? 'Pulizia in corso...' : 'Svuota Cache Locale'}</span>
+          <span>
+            {isClearingCache
+              ? 'Pulizia in corso...'
+              : cacheClearedNotice
+              ? '✓ Cache ripulita'
+              : 'Svuota Cache Locale'}
+          </span>
         </button>
       </div>
     </div>

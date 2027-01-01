@@ -5,11 +5,13 @@ import type { MemoryDiagnostics } from '@/types/settings';
 interface MemorySectionProps {
   onClearClientCache: () => void;
   isClearing?: boolean;
+  cacheClearedNotice?: boolean;
 }
 
 export const MemorySection: React.FC<MemorySectionProps> = ({
   onClearClientCache,
   isClearing = false,
+  cacheClearedNotice = false,
 }) => {
   const [lastRefreshed, setLastRefreshed] = useState<Date>(new Date());
 
@@ -108,9 +110,13 @@ export const MemorySection: React.FC<MemorySectionProps> = ({
             setLastRefreshed(new Date());
           }}
           disabled={isClearing}
-          className="inline-flex items-center justify-center px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition border border-slate-200 shadow-sm focus:outline-none"
+          className={`inline-flex items-center justify-center px-4 py-2.5 text-xs font-bold rounded-xl transition border shadow-sm focus:outline-none cursor-pointer ${
+            cacheClearedNotice
+              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+              : 'text-slate-700 bg-slate-100 hover:bg-slate-200 border-slate-200'
+          }`}
         >
-          {isClearing ? 'Pulizia in corso...' : 'Svuota Cache & Ricarica'}
+          {isClearing ? 'Pulizia in corso...' : cacheClearedNotice ? '✓ Cache ripulita' : 'Svuota Cache & Ricarica'}
         </button>
       </div>
     </div>

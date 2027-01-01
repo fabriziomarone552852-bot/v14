@@ -113,7 +113,6 @@ export interface BookLogDetailItem {
   reading_format: string | null;
   rating: number | null;
   notes: string | null;
-  private_notes: string | null;
   review_visibility: BookReviewVisibility | string;
   started_rome_date: string | null;
   finished_rome_date: string | null;

@@ -45,7 +45,7 @@ const computePresetDate = (preset: Exclude<TimeCapsulePresetId, 'custom'>): Date
 };
 
 export interface ToastFeedback {
-  type: 'success' | 'error';
+  type: 'error';
   message: string;
 }
 
@@ -87,7 +87,7 @@ export const useTimeCapsulePageLogic = () => {
     [markAsReadMutate]
   );
 
-  const showFeedback = useCallback((type: 'success' | 'error', message: string) => {
+  const showFeedback = useCallback((type: 'error', message: string) => {
     setFeedback({ type, message });
   }, []);
 
@@ -240,7 +240,6 @@ export const useTimeCapsulePageLogic = () => {
           if (selectedCapsule?.id === capsule.id) {
             setSelectedCapsule(null);
           }
-          showFeedback('success', 'Capsula eliminata definitivamente.');
         } catch {
           showFeedback('error', 'Errore durante l\'eliminazione della capsula.');
         }

@@ -303,7 +303,6 @@ export function useMobileTrackerCreateListLogic({
         }
       }
 
-      showTrackerToast('Lista salvata con successo', 'success');
       onClose();
     } catch (err) {
       logger.error('Errore durante il salvataggio della lista:', err);

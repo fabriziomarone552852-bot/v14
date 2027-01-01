@@ -1,8 +1,11 @@
-// src/components/trackers/TrackerToast.tsx
+// src/components/trackers/shared/TrackerToast.tsx
+// Componente globale per avvisi non bloccanti di errore/avvertimento (`warning`)
+// e banner foreground per notifiche push Android (`push`).
+// REGOLA GLOBALE (v15.10.0 Blocco 7B-3-BIS): VIETATI toast di successo o informazione su tutta l'app.
 import React, { useState, useEffect, useCallback } from 'react';
-import { Info, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Bell, AlertTriangle } from 'lucide-react';
 
-export type TrackerToastType = 'info' | 'success' | 'warning';
+export type TrackerToastType = 'warning' | 'push';
 
 export interface TrackerToastPayload {
   message: string;
@@ -14,10 +17,14 @@ type ToastListener = (payload: TrackerToastPayload) => void;
 const listeners = new Set<ToastListener>();
 
 /**
- * Funzione helper per lanciare un avviso temporaneo non bloccante.
- * Elimina la necessità di invocare window.alert() nei flussi di tracking.
+ * Mostra un avviso temporaneo non bloccante per errori/avvertimenti (`warning`)
+ * o per notifiche push in primo piano (`push`). Mai usare per conferme di successo o info.
  */
-export const showTrackerToast = (message: string, type: TrackerToastType = 'info', duration: number = 2500) => {
+export const showTrackerToast = (
+  message: string,
+  type: TrackerToastType = 'warning',
+  duration: number = 2500
+) => {
   listeners.forEach((listener) => listener({ message, type, duration }));
 };
 
@@ -50,15 +57,10 @@ export const TrackerToast: React.FC = () => {
   if (!toast || !isVisible) return null;
 
   const getIcon = () => {
-    switch (toast.type) {
-      case 'success':
-        return <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />;
-      case 'warning':
-        return <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />;
-      case 'info':
-      default:
-        return <Info className="w-4 h-4 text-blue-400 shrink-0" />;
+    if (toast.type === 'push') {
+      return <Bell className="w-4 h-4 text-blue-400 shrink-0" />;
     }
+    return <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />;
   };
 
   return (

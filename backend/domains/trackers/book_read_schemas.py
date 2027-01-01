@@ -182,7 +182,7 @@ class BookSessionsPageResponse(BaseModel):
 
 
 class BookLogDetailItem(BaseModel):
-    """Lettura completata / rilettura / recensione personale dell'utente collegato (`private_notes` solo al proprietario)."""
+    """Lettura completata / rilettura / recensione personale dell'utente collegato."""
 
     id: int
     work_id: int
@@ -191,7 +191,6 @@ class BookLogDetailItem(BaseModel):
     reading_format: Optional[str] = None
     rating: Optional[float] = None
     notes: Optional[str] = None
-    private_notes: Optional[str] = None
     review_visibility: str = "friends_only"
     started_rome_date: Optional[date] = None
     finished_rome_date: Optional[date] = None

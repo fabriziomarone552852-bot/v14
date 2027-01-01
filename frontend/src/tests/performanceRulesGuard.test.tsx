@@ -276,4 +276,17 @@ describe('v15.9.19 Blocco 5 — Guardie Automatiche Regole Frontend (Prestazioni
     expect(bulkMsg).toContain('dana.darc: 1');
     expect(bulkMsg).not.toContain('***');
   });
+
+  it('vieta qualsiasi toast di successo o informazione (showTrackerToast con success/info) su tutta l\'app Web e Mobile', () => {
+    const violations: string[] = [];
+    const forbiddenToastRe = /showTrackerToast\s*\([\s\S]{0,260}['"](?:success|info)['"]\s*[,)]/;
+    for (const file of appAllFiles) {
+      const rel = toRelPosix(file);
+      const src = fs.readFileSync(file, 'utf-8');
+      if (forbiddenToastRe.test(src)) {
+        violations.push(rel);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
 });

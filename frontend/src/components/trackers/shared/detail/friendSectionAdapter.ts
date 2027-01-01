@@ -124,28 +124,28 @@ export function buildFriendDetailSubtitle(
   ) {
     parts.push(detail.reviews_label);
   }
-  if (detail.display_stars) {
-    parts.push(`Media ${detail.display_stars}`);
-  } else {
+  if (!detail.display_stars && (!detail.ratings_count || detail.ratings_count === 0)) {
     parts.push('Nessun voto');
   }
-  return parts.join(' · ');
+  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 /**
- * Regola condivisa Blocco 7B-3 per il badge accanto a "Recensioni & Citazioni"
+ * Regola condivisa Blocco 7B-3-BIS Punto 7 per il badge accanto a "Recensioni & Citazioni"
  * su Film, Serie TV e Libri:
- * conta SOLO le proprie voci con voto (`rating > 0`) o testo (`notes`), più le citazioni.
- * A zero il badge non viene mostrato.
+ * conta SOLO le letture o visioni registrate (per le serie: recensioni della serie),
+ * anche senza voto. Mai le citazioni. A zero il badge non viene mostrato.
  */
+export function countRegisteredReviewLogs(
+  logs: ReadonlyArray<unknown>
+): number {
+  return logs.length;
+}
+
 export function countOwnReviewsAndQuotes(
   logs: ReadonlyArray<{ rating?: number | null; notes?: string | null }>,
-  quotesCount: number
+  _quotesCount?: number
 ): number {
-  const meaningfulLogs = logs.filter(
-    (l) =>
-      (typeof l.rating === 'number' && Number.isFinite(l.rating) && l.rating > 0) ||
-      Boolean(l.notes && l.notes.trim().length > 0)
-  ).length;
-  return meaningfulLogs + Math.max(0, quotesCount);
+  void _quotesCount;
+  return countRegisteredReviewLogs(logs);
 }

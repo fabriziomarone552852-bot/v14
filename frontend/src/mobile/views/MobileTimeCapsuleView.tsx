@@ -67,10 +67,7 @@ export const MobileTimeCapsuleView: React.FC = () => {
       cancelText: 'Annulla',
       isDestructive: false,
       onConfirm: async () => {
-        const sealed = await logic.executeSeal();
-        if (sealed) {
-          logic.showFeedback('success', 'Lettera sigillata nel futuro!');
-        }
+        await logic.executeSeal();
       },
     });
   };
@@ -145,12 +142,8 @@ export const MobileTimeCapsuleView: React.FC = () => {
         >
           {logic.feedback && (
             <div
-              role="status"
-              className={`shrink-0 px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 animate-fadeIn ${
-                logic.feedback.type === 'success'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-rose-50 border-rose-200 text-rose-800'
-              }`}
+              role="alert"
+              className="shrink-0 px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 animate-fadeIn bg-rose-50 border-rose-200 text-rose-800"
             >
               <span>{logic.feedback.message}</span>
               <button

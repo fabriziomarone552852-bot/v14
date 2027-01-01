@@ -26,6 +26,10 @@ vi.mock('@/config/featureFlags', () => ({
   isDevBooksPreviewActive: () => true,
 }));
 
+vi.mock('@/hooks/trackers/useMediaReviewTags', () => ({
+  useMediaReviewTags: () => ({ mediaTags: [], createMediaTag: vi.fn(), isCreating: false }),
+}));
+
 vi.mock('@/api/booksApi', () => ({
   booksApi: {
     searchLocal: vi.fn(),
@@ -70,7 +74,7 @@ import {
   BookSuggestFinishPrompt,
   buildValidatedProgressPayload,
 } from '@/components/trackers/books/BookProgressFollowUpPrompts';
-import { BookReadCompleteModal } from '@/components/trackers/books/BookReadCompleteModal';
+import { BookReviewForm } from '@/components/trackers/books/detail/BookReviewForm';
 import { BookConflictModal } from '@/components/trackers/books/BookConflictModal';
 import { BookGoalModal } from '@/components/trackers/books/BookGoalModal';
 import { BookQuoteWidget } from '@/components/trackers/books/BookQuoteWidget';
@@ -752,17 +756,33 @@ describe('Blocco 7A-BIS — Web Desktop Libri allineati 1:1 ai Film', () => {
     ).toContain('Vuoi correggere anche la sessione?');
 
     const readHtml = renderToStaticMarkup(
-      <BookReadCompleteModal
-        isOpen={true}
-        onClose={() => undefined}
-        book={paperBook}
-        isSubmitting={false}
-        onConfirmRead={async () => {
-          throw new Error('noop');
-        }}
+      <BookReviewForm
+        editingLogId={null}
+        onBack={() => undefined}
+        finishDate="2026-06-01"
+        setFinishDate={() => undefined}
+        startDate=""
+        setStartDate={() => undefined}
+        dontRememberDay={false}
+        setDontRememberDay={() => undefined}
+        yearStr=""
+        setYearStr={() => undefined}
+        readingFormat="paper"
+        setReadingFormat={() => undefined}
+        visibility="friends_only"
+        setVisibility={() => undefined}
+        rating={0}
+        setRating={() => undefined}
+        review=""
+        setReview={() => undefined}
+        selectedTagIds={[]}
+        onChangeTagIds={() => undefined}
+        onSave={() => undefined}
       />
     );
-    expect(readHtml).toContain('Data di inizio (facoltativa)');
+    expect(readHtml).toContain('Inizio (facoltativo)');
+    expect(readHtml).toContain('Non ricordo il giorno');
+    expect(readHtml).not.toContain('Data completa');
     expect(readHtml).not.toContain('type="number"');
 
     const manualHtml = renderToStaticMarkup(

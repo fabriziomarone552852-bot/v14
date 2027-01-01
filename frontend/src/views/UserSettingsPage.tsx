@@ -35,29 +35,6 @@ export const UserSettingsPage: React.FC = () => {
   return (
     <div className="min-h-full bg-[#f5f7fb] p-4 md:p-6 pb-24">
       <div className="mx-auto max-w-[1200px] space-y-6">
-        {/* Toast Notifica di Successo */}
-        {logic.success && (
-          <div className="fixed right-6 top-6 z-50 w-full max-w-sm rounded-3xl border border-emerald-200 bg-emerald-50 px-4 py-3 shadow-lg transition-all animate-fadeIn">
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 font-bold text-sm">
-                ✓
-              </div>
-              <div className="min-w-0 flex-1">
-                <h2 className="text-sm font-bold text-emerald-800">Operazione riuscita</h2>
-                <p className="mt-0.5 text-xs text-emerald-700">{logic.success}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => logic.setSuccess(null)}
-                className="rounded-full p-1 text-emerald-600 transition hover:bg-emerald-100 cursor-pointer"
-                aria-label="Chiudi"
-              >
-                ×
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Banner Notifica di Errore */}
         {logic.error && (
           <div className="rounded-3xl border border-rose-200 bg-rose-50 px-4 py-3 shadow-sm">
@@ -121,6 +98,7 @@ export const UserSettingsPage: React.FC = () => {
                 email={logic.form.email}
                 onEmailChange={(val) => logic.setForm((prev) => ({ ...prev, email: val }))}
                 onChangePasswordSubmit={logic.handleChangePasswordSubmit}
+                passwordSavedNotice={logic.passwordSavedNotice}
                 disabled={logic.saving}
               />
             )}
@@ -155,6 +133,7 @@ export const UserSettingsPage: React.FC = () => {
               <MemorySection
                 onClearClientCache={logic.handleClearClientCache}
                 isClearing={logic.isClearingCache}
+                cacheClearedNotice={logic.cacheClearedNotice}
               />
             )}
 
@@ -170,6 +149,7 @@ export const UserSettingsPage: React.FC = () => {
           <UserSettingsActionBar
             hasChanges={logic.hasChanges}
             saving={logic.saving}
+            savedNotice={logic.savedNotice}
             onReset={logic.handleResetForm}
             onSubmit={() => logic.handleSubmit()}
           />

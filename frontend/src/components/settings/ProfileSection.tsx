@@ -18,6 +18,7 @@ interface ProfileSectionProps {
   email: string;
   onEmailChange: (value: string) => void;
   onChangePasswordSubmit: (currentPassword: string, newPassword: string, confirmNewPassword: string) => Promise<void>;
+  passwordSavedNotice?: boolean;
   disabled?: boolean;
 }
 
@@ -26,6 +27,7 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
   email,
   onEmailChange,
   onChangePasswordSubmit,
+  passwordSavedNotice = false,
   disabled = false,
 }) => {
   const { user, updateUser } = useAuth();
@@ -107,6 +109,11 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
           
           <h1 className="text-xl font-black text-slate-800 z-10 mb-0.5">@{settings.username}</h1>
           <p className="text-sm font-medium text-slate-500 z-10 text-center">{email}</p>
+          {passwordSavedNotice && (
+            <span className="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700 z-10">
+              ✓ Password aggiornata
+            </span>
+          )}
           
           <div className="w-full mt-auto pt-4 border-t border-slate-100 space-y-2.5">
              <button

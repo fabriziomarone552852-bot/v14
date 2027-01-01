@@ -76,7 +76,6 @@ export const useReviewCommentDelete = (review: UnifiedReviewData) => {
           try {
             await deleteCommentMutation.mutateAsync(numericId);
             setDeletedIds((prev) => (prev.includes(commentIdStr) ? prev : [...prev, commentIdStr]));
-            showTrackerToast('Commento eliminato.', 'success');
           } catch (err: unknown) {
             showTrackerToast(
               extractApiErrorMessage(err, 'Impossibile eliminare il commento.'),

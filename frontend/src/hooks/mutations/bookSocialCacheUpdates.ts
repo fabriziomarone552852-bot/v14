@@ -72,12 +72,15 @@ export function applyCanonicalQuoteMutation(
           page_number: response.quote.page_number,
           created_at: response.quote.created_at,
         };
-        const exists = prev.quotes.some((q) => q.id === quoteDetail.id);
+        const withoutOptimistic = prev.quotes.filter(
+          (q) => !(q.id < 0 && q.quote_text === quoteDetail.quote_text)
+        );
+        const exists = withoutOptimistic.some((q) => q.id === quoteDetail.id);
         return {
           ...prev,
           quotes: exists
-            ? prev.quotes.map((q) => (q.id === quoteDetail.id ? quoteDetail : q))
-            : [quoteDetail, ...prev.quotes],
+            ? withoutOptimistic.map((q) => (q.id === quoteDetail.id ? quoteDetail : q))
+            : [quoteDetail, ...withoutOptimistic],
         };
       }
       return prev;
@@ -85,9 +88,9 @@ export function applyCanonicalQuoteMutation(
   );
 
   queryClient.setQueriesData<InfiniteData<BookQuotesCursorPageResponse>>(
-    { queryKey: bookKeys.quotesAll() },
+    { queryKey: bookKeys.quotesListRoot() },
     (old) => {
-      if (!old || old.pages.length === 0) return old;
+      if (!old || !Array.isArray(old.pages) || old.pages.length === 0) return old;
       if (response.deleted_quote_id != null) {
         return {
           ...old,

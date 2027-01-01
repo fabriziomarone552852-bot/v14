@@ -18,7 +18,6 @@ import {
   useSeriesDetail,
 } from '@/hooks/queries/useTrackersQueries';
 import { seriesKeys } from '@/hooks/queries/seriesKeys';
-import { countOwnReviewsAndQuotes } from '@/components/trackers/shared/detail/friendSectionAdapter';
 
 export type TabType = 'overview' | 'seasons' | 'review';
 
@@ -311,13 +310,10 @@ export const useSeriesDetailModalLogic = ({
     [tmdbSeries.tmdb_id, updateSeries]
   );
 
-  const reviewsCount = useMemo(() => {
-    const epQuotesCount = (tmdbSeries.episodes ?? []).reduce(
-      (acc, ep) => acc + (ep.quotes?.length ?? 0),
-      0
-    );
-    return countOwnReviewsAndQuotes(userTracking?.logs ?? [], epQuotesCount);
-  }, [tmdbSeries.episodes, userTracking?.logs]);
+  const reviewsCount = useMemo(
+    () => (userTracking?.logs ?? []).length,
+    [userTracking?.logs]
+  );
 
   return {
     activeTab,

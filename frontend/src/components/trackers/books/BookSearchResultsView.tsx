@@ -299,7 +299,9 @@ export const BookSearchResultsView: React.FC<BookSearchResultsViewProps> = ({
               status={matchedOwned?.status}
               externalStatus="Book"
               onCardClick={() =>
-                matchedOwned ? onOpenOwnedBook(matchedOwned.work_id) : onPreviewGroup(group)
+                matchedOwned && matchedOwned.work_id > 0
+                  ? onOpenOwnedBook(matchedOwned.work_id)
+                  : onPreviewGroup(group)
               }
               onAddClick={(e) => {
                 e.stopPropagation();

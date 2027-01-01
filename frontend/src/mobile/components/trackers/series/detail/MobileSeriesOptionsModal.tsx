@@ -59,7 +59,6 @@ export const MobileSeriesOptionsModal: React.FC<MobileSeriesOptionsModalProps> =
       setIsUploading(true);
       const res = await mediaService.uploadImage(file, 'trackers');
       onPosterUpdated(res.url);
-      showTrackerToast('Locandina aggiornata con successo', 'success');
       onClose();
     } catch (error) {
       logger.error('Errore durante il caricamento della locandina:', error);

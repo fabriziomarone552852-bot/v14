@@ -6,9 +6,8 @@ import { TrackerListDetailModal } from '@/components/trackers/shared/detail/Trac
 import { TrackerImageModal } from '@/components/trackers/shared/detail/TrackerImageModal';
 import { BookAddChoiceModal } from '@/components/trackers/books/BookAddChoiceModal';
 import { BookProgressModal } from '@/components/trackers/books/BookProgressModal';
-import { BookReadCompleteModal } from '@/components/trackers/books/BookReadCompleteModal';
 import type { BookSummaryItem } from '@/types/books';
-import { BookEditLogModal, BookEditSessionModal } from './BookReadingHistoryModals';
+import { BookEditSessionModal } from './BookReadingHistoryModals';
 import { BookOwnershipModal } from './BookOwnershipModal';
 import { BookEditionAndSagaModal } from './BookEditionAndSagaModal';
 import { BookRemoveConfirmModal } from './BookRemoveConfirmModal';
@@ -145,23 +144,10 @@ export const BookDetailOverlays: React.FC<BookDetailOverlaysProps> = ({
           onCorrectSession={(sid, payload) =>
             logic.mutations.updateSessionAsync({ sessionId: sid, payload })
           }
-          onOpenMarkAsRead={() => logic.setReadCompleteState({ open: true, precision: 'day' })}
-        />
-      )}
-
-      {logic.readCompleteState.open && summaryForModals && (
-        <BookReadCompleteModal
-          isOpen={logic.readCompleteState.open}
-          onClose={() => logic.setReadCompleteState((p) => ({ ...p, open: false }))}
-          book={summaryForModals}
-          defaultPrecision={logic.readCompleteState.precision}
-          includeReviewFields={Boolean(logic.readCompleteState.includeReviewFields)}
-          asReread={Boolean(logic.readCompleteState.asReread)}
-          isSubmitting={false}
-          zIndexClass="z-[10050]"
-          onConfirmRead={(wid, payload) =>
-            logic.mutations.completeReadAsync({ workId: wid, payload })
-          }
+          onOpenMarkAsRead={() => {
+            logic.setIsProgressModalOpen(false);
+            logic.openInlineReviewForm('standard');
+          }}
         />
       )}
 
@@ -174,15 +160,6 @@ export const BookDetailOverlays: React.FC<BookDetailOverlaysProps> = ({
           if (res.position_mismatch && res.position_mismatch_detail) {
             logic.setPositionMismatchNotice(res.position_mismatch_detail);
           }
-        }}
-      />
-
-      <BookEditLogModal
-        log={logic.editingLog}
-        onClose={() => logic.setEditingLog(null)}
-        isSaving={false}
-        onSave={async (lid, payload) => {
-          await logic.mutations.updateLogAsync({ logId: lid, payload });
         }}
       />
 

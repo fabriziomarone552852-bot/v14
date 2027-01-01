@@ -83,8 +83,8 @@ Prima di scrivere qualsiasi UI per un nuovo tracker, riutilizzare sempre i matto
 - **Sidebar Desktop**: copertina `aspect-[2/3]` sovrapposta al banner con tasto quadrato `+`/`✓` e azione rapida completamento, seguita dai tab verticali:
   1. `Panoramica`
   2. Tab di progresso dedicata *(solo per media progressivi: es. `Stagioni ed Episodi` per Serie TV, `Lettura` per Libri — visibile solo se in libreria e sempre separata da Panoramica: azioni per stato, sessioni a pagine, letture passate e tentativi abbandonati)*
-  3. `Saga` *(solo se esistono più elementi nella stessa saga/collezione)*
-  4. `Recensioni & Citazioni` *(con badge conteggio — solo proprie voci con voto o testo più citazioni, nascosto se 0)*
+  3. `Saga` *(solo se esistono più elementi nella stessa saga/collezione; nei Libri mostra subito tutti i volumi conosciuti della saga, anche con un solo libro in libreria e in anteprima, senza salvare in DB gli altri volumi)*
+  4. `Recensioni & Citazioni` *(con badge conteggio = solo letture/visioni registrate, per le serie le recensioni della serie, anche senza voto; mai le citazioni; nascosto se 0)*
 
 ### D. Tab `Panoramica`
 - **Desktop a 2 colonne**:
@@ -97,14 +97,14 @@ Prima di scrivere qualsiasi UI per un nuovo tracker, riutilizzare sempre i matto
   - **Colonna destra**: **Consigliati / Correlati** — componente condiviso unico per **Film, Serie TV e Libri** (`TrackerRecommendationCard`): caricamento in corsivo `"Caricamento..."` come nei Film, titolo sovrapposto in basso sopra l'immagine con sfumatura scura ad alto contrasto (massimo 2 righe, leggibile anche su copertine chiare o con testo in basso), spunta verde se già in libreria, nessuna riga motivo sotto le copertine dei Libri. Rimozione libro tramite `ConfirmDialog` standard con testo breve *"Sei sicuro di voler rimuovere questo libro dalla tua libreria?"* (più casella *"Elimina anche tutto lo storico"* solo se esiste uno storico).
 - **Mobile**: stessa sequenza verticale pulita, con **Consigliati / Correlati** come carosello orizzontale scrollabile in fondo alla tab `Panoramica`.
 
-### E. Tab `Recensioni & Citazioni` & Sezione Amici Unificata (`4D` / `7B-3`)
+### E. Tab `Recensioni & Citazioni` & Sezione Amici Unificata (`4D` / `7B-3-BIS`)
 - **Macchina a 6 viste unificata** (Desktop già su rotte `4D` per Film, Serie TV, Puntate e Libri; Mobile allineato nel Blocco `8A`):
-  1. **Panoramica**: riquadro voti in alto (`Fonte` solo se presente e consentita dai termini — mai Google Books —, `AMICI` calcolato come media delle medie dei singoli amici così ciascuno pesa una volta, `IL TUO VOTO`) + sezione **Citazioni** (con pagina facoltativa sui Libri).
-  2. **Le mie recensioni**: nei Libri 1 recensione per lettura finita (eliminare solo la recensione azzera voto/testo/note private/tag senza cancellare la lettura; `"Aggiungi recensione"` su un libro non finito apre `"L'ho letto"` con il campo recensione senza creare letture di nascosto).
-  3. **Form recensione**: voti a **mezze stelle 0.5–5★** (`1..10` su DB), data, visibilità, tag (`DesktopTrackerReviewTagBar`), piattaforma (Film/Puntate) o formato (Libri), più campo separato discreto `"Note private · Visibili solo a te"` sui Libri.
-  4. **Lista amici — Livello 1 (`FriendsReviewsListView` + `useUnifiedFriendsSection`)**: 1 riga per amico con avatar, nome, attività reale (`"Visto N volte"` / `"Letto N volte"` / stato in corso; per le Serie TV etichette distinte `"Vista N volte"` e `"N recensioni"`), stelle + numero preciso italiano (`"4,2"`) oppure `"Nessun voto"` (anche amici che hanno visto/letto senza votare compaiono).
-  5. **Dettaglio amico — Livello 2 (`FriendDetailReviewsView`)**: paginato a cursore keyset (`"Carica precedenti"`), recensioni private sempre in fondo senza data/testo/tag/commenti con sola etichetta `"Recensione privata"` e eventuale voto.
-  6. **Dettaglio recensione & commenti (`ReviewDetailCard`, `ReviewCommentInput`)**: commenti ottimistici a `0ms` e apertura diretta da notifica (`locate-log/{log_id}` / `focus_log_id`) con messaggio chiaro se non più accessibile.
+  1. **Panoramica**: riquadro voti in alto (`Fonte` solo se presente e consentita dai termini — mai Google Books —, `AMICI` calcolato come media delle medie dei singoli amici così ciascuno pesa una volta, `IL TUO VOTO`) + sezione **Citazioni** (salvataggio/modifica/eliminazione ottimistici a 0ms con chiusura immediata, anti-doppio clic e ripristino su errore; pagina facoltativa sui Libri).
+  2. **Le mie recensioni**: 1 voce per lettura/visione finita; nei Libri eliminare una recensione elimina anche la lettura con la stessa conferma standard dei Film (se esistono sessioni nel ciclo corrente il libro torna `"In lettura"`).
+  3. **Form recensione inline (identico ai Film)**: scritto e modificato sempre **dentro la scheda** (anche per `"L'ho letto"` e `"Inserimento Storico"` sui Libri, nessuna finestra separata), con voti a **mezze stelle 0.5–5★** (`1..10` su DB), visibilità, tag (`DesktopTrackerReviewTagBar`), piattaforma (Film/Puntate) o formato (Libri), e sui Libri date semplificate (Data fine + Inizio facoltativo, oppure `"Non ricordo il giorno"` → solo Anno facoltativo, vuoto = data sconosciuta). Nessuna nota privata.
+  4. **Lista amici — Livello 1 (`FriendsReviewsListView` + `useUnifiedFriendsSection`)**: 1 riga per amico con avatar, nome, attività reale (`"Visto N volte"` / `"Letto N volte"` / stato in corso; per le Serie TV etichette distinte `"Vista N volte"` e `"N recensioni"`), **solo stelle** (arrotondate alla mezza stella, mai numeri come `"4,2"`) oppure `"Nessun voto"`.
+  5. **Dettaglio amico — Livello 2 (`FriendDetailReviewsView`)**: paginato a cursore keyset (`"Carica precedenti"`), **solo stelle** (nessun voto numerico), recensioni private sempre in fondo senza data/testo/tag/commenti con sola etichetta `"Recensione privata"` e eventuale voto.
+  6. **Dettaglio recensione & commenti (`ReviewDetailCard`, `ReviewCommentInput`)**: commenti ottimistici a `0ms`, zero toast di successo/info (solo errori/avvisi), apertura diretta da notifica (`locate-log/{log_id}` / `focus_log_id`) con messaggio chiaro se non più accessibile.
 - **Avatar amici nell'header**: su Film e Serie TV mantengono l'apertura di `TrackerDetailFriendsDrawer`; sui Libri il click su un avatar apre direttamente il Livello 2 di quell'amico nella tab `Recensioni & Citazioni`.
 
 ---

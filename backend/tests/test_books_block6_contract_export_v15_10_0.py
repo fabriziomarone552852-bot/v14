@@ -162,7 +162,6 @@ def build_real_block6_contract_snapshot() -> Dict[str, Any]:
                 reading_format="paper",
                 rating=9.0,
                 notes="Capolavoro assoluto.",
-                private_notes="NOTA_PRIVATA_AMICO_CANARINO",
                 review_visibility="friends_only",
                 started_rome_date=date(2026, 5, 1),
                 finished_rome_date=date(2026, 5, 10),

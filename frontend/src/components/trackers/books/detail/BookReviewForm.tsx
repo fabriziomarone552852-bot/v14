@@ -1,9 +1,10 @@
 // src/components/trackers/books/detail/BookReviewForm.tsx
-// Form modifica recensione Libro (allineato a MovieReviewForm):
-// voto a mezze stelle, formato, visibilità, data, testo recensione, tag e note private (solo utente).
+// Form inline Nuova / Modifica Recensione (e registrazione lettura / storico) allineato 1:1 a MovieReviewForm:
+// - Stessa disposizione di Film: header con freccia indietro, formato, visibilità; riga data semplificata
+//   (Data fine + Inizio facoltativo, oppure "Non ricordo il giorno" -> Anno facoltativo); textarea, tag, stelle e Salva.
+// - Nessuna scritta "Data completa", "Solo anno" o "Data sconosciuta", nessuna nota privata.
 import React, { useState } from 'react';
-import { Lock } from 'lucide-react';
-import type { BookDatePrecision, BookFormat, BookReviewVisibility } from '@/types/books';
+import type { BookFormat, BookReviewVisibility } from '@/types/books';
 import { StarRating } from '@/components/trackers/shared/detail/StarRating';
 import { DatePicker } from '@/components/shared/utils/DatePicker/DatePicker';
 import {
@@ -11,12 +12,19 @@ import {
   type ReviewVisibilityType,
 } from '@/components/trackers/shared/detail/ReviewVisibilityBadge';
 import { DesktopTrackerReviewTagBar } from '@/components/trackers/shared/detail/DesktopTrackerReviewTagBar';
+import { sanitizeDecimalString } from '@/utils/decimalUtils';
 
 export interface BookReviewFormProps {
+  editingLogId: number | null;
   onBack: () => void;
-  precision: BookDatePrecision;
-  reviewDate: string;
-  setReviewDate: (d: string) => void;
+  finishDate: string;
+  setFinishDate: (d: string) => void;
+  startDate: string;
+  setStartDate: (d: string) => void;
+  dontRememberDay: boolean;
+  setDontRememberDay: (v: boolean) => void;
+  yearStr: string;
+  setYearStr: (y: string) => void;
   readingFormat: BookFormat;
   setReadingFormat: (f: BookFormat) => void;
   visibility: BookReviewVisibility;
@@ -25,10 +33,9 @@ export interface BookReviewFormProps {
   setRating: (n: number) => void;
   review: string;
   setReview: (r: string) => void;
-  privateNotes: string;
-  setPrivateNotes: (r: string) => void;
   selectedTagIds: number[];
   onChangeTagIds: (ids: number[]) => void;
+  formError?: string | null;
   isSaving?: boolean;
   onSave: () => void;
 }
@@ -37,16 +44,22 @@ const VISIBILITY_OPTIONS: ReadonlyArray<{
   value: BookReviewVisibility;
   label: string;
 }> = [
+  { value: 'private', label: 'Solo io' },
   { value: 'friends_only', label: 'Amici' },
-  { value: 'public', label: 'Pubblica' },
-  { value: 'private', label: 'Personale (Solo io)' },
+  { value: 'public', label: 'Pubblico' },
 ];
 
 export const BookReviewForm: React.FC<BookReviewFormProps> = ({
+  editingLogId,
   onBack,
-  precision,
-  reviewDate,
-  setReviewDate,
+  finishDate,
+  setFinishDate,
+  startDate,
+  setStartDate,
+  dontRememberDay,
+  setDontRememberDay,
+  yearStr,
+  setYearStr,
   readingFormat,
   setReadingFormat,
   visibility,
@@ -55,19 +68,23 @@ export const BookReviewForm: React.FC<BookReviewFormProps> = ({
   setRating,
   review,
   setReview,
-  privateNotes,
-  setPrivateNotes,
   selectedTagIds,
   onChangeTagIds,
+  formError = null,
   isSaving = false,
   onSave,
 }) => {
-  const [isVisibilityOpen, setIsVisibilityOpen] = useState(false);
-  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [isVisibilityDropdownOpen, setIsVisibilityDropdownOpen] = useState(false);
+  const [isFinishPickerOpen, setIsFinishPickerOpen] = useState(false);
+  const [isStartPickerOpen, setIsStartPickerOpen] = useState(false);
+
+  const formatDateDisplay = (iso: string, fallback: string) =>
+    iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('it-IT') : fallback;
 
   return (
     <div className="flex flex-col h-full w-full min-w-0 animate-fadeIn text-left">
-      <div className="flex items-center justify-between pb-4 mb-4 border-b border-gray-200 shrink-0 gap-2 flex-wrap">
+      {/* Header bar identica a MovieReviewForm */}
+      <div className="flex items-center justify-between pb-3 mb-3 border-b border-gray-200 shrink-0 gap-2 flex-wrap">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -80,7 +97,9 @@ export const BookReviewForm: React.FC<BookReviewFormProps> = ({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
           </button>
-          <h2 className="text-lg font-bold text-gray-900">Modifica Recensione</h2>
+          <h2 className="text-lg font-bold text-gray-900">
+            {editingLogId ? 'Modifica Recensione' : 'Nuova Recensione'}
+          </h2>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -95,126 +114,222 @@ export const BookReviewForm: React.FC<BookReviewFormProps> = ({
             <option value="audiobook">Audiolibro</option>
           </select>
 
-          <div className="relative">
+          <div className="relative" style={{ width: '120px' }}>
             <button
               type="button"
-              onClick={() => setIsVisibilityOpen((prev) => !prev)}
-              className="px-3 py-2 border border-gray-200 rounded-xl text-xs bg-white cursor-pointer flex items-center gap-2 hover:border-blue-500 transition-colors shadow-xs"
+              onClick={() => setIsVisibilityDropdownOpen((prev) => !prev)}
+              className="w-full px-3 py-2 border border-gray-200 rounded-xl text-xs bg-white cursor-pointer flex justify-between items-center hover:border-blue-500 transition-colors shadow-xs select-none"
             >
-              <ReviewVisibilityIcon visibility={visibility as ReviewVisibilityType} className="w-4 h-4" />
-              <span className="font-semibold text-gray-700">
-                {VISIBILITY_OPTIONS.find((o) => o.value === visibility)?.label ?? 'Amici'}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-gray-500">
+                  <ReviewVisibilityIcon
+                    visibility={visibility as ReviewVisibilityType}
+                    className="w-3.5 h-3.5"
+                  />
+                </span>
+                <span className="text-gray-700 font-semibold text-xs">
+                  {VISIBILITY_OPTIONS.find((o) => o.value === visibility)?.label ?? 'Amici'}
+                </span>
+              </div>
+              <svg
+                className={`w-3.5 h-3.5 text-gray-400 transition-transform ${
+                  isVisibilityDropdownOpen ? 'rotate-180' : ''
+                }`}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
             </button>
-            {isVisibilityOpen && (
+
+            {isVisibilityDropdownOpen && (
               <>
-                <div className="fixed inset-0 z-40" onClick={() => setIsVisibilityOpen(false)} />
-                <div className="absolute right-0 top-full mt-1 w-48 bg-white border border-gray-100 rounded-xl shadow-xl py-1 z-50">
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setIsVisibilityDropdownOpen(false)}
+                />
+                <div className="absolute z-50 w-full bg-white border border-gray-100 rounded-xl shadow-xl py-1 mt-1 animate-fadeIn right-0 top-full">
                   {VISIBILITY_OPTIONS.map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
                       onClick={() => {
                         setVisibility(opt.value);
-                        setIsVisibilityOpen(false);
+                        setIsVisibilityDropdownOpen(false);
                       }}
-                      className={`w-full px-3 py-2 text-left text-xs font-semibold flex items-center gap-2 hover:bg-gray-50 cursor-pointer ${
-                        visibility === opt.value ? 'text-blue-600 bg-blue-50/40' : 'text-gray-700'
-                      }`}
+                      className="w-full px-3 py-2 text-xs hover:bg-gray-50 cursor-pointer flex items-center gap-2 transition-colors text-left"
                     >
-                      <ReviewVisibilityIcon visibility={opt.value as ReviewVisibilityType} className="w-3.5 h-3.5" />
-                      {opt.label}
+                      <ReviewVisibilityIcon
+                        visibility={opt.value as ReviewVisibilityType}
+                        className="w-3.5 h-3.5 text-gray-400"
+                      />
+                      <span className="text-gray-700">{opt.label}</span>
                     </button>
                   ))}
                 </div>
               </>
             )}
           </div>
-
-          {precision === 'day' && (
-            <div className="w-36">
-              <DatePicker
-                value={reviewDate}
-                onChange={setReviewDate}
-                isOpen={isDatePickerOpen}
-                onClose={() => setIsDatePickerOpen(false)}
-                onToggle={() => setIsDatePickerOpen((v) => !v)}
-                usePortal={true}
-              />
-            </div>
-          )}
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-4 pr-1">
-        <div className="flex items-center justify-between bg-white border border-gray-200 rounded-2xl p-4">
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Il tuo voto</span>
-            <StarRating value={rating} onChange={setRating} size="lg" />
+      {/* Date semplificate: Data fine + Inizio facoltativo, oppure "Non ricordo il giorno" -> solo Anno facoltativo */}
+      <div className="flex flex-col gap-2 pb-3 mb-3 border-b border-gray-100 shrink-0">
+        {!dontRememberDay ? (
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-gray-500">Fine:</span>
+              <DatePicker
+                value={finishDate}
+                onChange={setFinishDate}
+                isOpen={isFinishPickerOpen}
+                onClose={() => setIsFinishPickerOpen(false)}
+                onToggle={() => {
+                  setIsStartPickerOpen(false);
+                  setIsFinishPickerOpen((v) => !v);
+                }}
+                usePortal={true}
+                customTrigger={
+                  <div
+                    onClick={() => {
+                      setIsStartPickerOpen(false);
+                      setIsFinishPickerOpen((v) => !v);
+                    }}
+                    className="px-3 py-1.5 border border-gray-200 rounded-xl text-xs bg-white cursor-pointer flex items-center gap-1.5 hover:border-blue-500 transition-colors shadow-xs select-none"
+                  >
+                    <svg className="w-3.5 h-3.5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    <span className="text-xs text-gray-700 font-semibold">
+                      {formatDateDisplay(finishDate, 'Oggi')}
+                    </span>
+                  </div>
+                }
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-gray-500">Inizio (facoltativo):</span>
+              <DatePicker
+                value={startDate}
+                onChange={setStartDate}
+                isOpen={isStartPickerOpen}
+                onClose={() => setIsStartPickerOpen(false)}
+                onToggle={() => {
+                  setIsFinishPickerOpen(false);
+                  setIsStartPickerOpen((v) => !v);
+                }}
+                usePortal={true}
+                customTrigger={
+                  <div
+                    onClick={() => {
+                      setIsFinishPickerOpen(false);
+                      setIsStartPickerOpen((v) => !v);
+                    }}
+                    className="px-3 py-1.5 border border-gray-200 rounded-xl text-xs bg-white cursor-pointer flex items-center gap-1.5 hover:border-blue-500 transition-colors shadow-xs select-none"
+                  >
+                    <svg className="w-3.5 h-3.5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    <span className={`text-xs ${startDate ? 'text-gray-700 font-semibold' : 'text-gray-400 italic'}`}>
+                      {formatDateDisplay(startDate, 'Non indicata')}
+                    </span>
+                  </div>
+                }
+              />
+              {Boolean(startDate) && (
+                <button
+                  type="button"
+                  onClick={() => setStartDate('')}
+                  className="p-1 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                  title="Rimuovi data di inizio"
+                  aria-label="Rimuovi data di inizio"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              )}
+            </div>
           </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <label htmlFor="book-review-year" className="text-xs font-semibold text-gray-600">
+              Anno (facoltativo):
+            </label>
+            <input
+              id="book-review-year"
+              type="text"
+              inputMode="decimal"
+              value={yearStr}
+              onChange={(e) => setYearStr(sanitizeDecimalString(e.target.value).replace(/[.,]/g, '').slice(0, 4))}
+              placeholder="Es. 2024"
+              className="w-28 px-3 py-1.5 border border-gray-200 rounded-xl text-xs bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+            />
+          </div>
+        )}
+
+        <label className="inline-flex items-center gap-2 text-xs font-medium text-gray-600 cursor-pointer select-none self-start">
+          <input
+            type="checkbox"
+            checked={dontRememberDay}
+            onChange={(e) => setDontRememberDay(e.target.checked)}
+            className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+          />
+          <span>Non ricordo il giorno</span>
+        </label>
+      </div>
+
+      {/* Review text input identico a MovieReviewForm */}
+      <div className="flex flex-col flex-1 min-h-[150px] mb-2">
+        <textarea
+          aria-label="Testo recensione"
+          value={review}
+          onChange={(e) => setReview(e.target.value)}
+          className="w-full h-full p-4 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none resize-none text-sm text-gray-800 transition-colors"
+          placeholder="Cosa ne pensi di questo libro? Impressioni, commenti o note sulla lettura..."
+        />
+      </div>
+
+      {formError && (
+        <div
+          role="alert"
+          className="mb-2 px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium shrink-0"
+        >
+          {formError}
+        </div>
+      )}
+
+      {/* Barra Tag sopra al rating e al tasto Salva, identica a MovieReviewForm */}
+      <div className="w-full min-w-0 border-t border-gray-100 pt-1.5 pb-1 shrink-0">
+        <DesktopTrackerReviewTagBar
+          selectedTagIds={selectedTagIds}
+          onChangeTagIds={onChangeTagIds}
+        />
+      </div>
+
+      {/* Footer bar con Rating a Stelle e Tasto Salva, identico a MovieReviewForm */}
+      <div className="flex items-center justify-between pt-3 border-t border-gray-100 shrink-0">
+        <div className="flex items-center gap-2">
+          <StarRating value={rating} onChange={setRating} hideNumber size="xl" />
           {rating > 0 && (
             <button
               type="button"
               onClick={() => setRating(0)}
               className="text-xs font-semibold text-gray-400 hover:text-red-500 cursor-pointer"
+              title="Rimuovi voto"
             >
-              Rimuovi voto
+              ✕
             </button>
           )}
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="book-review-text" className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-            Recensione
-          </label>
-          <textarea
-            id="book-review-text"
-            value={review}
-            onChange={(e) => setReview(e.target.value)}
-            rows={5}
-            placeholder="Scrivi cosa ti ha colpito di questo libro..."
-            className="w-full px-4 py-3 text-sm bg-white border border-gray-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 resize-none leading-relaxed"
-          />
-        </div>
-
-        <DesktopTrackerReviewTagBar
-          selectedTagIds={selectedTagIds}
-          onChangeTagIds={onChangeTagIds}
-        />
-
-        {/* Note private: campo separato, facoltativo e discreto, visibile solo all'utente */}
-        <div className="rounded-2xl border border-gray-200/90 bg-gray-50/70 p-3.5 flex flex-col gap-1.5">
-          <label
-            htmlFor="book-review-private-notes"
-            className="flex items-center gap-1.5 text-xs font-bold text-gray-500"
-          >
-            <Lock className="w-3.5 h-3.5 text-gray-400" />
-            Note private · Visibili solo a te
-          </label>
-          <textarea
-            id="book-review-private-notes"
-            value={privateNotes}
-            onChange={(e) => setPrivateNotes(e.target.value)}
-            rows={2}
-            placeholder="Appunti personali su questa lettura (mai mostrati agli amici)..."
-            className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-blue-400 resize-none"
-          />
-        </div>
-      </div>
-
-      <div className="pt-4 mt-4 border-t border-gray-200 flex justify-end gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={onBack}
-          className="px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
-        >
-          Annulla
-        </button>
         <button
           type="button"
           disabled={isSaving}
           onClick={onSave}
-          className="px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+          className="px-8 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-xl shadow-md transition-colors cursor-pointer"
         >
           {isSaving ? 'Salvataggio...' : 'Salva'}
         </button>

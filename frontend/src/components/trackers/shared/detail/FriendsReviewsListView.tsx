@@ -168,18 +168,13 @@ export const FriendsReviewsListView: React.FC<FriendsReviewsListViewProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    {friend.rounded_half_stars !== null && friend.display_stars ? (
-                      <>
-                        <StarRating
-                          value={friend.rounded_half_stars}
-                          hideNumber
-                          readonly
-                          iconClassName="w-5 h-5"
-                        />
-                        <span className="text-xs font-bold text-gray-600 tabular-nums min-w-[1.8rem] text-right">
-                          {friend.display_stars}
-                        </span>
-                      </>
+                    {friend.rounded_half_stars !== null ? (
+                      <StarRating
+                        value={friend.rounded_half_stars}
+                        hideNumber
+                        readonly
+                        iconClassName="w-5 h-5"
+                      />
                     ) : (
                       <span className="text-xs font-medium text-gray-400">Nessun voto</span>
                     )}

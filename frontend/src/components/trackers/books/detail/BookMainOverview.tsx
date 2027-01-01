@@ -39,7 +39,6 @@ export const BookMainOverview: React.FC<BookMainOverviewProps> = ({
   sourceRatingValue,
   sourceRatingLabel,
   friendsAverage,
-  friendsDisplayStars,
   friendsCount,
   myAverage,
   logsCount,
@@ -106,8 +105,8 @@ export const BookMainOverview: React.FC<BookMainOverviewProps> = ({
           onClick={onOpenFriendsReviews}
           className="flex flex-col items-center gap-2 cursor-pointer hover:bg-gray-50 rounded-xl transition-colors p-2 -m-2 group"
           title={
-            friendsDisplayStars
-              ? `Media amici: ${friendsDisplayStars} (${friendsCount} ${friendsCount === 1 ? 'amico' : 'amici'})`
+            friendsCount > 0
+              ? `Vedi le attività e recensioni degli amici (${friendsCount})`
               : 'Vedi le attività e recensioni degli amici'
           }
         >

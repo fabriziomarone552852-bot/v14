@@ -201,8 +201,6 @@ class UserBookLog(Base):
     # DB rating scale 1..10 (0.5..5.0 stars * 2)
     rating: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    # Strictly owner-only: NEVER exposed to friends (even if review_visibility='public') or Admins
-    private_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     review_visibility: Mapped[str] = mapped_column(String(50), nullable=False, default="friends_only")
     reading_format: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
 

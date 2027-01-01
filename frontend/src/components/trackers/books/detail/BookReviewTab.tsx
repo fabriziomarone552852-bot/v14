@@ -1,7 +1,6 @@
 // src/components/trackers/books/detail/BookReviewTab.tsx
-// Tab "Recensioni & Citazioni" della scheda Libro (allineata 1:1 a MovieReviewTab — Blocco 7B-3).
+// Tab "Recensioni & Citazioni" della scheda Libro (allineata 1:1 a MovieReviewTab — Blocco 7B-3-BIS).
 import React, { useEffect } from 'react';
-import { Lock } from 'lucide-react';
 import type { BookWorkDetailResponse } from '@/types/books';
 import { useTrackerModalStack } from '@/context/TrackerModalStackContext';
 import { ReviewDetailCard } from '@/components/trackers/shared/detail/ReviewDetailCard';
@@ -17,6 +16,7 @@ import { BookMyReviewsList } from './BookMyReviewsList';
 import { BookReviewForm } from './BookReviewForm';
 import {
   useBookReviewTabLogic,
+  type BookReviewFormPreset,
   type BookReviewViewState,
 } from './useBookReviewTabLogic';
 
@@ -26,7 +26,9 @@ export interface BookReviewTabProps {
   initialView?: BookReviewViewState;
   initialFriendId?: number | null;
   initialReviewLogId?: number | null;
-  onRequestMarkAsReadWithReview: (opts: { asReread?: boolean }) => void;
+  initialFormPreset?: BookReviewFormPreset | null;
+  initialEditLogId?: number | null;
+  launchNonce?: number;
   onWritingReviewChange?: (isWriting: boolean) => void;
 }
 
@@ -36,7 +38,9 @@ export const BookReviewTab: React.FC<BookReviewTabProps> = ({
   initialView = 'main',
   initialFriendId = null,
   initialReviewLogId = null,
-  onRequestMarkAsReadWithReview,
+  initialFormPreset = null,
+  initialEditLogId = null,
+  launchNonce = 0,
   onWritingReviewChange,
 }) => {
   const { pushMediaTag } = useTrackerModalStack();
@@ -46,7 +50,9 @@ export const BookReviewTab: React.FC<BookReviewTabProps> = ({
     initialView,
     initialFriendId,
     initialReviewLogId,
-    onRequestMarkAsReadWithReview,
+    initialFormPreset,
+    initialEditLogId,
+    launchNonce,
   });
 
   useEffect(() => {
@@ -80,14 +86,20 @@ export const BookReviewTab: React.FC<BookReviewTabProps> = ({
     );
   }
 
-  // 1. Modifica Recensione
+  // 1. Nuova / Modifica Recensione inline (identica ai Film)
   if (logic.view === 'form') {
     return (
       <BookReviewForm
-        onBack={() => logic.setView('my_reviews')}
-        precision={logic.editingPrecision}
-        reviewDate={logic.reviewDate}
-        setReviewDate={logic.setReviewDate}
+        editingLogId={logic.editingLogId}
+        onBack={() => logic.setView(logic.logs.length > 0 ? 'my_reviews' : 'main')}
+        finishDate={logic.finishDate}
+        setFinishDate={logic.setFinishDate}
+        startDate={logic.startDate}
+        setStartDate={logic.setStartDate}
+        dontRememberDay={logic.dontRememberDay}
+        setDontRememberDay={logic.setDontRememberDay}
+        yearStr={logic.yearStr}
+        setYearStr={logic.setYearStr}
         readingFormat={logic.readingFormat}
         setReadingFormat={logic.setReadingFormat}
         visibility={logic.visibility}
@@ -96,10 +108,9 @@ export const BookReviewTab: React.FC<BookReviewTabProps> = ({
         setRating={logic.setRating}
         review={logic.review}
         setReview={logic.setReview}
-        privateNotes={logic.privateNotes}
-        setPrivateNotes={logic.setPrivateNotes}
         selectedTagIds={logic.selectedTagIds}
         onChangeTagIds={logic.setSelectedTagIds}
+        formError={logic.formError}
         isSaving={logic.isSavingReview}
         onSave={() => void logic.handleSaveReview()}
       />
@@ -114,15 +125,15 @@ export const BookReviewTab: React.FC<BookReviewTabProps> = ({
         onBack={() => logic.setView('main')}
         onOpenNewReview={logic.openNewReview}
         onOpenEditReview={logic.openEditReview}
-        onConfirmClearReview={logic.confirmClearReview}
+        onConfirmDeleteReview={logic.confirmDeleteReview}
         onSelectReview={(log) => {
           logic.setSelectedOwnLogId(log.id);
           logic.setSelectedReview(logic.mapOwnLogToUnified(log));
           logic.setView('review_detail');
         }}
-        isClearDialogOpen={logic.isClearDialogOpen}
-        onExecuteClearReview={() => void logic.executeClearReview()}
-        onCancelClearReview={logic.cancelClearReview}
+        isDeleteDialogOpen={logic.isDeleteDialogOpen}
+        onExecuteDeleteReview={() => void logic.executeDeleteReview()}
+        onCancelDeleteReview={logic.cancelDeleteReview}
       />
     );
   }
@@ -182,7 +193,6 @@ export const BookReviewTab: React.FC<BookReviewTabProps> = ({
   // 5. Dettaglio recensione & commenti (condiviso ReviewDetailCard + ReviewCommentInput)
   if (logic.view === 'review_detail' && logic.selectedReview) {
     const ownLog = logic.selectedOwnLog;
-    const privateNotesText = logic.selectedReview.is_mine ? ownLog?.private_notes : null;
 
     return (
       <div className="flex flex-col h-full min-h-0">
@@ -198,24 +208,11 @@ export const BookReviewTab: React.FC<BookReviewTabProps> = ({
           }
           onDelete={
             logic.selectedReview.is_mine && ownLog
-              ? () => logic.confirmClearReview(ownLog.id)
+              ? () => logic.confirmDeleteReview(ownLog.id)
               : undefined
           }
           onReply={(name) => logic.commentMentions.handleReplyClick(name)}
           onSelectTag={(tag) => pushMediaTag(tag, 'desktop')}
-          privateNotesSlot={
-            privateNotesText?.trim() ? (
-              <div className="mt-3 pt-3 border-t border-gray-100 rounded-xl bg-gray-50/80 p-3">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500 mb-1">
-                  <Lock className="w-3.5 h-3.5 text-gray-400" />
-                  Note private · Visibili solo a te
-                </div>
-                <p className="text-xs text-gray-700 whitespace-pre-wrap leading-relaxed">
-                  {privateNotesText}
-                </p>
-              </div>
-            ) : undefined
-          }
           commentInputSlot={
             <ReviewCommentInput
               commentText={logic.commentMentions.commentText}

@@ -1,9 +1,9 @@
 // src/components/trackers/books/detail/useBookReviewTabLogic.ts
-// Logica completa per la tab "Recensioni & Citazioni" dei Libri (Blocco 7B-3 Parte 3 + Parte 4):
-// - Voto fonte (solo se consentito dai termini), AMICI (media delle medie 4D) e IL TUO VOTO.
-// - Una recensione per lettura finita; eliminare solo la recensione mantiene la lettura.
-// - "Aggiungi recensione" su libro non finito apre "L'ho letto" con il campo recensione.
-// - Citazioni CRUD con pagina facoltativa; commenti BOOK_REVIEW_COMMENT + deep-link notifiche.
+// Logica completa per la tab "Recensioni & Citazioni" dei Libri (Blocco 7B-3-BIS):
+// - Unico form inline dentro la scheda (come Film) per Nuova Recensione, Modifica, "L'ho letto" e "Inserimento Storico".
+// - Date semplificate: Data fine + Inizio facoltativo, oppure "Non ricordo il giorno" -> solo Anno facoltativo.
+// - Eliminare una recensione elimina anche la lettura (se ci sono sessioni nel ciclo torna "In lettura").
+// - Zero note private, zero toast di successo/info.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
@@ -19,16 +19,14 @@ import {
 import { showTrackerToast } from '@/components/trackers/shared/TrackerToast';
 import { extractApiErrorMessage } from '@/utils/apiErrorUtils';
 import type {
-  BookDatePrecision,
   BookFormat,
   BookLogDetailItem,
-  BookReviewVisibility,
   BookWorkDetailResponse,
 } from '@/types/books';
 import type { ReviewComment, UnifiedReviewData } from '@/types/trackers';
 import type { ReviewVisibilityType } from '@/components/trackers/shared/detail/ReviewVisibilityBadge';
-import { getTodayRomeDateString } from '@/utils/bookDisplayUtils';
 import { useBookQuotesState } from './useBookQuotesState';
+import { useBookReviewFormState } from './useBookReviewFormState';
 
 export type BookReviewViewState =
   | 'main'
@@ -38,13 +36,17 @@ export type BookReviewViewState =
   | 'friend_detail'
   | 'review_detail';
 
+export type BookReviewFormPreset = 'standard' | 'historic' | 'reread';
+
 export interface UseBookReviewTabLogicParams {
   workId: number;
   detail: BookWorkDetailResponse | null;
   initialView?: BookReviewViewState;
   initialFriendId?: number | null;
   initialReviewLogId?: number | null;
-  onRequestMarkAsReadWithReview: (opts: { asReread?: boolean }) => void;
+  initialFormPreset?: BookReviewFormPreset | null;
+  initialEditLogId?: number | null;
+  launchNonce?: number;
 }
 
 export function useBookReviewTabLogic({
@@ -53,7 +55,9 @@ export function useBookReviewTabLogic({
   initialView = 'main',
   initialFriendId = null,
   initialReviewLogId = null,
-  onRequestMarkAsReadWithReview,
+  initialFormPreset = null,
+  initialEditLogId = null,
+  launchNonce = 0,
 }: UseBookReviewTabLogicParams) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -64,6 +68,10 @@ export function useBookReviewTabLogic({
 
   const logs = useMemo(() => detail?.logs ?? [], [detail?.logs]);
   const quotes = useMemo(() => detail?.quotes ?? [], [detail?.quotes]);
+  const defaultFormat: BookFormat =
+    detail?.tracking?.preferred_format === 'ebook' || detail?.tracking?.preferred_format === 'audiobook'
+      ? detail.tracking.preferred_format
+      : 'paper';
 
   const mapOwnLogToUnified = useCallback(
     (log: BookLogDetailItem): UnifiedReviewData => ({
@@ -75,14 +83,27 @@ export function useBookReviewTabLogic({
       updated_at:
         log.finished_rome_date ||
         formatFriendActivityDate(
-          { is_private: false, activity_date: log.finished_rome_date, activity_year: log.finished_year, activity_date_precision: log.finished_date_precision },
+          {
+            is_private: false,
+            activity_date: log.finished_rome_date,
+            activity_year: log.finished_year,
+            activity_date_precision: log.finished_date_precision,
+          },
           'book'
-        ) || '',
+        ) ||
+        '',
       comments: (log.comments || []).map((c) => ({ ...c, author_avatar: c.author_avatar ?? undefined })),
       tags: log.tags || [],
       is_mine: true,
       review_visibility: (log.review_visibility || 'friends_only') as ReviewVisibilityType,
-      viewing_platform_name: log.reading_format === 'ebook' ? 'eBook' : log.reading_format === 'audiobook' ? 'Audiolibro' : log.reading_format ? 'Carta' : null,
+      viewing_platform_name:
+        log.reading_format === 'ebook'
+          ? 'eBook'
+          : log.reading_format === 'audiobook'
+          ? 'Audiolibro'
+          : log.reading_format
+          ? 'Carta'
+          : null,
       original_log: undefined,
     }),
     [user?.id]
@@ -91,6 +112,7 @@ export function useBookReviewTabLogic({
   const [view, setView] = useState<BookReviewViewState>(() => {
     if (initialReviewLogId) return 'review_detail';
     if (initialFriendId) return 'friend_detail';
+    if (initialFormPreset || initialEditLogId) return 'form';
     return initialView;
   });
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(
@@ -106,15 +128,49 @@ export function useBookReviewTabLogic({
     return logs.some((l) => l.id === initialReviewLogId) ? initialReviewLogId : null;
   });
 
-  // Se l'header cambia amico o apre la lista amici direttamente
+  // Stato form unificato estratto in `useBookReviewFormState`
+  const formState = useBookReviewFormState({
+    workId,
+    detail,
+    logsCount: logs.length,
+    defaultFormat,
+    onOpenForm: () => setView('form'),
+    onSaved: () => setView('my_reviews'),
+  });
+  const { openEditReview, openCreateForm } = formState;
+
+  // Dialog elimina recensione (= elimina lettura)
+  const [deleteTargetLogId, setDeleteTargetLogId] = useState<number | null>(null);
+
+  // Trigger esterni (menu ⋮ Inserimento Storico, tab Lettura L'ho letto / Modifica, header Amici)
   useEffect(() => {
+    if (initialEditLogId) {
+      const targetLog = logs.find((l) => l.id === initialEditLogId);
+      if (targetLog) {
+        openEditReview(targetLog);
+        return;
+      }
+    }
+    if (initialFormPreset) {
+      openCreateForm(initialFormPreset);
+      return;
+    }
     if (initialFriendId) {
       setSelectedFriendId(String(initialFriendId));
       setView('friend_detail');
     } else if (initialView === 'friends_reviews') {
       setView('friends_reviews');
     }
-  }, [initialFriendId, initialView]);
+  }, [
+    launchNonce,
+    initialEditLogId,
+    initialFormPreset,
+    initialFriendId,
+    initialView,
+    logs,
+    openEditReview,
+    openCreateForm,
+  ]);
 
   const ownMatchForNotification = useMemo(
     () => (initialReviewLogId ? logs.find((l) => l.id === initialReviewLogId) ?? null : null),
@@ -131,7 +187,6 @@ export function useBookReviewTabLogic({
     enabledSummary: workId > 0,
   });
 
-  // Deep-link da notifica commento su recensione di un amico (o propria arrivata dopo)
   useEffect(() => {
     if (!initialReviewLogId) return;
     if (ownMatchForNotification) {
@@ -156,7 +211,6 @@ export function useBookReviewTabLogic({
     }
   }, [initialReviewLogId, ownMatchForNotification, friendsSection.locateResult, mapOwnLogToUnified]);
 
-  // Reset bozza commento al cambio recensione
   const { resetComment } = commentMentions;
   const prevReviewIdRef = useRef<string | number | null>(null);
   useEffect(() => {
@@ -171,22 +225,6 @@ export function useBookReviewTabLogic({
     }
   }, [view, selectedReview?.id, resetComment]);
 
-  // Form modifica recensione
-  const [editingLogId, setEditingLogId] = useState<number | null>(null);
-  const [editingPrecision, setEditingPrecision] = useState<BookDatePrecision>('day');
-  const [reviewDate, setReviewDate] = useState<string>(getTodayRomeDateString);
-  const [readingFormat, setReadingFormat] = useState<BookFormat>('paper');
-  const [visibility, setVisibility] = useState<BookReviewVisibility>('friends_only');
-  const [rating, setRating] = useState<number>(0);
-  const [review, setReview] = useState<string>('');
-  const [privateNotes, setPrivateNotes] = useState<string>('');
-  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
-  const [isSavingReview, setIsSavingReview] = useState(false);
-
-  // Dialog elimina solo la recensione (senza cancellare la lettura!)
-  const [clearTargetLogId, setClearTargetLogId] = useState<number | null>(null);
-
-  // Media voti personali (solo letture con voto > 0)
   const myAverage = useMemo(() => {
     const rated = logs.filter((l) => typeof l.rating === 'number' && l.rating > 0);
     if (rated.length === 0) return null;
@@ -194,7 +232,6 @@ export function useBookReviewTabLogic({
     return Number((sum / rated.length / 2).toFixed(1));
   }, [logs]);
 
-  // Voto fonte consentita (Apple / OL — MAI Google)
   const sourceRatingValue = useMemo(() => {
     if (
       typeof detail?.average_rating === 'number' &&
@@ -208,89 +245,29 @@ export function useBookReviewTabLogic({
     return null;
   }, [detail?.average_rating, detail?.average_rating_source]);
 
-  const openEditReview = useCallback((log: BookLogDetailItem) => {
-    setEditingLogId(log.id);
-    setEditingPrecision((log.finished_date_precision as BookDatePrecision) || 'day');
-    setReviewDate(log.finished_rome_date || getTodayRomeDateString());
-    setReadingFormat((log.reading_format as BookFormat) || 'paper');
-    setVisibility((log.review_visibility as BookReviewVisibility) || 'friends_only');
-    setRating(typeof log.rating === 'number' && log.rating > 0 ? log.rating / 2 : 0);
-    setReview(log.notes || '');
-    setPrivateNotes(log.private_notes || '');
-    setSelectedTagIds((log.tags || []).map((t) => t.id));
-    setView('form');
-  }, []);
-
-  // "Aggiungi recensione": se non finito apre "L'ho letto" con campo recensione (mai letture di nascosto!)
   const openNewReview = useCallback(() => {
-    const isFinished = detail?.tracking?.status === 'read' && logs.length > 0;
-    if (!isFinished) {
-      onRequestMarkAsReadWithReview({ asReread: false });
-      return;
-    }
-    const emptyReviewLog = logs.find(
-      (l) => (l.rating == null || l.rating <= 0) && !l.notes?.trim()
-    );
-    if (emptyReviewLog) {
-      openEditReview(emptyReviewLog);
-      return;
-    }
-    onRequestMarkAsReadWithReview({ asReread: true });
-  }, [detail?.tracking?.status, logs, onRequestMarkAsReadWithReview, openEditReview]);
+    openCreateForm('standard');
+  }, [openCreateForm]);
 
-  const handleSaveReview = useCallback(async () => {
-    if (!editingLogId) return;
-    setIsSavingReview(true);
+  // Eliminare una recensione elimina anche la lettura (se ci sono sessioni nel ciclo torna "In lettura")
+  const executeDeleteReview = useCallback(async () => {
+    if (!deleteTargetLogId) return;
+    const targetId = deleteTargetLogId;
+    setDeleteTargetLogId(null);
     try {
-      await mutations.updateLogAsync({
-        logId: editingLogId,
-        payload: {
-          reading_format: readingFormat,
-          rating: rating > 0 ? Math.round(rating * 2) : null,
-          notes: review.trim() || null,
-          private_notes: privateNotes.trim() || null,
-          review_visibility: visibility,
-          tag_ids: selectedTagIds,
-          ...(editingPrecision === 'day' && reviewDate
-            ? { finished_date_precision: 'day', finished_rome_date: reviewDate }
-            : {}),
-        },
-      });
-      showTrackerToast('Recensione salvata.', 'success');
-      setView('my_reviews');
-    } catch (err: unknown) {
-      showTrackerToast(extractApiErrorMessage(err, 'Impossibile salvare la recensione.'), 'warning');
-    } finally {
-      setIsSavingReview(false);
-    }
-  }, [editingLogId, mutations, readingFormat, rating, review, privateNotes, visibility, selectedTagIds, editingPrecision, reviewDate]);
-
-  // Eliminare SOLO la recensione (azzera voto/testo/note private/tag SENZA cancellare la lettura!)
-  const executeClearReview = useCallback(async () => {
-    if (!clearTargetLogId) return;
-    const targetId = clearTargetLogId;
-    setClearTargetLogId(null);
-    try {
-      await mutations.updateLogAsync({
-        logId: targetId,
-        payload: {
-          rating: null,
-          notes: null,
-          private_notes: null,
-          tag_ids: [],
-        },
-      });
+      await mutations.deleteLogAsync({ logId: targetId, confirm: true });
       if (selectedReview?.id === targetId) {
         setSelectedReview(null);
         setView('my_reviews');
       }
-      showTrackerToast('Recensione rimossa (la lettura è rimasta nello storico).', 'success');
     } catch (err: unknown) {
-      showTrackerToast(extractApiErrorMessage(err, 'Impossibile rimuovere la recensione.'), 'warning');
+      showTrackerToast(
+        extractApiErrorMessage(err, 'Impossibile eliminare la recensione.'),
+        'warning'
+      );
     }
-  }, [clearTargetLogId, mutations, selectedReview?.id]);
+  }, [deleteTargetLogId, mutations, selectedReview?.id]);
 
-  // Commenti sulle recensioni Libri (`BOOK_REVIEW_COMMENT`)
   const handleSendComment = useCallback(() => {
     if (!selectedReview || !commentMentions.commentText.trim() || !user) return;
     const text = commentMentions.commentText.trim();
@@ -351,14 +328,12 @@ export function useBookReviewTabLogic({
     view, setView, selectedFriendId, setSelectedFriendId, selectedReview, setSelectedReview,
     selectedOwnLog, setSelectedOwnLogId, mapOwnLogToUnified, logs, quotes, friendsSection,
     sourceRatingValue, sourceRatingLabel: detail?.average_rating_source ?? null, myAverage,
-    editingPrecision, reviewDate, setReviewDate, readingFormat, setReadingFormat,
-    visibility, setVisibility, rating, setRating, review, setReview,
-    privateNotes, setPrivateNotes, selectedTagIds, setSelectedTagIds, isSavingReview,
-    openNewReview, openEditReview, handleSaveReview,
-    isClearDialogOpen: clearTargetLogId !== null,
-    confirmClearReview: (id: number) => setClearTargetLogId(id),
-    executeClearReview,
-    cancelClearReview: () => setClearTargetLogId(null),
+    ...formState,
+    openNewReview,
+    isDeleteDialogOpen: deleteTargetLogId !== null,
+    confirmDeleteReview: (id: number) => setDeleteTargetLogId(id),
+    executeDeleteReview,
+    cancelDeleteReview: () => setDeleteTargetLogId(null),
     ...quotesState, commentMentions, handleSendComment,
   };
 }

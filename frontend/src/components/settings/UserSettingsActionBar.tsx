@@ -5,6 +5,7 @@ import { LoadingIcon } from '@/components/shared/utils/Icons';
 interface UserSettingsActionBarProps {
   hasChanges: boolean;
   saving: boolean;
+  savedNotice?: boolean;
   onReset: () => void;
   onSubmit: () => void;
 }
@@ -12,6 +13,7 @@ interface UserSettingsActionBarProps {
 export const UserSettingsActionBar: React.FC<UserSettingsActionBarProps> = ({
   hasChanges,
   saving,
+  savedNotice = false,
   onReset,
   onSubmit,
 }) => {
@@ -29,10 +31,14 @@ export const UserSettingsActionBar: React.FC<UserSettingsActionBarProps> = ({
         type="button"
         onClick={onSubmit}
         disabled={!hasChanges || saving}
-        className="w-40 py-2.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white text-center transition shadow-sm flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+        className={`w-40 py-2.5 rounded-xl text-xs font-bold text-white text-center transition shadow-sm flex items-center justify-center gap-1.5 disabled:cursor-not-allowed cursor-pointer ${
+          savedNotice && !hasChanges
+            ? 'bg-emerald-600 opacity-100'
+            : 'bg-blue-600 hover:bg-blue-700 disabled:opacity-40'
+        }`}
       >
         {saving && <LoadingIcon className="w-3.5 h-3.5 animate-spin" />}
-        {saving ? 'Salvataggio...' : 'Salva'}
+        {saving ? 'Salvataggio...' : savedNotice && !hasChanges ? '✓ Salvato' : 'Salva'}
       </button>
     </div>
   );

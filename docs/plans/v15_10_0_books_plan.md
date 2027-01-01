@@ -428,9 +428,9 @@ Un **unico componente condiviso** (`UnifiedFriendsSection` in `frontend/src/comp
 
 ### 1. Preferenza `books_goal_mode` e Test di Carico PG17 Separati
 - **`module_preferences.books_goal_mode`**: la modalità obiettivo (`"books" | "pages" | "both"`) vive in `users.module_preferences["books_goal_mode"]`; in `user_yearly_goals` restano esclusivamente i target numerici `books` e `books_pages` (verificato che né l'app attuale né `v15.9.20` elencano `books_pages` come obiettivo sconosciuto).
-- **Test di carico PG17 (`load100` e `shadow100`)**: nella suite backend normale risultano esplicitamente `SKIPPED` con il comando esatto; vanno lanciati **subito dopo** in processo dedicato e senza altri processi attivi:
+- **Test di carico e velocità PG17 (`load100`, `shadow100`, benchmark 4A e 5)**: nella suite backend normale risultano esplicitamente `SKIPPED` con il comando esatto; vanno lanciati **subito dopo** in processo dedicato e senza altri processi attivi:
   ```powershell
-  $env:APP_ENV='test'; $env:RUN_PG17_LOAD_TESTS='1'; python -m pytest backend/tests/test_pg17_load_100_v15_9_16.py backend/tests/test_pg17_shadow_repeatable_read_v15_9_19.py backend/tests/test_books_stats_oracle_pg17_block5_v15_10_0.py -k "100_concurrent or 500_books_5000_sessions_benchmark" -v
+  $env:APP_ENV='test'; $env:RUN_PG17_LOAD_TESTS='1'; python -m pytest backend/tests/test_pg17_load_100_v15_9_16.py backend/tests/test_pg17_shadow_repeatable_read_v15_9_19.py backend/tests/test_books_read_block4a_v15_10_0.py backend/tests/test_books_stats_oracle_pg17_block5_v15_10_0.py -k "100_concurrent or 500_books_5000_sessions_benchmark" -v
   ```
 - **Conflitto offline multi-dispositivo (`409 STALE_PROGRESS_CONFLICT`)**: `POST /trackers/books/{work_id}/progress` accetta i campi facoltativi `client_base_updated_at`, `expected_cycle_number` e `allow_stale_override` (zero modifiche DB). Se un altro dispositivo (es. PC) è già più avanti sul server, il backend rifiuta l'aggiornamento obsoleto con `409` strutturato e il client presenta la scelta all'utente tramite `bookSyncConflictStore.ts`.
 
@@ -476,3 +476,30 @@ Confronto elemento-per-elemento eseguito prima della scrittura del codice tra `M
 | **Tab `Lettura` (equivalente di `Stagioni ed Episodi`)** | Card bianche `rounded-2xl border border-gray-100 shadow-xs` in stile `SeasonsTab` / `SeriesSeasonAccordionItem` | `BookReadingTab`: card stato corrente con azioni contestuali (`Inizia a leggere`, `Aggiorna`, `L'ho letto`, `Riprendi`, `Ricomincia da capo`, `Avvia rilettura`), elenco sessioni della lettura attuale a pagine (`useBookSessionsInfinite`, modifica/eliminazione), letture passate e tentativi abbandonati distinti con conferme via `ConfirmDialog` |
 | **Tab `Saga`** | `MovieSagaTab`: banner gradiente `from-blue-900 via-indigo-900 to-purple-900` con barra avanzamento + griglia `grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5` con bordo stato e tasto `+`/`✓` | `BookSagaTab`: stessa grafica di `MovieSagaTab` + selettore saga se > 1, badge prossimo volume, segnalazione volumi abbandonati e volumi mancanti |
 | **Finestre operative sovrapposte & Stack** | `TrackerModalStackContext` / `TrackerModalStackHost` (`z-[10042]`, `z-[10050]`), `BaseModal`, `ConfirmDialog`, `DatePicker`, `StarRating`, `EmptyState` | **Stessi componenti condivisi** + stack di navigazione tra schede Libro (consigliati / saga) con ripristino tab e `scrollTop` alla chiusura |
+
+---
+
+## 🔧 Aggiornamenti Blocco 7B-3-BIS, Migrazione `m1b2c3d4e5f6`, Regola Globale Toast & Note per `8A` / `v15.10.1`
+
+1. **Migrazione `m1b2c3d4e5f6`** (sopra `l0a1b2c3d4e5`; `k9f0a1b2c3d4` e `l0a1b2c3d4e5` restano congelate):
+   - Rimuove esclusivamente la colonna `private_notes` da `book_user_logs`.
+   - Si ferma prima di qualsiasi DDL se esistono righe con `private_notes` non vuote (`TRIM(private_notes) <> ''`).
+   - `downgrade()` ricrea la colonna `private_notes TEXT NULL` (idempotente, zero privilegi superuser).
+   - Compatibilità verificata con codice `v15.9.20` e backup/ripristino `.json.gz`.
+2. **Stato unico libreria (`bookLibraryMembership.ts`)**: ricerca, scheda, consigliati, scheda Autore e tab Saga condividono una sola fonte di verità (`allUserBooks` + registro alias `tempWorkId -> realWorkId`) così l'aggiunta via `+` e l'apertura immediata della scheda risultano sempre coerenti anche con rete lenta.
+3. **Edizione proposta**: priorità Carta italiana con pagine > eBook italiano con pagine > altri criteri; filtro formato attivo sempre rispettato per primo.
+4. **Saga completa subito (`GET /trackers/books/sagas/full`)**:
+   - Mostra tutti i volumi conosciuti già con 1 solo libro in libreria e anche in anteprima, senza mai scrivere gli altri volumi in DB.
+   - Elenco Wikidata (`P179`) + arricchimento batch Apple Books IT / Open Library (cache `external_service_cache` nel rispetto dei termini), esclusione cofanetti/raccolte/fanfiction/non-libri, prologhi/novelle solo se confermati con edizione italiana, ordine incerto (*Fondazione*) ordinato per anno di pubblicazione senza numeri, fallback sui volumi noti in DB se Wikidata non risponde.
+5. **Recensioni inline, date semplificate, citazioni ottimistiche, amici solo stelle & badge conteggio**:
+   - Scrittura/modifica recensione, `"L'ho letto"` e `"Inserimento Storico"` usano tutti lo stesso form inline dentro `Recensioni & Citazioni` (`BookReviewForm` identico a `MovieReviewForm`), con data di fine + inizio facoltativo oppure `"Non ricordo il giorno"` → solo anno facoltativo (vuoto = sconosciuta). Eliminare una recensione elimina anche la lettura (conferma standard).
+   - Citazioni con salvataggio/modifica/eliminazione ottimistici a `0ms`, chiusura immediata, anti-doppio clic e ripristino su errore su **Libri, Film e Serie TV**.
+   - Voti amici: **solo stelle** (arrotondate alla mezza stella, mai numeri come `"4,2"`) su **Film, Serie TV, Puntate e Libri**.
+   - Badge accanto a `"Recensioni & Citazioni"`: conta **solo** le letture/visioni registrate (per le serie: recensioni della serie), anche senza voto, **mai** le citazioni; nascosto a `0` su **Film, Serie TV e Libri**.
+   - **Regola Globale Toast (Web & Mobile)**: vietati toast di successo o informazione su tutta l'app; restano solo errori/avvisi/conflitti offline (`warning`) e push foreground (`push`), con guardia automatica in `performanceRulesGuard.test.tsx`.
+6. **Da riportare nel Blocco `8A` (Mobile)**:
+   - Applicare le stesse regole UI anche alle viste Mobile di Libri, Film e Serie TV: amici solo stelle (senza numeri), badge `"Recensioni & Citazioni"` = solo letture/visioni registrate (mai citazioni), form recensione con date semplificate (`"Non ricordo il giorno"`), citazioni ottimistiche anti-doppio clic e zero toast di successo/info.
+7. **Proposta per `v15.10.1` — Importazione Goodreads (`Private Notes`)** *(solo proposta nel piano, non implementata ora)*:
+   - Poiché Vita non ha più un campo `private_notes` separato su `book_user_logs`, durante l'anteprima dell'importazione CSV da Goodreads nella `v15.10.1`:
+     - di default la colonna Goodreads `"Private Notes"` viene **ignorata** (mostrando nel riepilogo quante righe CSV la contengono, così l'utente lo sa prima di importare);
+     - in alternativa facoltativa (casella spenta di base) l'utente può scegliere di importarla nel campo recensione **forzando automaticamente la visibilità della riga a `"Solo io"` (`private`)** quando non è già presente una recensione pubblica, così nessuna nota privata può mai diventare visibile agli amici.

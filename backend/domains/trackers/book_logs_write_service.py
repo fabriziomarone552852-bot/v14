@@ -244,7 +244,6 @@ def complete_book_read_sync(
         reading_format=eff_fmt,
         rating=payload.rating,
         notes=payload.notes,
-        private_notes=payload.private_notes,
         review_visibility=payload.review_visibility,
         started_at=tracking.started_at if not direct_reread else None,
         started_rome_date=resolved_start_d,
@@ -314,7 +313,7 @@ def update_book_log_sync(
     payload: BookLogUpdateRequest,
     now_utc: Optional[datetime] = None,
 ) -> BookMutationResponse:
-    """Modifica una lettura finita (date, precisione, voto, recensione, note private, visibilità)."""
+    """Modifica una lettura finita (date, precisione, voto, recensione, visibilità)."""
     ref_now = now_utc or datetime.now(timezone.utc)
     log = db.execute(select(UserBookLog).where(UserBookLog.id == log_id)).scalar_one_or_none()
     if log is None or log.work_id is None:
@@ -335,8 +334,6 @@ def update_book_log_sync(
         log.rating = payload.rating
     if "notes" in fields:
         log.notes = payload.notes
-    if "private_notes" in fields:
-        log.private_notes = payload.private_notes
     if "review_visibility" in fields and payload.review_visibility is not None:
         log.review_visibility = payload.review_visibility
 

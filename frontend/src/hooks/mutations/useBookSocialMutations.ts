@@ -108,12 +108,6 @@ export function useBookSocialMutations() {
     onSuccess: (res) => {
       applyCanonicalQuoteMutation(queryClient, res);
     },
-    onError: (err: unknown) => {
-      showTrackerToast(
-        err instanceof Error ? err.message : 'Errore nel salvataggio della citazione.',
-        'warning'
-      );
-    },
   });
 
   const updateQuoteMutation = useMutation({
@@ -122,24 +116,12 @@ export function useBookSocialMutations() {
     onSuccess: (res) => {
       applyCanonicalQuoteMutation(queryClient, res);
     },
-    onError: (err: unknown) => {
-      showTrackerToast(
-        err instanceof Error ? err.message : 'Errore nella modifica della citazione.',
-        'warning'
-      );
-    },
   });
 
   const deleteQuoteMutation = useMutation({
     mutationFn: (quoteId: number) => booksApi.deleteQuote(quoteId),
     onSuccess: (res) => {
       applyCanonicalQuoteMutation(queryClient, res);
-    },
-    onError: (err: unknown) => {
-      showTrackerToast(
-        err instanceof Error ? err.message : "Errore nell'eliminazione della citazione.",
-        'warning'
-      );
     },
   });
 

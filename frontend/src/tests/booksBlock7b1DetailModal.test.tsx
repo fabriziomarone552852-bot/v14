@@ -39,7 +39,6 @@ import type {
   BookWorkDetailResponse,
   BookWorkRecommendationItem,
 } from '@/types/books';
-import type { BookSagaSummaryItem } from '@/types/bookSocial';
 
 function makeSearchItem(overrides: Partial<BookSearchResult>): BookSearchResult {
   return {
@@ -492,7 +491,6 @@ describe('Blocco 7B-1 — Parte 1 (Ricerca con Formati e Ordine Italiano) & Sche
         reading_format: 'ebook',
         rating: 9,
         notes: null,
-        private_notes: null,
         review_visibility: 'friends_only',
         started_rome_date: '2026-01-01',
         finished_rome_date: '2026-01-10',
@@ -571,96 +569,92 @@ describe('Blocco 7B-1 — Parte 1 (Ricerca con Formati e Ordine Italiano) & Sche
   });
 
   it('Tab Saga (2 saghe, abbandonati segnalati, volumi mancanti) & Opera unita (redirected_from_work_id)', () => {
-    const saga1: BookSagaSummaryItem = {
+    const fullSaga1 = {
       saga_id: 1,
+      saga_qid: 'Q15228',
       name: 'Terra di Mezzo',
-      description: null,
-      total_planned_volumes: 4,
-      known_works_count: 3,
+      source_url: 'https://www.wikidata.org/wiki/Q15228',
+      order_is_uncertain: false,
+      source_unavailable: false,
+      total_volumes: 2,
       read_count: 1,
-      reading_count: 0,
-      abandoned_count: 1,
-      owned_count: 2,
-      is_complete: false,
-      next_volume: {
-        work_id: 102,
-        canonical_title: 'Le Due Torri',
-        position: '1.5',
-        user_status: 'dropped',
-        status_label: 'Abbandonato',
-        display_label: null,
-        is_reading: false,
-        is_abandoned: true,
-      },
-      next_readable_volume: {
-        work_id: 103,
-        canonical_title: 'Il Ritorno del Re',
-        position: '2',
-        user_status: 'to_read',
-        status_label: 'Da leggere',
-        display_label: null,
-        is_reading: false,
-        is_abandoned: false,
-      },
-      abandoned_volumes: [],
-      missing_volumes: [3],
-      works: [
+      in_library_count: 2,
+      volumes: [
         {
+          item_key: 'work:101',
+          wikidata_qid: null,
           work_id: 101,
-          canonical_title: 'La Compagnia dell’Anello',
+          title: 'La Compagnia dell’Anello',
+          original_title: null,
           authors: ['J.R.R. Tolkien'],
-          cover_url: null,
           position: '1',
-          position_numeric: 1,
-          position_label: null,
+          published_year: 1954,
+          is_unreleased: false,
+          is_novella_or_prologue: false,
+          cover_url: null,
+          cover_source: null,
+          isbn_13: null,
+          apple_track_id: null,
+          openlibrary_work_id: null,
+          source: 'vita_catalog',
+          source_url: null,
           in_user_library: true,
           user_status: 'read',
           is_read: true,
           is_reading: false,
           is_abandoned: false,
-          owned_formats: ['paper'],
-          is_obtained: true,
+          is_current: true,
         },
         {
+          item_key: 'work:102',
+          wikidata_qid: null,
           work_id: 102,
-          canonical_title: 'Le Due Torri',
+          title: 'Le Due Torri',
+          original_title: null,
           authors: ['J.R.R. Tolkien'],
+          position: '2',
+          published_year: 1954,
+          is_unreleased: false,
+          is_novella_or_prologue: false,
           cover_url: null,
-          position: '1.5',
-          position_numeric: 1.5,
-          position_label: null,
+          cover_source: null,
+          isbn_13: null,
+          apple_track_id: null,
+          openlibrary_work_id: null,
+          source: 'vita_catalog',
+          source_url: null,
           in_user_library: true,
           user_status: 'dropped',
           is_read: false,
           is_reading: false,
           is_abandoned: true,
-          owned_formats: [],
-          is_obtained: false,
+          is_current: false,
         },
       ],
     };
 
-    const saga2: BookSagaSummaryItem = {
-      ...saga1,
+    const fullSaga2 = {
+      ...fullSaga1,
       saga_id: 2,
+      saga_qid: 'Q99999',
       name: 'Classici Fantasy',
-      known_works_count: 2,
     };
 
     const sagaHtml = renderToStaticMarkup(
       <BookSagaTab
-        sagas={[saga1, saga2]}
+        sagas={[fullSaga1, fullSaga2]}
+        allUserBooks={[]}
         currentWorkId={101}
         isLoading={false}
-        onSelectWork={() => undefined}
-        onQuickAddWork={() => undefined}
+        onSelectVolume={() => undefined}
+        onQuickAddVolume={() => undefined}
       />
     );
     expect(sagaHtml).toContain('Terra di Mezzo');
     expect(sagaHtml).toContain('Classici Fantasy');
-    expect(sagaHtml).toContain('Abbandonato:');
-    expect(sagaHtml).toContain('Prossimo possibile:');
-    expect(sagaHtml).toContain('Volumi mancanti: #3');
+    expect(sagaHtml).toContain('Le Due Torri');
+    expect(sagaHtml).toContain('#1');
+    expect(sagaHtml).toContain('#2');
 
     // Opera unita: view model risolve i dati canonici dell'Opera unita
     const mergedDetail: BookWorkDetailResponse = {

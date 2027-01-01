@@ -239,13 +239,17 @@ export function formatBulkMoveOrCopyToastMessage(
     ShoppingItemsBulkMoveOrCopyResult,
     'action' | 'processedCount' | 'skippedCount' | 'skippedItems'
   >
-): { message: string; type: TrackerToastType; duration: number } {
+): { message: string; type: TrackerToastType; duration: number } | null {
   const { action, processedCount, skippedCount, skippedItems } = result;
+
+  if (skippedCount === 0) {
+    return null;
+  }
 
   if (processedCount === 0 && skippedCount > 0) {
     return {
       message: 'Tutti gli articoli sono già nella lista',
-      type: 'info',
+      type: 'warning',
       duration: 3200,
     };
   }
@@ -254,14 +258,6 @@ export function formatBulkMoveOrCopyToastMessage(
   const verbPlural = action === 'copy' ? 'articoli copiati' : 'articoli spostati';
   const processedLabel =
     processedCount === 1 ? `1 ${verbSingular}` : `${processedCount} ${verbPlural}`;
-
-  if (skippedCount === 0) {
-    return {
-      message: processedLabel,
-      type: 'success',
-      duration: 2500,
-    };
-  }
 
   const names = skippedItems.map((s) => s.productName.trim()).filter(Boolean);
   const preview = names.slice(0, 3).join(', ');
@@ -273,7 +269,7 @@ export function formatBulkMoveOrCopyToastMessage(
 
   return {
     message: `${processedLabel}, ${skippedLabel}`,
-    type: 'info',
+    type: 'warning',
     duration: 4200,
   };
 }

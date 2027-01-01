@@ -1,7 +1,8 @@
 // src/components/trackers/books/detail/BookMyReviewsList.tsx
-// Elenco personale delle recensioni di un libro (1 per lettura finita, allineato 1:1 a MovieMyReviewsList).
+// Elenco personale delle recensioni/letture di un libro (allineato 1:1 a MovieMyReviewsList):
+// - Eliminare una recensione elimina anche la lettura (conferma standard uguale ai Film).
+// - Nessuna nota privata.
 import React from 'react';
-import { Lock } from 'lucide-react';
 import { getBookFormatLabel, type BookLogDetailItem } from '@/types/books';
 import { StarRating } from '@/components/trackers/shared/detail/StarRating';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
@@ -19,11 +20,11 @@ export interface BookMyReviewsListProps {
   onBack: () => void;
   onOpenNewReview: () => void;
   onOpenEditReview: (log: BookLogDetailItem) => void;
-  onConfirmClearReview: (logId: number) => void;
+  onConfirmDeleteReview: (logId: number) => void;
   onSelectReview: (log: BookLogDetailItem) => void;
-  isClearDialogOpen: boolean;
-  onExecuteClearReview: () => void;
-  onCancelClearReview: () => void;
+  isDeleteDialogOpen: boolean;
+  onExecuteDeleteReview: () => void;
+  onCancelDeleteReview: () => void;
 }
 
 export const BookMyReviewsList: React.FC<BookMyReviewsListProps> = ({
@@ -31,11 +32,11 @@ export const BookMyReviewsList: React.FC<BookMyReviewsListProps> = ({
   onBack,
   onOpenNewReview,
   onOpenEditReview,
-  onConfirmClearReview,
+  onConfirmDeleteReview,
   onSelectReview,
-  isClearDialogOpen,
-  onExecuteClearReview,
-  onCancelClearReview,
+  isDeleteDialogOpen,
+  onExecuteDeleteReview,
+  onCancelDeleteReview,
 }) => {
   return (
     <div className="flex flex-col h-full animate-fadeIn text-left">
@@ -63,7 +64,7 @@ export const BookMyReviewsList: React.FC<BookMyReviewsListProps> = ({
         </div>
 
         <div className="w-48">
-          <AddButton label="Aggiungi Recensione" onClick={onOpenNewReview} />
+          <AddButton label="Nuova Recensione" onClick={onOpenNewReview} />
         </div>
       </div>
 
@@ -82,12 +83,6 @@ export const BookMyReviewsList: React.FC<BookMyReviewsListProps> = ({
                 activity_date_precision: log.finished_date_precision,
               },
               'book'
-            );
-            const hasReviewContent = Boolean(
-              (typeof log.rating === 'number' && log.rating > 0) ||
-                log.notes?.trim() ||
-                log.private_notes?.trim() ||
-                (log.tags && log.tags.length > 0)
             );
             const vis = (log.review_visibility || 'friends_only') as ReviewVisibilityType;
             const commentsCount = log.comments?.length ?? 0;
@@ -143,32 +138,23 @@ export const BookMyReviewsList: React.FC<BookMyReviewsListProps> = ({
                     >
                       <EditIcon className="w-4 h-4" />
                     </button>
-                    {hasReviewContent && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onConfirmClearReview(log.id);
-                        }}
-                        className="text-gray-400 hover:text-red-600 transition-colors p-1 cursor-pointer rounded-lg hover:bg-red-50"
-                        title="Elimina solo la recensione (mantiene la lettura)"
-                        aria-label="Elimina recensione"
-                      >
-                        <TrashIcon className="w-4 h-4" />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onConfirmDeleteReview(log.id);
+                      }}
+                      className="text-gray-400 hover:text-red-600 transition-colors p-1 cursor-pointer rounded-lg hover:bg-red-50"
+                      title="Elimina recensione"
+                      aria-label="Elimina recensione"
+                    >
+                      <TrashIcon className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
 
                 {log.notes?.trim() && (
                   <p className="text-sm text-gray-700 leading-relaxed line-clamp-3">{log.notes}</p>
-                )}
-
-                {log.private_notes?.trim() && (
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-gray-500 bg-gray-50 border border-gray-200/80 rounded-lg px-2.5 py-1 self-start">
-                    <Lock className="w-3 h-3 text-gray-400 shrink-0" />
-                    <span>Nota privata (visibile solo a te)</span>
-                  </div>
                 )}
 
                 {log.tags && log.tags.length > 0 && (
@@ -198,13 +184,13 @@ export const BookMyReviewsList: React.FC<BookMyReviewsListProps> = ({
       </div>
 
       <ConfirmDialog
-        isOpen={isClearDialogOpen}
+        isOpen={isDeleteDialogOpen}
         title="Elimina recensione"
-        message="Vuoi eliminare voto, testo, note private e tag di questa recensione? La lettura resterà salvata nel tuo storico."
-        confirmText="Elimina recensione"
+        message="Vuoi davvero eliminare questa recensione? L'operazione non può essere annullata."
+        confirmText="Elimina"
         isDestructive={true}
-        onConfirm={onExecuteClearReview}
-        onCancel={onCancelClearReview}
+        onConfirm={onExecuteDeleteReview}
+        onCancel={onCancelDeleteReview}
       />
     </div>
   );

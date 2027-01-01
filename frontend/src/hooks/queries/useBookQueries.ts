@@ -19,6 +19,7 @@ import type {
 import type {
   BookDailyQuoteResponse,
   BookQuotesCursorPageResponse,
+  BookSagaFullResponse,
   BookSagaSummaryItem,
 } from '@/types/bookSocial';
 import type {
@@ -316,6 +317,41 @@ export function useBookSagasSummary(options?: BookQueryGateOptions) {
     queryKey: bookKeys.sagasSummary(),
     queryFn: ({ signal }) => booksApi.getSagasSummary(signal),
     enabled: isBookQueryActive({ ...options, enabled: options?.enabled ?? false }),
+    staleTime: BOOK_SAGAS_STALE_MS,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useBookFullSagas(
+  params: {
+    workId?: number | null;
+    title?: string | null;
+    author?: string | null;
+    originalTitle?: string | null;
+  } | null,
+  options?: BookQueryGateOptions
+) {
+  const validWorkId = params?.workId && params.workId > 0 ? params.workId : null;
+  const cleanTitle = params?.title?.trim() || '';
+  const cleanAuthor = params?.author?.trim() || '';
+  const cleanOriginal = params?.originalTitle?.trim() || '';
+  const lookupKey = validWorkId
+    ? `work:${validWorkId}`
+    : `${cleanTitle.toLowerCase()}|${cleanAuthor.toLowerCase()}|${cleanOriginal.toLowerCase()}`;
+  const hasLookup = Boolean(validWorkId || cleanTitle);
+  return useQuery<BookSagaFullResponse>({
+    queryKey: bookKeys.sagasFull(lookupKey),
+    queryFn: ({ signal }) =>
+      booksApi.getFullSagas(
+        {
+          workId: validWorkId,
+          title: cleanTitle || null,
+          author: cleanAuthor || null,
+          originalTitle: cleanOriginal || null,
+        },
+        signal
+      ),
+    enabled: hasLookup && isBookQueryActive({ ...options, enabled: options?.enabled ?? false }),
     staleTime: BOOK_SAGAS_STALE_MS,
     refetchOnWindowFocus: false,
   });

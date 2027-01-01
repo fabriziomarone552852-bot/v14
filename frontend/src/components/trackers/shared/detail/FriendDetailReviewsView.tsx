@@ -164,14 +164,7 @@ export const FriendDetailReviewsView = <T,>({
                 <div className="flex items-center gap-3 flex-wrap">
                   <div className="flex items-center gap-1.5">
                     {hasRating ? (
-                      <>
-                        <StarRating value={starVal} hideNumber readonly iconClassName="w-5 h-5" />
-                        {card.displayStars && (
-                          <span className="text-xs font-bold text-gray-600 tabular-nums">
-                            {card.displayStars}
-                          </span>
-                        )}
-                      </>
+                      <StarRating value={starVal} hideNumber readonly iconClassName="w-5 h-5" />
                     ) : (
                       <span className="text-xs font-medium text-gray-400">Nessun voto</span>
                     )}

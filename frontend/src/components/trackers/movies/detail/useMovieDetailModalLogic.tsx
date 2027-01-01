@@ -17,7 +17,6 @@ import { getMediaBorderClass } from '@/utils/mediaStatusTheme';
 import {
   resolveMovieDetailMetadata,
 } from './movieDetailMetadataUtils';
-import { countOwnReviewsAndQuotes } from '@/components/trackers/shared/detail/friendSectionAdapter';
 import type {
   Movie,
   MovieDetailTarget,
@@ -354,8 +353,8 @@ export const useMovieDetailModalLogic = ({
     [movieDetail?.quotes, userMovie?.quotes]
   );
   const reviewsCount: number = movieDetail
-    ? countOwnReviewsAndQuotes(logs, quotes.length)
-    : userMovie?.reviews_count ?? 0;
+    ? logs.length
+    : userMovie?.logs?.length ?? userMovie?.watch_count ?? 0;
 
   const detailUserMovie: Movie | undefined = useMemo(() => {
     if (userMovie) {

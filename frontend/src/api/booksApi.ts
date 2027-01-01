@@ -27,7 +27,10 @@ import type {
   BookYearlyGoalResponse,
   BookYearlyGoalUpdateRequest,
 } from '@/types/bookStats';
-import type { BookSagaSuggestionResponse } from '@/types/bookSocial';
+import type {
+  BookSagaFullResponse,
+  BookSagaSuggestionResponse,
+} from '@/types/bookSocial';
 
 export interface BookPreviewQueryParams {
   title: string;
@@ -330,6 +333,28 @@ export const booksApi = {
       { signal }
     );
     return res ?? { work_id: workId, available: false, suggestion: null };
+  },
+
+  getFullSagas: async (
+    params: {
+      workId?: number | null;
+      title?: string | null;
+      author?: string | null;
+      originalTitle?: string | null;
+    },
+    signal?: AbortSignal
+  ): Promise<BookSagaFullResponse> => {
+    const qs = new URLSearchParams();
+    if (params.workId != null && params.workId > 0) qs.set('work_id', String(params.workId));
+    if (params.title?.trim()) qs.set('title', params.title.trim());
+    if (params.author?.trim()) qs.set('author', params.author.trim());
+    if (params.originalTitle?.trim()) qs.set('original_title', params.originalTitle.trim());
+    const query = qs.toString();
+    const res = await api.get<BookSagaFullResponse>(
+      `/trackers/books/sagas/full${query ? `?${query}` : ''}`,
+      { signal }
+    );
+    return res ?? { sagas: [], source_unavailable: false };
   },
 
   getReadingCalendar: async (

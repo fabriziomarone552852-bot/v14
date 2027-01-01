@@ -211,6 +211,7 @@ export const useMovieReviewTabLogic = ({
   // Quote form state
   const [isAddingQuote, setIsAddingQuote] = useState(false);
   const [newQuoteText, setNewQuoteText] = useState('');
+  const savingQuoteRef = useRef(false);
 
   // Medie Voti (in scala 5 stelle per StarRating)
   const tmdbValue = useMemo(() => {
@@ -345,28 +346,43 @@ export const useMovieReviewTabLogic = ({
   }, []);
 
   const handleSaveQuote = useCallback(() => {
+    if (savingQuoteRef.current) return;
     if (!newQuoteText.trim()) return;
     const text = newQuoteText.trim();
+    const targetEditId = editingQuoteId;
+    const previousQuotes = localQuotes;
 
-    if (editingQuoteId) {
-      const qId = editingQuoteId;
+    savingQuoteRef.current = true;
+    setNewQuoteText('');
+    setEditingQuoteId(null);
+    setIsAddingQuote(false);
+
+    if (targetEditId) {
       setLocalQuotes((prev) =>
-        prev.map((q) => (q.id === qId ? { ...q, quote_text: text } : q))
+        prev.map((q) => (q.id === targetEditId ? { ...q, quote_text: text } : q))
       );
       updateMovieQuoteMutation.mutate(
         {
-          quote_id: qId,
+          quote_id: targetEditId,
           quote_text: text,
         },
         {
-          onSuccess: () => {
-            showTrackerToast('Citazione modificata!', 'success');
+          onError: (err: unknown) => {
+            setLocalQuotes(previousQuotes);
+            showTrackerToast(
+              extractApiErrorMessage(err, 'Impossibile modificare la citazione.'),
+              'warning'
+            );
+          },
+          onSettled: () => {
+            savingQuoteRef.current = false;
           },
         }
       );
     } else {
+      const tempId = -Date.now();
       const tempQuote: MovieQuote = {
-        id: Date.now(),
+        id: tempId,
         user_id: user?.id || 0,
         movie_tmdb_id: movieTmdbId,
         quote_text: text,
@@ -379,19 +395,23 @@ export const useMovieReviewTabLogic = ({
           quote_text: text,
         },
         {
-          onSuccess: () => {
-            showTrackerToast('Citazione aggiunta!', 'success');
+          onError: (err: unknown) => {
+            setLocalQuotes(previousQuotes);
+            showTrackerToast(
+              extractApiErrorMessage(err, 'Impossibile salvare la citazione.'),
+              'warning'
+            );
+          },
+          onSettled: () => {
+            savingQuoteRef.current = false;
           },
         }
       );
     }
-
-    setNewQuoteText('');
-    setEditingQuoteId(null);
-    setIsAddingQuote(false);
-  }, [newQuoteText, editingQuoteId, updateMovieQuoteMutation, user?.id, movieTmdbId, addMovieQuoteMutation]);
+  }, [newQuoteText, editingQuoteId, localQuotes, updateMovieQuoteMutation, user?.id, movieTmdbId, addMovieQuoteMutation]);
 
   const handleDeleteQuote = useCallback((quoteId: number) => {
+    const previousQuotes = localQuotes;
     setLocalQuotes((prev) => prev.filter((q) => q.id !== quoteId));
     if (editingQuoteId === quoteId) {
       setEditingQuoteId(null);
@@ -399,11 +419,15 @@ export const useMovieReviewTabLogic = ({
       setIsAddingQuote(false);
     }
     deleteMovieQuoteMutation.mutate(quoteId, {
-      onSuccess: () => {
-        showTrackerToast('Citazione rimossa', 'info');
+      onError: (err: unknown) => {
+        setLocalQuotes(previousQuotes);
+        showTrackerToast(
+          extractApiErrorMessage(err, 'Impossibile eliminare la citazione.'),
+          'warning'
+        );
       },
     });
-  }, [deleteMovieQuoteMutation, editingQuoteId]);
+  }, [deleteMovieQuoteMutation, editingQuoteId, localQuotes]);
 
   // Invio Commento Recensione con Aggiornamento Ottimistico (0ms Latency)
   const handleSendComment = useCallback(() => {

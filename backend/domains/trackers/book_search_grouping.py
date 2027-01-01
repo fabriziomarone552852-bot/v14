@@ -133,15 +133,24 @@ def _find_compatible_group_key(
 
 
 def _edition_preferred_rank(item: BookSearchResult) -> Tuple[int, int, int, int, int, int, int]:
-    """Ordine coerente con `pickPreferredEdition`: IT con pagine > IT > completezza > carta > Vita."""
+    """Ordine coerente con `pickPreferredEdition`: IT carta con pagine > IT eBook con pagine > IT altre > esteri."""
     is_it = 1 if (item.language or "").strip().lower().startswith("it") else 0
-    has_pages = 1 if (item.page_count is not None and item.page_count > 0) else 0
+    fmt = (item.format or "").strip().lower()
+    has_pages = item.page_count is not None and item.page_count > 0
+    if has_pages and fmt == "paper":
+        format_pages_tier = 3
+    elif has_pages and fmt == "ebook":
+        format_pages_tier = 2
+    elif has_pages:
+        format_pages_tier = 1
+    else:
+        format_pages_tier = 0
     has_pub = 1 if (item.publisher and item.publisher.strip()) else 0
     has_isbn = 1 if (item.isbn_13 or item.isbn_10) else 0
-    is_paper = 1 if (item.format or "").strip().lower() == "paper" else 0
+    is_paper = 1 if fmt == "paper" else 0
     has_cover = 1 if (item.cover_url or item.runtime_cover_url) else 0
     is_vita = 1 if item.source == "vita_catalog" else 0
-    return (is_it, has_pages, has_pub, has_isbn, is_paper, has_cover, is_vita)
+    return (is_it, format_pages_tier, has_pub, has_isbn, is_paper, has_cover, is_vita)
 
 
 def _propagate_same_isbn_edition_fields(members: Sequence[BookSearchResult]) -> None:

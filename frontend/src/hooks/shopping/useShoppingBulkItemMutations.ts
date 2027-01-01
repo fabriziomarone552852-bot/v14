@@ -127,7 +127,9 @@ export const useShoppingBulkItemMutations = () => {
       onSuccess: (res: ShoppingItemsBulkMoveOrCopyResult, vars, context) => {
         const effectiveResult = res._offlineQueued && context?.prediction ? context.prediction : res;
         const toast = formatBulkMoveOrCopyToastMessage(effectiveResult);
-        showTrackerToast(toast.message, toast.type, toast.duration);
+        if (toast) {
+          showTrackerToast(toast.message, toast.type, toast.duration);
+        }
 
         if (!res._offlineQueued) {
           if (context) {

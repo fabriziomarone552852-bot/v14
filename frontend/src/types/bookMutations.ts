@@ -78,7 +78,6 @@ export interface BookReadCompleteRequest {
   started_rome_date?: string | null;
   rating?: number | null;
   notes?: string | null;
-  private_notes?: string | null;
   review_visibility?: BookReviewVisibility;
   as_reread?: boolean;
   edition_id?: number | null;
@@ -128,7 +127,6 @@ export interface BookLogUpdateRequest {
   started_rome_date?: string | null;
   rating?: number | null;
   notes?: string | null;
-  private_notes?: string | null;
   review_visibility?: BookReviewVisibility | null;
   reading_format?: BookFormat | null;
   edition_id?: number | null;

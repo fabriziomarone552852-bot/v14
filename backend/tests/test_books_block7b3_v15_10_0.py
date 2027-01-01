@@ -529,7 +529,6 @@ def test_part3_and_part4_reviews_series_labels_locate_log_and_canary_privacy(
     friendship = _make_friends(db, viewer, friend)
 
     canary_private_review = "CANARY_PRIV_REV_7B3_XYZ"
-    canary_private_notes = "CANARY_PRIV_NOTES_7B3_SECRET"
 
     # 1) LIBRO: dettaglio espone commenti batch + voto fonte consentita (mai Google!)
     w_apple = BookWork(
@@ -563,7 +562,6 @@ def test_part3_and_part4_reviews_series_labels_locate_log_and_canary_privacy(
         reading_format="paper",
         rating=8.0,
         notes="Bellissimo libro!",
-        private_notes=canary_private_notes,
         review_visibility="friends_only",
         finished_rome_date=date(2026, 2, 10),
         finished_year=2026,
@@ -577,7 +575,6 @@ def test_part3_and_part4_reviews_series_labels_locate_log_and_canary_privacy(
         reading_format="ebook",
         rating=6.0,
         notes=canary_private_review,
-        private_notes=canary_private_notes,
         review_visibility="private",
         finished_rome_date=date(2026, 3, 15),
         finished_year=2026,
@@ -591,7 +588,6 @@ def test_part3_and_part4_reviews_series_labels_locate_log_and_canary_privacy(
         reading_format="paper",
         rating=9.0,
         notes="Recensione mia",
-        private_notes="Nota mia segreta",
         review_visibility="friends_only",
         finished_rome_date=date(2026, 1, 5),
         finished_year=2026,
@@ -622,18 +618,17 @@ def test_part3_and_part4_reviews_series_labels_locate_log_and_canary_privacy(
     assert det_google.average_rating is None
     assert det_google.average_rating_source is None
 
-    # Svuotare SOLO la recensione (rating=None, notes=None, private_notes=None, tag_ids=[]) NON cancella la lettura!
+    # Modificare la recensione azzerando voto/testo/tag mantiene comunque la lettura nello storico
     update_book_log_sync(
         db,
         user_id=viewer.id,
         log_id=own_log.id,
-        payload=BookLogUpdateRequest(rating=None, notes=None, private_notes=None, tag_ids=[]),
+        payload=BookLogUpdateRequest(rating=None, notes=None, tag_ids=[]),
     )
     still_there = db.get(UserBookLog, own_log.id)
     assert still_there is not None
     assert still_there.rating is None
     assert still_there.notes is None
-    assert still_there.private_notes is None
 
     # 2) locate-log su Libro: accessibile per log_pub, bloccato con messaggio chiaro per log_priv/stranger/admin
     loc_ok = friends_section_locate_service.locate_friend_log_sync(
@@ -642,7 +637,6 @@ def test_part3_and_part4_reviews_series_labels_locate_log_and_canary_privacy(
     assert loc_ok.accessible is True
     assert loc_ok.friend_id == friend.id
     assert loc_ok.log is not None and loc_ok.log.notes == "Bellissimo libro!"
-    assert canary_private_notes not in loc_ok.model_dump_json()
 
     loc_priv = friends_section_locate_service.locate_friend_log_sync(
         db, current_user_id=viewer.id, media_type="book", target_id=w_apple.id, log_id=log_priv.id
@@ -650,7 +644,6 @@ def test_part3_and_part4_reviews_series_labels_locate_log_and_canary_privacy(
     assert loc_priv.accessible is False
     assert loc_priv.log is None
     assert canary_private_review not in loc_priv.model_dump_json()
-    assert canary_private_notes not in loc_priv.model_dump_json()
 
     for other_uid in (stranger.id, admin.id):
         loc_other = friends_section_locate_service.locate_friend_log_sync(
@@ -658,7 +651,6 @@ def test_part3_and_part4_reviews_series_labels_locate_log_and_canary_privacy(
         )
         assert loc_other.accessible is False
         assert loc_other.log is None
-        assert canary_private_notes not in loc_other.model_dump_json()
 
     # 3) SERIE TV: `activity_label` ("Vista N volte" / "In corso") distinto da `reviews_label` ("N recensioni")
     ser = TMDBSeries(tmdb_id=999731, title="Serie Test 7B3", tmdb_status="Ended")

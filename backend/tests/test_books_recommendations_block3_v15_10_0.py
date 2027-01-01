@@ -165,7 +165,7 @@ def test_block3_eligibility_all_statuses_reread_editions_merged_and_multiuser_pr
         # Utente B ha letto `w_to_read` (che per A è Da leggere!) e ha recensione privata canarino
         db.add_all([
             UserBookTracking(user_id=u_b.id, book_id=None, work_id=w_to_read.id, status="read"),
-            UserBookLog(user_id=u_b.id, book_id=None, work_id=w_to_read.id, cycle_number=1, rating=10.0, notes="BOB_SECRET_REVIEW", private_notes="BOB_PRIV"),
+            UserBookLog(user_id=u_b.id, book_id=None, work_id=w_to_read.id, cycle_number=1, rating=10.0, notes="BOB_SECRET_REVIEW"),
         ])
         db.commit()
 

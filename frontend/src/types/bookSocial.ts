@@ -117,6 +117,50 @@ export interface BookSagaSuggestionResponse {
   suggestion: BookSagaSuggestionItem | null;
 }
 
+export interface BookSagaFullVolumeItem {
+  item_key: string;
+  wikidata_qid: string | null;
+  work_id: number | null;
+  title: string;
+  original_title: string | null;
+  authors: string[];
+  position: string | null;
+  published_year: number | null;
+  is_unreleased: boolean;
+  is_novella_or_prologue: boolean;
+  cover_url: string | null;
+  cover_source: string | null;
+  isbn_13: string | null;
+  apple_track_id: string | null;
+  openlibrary_work_id: string | null;
+  source: string;
+  source_url: string | null;
+  in_user_library: boolean;
+  user_status: string | null;
+  is_read: boolean;
+  is_reading: boolean;
+  is_abandoned: boolean;
+  is_current: boolean;
+}
+
+export interface BookSagaFullItem {
+  saga_id: number | null;
+  saga_qid: string | null;
+  name: string;
+  source_url: string | null;
+  order_is_uncertain: boolean;
+  source_unavailable: boolean;
+  total_volumes: number;
+  read_count: number;
+  in_library_count: number;
+  volumes: BookSagaFullVolumeItem[];
+}
+
+export interface BookSagaFullResponse {
+  sagas: BookSagaFullItem[];
+  source_unavailable: boolean;
+}
+
 export interface BookQuoteCreateRequest {
   quote_text: string;
   page_number?: number | null;

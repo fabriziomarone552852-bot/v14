@@ -122,8 +122,8 @@ export const BookEditionMetaRow: React.FC<BookEditionMetaRowProps> = ({
         )}
 
         {publisherText && (
-          <div className="min-w-0 flex-1 text-xs">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block">
+          <div className="min-w-0 flex-1 overflow-hidden text-xs">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block truncate">
               Editore
             </span>
             <span className="font-semibold text-gray-800 truncate block" title={publisherText}>

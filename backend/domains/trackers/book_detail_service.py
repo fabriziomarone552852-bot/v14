@@ -264,7 +264,6 @@ def get_book_work_detail_sync(
             reading_format=lg.reading_format,
             rating=lg.rating,
             notes=lg.notes,
-            private_notes=lg.private_notes,
             review_visibility=lg.review_visibility or "friends_only",
             started_rome_date=lg.started_rome_date,
             finished_rome_date=lg.finished_rome_date,

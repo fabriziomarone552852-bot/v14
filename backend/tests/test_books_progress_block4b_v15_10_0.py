@@ -463,7 +463,7 @@ def test_block4b_edits_deletes_remove_security_rollback_and_admin_merge(db_sessi
         complete_book_read_sync(db_session, user_id=u1.id, work_id=w.id, payload=BookReadCompleteRequest(finished_rome_date=date(2026, 7, 30)), now_utc=now)
     assert e_fin.value.status_code == 422
 
-    c1 = complete_book_read_sync(db_session, user_id=u1.id, work_id=w.id, payload=BookReadCompleteRequest(finished_rome_date=date(2026, 8, 5), rating=9.0, private_notes="Mia nota segreta"), now_utc=now)
+    c1 = complete_book_read_sync(db_session, user_id=u1.id, work_id=w.id, payload=BookReadCompleteRequest(finished_rome_date=date(2026, 8, 5), rating=9.0), now_utc=now)
     assert c1.log is not None and c1.log.residual_pages == 220  # 80 + 220 = 300
 
     # Elimina sessione 1 (80p) da lettura completata -> residuo ricalcolato a 300 (totale resta 300!)

@@ -124,7 +124,7 @@ export const useAndroidPushNotifications = (options?: UseAndroidPushNotification
             const title = notification.title || data.title || 'Vita';
             const body = notification.body || data.body || 'Nuova notifica ricevuta';
             const toastText = title && body ? `${title} — ${body}` : title || body;
-            showTrackerToast(toastText, 'info', 4000);
+            showTrackerToast(toastText, 'push', 4000);
           }
         );
         listenerHandles.push(recvHandle);
