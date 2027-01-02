@@ -1,17 +1,4 @@
-"""
-Servizio di collegamento automatico delle saghe Libri in sottofondo (Blocco 7B-3 Parte 2).
-
-Garanzie:
-- Collega una saga da solo SOLO se l'abbinamento Wikidata è certo (`certain=True`) e coerente
-  con l'ordine di pubblicazione (`order_consistent=True`).
-- MAI tocca un'Opera già collegata a mano a una saga (`book_work_sagas` non vuoto).
-- MAI ricollega un'Opera con `saga_auto_link_blocked = True` (impostato quando un Admin toglie
-  o corregge una saga), finché un Admin non lo riattiva manualmente.
-- Throttle di 30 giorni per Opera in `external_service_cache` (anche per libri autonomi).
-- Lock `pg_advisory_xact_lock` + alias multilingua IT/EN/MUL + SAVEPOINT `IntegrityError`:
-  zero doppioni anche con saghe in lingue diverse o 2 libri aggiunti contemporaneamente.
-- ZERO sessioni DB aperte durante le chiamate HTTP.
-"""
+"""Servizio di collegamento automatico delle saghe Libri in sottofondo (Blocco 7B-3 / 7C-QUATER)."""
 from __future__ import annotations
 
 import asyncio
@@ -88,18 +75,8 @@ def clear_saga_autolink_throttle_sync(db: Session, work_id: int) -> None:
     """Invalida il throttle 30 giorni quando un Admin riattiva manualmente l'auto-link."""
     ref_now = now_utc()
     payload = {"checked_at_epoch": 0.0, "status": "admin_reset", "saga_id": None}
-    write_db_cache_entry_sync(
-        db,
-        SAGA_AUTOLINK_META_NAMESPACE,
-        _meta_raw_key(work_id),
-        payload,
-        cached_at=ref_now,
-        max_entries=1000,
-    )
-    set_ram_entry(
-        make_storage_key(SAGA_AUTOLINK_META_NAMESPACE, _meta_raw_key(work_id)),
-        CachedPayload(payload=payload, cached_at=ref_now),
-    )
+    write_db_cache_entry_sync(db, SAGA_AUTOLINK_META_NAMESPACE, _meta_raw_key(work_id), payload, cached_at=ref_now, max_entries=1000)
+    set_ram_entry(make_storage_key(SAGA_AUTOLINK_META_NAMESPACE, _meta_raw_key(work_id)), CachedPayload(payload=payload, cached_at=ref_now))
 
 
 def _acquire_autolink_saga_lock(db: Session, key: str) -> None:
@@ -213,13 +190,19 @@ def _apply_auto_link_saga_sync(
     all_candidates = list(dict.fromkeys([clean_name, *[str(a) for a in aliases if a]]))
     matched = match_existing_saga_in_vita(all_candidates, all_sagas)
 
+    ext_saga_key = utf8_safe_truncate(f"wikidata:{saga_qid}", 120) if saga_qid else None
     if matched is not None:
         saga_id = matched[0]
+        if ext_saga_key:
+            existing_saga = db.get(BookSaga, saga_id)
+            if existing_saga is not None and not existing_saga.external_saga_key:
+                existing_saga.external_saga_key = ext_saga_key
     else:
         saga = BookSaga(
             name=clean_name,
             normalized_name=norm_name,
             source="wikidata",
+            external_saga_key=ext_saga_key,
             created_by_user_id=None,
         )
         try:
@@ -231,6 +214,8 @@ def _apply_auto_link_saga_sync(
             winner = db.execute(select(BookSaga).where(BookSaga.normalized_name == norm_name)).scalar_one_or_none()
             if winner is None:
                 return None
+            if ext_saga_key and not winner.external_saga_key:
+                winner.external_saga_key = ext_saga_key
             saga_id = winner.id
 
     pos_dec, pos_lbl = _parse_position_decimal(position)
@@ -355,7 +340,7 @@ async def auto_link_book_saga_if_needed(
             await run_with_db_in_thread(_record_autolink_check_sync, work_id, "uncertain_or_order_conflict", db=db)
             return None
 
-        return await run_with_db_in_thread(
+        linked_id = await run_with_db_in_thread(
             _apply_auto_link_saga_sync,
             work_id=cand["work_id"],
             saga_name=str(payload.get("saga_name") or ""),
@@ -364,6 +349,16 @@ async def auto_link_book_saga_if_needed(
             position=payload.get("position"),
             db=db,
         )
+        if linked_id is not None and payload.get("saga_qid"):
+            try:
+                from backend.domains.trackers.book_saga_full_helpers import fetch_wikidata_saga_volumes_raw
+
+                await fetch_wikidata_saga_volumes_raw(
+                    str(payload["saga_qid"]), db=db, use_persistent_db=use_persistent_db
+                )
+            except Exception:
+                pass
+        return linked_id
 
 
 def schedule_book_saga_auto_link(work_id: int) -> bool:

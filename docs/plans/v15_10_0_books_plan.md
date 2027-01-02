@@ -627,3 +627,19 @@ Confronto elemento-per-elemento eseguito prima della scrittura del codice tra `M
    - **Mobile (`8B`)**: dovrà replicare la scheda `"Autori e saghe"`, i ritocchi di periodo/obiettivi e `formatCompactCount`.
 5. **Ottimizzazione `full-stats` (500 libri / 5.000 sessioni)**:
    - Unificati i passaggi ripetuti sulle sessioni in un singolo ciclo in `book_stats_service.py`, aggiunti `slots=True` + `is_audiobook` precalcolato in `book_stats_queries.py` e risoluzione lazy di `authors`/`cover_url` sui soli Top 10 votati.
+
+---
+
+## 🔧 Aggiornamenti Blocco 7C-QUATER — Riquadro Saghe Unico Film & Libri, Regola Unica Totali Saghe & Foto Autori in Sottofondo
+
+1. **Riquadro Saghe Unico Condiviso (`MediaSagasStatsCard.tsx`)**:
+   - Un solo componente condiviso usato da Statistiche Film (tramite l'adattatore `FranchiseTrackerList.tsx`, con calcoli e ordinamenti Film 100% invariati) e Statistiche Libri (`BookAuthorsSagasStatsView.tsx`): titolo `"Le tue saghe"`, icona `🪐`, sottotitolo `"Saghe e collezioni che stai seguendo"`, selettore `"Completate N / Da finire N"` (apertura su `"Da finire"`, nessun numero accanto al titolo), righe con stessa altezza/copertina/etichetta `"3/4"` (o `"N letti"` senza barra se totale non affidabile), barra sfumata `from-blue-500 to-indigo-600` (o verde completata), scorrimento interno e stato vuoto.
+   - Differenza ammessa: nei Libri resta `"Prossimo: #2 · titolo"`; nei Film non viene aggiunta perché `GET /trackers/movies/collections-summary` invia solo `part_ids` e `poster_path` (senza i titoli dei film non visti fuori libreria).
+   - `"I tuoi autori"` allineato allo stesso stile di card, testata con sottotitolo breve, riga, badge pill blu e barra sfumata.
+   - **Mobile (`8B`)**: `MobileMovieStatsOverviewSection.tsx` usa già `"Le tue saghe"` / `"Saghe e collezioni che stai seguendo"` su `FranchiseTrackerList` (`MediaSagasStatsCard`); nel Blocco **8B**, anche le Statistiche Libri Mobile dovranno usare lo stesso identico stile di `MediaSagasStatsCard` e `"I tuoi autori"`.
+2. **Unica regola server per il totale saghe & fix `"2 letti"` (zero eccezioni per singole saghe)**:
+   - `compute_saga_main_progress` in `book_saga_full_rules.py` è l'unica regola server condivisa tra scheda Libro (`/sagas/full`) e Statistiche (`/stats/authors-sagas`).
+   - `book_saga_auto_link_service.py` salva e valorizza `book_sagas.external_saga_key = "wikidata:{qid}"` (pre-scaldando anche la cache 30gg dei volumi), `book_saga_full_service.py` esegue il backfill quando assente e `book_stats_authors_sagas_service.py` risolve eventuali saghe già in DB prive di `external_saga_key` dai suggerimenti Wikidata in `external_service_cache` nella stessa query SQL (`7` SELECT fisse, `0` chiamate HTTP).
+3. **Foto autori in sottofondo (`book_author_photo_warm_service.py`)**:
+   - Recupero non bloccante (zero migrazioni, `Semaphore(1)`, single-flight, cache 14gg nel namespace dedicato `book_author_photo_profile_v1` letto insieme a `book_author_profile` nella stessa 1 SELECT) usando solo `fetch_wikidata_and_wikipedia_author` e salvando la foto **solo** con `identity_certain=True`.
+   - Parte su aggiunta libro (`schedule_book_work_enrichment`), su completamento lettura (`POST /{work_id}/read-complete`) e con passaggio graduale limitato per gli autori già in libreria (`GET /summary`, max 2 autori mancanti, cooldown 10 min/utente). **Mai** chiamate esterne durante `GET /stats/authors-sagas`.

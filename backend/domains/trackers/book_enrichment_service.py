@@ -355,11 +355,7 @@ async def enrich_book_work_if_needed(
 
 
 def schedule_book_work_enrichment(work_id: int) -> bool:
-    """
-    Avvia l'arricchimento in sottofondo limitato (0 ms bloccati sulla risposta API).
-    Funziona sia da rotte `async def` sia da rotte `def` su threadpool, SOLO quando
-    l'event loop del `lifespan` del server è attivo (nessun task orfano nei test offline).
-    """
+    """Avvia arricchimento, auto-link saga e warm foto autore in sottofondo (0 ms bloccati, solo lifespan)."""
 
     async def _runner() -> None:
         try:
@@ -370,12 +366,18 @@ def schedule_book_work_enrichment(work_id: int) -> bool:
             logger.debug("Arricchimento in sottofondo work_id=%s ignorato: %s", work_id, exc)
         try:
             from backend.domains.trackers.book_saga_auto_link_service import auto_link_book_saga_if_needed
-
             await auto_link_book_saga_if_needed(work_id, force=False)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             logger.debug("Auto-link saga in sottofondo work_id=%s ignorato: %s", work_id, exc)
+        try:
+            from backend.domains.trackers.book_author_photo_warm_service import warm_authors_for_work_if_needed
+            await warm_authors_for_work_if_needed(work_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.debug("Warm foto autore work_id=%s ignorato: %s", work_id, exc)
 
     def _spawn_on_current_loop() -> None:
         task = asyncio.create_task(_runner(), name=f"book-enrich:{work_id}")

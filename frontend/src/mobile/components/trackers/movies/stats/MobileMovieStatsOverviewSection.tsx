@@ -184,11 +184,11 @@ export const MobileMovieStatsOverviewSection: React.FC<MobileMovieStatsOverviewS
         </div>
       )}
 
-      {/* 3. Saghe & Collezioni (Franchise Tracker) */}
+      {/* 3. Le tue saghe (riquadro condiviso) */}
       <FranchiseTrackerList
         movies={movies}
         activeMovieTmdbIds={activeMovieTmdbIds}
-        title="Saghe & Collezioni"
+        title="Le tue saghe"
         subtitle={
           isPeriodFiltered
             ? 'Saghe con almeno un film visto nel periodo'

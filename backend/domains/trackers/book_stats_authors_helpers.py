@@ -16,10 +16,29 @@ from backend.domains.trackers.book_author_identity import (
     are_author_names_compatible,
     canonicalize_author_display_name,
 )
+from backend.domains.trackers.book_author_photo_warm_service import AUTHOR_PHOTO_WARM_NAMESPACE
 from backend.domains.trackers.book_author_service import AUTHOR_CACHE_NAMESPACE
-from backend.domains.trackers.book_saga_full_schemas import BookSagaFullVolumeItem
+from backend.domains.trackers.book_saga_full_rules import is_side_saga_volume
+from backend.domains.trackers.book_saga_order_check import normalize_saga_match_key
+from backend.domains.trackers.book_saga_suggestion_service import SAGA_SUGGESTION_CACHE_NAMESPACE
 from backend.domains.trackers.book_stats_authors_sagas_schemas import BookAuthorStatItem
-from backend.domains.trackers.book_text_utils import normalize_author_canonical_key
+from backend.domains.trackers.book_text_utils import (
+    normalize_author_canonical_key,
+    normalize_book_text,
+)
+
+_LEGACY_SAGA_SUGGESTION_NS = "book_saga_suggestion_wikidata_v2"
+__all__ = [
+    "build_top_authors",
+    "collect_saga_suggestion_cache_keys",
+    "is_side_saga_volume",
+    "load_cached_author_photos",
+    "log_in_period",
+    "log_sort_date",
+    "normalize_authors_sagas_dates",
+    "parse_cache_payload_json",
+    "resolve_saga_qid_from_cached_suggestions",
+]
 
 
 def normalize_authors_sagas_dates(
@@ -74,7 +93,7 @@ def load_cached_author_photos(conn: Connection) -> Dict[str, str]:
     """Legge solo foto autore già presenti e verificate (`identity_certain=True`) in `external_service_cache`."""
     rows = conn.execute(
         select(ExternalServiceCache.cache_key, ExternalServiceCache.payload_json).where(
-            ExternalServiceCache.namespace == AUTHOR_CACHE_NAMESPACE
+            ExternalServiceCache.namespace.in_([AUTHOR_CACHE_NAMESPACE, AUTHOR_PHOTO_WARM_NAMESPACE])
         )
     ).all()
     photos: Dict[str, str] = {}
@@ -174,14 +193,44 @@ def build_top_authors(
     return total_distinct, items
 
 
-def is_side_saga_volume(vol: BookSagaFullVolumeItem) -> bool:
-    if vol.is_novella_or_prologue:
-        return True
-    if vol.position:
-        try:
-            pos_val = float(str(vol.position).strip().replace(",", "."))
-            if pos_val < 1.0 or not pos_val.is_integer():
-                return True
-        except ValueError:
-            pass
-    return False
+def collect_saga_suggestion_cache_keys(db_vols: Sequence[Dict[str, Any]]) -> List[str]:
+    """Costruisce le chiavi cache dei suggerimenti Wikidata per i volumi DB di una saga senza `external_saga_key`."""
+    from backend.core.external_cache_store import make_storage_key
+
+    keys: List[str] = []
+    for vol in db_vols[:5]:
+        t_norm = normalize_book_text(str(vol.get("title") or ""), 120)
+        authors = [str(a).strip() for a in (vol.get("authors") or []) if str(a).strip()]
+        if not t_norm or not authors:
+            continue
+        a_norm = normalize_author_canonical_key(authors[0], 80)
+        if not a_norm:
+            continue
+        raw_k = f"w:{t_norm}|{a_norm}"
+        for ns in (SAGA_SUGGESTION_CACHE_NAMESPACE, _LEGACY_SAGA_SUGGESTION_NS):
+            ck = make_storage_key(ns, raw_k)
+            if ck not in keys:
+                keys.append(ck)
+    return keys
+
+
+def resolve_saga_qid_from_cached_suggestions(
+    *,
+    saga_name: str,
+    suggestion_keys: Sequence[str],
+    cache_by_key: Dict[str, Dict[str, Any]],
+) -> Optional[str]:
+    """Risolve il QID Wikidata dalla cache locale dei suggerimenti (zero HTTP), verificando il nome saga."""
+    target_key = normalize_saga_match_key(saga_name)
+    for ck in suggestion_keys:
+        payload = cache_by_key.get(ck)
+        if not isinstance(payload, dict) or not payload.get("found"):
+            continue
+        qid = str(payload.get("saga_qid") or "").strip()
+        if not qid.startswith("Q") or not qid[1:].isdigit():
+            continue
+        cand_names = [str(payload.get("saga_name") or ""), *[str(a) for a in (payload.get("aliases") or [])]]
+        cand_keys = {normalize_saga_match_key(n) for n in cand_names if normalize_saga_match_key(n)}
+        if not target_key or target_key in cand_keys:
+            return qid
+    return None

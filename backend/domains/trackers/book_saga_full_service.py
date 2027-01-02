@@ -15,6 +15,7 @@ from backend.domains.trackers.book_enrichment_types import (
     extract_title_lookup_variants,
 )
 from backend.domains.trackers.book_saga_full_db import (
+    backfill_saga_external_key_sync,
     build_db_only_saga_item,
     build_db_volume_item,
     load_saga_db_context_sync,
@@ -32,6 +33,7 @@ from backend.domains.trackers.book_saga_full_rules import (
     apply_admin_saga_overrides,
     classify_future_date as _classify_future_date,
     collect_core_saga_authors as _collect_core_saga_authors,
+    compute_saga_main_progress,
 )
 from backend.domains.trackers.book_saga_full_schemas import (
     BookSagaFullItem,
@@ -261,10 +263,13 @@ def _build_full_saga_from_wikidata(
             use_position_override=True, current_year=current_year,
         ))
 
+    prog = compute_saga_main_progress(volumes, has_reliable_source=True)
     return BookSagaFullItem(
         saga_id=saga_id, saga_qid=saga_qid, name=saga_name, source_url=source_url,
         order_is_uncertain=not order_consistent, source_unavailable=False,
-        total_volumes=len(volumes), read_count=sum(1 for v in volumes if v.is_read),
+        total_reliable=prog["total_reliable"],
+        total_volumes=prog["total_volumes"] if prog["total_reliable"] else len(prog["released_main"]),
+        read_count=prog["read_count"],
         in_library_count=sum(1 for v in volumes if v.in_user_library), volumes=volumes,
     )
 
@@ -328,6 +333,10 @@ async def get_full_sagas_for_book(
         )
         if linked_match:
             matched_db_saga_ids.add(int(linked_match["saga_id"]))
+            if not linked_match.get("external_saga_key"):
+                await asyncio.to_thread(
+                    backfill_saga_external_key_sync, int(linked_match["saga_id"]), saga_qid
+                )
 
         raw_vols, wd_down = await fetch_wikidata_saga_volumes_raw(saga_qid, db=None, use_persistent_db=True)
         if wd_down or raw_vols is None:
@@ -358,10 +367,8 @@ async def get_full_sagas_for_book(
             )
             if linked_match and linked_match.get("admin_overrides"):
                 full_item = apply_admin_saga_overrides(
-                    full_item,
-                    linked_match.get("admin_overrides"),
-                    user_books=user_books,
-                    current_work_id=canonical_wid,
+                    full_item, linked_match.get("admin_overrides"),
+                    user_books=user_books, current_work_id=canonical_wid,
                     match_user_book_fn=match_user_book_for_saga,
                 )
             if len(full_item.volumes) >= 1:
@@ -375,18 +382,13 @@ async def get_full_sagas_for_book(
         if len(ls["db_volumes"]) < 2 and not source_unavailable and not has_overrides:
             continue
         db_saga_item = build_db_only_saga_item(
-            ls,
-            user_books=user_books,
-            canonical_wid=canonical_wid,
-            author_hint=author_hint,
-            source_unavailable=source_unavailable,
+            ls, user_books=user_books, canonical_wid=canonical_wid,
+            author_hint=author_hint, source_unavailable=source_unavailable,
         )
         if has_overrides:
             db_saga_item = apply_admin_saga_overrides(
-                db_saga_item,
-                ls.get("admin_overrides"),
-                user_books=user_books,
-                current_work_id=canonical_wid,
+                db_saga_item, ls.get("admin_overrides"),
+                user_books=user_books, current_work_id=canonical_wid,
                 match_user_book_fn=match_user_book_for_saga,
             )
         if db_saga_item.volumes:

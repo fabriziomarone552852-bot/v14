@@ -8,6 +8,7 @@ export * from './HourlyHabitsChart';
 export * from './PlatformDistributionList';
 export * from './MostRewatchedList';
 export * from './MediaCalendarHeader';
+export * from './MediaSagasStatsCard';
 export * from './FranchiseTrackerList';
 export * from './GenreDistributionList';
 export * from './MonthlyTrendChart';

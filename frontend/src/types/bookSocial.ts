@@ -151,6 +151,7 @@ export interface BookSagaFullItem {
   source_url: string | null;
   order_is_uncertain: boolean;
   source_unavailable: boolean;
+  total_reliable?: boolean;
   total_volumes: number;
   read_count: number;
   in_library_count: number;

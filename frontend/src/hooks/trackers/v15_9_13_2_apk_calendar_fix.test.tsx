@@ -276,7 +276,7 @@ describe('v15.9.13.2 — Fix Blocco Calendario Film su APK Android & Guardia Rip
         <MobileMovieStatsModal isOpen={true} onClose={() => undefined} />
       </QueryClientProvider>
     );
-    expect(statsHtml).toContain('Saghe &amp; Collezioni');
+    expect(statsHtml).toContain('Le tue saghe');
 
     const collectionsObserver = new QueryObserver(qc, getMovieCollectionsSummaryQueryOptions());
     const unsubCollections = collectionsObserver.subscribe(() => undefined);

@@ -11,7 +11,7 @@ from datetime import date
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from backend.core.external_cache_models import ExternalServiceCache
@@ -31,17 +31,21 @@ from backend.domains.trackers.book_saga_full_helpers import (
     SAGA_VOLUMES_CACHE_NS,
     format_ordinal_label,
 )
-from backend.domains.trackers.book_saga_full_rules import apply_admin_saga_overrides
+from backend.domains.trackers.book_saga_full_rules import (
+    apply_admin_saga_overrides,
+    compute_saga_main_progress,
+)
 from backend.domains.trackers.book_saga_full_service import _build_full_saga_from_wikidata
 from backend.domains.trackers.book_saga_models import BookSaga, BookWorkSaga
 from backend.domains.trackers.book_stats_authors_helpers import (
     build_top_authors,
-    is_side_saga_volume,
+    collect_saga_suggestion_cache_keys,
     load_cached_author_photos,
     log_in_period,
     log_sort_date,
     normalize_authors_sagas_dates,
     parse_cache_payload_json,
+    resolve_saga_qid_from_cached_suggestions,
 )
 from backend.domains.trackers.book_stats_authors_sagas_schemas import (
     BookAuthorsSagasStatsResponse,
@@ -202,15 +206,22 @@ def get_book_authors_sagas_stats_sync(
 
     cache_keys_needed: List[str] = []
     saga_qid_map: Dict[int, Optional[str]] = {}
+    saga_sugg_keys_map: Dict[int, List[str]] = {}
     saga_enrich_key_map: Dict[int, str] = {}
+    any_missing_qid = False
     for raw_sid, sname, _planned, ext_key, _ov in saga_rows:
         sid = int(raw_sid)
         m_qid = _QID_RE.search(str(ext_key or ""))
         qid = m_qid.group(1) if m_qid else None
         saga_qid_map[sid] = qid
+        vols_for_hint = list(db_vols_by_saga.get(sid, {}).values())
         if qid:
             cache_keys_needed.append(make_storage_key(SAGA_VOLUMES_CACHE_NS, f"qid:{qid}"))
-        vols_for_hint = list(db_vols_by_saga.get(sid, {}).values())
+        else:
+            any_missing_qid = True
+            s_keys = collect_saga_suggestion_cache_keys(vols_for_hint)
+            saga_sugg_keys_map[sid] = s_keys
+            cache_keys_needed.extend(s_keys)
         a_hint = next((v["authors"][0] for v in vols_for_hint if v.get("authors")), None)
         norm_q = normalize_book_text(f"{sname} {a_hint or ''}", 120)
         if norm_q:
@@ -219,11 +230,21 @@ def get_book_authors_sagas_stats_sync(
             cache_keys_needed.append(ek)
 
     cache_by_key: Dict[str, Dict[str, Any]] = {}
-    if cache_keys_needed:
-        for ck, raw_p in conn.execute(
-            select(ExternalServiceCache.cache_key, ExternalServiceCache.payload_json).where(
-                ExternalServiceCache.cache_key.in_(sorted(set(cache_keys_needed)))
+    if cache_keys_needed or any_missing_qid:
+        cache_cond = (
+            or_(
+                ExternalServiceCache.cache_key.in_(sorted(set(cache_keys_needed))),
+                ExternalServiceCache.namespace == SAGA_VOLUMES_CACHE_NS,
             )
+            if (any_missing_qid and cache_keys_needed)
+            else (
+                ExternalServiceCache.namespace == SAGA_VOLUMES_CACHE_NS
+                if any_missing_qid
+                else ExternalServiceCache.cache_key.in_(sorted(set(cache_keys_needed)))
+            )
+        )
+        for ck, raw_p in conn.execute(
+            select(ExternalServiceCache.cache_key, ExternalServiceCache.payload_json).where(cache_cond)
         ).all():
             cache_by_key[str(ck)] = parse_cache_payload_json(raw_p)
 
@@ -243,7 +264,11 @@ def get_book_authors_sagas_stats_sync(
     for raw_sid, sname, planned_total, _ext_key, admin_ov in saga_rows:
         sid = int(raw_sid)
         db_vols = list(db_vols_by_saga.get(sid, {}).values())
-        qid = saga_qid_map.get(sid)
+        qid = saga_qid_map.get(sid) or resolve_saga_qid_from_cached_suggestions(
+            saga_name=str(sname),
+            suggestion_keys=saga_sugg_keys_map.get(sid, ()),
+            cache_by_key=cache_by_key,
+        )
         vol_payload = cache_by_key.get(make_storage_key(SAGA_VOLUMES_CACHE_NS, f"qid:{qid}")) if qid else None
         raw_wiki_vols = list(vol_payload.get("volumes") or []) if isinstance(vol_payload, dict) else []
         enrich_cands = list((cache_by_key.get(saga_enrich_key_map.get(sid, "")) or {}).get("items") or [])
@@ -260,7 +285,7 @@ def get_book_authors_sagas_stats_sync(
             has_reliable_source = True
         else:
             saga_item = build_db_only_saga_item(
-                {"saga_id": sid, "name": str(sname), "db_volumes": db_vols},
+                {"saga_id": sid, "name": str(sname), "total_planned_volumes": planned_total, "db_volumes": db_vols},
                 user_books=user_books,
                 canonical_wid=None,
                 author_hint=author_hint,
@@ -274,8 +299,12 @@ def get_book_authors_sagas_stats_sync(
                 match_user_book_fn=match_user_book_for_saga,
             )
 
-        released_main = [v for v in saga_item.volumes if not is_side_saga_volume(v) and not v.is_unreleased]
-        read_main = [v for v in released_main if v.is_read]
+        prog = compute_saga_main_progress(
+            saga_item.volumes,
+            has_reliable_source=has_reliable_source,
+            planned_total=planned_total,
+        )
+        read_main = prog["read_main"]
         if not read_main:
             continue
 
@@ -297,21 +326,12 @@ def get_book_authors_sagas_stats_sync(
         if best_wid is None:
             continue
 
-        read_count = len(read_main)
-        total_reliable = False
-        total_main: Optional[int] = None
-        if has_reliable_source and len(released_main) > 0:
-            total_reliable = True
-            total_main = len(released_main)
-        elif planned_total is not None and int(planned_total) > 0:
-            total_reliable = True
-            total_main = max(int(planned_total), len(released_main))
-
-        is_completed = bool(total_reliable and total_main is not None and read_count >= total_main)
-        pct = round(min(100.0, (read_count / total_main) * 100.0), 1) if (total_reliable and total_main) else None
-        next_vol = next((v for v in released_main if not v.is_read and not v.is_abandoned), None) or next(
-            (v for v in released_main if not v.is_read), None
-        )
+        read_count = prog["read_count"]
+        total_reliable = prog["total_reliable"]
+        total_main = prog["total_volumes"]
+        is_completed = prog["is_completed"]
+        pct = prog["percentage"]
+        next_vol = prog["next_volume"]
         cover_url = next((v.cover_url for v in saga_item.volumes if v.cover_url), None) or (
             tracked_by_work[best_wid].get("cover_url") if best_wid in tracked_by_work else None
         )

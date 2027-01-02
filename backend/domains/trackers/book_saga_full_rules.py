@@ -123,6 +123,73 @@ def _parse_sort_position(pos: Optional[str]) -> Tuple[int, float]:
         return (1, 9999.0)
 
 
+def is_side_saga_volume(vol: Any) -> bool:
+    """True per racconti, prologhi o numeri intermedi/frazionari (`< 1` o decimali come `0.5`, `1.5`)."""
+    if getattr(vol, "is_novella_or_prologue", False):
+        return True
+    pos = getattr(vol, "position", None)
+    if pos:
+        try:
+            pos_val = float(str(pos).strip().replace(",", "."))
+            if pos_val < 1.0 or not pos_val.is_integer():
+                return True
+        except ValueError:
+            pass
+    return False
+
+
+def compute_saga_main_progress(
+    volumes: Sequence[Any],
+    *,
+    has_reliable_source: bool,
+    planned_total: Optional[int] = None,
+) -> Dict[str, Any]:
+    """
+    Unica regola sul server per totale e avanzamento principale di una saga, condivisa tra
+    scheda Libro (`/sagas/full`) e Statistiche (`/stats/authors-sagas`):
+    - Conta solo i volumi principali già usciti (esclusi racconti/prologhi/decimali e volumi futuri).
+    - Il totale è affidabile (`total_reliable=True`) se la saga ha un elenco noto da fonte
+      (`has_reliable_source=True` con almeno un volume principale uscito) oppure un `planned_total > 0`.
+    - Se l'elenco è solo locale senza fonte affidabile né totale noto: `total_reliable=False` ("N letti").
+    """
+    released_main = [
+        v for v in volumes if not is_side_saga_volume(v) and not getattr(v, "is_unreleased", False)
+    ]
+    read_main = [v for v in released_main if getattr(v, "is_read", False)]
+    read_count = len(read_main)
+
+    total_reliable = False
+    total_main: Optional[int] = None
+    if has_reliable_source and len(released_main) > 0:
+        total_reliable = True
+        total_main = len(released_main)
+    elif planned_total is not None and int(planned_total) > 0:
+        total_reliable = True
+        total_main = max(int(planned_total), len(released_main))
+
+    is_completed = bool(total_reliable and total_main is not None and read_count >= total_main)
+    percentage = (
+        round(min(100.0, (read_count / total_main) * 100.0), 1)
+        if (total_reliable and total_main)
+        else None
+    )
+    next_vol = next(
+        (v for v in released_main if not getattr(v, "is_read", False) and not getattr(v, "is_abandoned", False)),
+        None,
+    ) or next((v for v in released_main if not getattr(v, "is_read", False)), None)
+
+    return {
+        "released_main": released_main,
+        "read_main": read_main,
+        "read_count": read_count,
+        "total_volumes": total_main,
+        "total_reliable": total_reliable,
+        "is_completed": is_completed,
+        "percentage": percentage,
+        "next_volume": next_vol,
+    }
+
+
 def apply_admin_saga_overrides(
     saga_item: Any,
     raw_overrides: Any,
@@ -203,7 +270,10 @@ def apply_admin_saga_overrides(
         kept.sort(key=lambda v: (*_parse_sort_position(v.position), v.published_year or 9999, v.title.casefold()))
 
     saga_item.volumes = kept
-    saga_item.total_volumes = len(kept)
-    saga_item.read_count = sum(1 for v in kept if v.is_read)
+    has_src = bool(getattr(saga_item, "total_reliable", False) or getattr(saga_item, "saga_qid", None))
+    prog = compute_saga_main_progress(kept, has_reliable_source=has_src)
+    saga_item.total_reliable = prog["total_reliable"]
+    saga_item.total_volumes = prog["total_volumes"] if prog["total_reliable"] else len(prog["released_main"])
+    saga_item.read_count = prog["read_count"]
     saga_item.in_library_count = sum(1 for v in kept if v.in_user_library)
     return saga_item

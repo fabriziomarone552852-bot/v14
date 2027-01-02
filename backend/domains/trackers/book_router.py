@@ -85,6 +85,12 @@ def get_my_books_summary(
 ):
     """Riepilogo leggero 1:1 della libreria utente (4 query SQL fisse O(1), zero testi lunghi/sessioni)."""
     items = summary_service.list_user_books_summary_sync(db, user_id=current_user.id)
+    if items:
+        from backend.domains.trackers.book_author_photo_warm_service import (
+            schedule_gradual_library_author_photos_warm,
+        )
+
+        schedule_gradual_library_author_photos_warm(current_user.id)
     return Response(
         content=_SUMMARY_LIST_ADAPTER.dump_json(items),
         media_type="application/json",

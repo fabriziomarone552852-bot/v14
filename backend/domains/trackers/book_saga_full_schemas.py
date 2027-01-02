@@ -43,6 +43,7 @@ class BookSagaFullItem(BaseModel):
     source_url: Optional[str] = None
     order_is_uncertain: bool = False
     source_unavailable: bool = False
+    total_reliable: bool = False
     total_volumes: int = 0
     read_count: int = 0
     in_library_count: int = 0

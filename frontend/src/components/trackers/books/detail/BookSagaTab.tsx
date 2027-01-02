@@ -129,9 +129,22 @@ export const BookSagaTab: React.FC<BookSagaTabProps> = ({
     return { vol, liveMatch, inLibrary, status, isRead, isCurrent };
   });
 
-  const totalCount = resolvedVolumes.length;
-  const readCount = resolvedVolumes.filter((x) => x.isRead).length;
-  const progressPercent = totalCount > 0 ? Math.min(100, Math.round((readCount / totalCount) * 100)) : 0;
+  const isSideVolume = (vol: BookSagaFullVolumeItem): boolean => {
+    if (vol.is_novella_or_prologue) return true;
+    if (vol.position) {
+      const parsed = Number(String(vol.position).trim().replace(',', '.'));
+      if (Number.isFinite(parsed) && (parsed < 1 || !Number.isInteger(parsed))) return true;
+    }
+    return false;
+  };
+  const mainReleased = resolvedVolumes.filter(
+    (x) => !isSideVolume(x.vol) && !x.vol.is_unreleased
+  );
+  const totalReliable = activeSaga.total_reliable ?? Boolean(activeSaga.saga_qid);
+  const totalCount = mainReleased.length;
+  const readCount = mainReleased.filter((x) => x.isRead).length;
+  const progressPercent =
+    totalReliable && totalCount > 0 ? Math.min(100, Math.round((readCount / totalCount) * 100)) : 0;
   const leadCover =
     resolvedVolumes.find((x) => Boolean(x.liveMatch?.cover_url || x.vol.cover_url))?.liveMatch?.cover_url ??
     resolvedVolumes.find((x) => Boolean(x.vol.cover_url))?.vol.cover_url ??
@@ -178,16 +191,22 @@ export const BookSagaTab: React.FC<BookSagaTabProps> = ({
             {activeSaga.name}
           </h3>
           <p className="text-xs text-blue-100/80">
-            {totalCount} {totalCount === 1 ? 'libro' : 'libri'} • {readCount} letti ({progressPercent}%)
+            {totalReliable
+              ? `${totalCount} ${totalCount === 1 ? 'libro' : 'libri'} • ${readCount} ${
+                  readCount === 1 ? 'letto' : 'letti'
+                } (${progressPercent}%)`
+              : `${readCount} ${readCount === 1 ? 'letto' : 'letti'}`}
             {activeSaga.order_is_uncertain ? ' • Ordine di pubblicazione' : ''}
           </p>
 
-          <div className="w-full bg-white/20 rounded-full h-2 mt-1 overflow-hidden">
-            <div
-              className="bg-blue-400 h-full rounded-full transition-all duration-500"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
+          {totalReliable && (
+            <div className="w-full bg-white/20 rounded-full h-2 mt-1 overflow-hidden">
+              <div
+                className="bg-blue-400 h-full rounded-full transition-all duration-500"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          )}
         </div>
       </div>
 

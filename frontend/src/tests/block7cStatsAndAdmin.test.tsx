@@ -333,7 +333,7 @@ describe('Blocco 7C-BIS — Obiettivi 24/7200, Statistiche allineate a Serie TV 
     expect(authorsHtml).toContain('50%');
     expect(authorsHtml).toContain('Le tue saghe');
     expect(authorsHtml).toContain('Terra di Mezzo');
-    expect(authorsHtml).toContain('1 / 3 volumi');
+    expect(authorsHtml).toContain('1/3');
     expect(authorsHtml).toContain('Le due torri');
     expect(authorsHtml).toContain('Collana Senza Totale');
     expect(authorsHtml).toContain('3 letti');

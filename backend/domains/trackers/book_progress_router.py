@@ -166,9 +166,13 @@ def complete_book_read(
     current_user: User = Depends(get_current_app_user),
 ):
     """Azione 'L'ho letto' (unica via per lo stato letto, idempotente sul doppio tocco)."""
-    return logs_service.complete_book_read_sync(
+    res = logs_service.complete_book_read_sync(
         db, user_id=current_user.id, work_id=work_id, payload=payload
     )
+    from backend.domains.trackers.book_author_photo_warm_service import schedule_book_author_photo_warm
+
+    schedule_book_author_photo_warm(res.work_id)
+    return res
 
 
 @progress_work_router.post("/{work_id}/resume", response_model=BookMutationResponse)

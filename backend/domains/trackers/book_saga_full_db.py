@@ -123,6 +123,8 @@ def load_saga_db_context_sync(
                         {
                             "saga_id": s.id,
                             "name": s.name,
+                            "total_planned_volumes": s.total_planned_volumes,
+                            "external_saga_key": s.external_saga_key,
                             "admin_overrides": s.admin_overrides,
                             "db_volumes": by_saga.get(s.id, []),
                         }
@@ -325,6 +327,20 @@ def build_db_volume_item(
     )
 
 
+def backfill_saga_external_key_sync(saga_id: int, saga_qid: str) -> None:
+    """Valorizza `book_sagas.external_saga_key` solo se ancora vuoto, senza toccare altri campi."""
+    if not saga_id or not saga_qid:
+        return
+    try:
+        with SessionLocal() as db:
+            saga = db.get(BookSaga, int(saga_id))
+            if saga is not None and not saga.external_saga_key:
+                saga.external_saga_key = f"wikidata:{saga_qid}"
+                db.commit()
+    except Exception:
+        pass
+
+
 def build_db_only_saga_item(
     linked_saga: Dict[str, Any],
     *,
@@ -334,18 +350,25 @@ def build_db_only_saga_item(
     source_unavailable: bool,
 ) -> Any:
     """Costruisce un BookSagaFullItem dai soli volumi salvati nel DB locale (fallback o saga manuale)."""
+    from backend.domains.trackers.book_saga_full_rules import compute_saga_main_progress
     from backend.domains.trackers.book_saga_full_schemas import BookSagaFullItem
 
     items = [
         build_db_volume_item(dv, user_books=user_books, canonical_wid=canonical_wid, author_hint=author_hint)
         for dv in linked_saga["db_volumes"]
     ]
+    prog = compute_saga_main_progress(
+        items,
+        has_reliable_source=False,
+        planned_total=linked_saga.get("total_planned_volumes"),
+    )
     return BookSagaFullItem(
         saga_id=int(linked_saga["saga_id"]),
         name=linked_saga["name"],
         source_unavailable=source_unavailable,
-        total_volumes=len(items),
-        read_count=sum(1 for x in items if x.is_read),
+        total_reliable=prog["total_reliable"],
+        total_volumes=prog["total_volumes"] if prog["total_reliable"] else len(prog["released_main"]),
+        read_count=prog["read_count"],
         in_library_count=sum(1 for x in items if x.in_user_library),
         volumes=items,
     )
