@@ -1,16 +1,16 @@
 """
-Query SQLAlchemy Core `O(1)` per le Statistiche Complete Libri (`GET /trackers/books/full-stats`, Blocco 5).
+Query SQLAlchemy Core `O(1)` per le Statistiche Complete Libri (`GET /trackers/books/full-stats`).
 
-Esegue esattamente 5 query SQL Core pure (+1 obiettivo = 6 totali) senza idratare ORM,
+Esegue esattamente 4 query SQL Core pure (+1 obiettivo = 5 totali) senza idratare ORM,
 senza `AT TIME ZONE`, senza `OFFSET` e filtrando solo i libri presenti in `user_book_tracking`.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
-from typing import Dict, List, Optional, Tuple
+from datetime import date, datetime
+from typing import List, Optional, Tuple
 
-from sqlalchemy import Connection, and_, case, func, select
+from sqlalchemy import Connection, case, func, select
 
 from backend.domains.trackers.book_author_identity import canonicalize_authors_list
 from backend.domains.trackers.book_models import (
@@ -34,6 +34,7 @@ class TrackedBookStatsRow:
     work_id: int
     status: str
     preferred_format: Optional[str]
+    current_page: int
     total_pages_override: Optional[int]
     total_minutes_override: Optional[int]
     custom_poster_path: Optional[str]
@@ -42,6 +43,8 @@ class TrackedBookStatsRow:
     dropped_rome_date: Optional[date]
     dropped_unlogged_pages: int
     dropped_unlogged_audio_minutes: int
+    updated_at: Optional[datetime]
+    added_at: Optional[datetime]
     title: str
     authors: List[str]
     genres: Optional[str]
@@ -101,24 +104,22 @@ def fetch_full_stats_inputs_core(
     conn: Connection,
     *,
     user_id: int,
-    filter_start: Optional[date],
-    filter_end: Optional[date],
 ) -> Tuple[
     List[TrackedBookStatsRow],
     List[BookLogStatsRow],
     List[BookAbandonedStatsRow],
     List[BookSessionBucketRow],
-    Dict[Optional[int], int],
 ]:
-    """Esegue esattamente 5 query SQL Core pure (`O(1)`) senza idratare ORM né testi lunghi."""
+    """Esegue esattamente 4 query SQL Core pure (`O(1)`) senza idratare ORM né testi lunghi."""
     tr_rows = conn.execute(
         select(
             UserBookTracking.work_id, UserBookTracking.status, UserBookTracking.preferred_format,
-            UserBookTracking.total_pages_override, UserBookTracking.total_minutes_override,
-            UserBookTracking.custom_poster_path, UserBookTracking.current_cycle_number,
-            UserBookTracking.started_rome_date, UserBookTracking.dropped_rome_date,
-            UserBookTracking.dropped_unlogged_pages, UserBookTracking.dropped_unlogged_audio_minutes,
-            BookWork.canonical_title, BookWork.authors, BookWork.genres,
+            UserBookTracking.current_page, UserBookTracking.total_pages_override,
+            UserBookTracking.total_minutes_override, UserBookTracking.custom_poster_path,
+            UserBookTracking.current_cycle_number, UserBookTracking.started_rome_date,
+            UserBookTracking.dropped_rome_date, UserBookTracking.dropped_unlogged_pages,
+            UserBookTracking.dropped_unlogged_audio_minutes, UserBookTracking.updated_at,
+            UserBookTracking.added_at, BookWork.canonical_title, BookWork.authors, BookWork.genres,
             BookWork.default_cover_url, BookWork.cover_source,
             BookEdition.page_count, BookEdition.language,
             BookEdition.cover_url, BookEdition.cover_source,
@@ -133,12 +134,14 @@ def fetch_full_stats_inputs_core(
     tracked = [
         TrackedBookStatsRow(
             work_id=int(r[0]), status=str(r[1]), preferred_format=r[2],
-            total_pages_override=r[3], total_minutes_override=r[4], custom_poster_path=r[5],
-            current_cycle_number=int(r[6] or 1), started_rome_date=r[7], dropped_rome_date=r[8],
-            dropped_unlogged_pages=int(r[9] or 0), dropped_unlogged_audio_minutes=int(r[10] or 0),
-            title=str(r[11]), authors=canonicalize_authors_list(str(a) for a in (r[12] or []) if str(a).strip()),
-            genres=r[13], cover_url=resolve_stats_row_cover(r[5], r[18], r[19], r[20], r[21], r[22], r[14], r[15]),
-            edition_page_count=r[16], edition_language=r[17],
+            current_page=int(r[3] or 0), total_pages_override=r[4], total_minutes_override=r[5],
+            custom_poster_path=r[6], current_cycle_number=int(r[7] or 1),
+            started_rome_date=r[8], dropped_rome_date=r[9],
+            dropped_unlogged_pages=int(r[10] or 0), dropped_unlogged_audio_minutes=int(r[11] or 0),
+            updated_at=r[12], added_at=r[13],
+            title=str(r[14]), authors=canonicalize_authors_list(str(a) for a in (r[15] or []) if str(a).strip()),
+            genres=r[16], cover_url=resolve_stats_row_cover(r[6], r[21], r[22], r[23], r[24], r[25], r[17], r[18]),
+            edition_page_count=r[19], edition_language=r[20],
         )
         for r in tr_rows
     ]
@@ -226,19 +229,4 @@ def fetch_full_stats_inputs_core(
         if isinstance(r[2], date) and int(r[0]) in tracked_set
     ]
 
-    hour_conds = [UserBookReadingSession.user_id == user_id, UserBookReadingSession.work_id.is_not(None), wid_sess]
-    if filter_start is not None:
-        hour_conds.append(UserBookReadingSession.session_rome_date >= filter_start)
-    if filter_end is not None:
-        hour_conds.append(UserBookReadingSession.session_rome_date <= filter_end)
-    hour_rows = conn.execute(
-        select(UserBookReadingSession.session_rome_hour, func.count(UserBookReadingSession.id))
-        .select_from(UserBookReadingSession)
-        .where(*hour_conds)
-        .group_by(UserBookReadingSession.session_rome_hour)
-    ).all()
-    hour_buckets: Dict[Optional[int], int] = {
-        (int(h) if h is not None else None): int(cnt or 0) for h, cnt in hour_rows
-    }
-
-    return tracked, logs, attempts, sessions, hour_buckets
+    return tracked, logs, attempts, sessions

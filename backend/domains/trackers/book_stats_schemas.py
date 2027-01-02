@@ -1,8 +1,6 @@
 """
-Schemi Pydantic del Blocco 5: Statistiche SQL `O(1)`, Calendario mensile e Obiettivi annuali Libri.
-
-Allineati per convenzioni e struttura a `MovieFullStats` / `TVFullStats`, nel pieno rispetto delle
-regole di conteggio in `Europe/Rome` (zero valori inventati, `None` al posto di `0` quando mancano dati).
+Schemi Pydantic per Statistiche SQL `O(1)`, Calendario mensile e Obiettivi annuali Libri
+(Blocco 5 / Blocco 7C-BIS allineato 1:1 a Serie TV e Film).
 """
 from __future__ import annotations
 
@@ -18,7 +16,7 @@ BookGoalStatusLiteral = Literal["not_set", "in_progress", "completed", "exceeded
 
 
 class BookYearlyGoalUpdateRequest(StrictBaseModel):
-    """Imposta o aggiorna l'obiettivo annuale Libri (libri, pagine o entrambi) senza azzerare l'altra modalità."""
+    """Aggiorna l'obiettivo annuale libri e/o pagine senza toccare l'altro target."""
 
     year: int = Field(..., ge=1900, le=2200)
     mode: Optional[BookGoalModeLiteral] = None
@@ -29,22 +27,22 @@ class BookYearlyGoalUpdateRequest(StrictBaseModel):
 
 
 class BookYearlyGoalResponse(BaseModel):
-    """Stato dell'obiettivo annuale per l'anno richiesto (mai `0 su 0` se non configurato)."""
+    """Obiettivo annuale Libri: entrambi i target esistono sempre (predefiniti 24 libri e 7200 pagine)."""
 
     year: int
-    mode: BookGoalModeLiteral = "books"
-    books_target: Optional[int] = None
+    mode: BookGoalModeLiteral = "both"
+    books_target: int = 24
     books_current: int = 0
-    books_percentage: Optional[float] = None
-    books_remaining: Optional[int] = None
+    books_percentage: float = 0.0
+    books_remaining: int = 24
     books_exceeded_by: int = 0
-    pages_target: Optional[int] = None
+    pages_target: int = 7200
     pages_current: int = 0
-    pages_percentage: Optional[float] = None
-    pages_remaining: Optional[int] = None
+    pages_percentage: float = 0.0
+    pages_remaining: int = 7200
     pages_exceeded_by: int = 0
-    is_configured: bool = False
-    status: BookGoalStatusLiteral = "not_set"
+    is_configured: bool = True
+    status: BookGoalStatusLiteral = "in_progress"
 
 
 class BookDashboardStatsResponse(BaseModel):
@@ -83,6 +81,58 @@ class BookDailyPagesAverageResponse(BaseModel):
     has_sufficient_data: bool = False
 
 
+class BookReadingSpeedResponse(BaseModel):
+    """Velocità di lettura ultimi 30 giorni (`pages_30d / denom`, denom in [7..30], None senza pagine utili)."""
+
+    pages_per_day: Optional[float] = None
+    pages_in_window: float = 0.0
+    window_days: int = 30
+    is_clamped_since_first_read: bool = False
+
+
+class BookWatchlistForecastResponse(BaseModel):
+    """Proiezioni future: pagine da leggere + residue in corso divise per la velocità."""
+
+    estimated_date: Optional[str] = None
+    remaining_pages: int = 0
+    daily_pace: Optional[float] = None
+
+
+class BookBingeRecordResponse(BaseModel):
+    """Giorno con più pagine lette (solo sessioni reali o letture iniziate e finite lo stesso giorno)."""
+
+    max_pages: int = 0
+    best_day: Optional[str] = None
+
+
+class BookRecentWindowsResponse(BaseModel):
+    """Finestre mobili fisse 30 giorni e 365 giorni (non cambiano col filtro periodo)."""
+
+    books_last_30_days: int = 0
+    pages_last_30_days: int = 0
+    books_last_365_days: int = 0
+    pages_last_365_days: int = 0
+
+
+class BookGraveyardItem(BaseModel):
+    work_id: int
+    title: str
+    date: Optional[str] = None
+
+
+class BookGraveyardResponse(BaseModel):
+    abandoned: List[BookGraveyardItem] = Field(default_factory=list)
+    on_hold: List[BookGraveyardItem] = Field(default_factory=list)
+
+
+class BookHabitDayItem(BaseModel):
+    """Voce giornaliera per 'Ultimi 7 Giorni' (Generale) o 'Media per Giorno' (Periodo)."""
+
+    label: str
+    pages: float = 0.0
+    audio_minutes: float = 0.0
+
+
 class BookMonthlyTrendItem(BaseModel):
     period: str
     books: int = 0
@@ -92,18 +142,20 @@ class BookMonthlyTrendItem(BaseModel):
     audio_minutes: int = 0
 
 
+class BookTimeTrendItem(BaseModel):
+    """Punto mensile (Gen..Dic) per il grafico Andamento Mensile identico a Serie TV."""
+
+    period: str
+    pages: int = 0
+    books: int = 0
+    audio_minutes: int = 0
+
+
 class BookDistributionItem(BaseModel):
     key: str
     label: str
     count: int
     percentage: float
-
-
-class BookAuthorStatItem(BaseModel):
-    author: str
-    count: int
-    pages: int = 0
-    average_rating: Optional[float] = None
 
 
 class BookRatingDistributionItem(BaseModel):
@@ -135,18 +187,13 @@ class BookRereadItem(BaseModel):
     average_stars: Optional[float] = None
 
 
-class BookWeekdayHabitItem(BaseModel):
-    sessions: int = 0
-    pages: int = 0
-    audio_minutes: int = 0
-    avg_pages: float = 0.0
+class BookGuiltyPleasureItem(BaseModel):
+    """Voce per 'Il Test del Tempo' (libri riletti con voto, ordinati dal voto medio più basso in su)."""
 
-
-class BookReadingHabitsResponse(BaseModel):
-    by_weekday: Dict[str, BookWeekdayHabitItem] = Field(default_factory=dict)
-    by_hour: Dict[str, int] = Field(default_factory=dict)
-    sessions_with_known_hour_count: int = 0
-    sessions_without_known_hour_count: int = 0
+    work_id: int
+    title: str
+    reads_count: int
+    average_stars: float
 
 
 class BookRatingsStatsResponse(BaseModel):
@@ -162,15 +209,11 @@ class BookRereadStatsResponse(BaseModel):
     total_new_reads: int = 0
     total_rereads: int = 0
     most_reread: List[BookRereadItem] = Field(default_factory=list)
-
-
-class BookHighlightsResponse(BaseModel):
-    longest_book: Optional[BookHighlightItem] = None
-    highest_rated_book: Optional[BookHighlightItem] = None
+    guilty_pleasures: List[BookGuiltyPleasureItem] = Field(default_factory=list)
 
 
 class BookFullStatsResponse(BaseModel):
-    """Statistiche complete Libri (`GET /trackers/books/full-stats`) con filtro periodo `Europe/Rome`."""
+    """Statistiche complete Libri (`GET /trackers/books/full-stats`) allineate a Serie TV e Film."""
 
     is_period_filtered: bool = False
     filter_start_date: Optional[date] = None
@@ -185,29 +228,27 @@ class BookFullStatsResponse(BaseModel):
     books_without_page_total_count: int = 0
     total_pages_read: int = 0
     total_audio_minutes: int = 0
-    total_audio_time: Dict[str, int] = Field(default_factory=dict)
     avg_pages_per_book: Optional[float] = None
     avg_pages_per_day: Optional[float] = None
     daily_pages_average: BookDailyPagesAverageResponse
+    reading_speed_30d: BookReadingSpeedResponse
+    watchlist_forecast: BookWatchlistForecastResponse
+    binge_record: BookBingeRecordResponse
+    recent_windows: BookRecentWindowsResponse
+    graveyard: BookGraveyardResponse
     reading_streak_days: int = 0
     best_streak_days: int = 0
     completion_rate: Dict[str, float] = Field(default_factory=dict)
     status_breakdown: Dict[str, int] = Field(default_factory=dict)
+    recent_7_days: List[BookHabitDayItem] = Field(default_factory=list)
+    time_is_audiobook_only: bool = True
     monthly_trend: List[BookMonthlyTrendItem] = Field(default_factory=list)
-    habits: BookReadingHabitsResponse
+    time_trend: Dict[str, List[BookTimeTrendItem]] = Field(default_factory=dict)
     format_distribution: List[BookDistributionItem] = Field(default_factory=list)
-    language_distribution: List[BookDistributionItem] = Field(default_factory=list)
     genres_distribution: List[BookDistributionItem] = Field(default_factory=list)
-    genres_multi_count_note: str = (
-        "Un libro con più generi conta in ognuno: la somma può superare il numero totale di libri."
-    )
-    top_authors: List[BookAuthorStatItem] = Field(default_factory=list)
-    authors_multi_count_note: str = (
-        "Un libro con più autori conta in ognuno: la somma può superare il numero totale di libri."
-    )
+    genres_completed_distribution: List[BookDistributionItem] = Field(default_factory=list)
     ratings: BookRatingsStatsResponse
     reread: BookRereadStatsResponse
-    highlights: BookHighlightsResponse
     goal: BookYearlyGoalResponse
 
 

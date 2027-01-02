@@ -58,6 +58,9 @@ def _mk_user(db: Session, username: str) -> User:
 
 
 def test_books_goal_mode_stored_in_module_preferences_not_yearly_goals(db_session: Session):
+    """Blocco 7C-BIS: i due obiettivi (libri e pagine) esistono sempre entrambi (`mode="both"`),
+    in `user_yearly_goals` restano solo `books` e `books_pages` (mai `books_goal_mode`).
+    """
     u = _mk_user(db_session, "goal_pref_user")
     now = datetime(2026, 5, 10, 10, 0, tzinfo=timezone.utc)
 
@@ -72,7 +75,6 @@ def test_books_goal_mode_stored_in_module_preferences_not_yearly_goals(db_sessio
     assert g1.pages_target == 6000
 
     db_session.refresh(u)
-    assert (u.module_preferences or {}).get("books_goal_mode") == "both"
     assert (u.module_preferences or {}).get("agenda") is True
 
     goal_types = {
@@ -84,29 +86,26 @@ def test_books_goal_mode_stored_in_module_preferences_not_yearly_goals(db_sessio
     assert goal_types == {"books", "books_pages"}
     assert "books_goal_mode" not in goal_types
 
-    # Aggiornare altre preferenze utente non cancella `books_goal_mode`
+    # Aggiornare altre preferenze utente non tocca gli obiettivi in user_yearly_goals
     users_service.update_settings(
         db_session,
         u,
         UserSettingsUpdate(module_preferences={"shopping": False}),
     )
     db_session.refresh(u)
-    assert (u.module_preferences or {}).get("books_goal_mode") == "both"
     assert (u.module_preferences or {}).get("shopping") is False
 
     g_read = get_book_yearly_goal_sync(db_session, user_id=u.id, year=2026, now_utc=now)
     assert g_read.mode == "both" and g_read.books_target == 20 and g_read.pages_target == 6000
 
-    # Cambio a 'pages' non cancella il target 'books' in user_yearly_goals
+    # Un eventuale payload legacy con mode='pages' non cancella books_target e mantiene mode='both'
     g2 = update_book_yearly_goal_sync(
         db_session,
         user_id=u.id,
         payload=BookYearlyGoalUpdateRequest(year=2026, mode="pages"),
         now_utc=now,
     )
-    assert g2.mode == "pages" and g2.books_target == 20 and g2.pages_target == 6000
-    db_session.refresh(u)
-    assert (u.module_preferences or {}).get("books_goal_mode") == "pages"
+    assert g2.mode == "both" and g2.books_target == 20 and g2.pages_target == 6000
 
 
 def test_stale_offline_progress_conflict_prevents_rollback_and_allows_explicit_override(db_session: Session):

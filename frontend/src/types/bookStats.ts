@@ -1,5 +1,5 @@
 // src/types/bookStats.ts
-// Tipi TypeScript definitivi per Statistiche, Calendario Mensile e Obiettivi Libri (Blocco 5 / 6).
+// Tipi TypeScript definitivi per Statistiche, Calendario Mensile e Obiettivi Libri (Blocco 7C-BIS).
 
 export type BookGoalMode = 'books' | 'pages' | 'both';
 export type BookGoalStatus = 'not_set' | 'in_progress' | 'completed' | 'exceeded';
@@ -16,15 +16,15 @@ export interface BookYearlyGoalUpdateRequest {
 export interface BookYearlyGoalResponse {
   year: number;
   mode: BookGoalMode;
-  books_target: number | null;
+  books_target: number;
   books_current: number;
-  books_percentage: number | null;
-  books_remaining: number | null;
+  books_percentage: number;
+  books_remaining: number;
   books_exceeded_by: number;
-  pages_target: number | null;
+  pages_target: number;
   pages_current: number;
-  pages_percentage: number | null;
-  pages_remaining: number | null;
+  pages_percentage: number;
+  pages_remaining: number;
   pages_exceeded_by: number;
   is_configured: boolean;
   status: BookGoalStatus;
@@ -62,6 +62,48 @@ export interface BookDailyPagesAverageResponse {
   has_sufficient_data: boolean;
 }
 
+export interface BookReadingSpeedResponse {
+  pages_per_day: number | null;
+  pages_in_window: number;
+  window_days: number;
+  is_clamped_since_first_read: boolean;
+}
+
+export interface BookWatchlistForecastResponse {
+  estimated_date: string | null;
+  remaining_pages: number;
+  daily_pace: number | null;
+}
+
+export interface BookBingeRecordResponse {
+  max_pages: number;
+  best_day: string | null;
+}
+
+export interface BookRecentWindowsResponse {
+  books_last_30_days: number;
+  pages_last_30_days: number;
+  books_last_365_days: number;
+  pages_last_365_days: number;
+}
+
+export interface BookGraveyardItem {
+  work_id: number;
+  title: string;
+  date: string | null;
+}
+
+export interface BookGraveyardResponse {
+  abandoned: BookGraveyardItem[];
+  on_hold: BookGraveyardItem[];
+}
+
+export interface BookHabitDayItem {
+  label: string;
+  pages: number;
+  audio_minutes: number;
+}
+
 export interface BookMonthlyTrendItem {
   period: string;
   books: number;
@@ -71,18 +113,18 @@ export interface BookMonthlyTrendItem {
   audio_minutes: number;
 }
 
+export interface BookTimeTrendItem {
+  period: string;
+  pages: number;
+  books: number;
+  audio_minutes: number;
+}
+
 export interface BookDistributionItem {
   key: string;
   label: string;
   count: number;
   percentage: number;
-}
-
-export interface BookAuthorStatItem {
-  author: string;
-  count: number;
-  pages: number;
-  average_rating: number | null;
 }
 
 export interface BookRatingDistributionItem {
@@ -114,18 +156,11 @@ export interface BookRereadItem {
   average_stars: number | null;
 }
 
-export interface BookWeekdayHabitItem {
-  sessions: number;
-  pages: number;
-  audio_minutes: number;
-  avg_pages: number;
-}
-
-export interface BookReadingHabitsResponse {
-  by_weekday: Record<string, BookWeekdayHabitItem>;
-  by_hour: Record<string, number>;
-  sessions_with_known_hour_count: number;
-  sessions_without_known_hour_count: number;
+export interface BookGuiltyPleasureItem {
+  work_id: number;
+  title: string;
+  reads_count: number;
+  average_stars: number;
 }
 
 export interface BookRatingsStatsResponse {
@@ -141,18 +176,7 @@ export interface BookRereadStatsResponse {
   total_new_reads: number;
   total_rereads: number;
   most_reread: BookRereadItem[];
-}
-
-export interface BookHighlightsResponse {
-  longest_book: BookHighlightItem | null;
-  highest_rated_book: BookHighlightItem | null;
-}
-
-export interface BookAudioTimeBreakdown {
-  days: number;
-  hours: number;
-  minutes: number;
-  total_minutes: number;
+  guilty_pleasures: BookGuiltyPleasureItem[];
 }
 
 export interface BookCompletionRate {
@@ -179,25 +203,27 @@ export interface BookFullStatsResponse {
   books_without_page_total_count: number;
   total_pages_read: number;
   total_audio_minutes: number;
-  total_audio_time: BookAudioTimeBreakdown | Record<string, number>;
   avg_pages_per_book: number | null;
   avg_pages_per_day: number | null;
   daily_pages_average: BookDailyPagesAverageResponse;
+  reading_speed_30d: BookReadingSpeedResponse;
+  watchlist_forecast: BookWatchlistForecastResponse;
+  binge_record: BookBingeRecordResponse;
+  recent_windows: BookRecentWindowsResponse;
+  graveyard: BookGraveyardResponse;
   reading_streak_days: number;
   best_streak_days: number;
   completion_rate: BookCompletionRate | Record<string, number>;
   status_breakdown: Record<string, number>;
+  recent_7_days: BookHabitDayItem[];
+  time_is_audiobook_only: boolean;
   monthly_trend: BookMonthlyTrendItem[];
-  habits: BookReadingHabitsResponse;
+  time_trend: Record<string, BookTimeTrendItem[]>;
   format_distribution: BookDistributionItem[];
-  language_distribution: BookDistributionItem[];
   genres_distribution: BookDistributionItem[];
-  genres_multi_count_note: string;
-  top_authors: BookAuthorStatItem[];
-  authors_multi_count_note: string;
+  genres_completed_distribution: BookDistributionItem[];
   ratings: BookRatingsStatsResponse;
   reread: BookRereadStatsResponse;
-  highlights: BookHighlightsResponse;
   goal: BookYearlyGoalResponse;
 }
 

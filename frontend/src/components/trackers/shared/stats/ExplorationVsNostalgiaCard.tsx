@@ -5,6 +5,9 @@ export interface ExplorationVsNostalgiaCardProps {
   title?: string;
   firstWatchHours?: number;
   rewatchHours?: number;
+  unitSuffix?: string;
+  firstLabel?: string;
+  rewatchLabel?: string;
   emptyMessage?: string;
   className?: string;
 }
@@ -13,6 +16,9 @@ export const ExplorationVsNostalgiaCard: React.FC<ExplorationVsNostalgiaCardProp
   title = 'Esplorazione vs Nostalgia',
   firstWatchHours = 0,
   rewatchHours = 0,
+  unitSuffix = 'h',
+  firstLabel = 'Esplorazione',
+  rewatchLabel = 'Nostalgia',
   emptyMessage = 'Non hai ancora registrato tempo sufficiente di visione.',
   className = '',
 }) => {
@@ -45,16 +51,16 @@ export const ExplorationVsNostalgiaCard: React.FC<ExplorationVsNostalgiaCardProp
               <div className="flex justify-between items-center bg-blue-50 p-3 rounded-lg">
                 <div className="flex items-center gap-2">
                   <div className="w-3 h-3 rounded-full bg-blue-500"></div>
-                  <span className="text-sm font-bold text-slate-700">Esplorazione</span>
+                  <span className="text-sm font-bold text-slate-700">{firstLabel}</span>
                 </div>
-                <span className="font-black text-blue-600">{firstWatchHours}h</span>
+                <span className="font-black text-blue-600">{firstWatchHours}{unitSuffix}</span>
               </div>
               <div className="flex justify-between items-center bg-purple-50 p-3 rounded-lg">
                 <div className="flex items-center gap-2">
                   <div className="w-3 h-3 rounded-full bg-purple-500"></div>
-                  <span className="text-sm font-bold text-slate-700">Nostalgia</span>
+                  <span className="text-sm font-bold text-slate-700">{rewatchLabel}</span>
                 </div>
-                <span className="font-black text-purple-600">{rewatchHours}h</span>
+                <span className="font-black text-purple-600">{rewatchHours}{unitSuffix}</span>
               </div>
             </div>
           </>

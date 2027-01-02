@@ -34,8 +34,8 @@ export const GenreDistributionList: React.FC<GenreDistributionListProps> = ({
     <div
       className={`bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col h-full overflow-hidden text-left ${className}`}
     >
-      <div className="flex items-center justify-between gap-3 mb-4 border-b border-slate-100 pb-2 shrink-0">
-        <h3 className="text-base sm:text-lg font-extrabold text-slate-800 truncate">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 mb-4 border-b border-slate-100 pb-2 shrink-0">
+        <h3 className="text-base sm:text-lg font-extrabold text-slate-800 leading-snug">
           {title}
         </h3>
         {headerRight}

@@ -469,4 +469,4 @@ def test_stats_star_ratings_not_double_halved_and_sagas_summary_with_json_overri
     dist_nonzero = {d.rating: d.count for d in fs.ratings.distribution if d.count > 0}
     assert dist_nonzero == {4.5: 1, 5.0: 1}
     assert fs.reread.most_reread[0].average_stars == 4.8
-    assert fs.top_authors[0].average_rating == 4.8
+    assert fs.reread.guilty_pleasures[0].average_stars == 4.8

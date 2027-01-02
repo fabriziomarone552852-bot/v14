@@ -1,11 +1,10 @@
 // src/components/trackers/books/stats/BookRatingsStatsView.tsx
-// Tab "Voti" Statistiche Libri allineata 1:1 a MovieRatingsStatsView (stessi componenti shared).
+// Tab "Voti" Statistiche Libri allineata 1:1 a Film e Serie TV (Blocco 7C-BIS: senza Voto Medio / Libro Più Votato).
 import React, { useMemo } from 'react';
 import type { BookFullStatsResponse } from '@/types/bookStats';
 import {
   CriticRatingDistributionChart,
   GenreRatingsGrid,
-  StatHighlightCard,
   TopMediaRankingList,
 } from '@/components/trackers/shared/stats';
 
@@ -15,11 +14,6 @@ export interface BookRatingsStatsViewProps {
 
 export const BookRatingsStatsView: React.FC<BookRatingsStatsViewProps> = ({ stats }) => {
   const ratings = stats.ratings;
-  // Il backend restituisce già `ratings.average` e `by_genre[].average_rating` in stelle 0.5..5.0
-  const avgStars =
-    typeof ratings?.average === 'number' && ratings.average > 0
-      ? Number(ratings.average.toFixed(1))
-      : null;
 
   const distribution = useMemo(
     () =>
@@ -50,42 +44,18 @@ export const BookRatingsStatsView: React.FC<BookRatingsStatsViewProps> = ({ stat
 
   return (
     <div className="gap-6 animate-in slide-in-from-bottom-4 duration-500 flex flex-col h-full text-left">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 shrink-0">
-        <StatHighlightCard
-          label="Voto Medio"
-          value={avgStars !== null ? `${avgStars.toFixed(1)} ★` : '—'}
-          subtitle={
-            ratings?.rated_count
-              ? `SU ${ratings.rated_count} ${ratings.rated_count === 1 ? 'LETTURA VOTATA' : 'LETTURE VOTATE'}`
-              : 'NESSUN VOTO ASSEGNATO'
-          }
-          valueColorClass="text-amber-500"
-        />
-        <StatHighlightCard
-          label="Libro Più Votato"
-          value={stats.highlights?.highest_rated_book?.title || '—'}
-          subtitle={
-            stats.highlights?.highest_rated_book?.stars
-              ? `${stats.highlights.highest_rated_book.stars.toFixed(1)} ★`
-              : 'NESSUN VOTO'
-          }
-          valueColorClass="text-blue-600"
-          valueSizeClass="text-lg"
-        />
-      </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 min-h-0">
         <CriticRatingDistributionChart
           distribution={distribution}
-          title="Il Profilo del Lettore"
+          title="Il Profilo del Critico"
           subtitle="Distribuzione Voti Libri"
           showStarIcon
         />
 
         <TopMediaRankingList
           items={topItems}
-          title="Hall of Fame (Top 10 Libri)"
-          emptyMessage="Nessun libro con voto salvato."
+          title="Hall of Fame (Top 10)"
+          emptyMessage="Nessun voto assegnato."
         />
       </div>
 

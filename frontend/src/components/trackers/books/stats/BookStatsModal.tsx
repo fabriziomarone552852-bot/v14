@@ -1,7 +1,5 @@
 // src/components/trackers/books/stats/BookStatsModal.tsx
-// Modale Statistiche Libri 5 tab su MediaStatsModalShell, allineata 1:1 a MovieStatsModal:
-// - Carica full-stats SOLO quando la finestra è aperta.
-// - Carica il calendario mensile SOLO quando si apre la tab "Calendario".
+// Modale Statistiche Libri 5 tab su MediaStatsModalShell, allineata 1:1 a Serie TV e Film (Blocco 7C-BIS).
 import React, { useState } from 'react';
 import { useBookFullStats } from '@/hooks/queries/useBookQueries';
 import { useStatsPeriodState } from '@/hooks/trackers/useStatsPeriodState';
@@ -14,7 +12,6 @@ import { BookCalendarStatsView } from './BookCalendarStatsView';
 
 export interface BookStatsModalProps {
   onClose: () => void;
-  onOpenGoalModal: () => void;
   onOpenBook?: (workId: number) => void;
 }
 
@@ -30,7 +27,6 @@ type BookStatsTab = (typeof TABS)[number]['id'];
 
 export const BookStatsModal: React.FC<BookStatsModalProps> = ({
   onClose,
-  onOpenGoalModal,
   onOpenBook,
 }) => {
   const { periodRange, setPeriodRange, isPeriodFiltered } = useStatsPeriodState(true);
@@ -39,6 +35,13 @@ export const BookStatsModal: React.FC<BookStatsModalProps> = ({
     { enabled: true }
   );
   const [activeTab, setActiveTab] = useState<BookStatsTab>('generale');
+
+  const handleOpenBookAndClose = onOpenBook
+    ? (workId: number) => {
+        onClose();
+        onOpenBook(workId);
+      }
+    : undefined;
 
   return (
     <MediaStatsModalShell
@@ -57,22 +60,13 @@ export const BookStatsModal: React.FC<BookStatsModalProps> = ({
       {stats && (
         <>
           {activeTab === 'generale' && (
-            <BookGeneralStatsView stats={stats} onOpenGoalModal={onOpenGoalModal} />
+            <BookGeneralStatsView stats={stats} onOpenBook={handleOpenBookAndClose} />
           )}
           {activeTab === 'voti' && <BookRatingsStatsView stats={stats} />}
           {activeTab === 'abitudini' && <BookHabitsStatsView stats={stats} />}
           {activeTab === 'rilettura' && <BookRereadStatsView stats={stats} />}
           {activeTab === 'calendario' && (
-            <BookCalendarStatsView
-              onOpenBook={
-                onOpenBook
-                  ? (workId) => {
-                      onClose();
-                      onOpenBook(workId);
-                    }
-                  : undefined
-              }
-            />
+            <BookCalendarStatsView onOpenBook={handleOpenBookAndClose} />
           )}
         </>
       )}

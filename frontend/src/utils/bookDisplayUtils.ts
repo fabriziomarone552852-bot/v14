@@ -47,50 +47,16 @@ export const DEFAULT_BOOK_LIBRARY_FILTERS: BookLibraryFilters = {
 };
 
 const LANGUAGE_LABELS: Record<string, string> = {
-  it: 'Italiano',
-  en: 'Inglese',
-  fr: 'Francese',
-  es: 'Spagnolo',
-  de: 'Tedesco',
-  pt: 'Portoghese',
-  ja: 'Giapponese',
-  ru: 'Russo',
-  nl: 'Olandese',
-  pl: 'Polacco',
-  zh: 'Cinese',
-  ar: 'Arabo',
-  la: 'Latino',
+  it: 'Italiano', en: 'Inglese', fr: 'Francese', es: 'Spagnolo', de: 'Tedesco',
+  pt: 'Portoghese', ja: 'Giapponese', ru: 'Russo', nl: 'Olandese', pl: 'Polacco',
+  zh: 'Cinese', ar: 'Arabo', la: 'Latino',
 };
 
 const LANGUAGE_CODES_3: Record<string, string> = {
-  it: 'ITA',
-  ita: 'ITA',
-  en: 'ENG',
-  eng: 'ENG',
-  fr: 'FRA',
-  fra: 'FRA',
-  fre: 'FRA',
-  es: 'SPA',
-  spa: 'SPA',
-  de: 'DEU',
-  deu: 'DEU',
-  ger: 'DEU',
-  pt: 'POR',
-  por: 'POR',
-  ja: 'JPN',
-  jpn: 'JPN',
-  ru: 'RUS',
-  rus: 'RUS',
-  nl: 'NLD',
-  nld: 'NLD',
-  pl: 'POL',
-  pol: 'POL',
-  zh: 'ZHO',
-  zho: 'ZHO',
-  ar: 'ARA',
-  ara: 'ARA',
-  la: 'LAT',
-  lat: 'LAT',
+  it: 'ITA', ita: 'ITA', en: 'ENG', eng: 'ENG', fr: 'FRA', fra: 'FRA', fre: 'FRA',
+  es: 'SPA', spa: 'SPA', de: 'DEU', deu: 'DEU', ger: 'DEU', pt: 'POR', por: 'POR',
+  ja: 'JPN', jpn: 'JPN', ru: 'RUS', rus: 'RUS', nl: 'NLD', nld: 'NLD', pl: 'POL',
+  pol: 'POL', zh: 'ZHO', zho: 'ZHO', ar: 'ARA', ara: 'ARA', la: 'LAT', lat: 'LAT',
 };
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -246,45 +212,50 @@ export function getTodayRomeDateString(): string {
   return `${y}-${m}-${d}`;
 }
 
+export type BookGoalMetricView = 'books' | 'pages';
+
 export interface BookGoalHeaderDisplay {
+  label: string;
   displayText: string;
   percent: number;
 }
 
+export const DEFAULT_BOOKS_YEARLY_GOAL = 24;
+export const DEFAULT_BOOK_PAGES_YEARLY_GOAL = 7200;
+
+export function formatItalianInt(value: number): string {
+  return Math.round(value).toLocaleString('it-IT', { useGrouping: 'always' });
+}
+
 /**
- * Formatta il valore obiettivo nella stessa singola riga e stessa altezza della testata Film:
- * - Non configurato: "Imposta obiettivo" (mai "0/0", nessuna terza riga)
- * - Solo libri: "8/15"
- * - Solo pagine: "2.400/5.000 pag."
- * - Entrambi: "8/15 · 2.400/5.000 pag." (compatta nella stessa riga)
+ * Formatta la barra obiettivo nella testata Libri (Blocco 7C-BIS):
+ * - Entrambi gli obiettivi esistono sempre (predefiniti 24 libri e 7.200 pagine);
+ * - Il clic sulla barra alterna libri e pagine, sempre in numeri assoluti (mai percentuale).
  */
-export function formatBookGoalHeader(goal: BookYearlyGoalResponse | undefined): BookGoalHeaderDisplay {
-  if (!goal || !goal.is_configured || goal.status === 'not_set') {
-    return { displayText: 'Imposta obiettivo', percent: 0 };
+export function formatBookGoalHeader(
+  goal: BookYearlyGoalResponse | undefined,
+  metric: BookGoalMetricView = 'books'
+): BookGoalHeaderDisplay {
+  const booksCur = goal?.books_current ?? 0;
+  const booksTgt = goal?.books_target && goal.books_target > 0 ? goal.books_target : DEFAULT_BOOKS_YEARLY_GOAL;
+  const pagesCur = goal?.pages_current ?? 0;
+  const pagesTgt = goal?.pages_target && goal.pages_target > 0 ? goal.pages_target : DEFAULT_BOOK_PAGES_YEARLY_GOAL;
+
+  if (metric === 'pages') {
+    const pct = goal?.pages_percentage ?? Math.round((pagesCur / pagesTgt) * 100);
+    return {
+      label: 'Obiettivo Annuale di Pagine',
+      displayText: `${formatItalianInt(pagesCur)} / ${formatItalianInt(pagesTgt)} pagine`,
+      percent: Math.round(pct),
+    };
   }
 
-  const booksPart =
-    goal.books_target != null ? `${goal.books_current}/${goal.books_target}` : `${goal.books_current}`;
-  const pagesPart =
-    goal.pages_target != null
-      ? `${goal.pages_current.toLocaleString('it-IT')}/${goal.pages_target.toLocaleString('it-IT')} pag.`
-      : `${goal.pages_current.toLocaleString('it-IT')} pag.`;
-
-  if (goal.mode === 'pages') {
-    return { displayText: pagesPart, percent: Math.round(goal.pages_percentage ?? 0) };
-  }
-
-  if (goal.mode === 'both') {
-    const pBooks = goal.books_target != null ? goal.books_percentage ?? 0 : null;
-    const pPages = goal.pages_target != null ? goal.pages_percentage ?? 0 : null;
-    const pct =
-      pBooks != null && pPages != null
-        ? Math.round((pBooks + pPages) / 2)
-        : Math.round(pBooks ?? pPages ?? 0);
-    return { displayText: `${booksPart} · ${pagesPart}`, percent: pct };
-  }
-
-  return { displayText: booksPart, percent: Math.round(goal.books_percentage ?? 0) };
+  const pct = goal?.books_percentage ?? Math.round((booksCur / booksTgt) * 100);
+  return {
+    label: 'Obiettivo Annuale di Libri',
+    displayText: `${formatItalianInt(booksCur)} / ${formatItalianInt(booksTgt)} libri`,
+    percent: Math.round(pct),
+  };
 }
 
 export function hasActiveBookFilters(filters: BookLibraryFilters): boolean {

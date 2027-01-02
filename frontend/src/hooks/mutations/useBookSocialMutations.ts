@@ -18,7 +18,7 @@ import type {
   BookSagaLinkWorkRequest,
   BookSagaUpdateRequest,
 } from '@/types/bookSocial';
-import type { BookDashboardStatsResponse, BookYearlyGoalUpdateRequest } from '@/types/bookStats';
+import type { BookDashboardStatsResponse, BookFullStatsResponse, BookYearlyGoalUpdateRequest } from '@/types/bookStats';
 
 export function useBookSocialMutations() {
   const queryClient = useQueryClient();
@@ -147,6 +147,10 @@ export function useBookSocialMutations() {
       queryClient.setQueryData<BookDashboardStatsResponse | undefined>(
         bookKeys.stats(goal.year),
         (prev) => (prev ? { ...prev, goal } : prev)
+      );
+      queryClient.setQueriesData<BookFullStatsResponse | undefined>(
+        { queryKey: bookKeys.fullStatsAll() },
+        (prev) => (prev && prev.goal.year === goal.year ? { ...prev, goal } : prev)
       );
     },
     onError: (err: unknown) => {

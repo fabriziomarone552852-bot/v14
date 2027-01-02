@@ -248,3 +248,76 @@ def compute_daily_pages_average(
         excluded_residual_pages_no_start_date=excluded_residual_no_start,
         has_sufficient_data=True,
     )
+
+
+def compute_daily_pages_distribution_map(
+    *,
+    sessions: Sequence[DailyAvgSessionInput],
+    cycles: Sequence[DailyAvgCycleInput],
+) -> Tuple[Dict[date, float], Optional[date]]:
+    """
+    Costruisce la mappa `{data_rome: pagine_esatte}` usando la distribuzione approvata:
+    - sessioni reali (`pages_read > 0`, audiolibri esclusi) nel loro giorno esatto;
+    - residui distribuiti uniformemente su `[started_rome_date, end_rome_date]` SOLO se esiste
+      `started_rome_date` esplicita e `end_precision == 'day'` (mai letture senza data di inizio).
+    """
+    daily: Dict[date, float] = defaultdict(float)
+    for s in sessions:
+        if (s.reading_format or "").strip().lower() == "audiobook":
+            continue
+        if s.pages_read > 0:
+            daily[s.session_rome_date] += float(s.pages_read)
+
+    seen_cycles: Set[Tuple[int, int]] = set()
+    for c in cycles:
+        key = (c.work_id, c.cycle_number)
+        if key in seen_cycles or c.kind not in ("log", "abandoned"):
+            continue
+        seen_cycles.add(key)
+        res_pages = max(0, int(c.residual_pages or 0))
+        if (
+            res_pages > 0
+            and c.end_precision == "day"
+            and c.started_rome_date is not None
+            and c.end_rome_date is not None
+            and c.started_rome_date <= c.end_rome_date
+        ):
+            span_days = (c.end_rome_date - c.started_rome_date).days + 1
+            share = float(res_pages) / float(span_days)
+            cur = c.started_rome_date
+            for _ in range(span_days):
+                daily[cur] += share
+                cur += timedelta(days=1)
+
+    useful_dates = [d for d, p in daily.items() if p > 0.0]
+    first_useful = min(useful_dates) if useful_dates else None
+    return dict(daily), first_useful
+
+
+def compute_reading_speed_30d(
+    daily_pages: Dict[date, float],
+    first_useful_date: Optional[date],
+    *,
+    today_rome: date,
+) -> Tuple[Optional[float], float, int, bool]:
+    """
+    Velocità di lettura ultimi 30 giorni:
+    - somma le pagine distribuite nei giorni `[today - 29, today]`;
+    - divide per 30 (contando anche i giorni senza lettura), oppure per i giorni trascorsi dalla
+      prima lettura utile se più recente, con minimo 7;
+    - restituisce `(pages_per_day | None, pages_in_window, window_days, is_clamped)`.
+    """
+    window_start = today_rome - timedelta(days=29)
+    pages_30d = sum(p for d, p in daily_pages.items() if window_start <= d <= today_rome)
+    if pages_30d <= 0.0 or first_useful_date is None:
+        return None, 0.0, 30, False
+
+    if first_useful_date > window_start:
+        elapsed = max(1, (today_rome - first_useful_date).days + 1)
+        denom = max(7, min(30, elapsed))
+        clamped = denom < 30
+    else:
+        denom = 30
+        clamped = False
+
+    return round(pages_30d / float(denom), 1), round(pages_30d, 2), denom, clamped

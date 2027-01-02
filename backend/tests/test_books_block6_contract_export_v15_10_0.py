@@ -8,11 +8,12 @@ dal test TypeScript Vitest per dimostrare la parità 1:1 con risposte generate d
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 from typing import Any, Dict
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -126,7 +127,13 @@ def build_real_block6_contract_snapshot() -> Dict[str, Any]:
         db.add_all([ed1, ed2])
         db.flush()
 
-        t_base = datetime(2026, 6, 1, 9, 0, tzinfo=timezone.utc)
+        today_rome = datetime.now(ZoneInfo("Europe/Rome")).date()
+        cur_year = today_rome.year
+        cur_month = today_rome.month
+        start_day = today_rome - timedelta(days=1)
+        friend_finish = today_rome - timedelta(days=1)
+        friend_start = today_rome - timedelta(days=5)
+        t_base = datetime(today_rome.year, today_rome.month, today_rome.day, 9, 0, tzinfo=timezone.utc)
         db.add(
             UserBookTracking(
                 user_id=u1.id,
@@ -137,7 +144,7 @@ def build_real_block6_contract_snapshot() -> Dict[str, Any]:
                 current_cycle_number=1,
                 current_page=50,
                 progress_percent=9.77,
-                started_rome_date=date(2026, 6, 1),
+                started_rome_date=start_day,
                 updated_at=t_base,
             )
         )
@@ -163,9 +170,9 @@ def build_real_block6_contract_snapshot() -> Dict[str, Any]:
                 rating=9.0,
                 notes="Capolavoro assoluto.",
                 review_visibility="friends_only",
-                started_rome_date=date(2026, 5, 1),
-                finished_rome_date=date(2026, 5, 10),
-                finished_year=2026,
+                started_rome_date=friend_start,
+                finished_rome_date=friend_finish,
+                finished_year=friend_finish.year,
                 finished_date_precision="day",
                 residual_pages=512,
             )
@@ -179,7 +186,7 @@ def build_real_block6_contract_snapshot() -> Dict[str, Any]:
         # 1) Mutazione progresso + possesso + saga + citazione + obiettivo
         r_prog = client.post(
             f"/trackers/books/{w1.id}/progress",
-            json={"unit": "pages", "value": 120, "session_rome_date": "2026-06-02"},
+            json={"unit": "pages", "value": 120, "session_rome_date": today_rome.isoformat()},
         )
         assert r_prog.status_code == 200, r_prog.text
 
@@ -189,7 +196,7 @@ def build_real_block6_contract_snapshot() -> Dict[str, Any]:
             json={
                 "unit": "pages",
                 "value": 80,
-                "session_rome_date": "2026-06-01",
+                "session_rome_date": start_day.isoformat(),
                 "client_base_updated_at": (t_base - timedelta(minutes=5)).isoformat(),
                 "expected_cycle_number": 1,
             },
@@ -223,7 +230,7 @@ def build_real_block6_contract_snapshot() -> Dict[str, Any]:
 
         r_goal_put = client.put(
             "/trackers/books/goal",
-            json={"year": 2026, "mode": "both", "books_target": 12, "pages_target": 4000},
+            json={"year": cur_year, "mode": "both", "books_target": 12, "pages_target": 4000},
         )
         assert r_goal_put.status_code == 200, r_goal_put.text
 
@@ -231,10 +238,10 @@ def build_real_block6_contract_snapshot() -> Dict[str, Any]:
         r_summary = client.get("/trackers/books/summary")
         r_detail = client.get(f"/trackers/books/{w1.id}")
         r_sessions = client.get(f"/trackers/books/{w1.id}/sessions")
-        r_stats = client.get("/trackers/books/stats?year=2026")
+        r_stats = client.get(f"/trackers/books/stats?year={cur_year}")
         r_full_stats = client.get("/trackers/books/full-stats")
-        r_calendar = client.get("/trackers/books/reading-calendar?year=2026&month=6")
-        r_goal = client.get("/trackers/books/goal?year=2026")
+        r_calendar = client.get(f"/trackers/books/reading-calendar?year={cur_year}&month={cur_month}")
+        r_goal = client.get(f"/trackers/books/goal?year={cur_year}")
         r_sagas = client.get("/trackers/books/sagas-summary")
         r_quotes = client.get("/trackers/books/quotes")
         r_daily_quote = client.get("/trackers/books/quotes/daily")

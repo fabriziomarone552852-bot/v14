@@ -1,16 +1,18 @@
 // src/tests/block7cStatsAndAdmin.test.tsx
-// Test automatici Blocco 7C:
-// - Statistiche Libri 5 schede: numeri identici al server (riletture, audiolibri separati, abbandoni,
-//   libri senza data/solo anno con ⓘ, fasce orarie solo con ora nota, nessuno stato "0" falso).
-// - Menu ⋮ della scheda Libro: "Correggi dati" visibile SOLO quando onOpenAdminEdit è passato (SuperUser).
-// - AdminBooksSection: zero <input type="number">, zero alert nativi.
+// Test unitari Blocco 7C / 7C-BIS:
+// - Statistiche 5 schede allineate 1:1 a Serie TV e Film (zero icone "i", zero falsi 0, zero calcoli client).
+// - Obiettivi predefiniti 24 libri / 7.200 pagine + toggle barra solo numeri assoluti.
+// - Streak in corso == record nasconde la nota; nessuna serie in corso -> "Nessuna serie in corso".
+// - Permessi UI Admin: "Correggi dati" visibile nel menu ⋮ SOLO per SuperUser.
+import React from 'react';
+import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BookGeneralStatsView } from '@/components/trackers/books/stats/BookGeneralStatsView';
 import { BookRatingsStatsView } from '@/components/trackers/books/stats/BookRatingsStatsView';
 import { BookHabitsStatsView } from '@/components/trackers/books/stats/BookHabitsStatsView';
 import { BookRereadStatsView } from '@/components/trackers/books/stats/BookRereadStatsView';
-import { BookDetailHeader } from '@/components/trackers/books/detail/BookDetailHeader';
+import { formatBookGoalHeader } from '@/utils/bookDisplayUtils';
 import type { BookFullStatsResponse } from '@/types/bookStats';
 
 function makeFullStats(overrides: Partial<BookFullStatsResponse> = {}): BookFullStatsResponse {
@@ -18,79 +20,101 @@ function makeFullStats(overrides: Partial<BookFullStatsResponse> = {}): BookFull
     is_period_filtered: false,
     filter_start_date: null,
     filter_end_date: null,
-    total_books_read: 14,
-    distinct_works_read: 11,
-    new_reads_count: 11,
-    rereads_count: 3,
-    books_without_month_count: 2,
-    books_year_only_count: 1,
-    books_unknown_date_count: 1,
-    books_without_page_total_count: 1,
-    total_pages_read: 4320,
-    total_audio_minutes: 930, // 15H 30M separati dalle pagine
-    total_audio_time: { days: 0, hours: 15, minutes: 30, total_minutes: 930 },
-    avg_pages_per_book: 392.7,
+    total_books_read: 5,
+    distinct_works_read: 4,
+    new_reads_count: 4,
+    rereads_count: 1,
+    books_without_month_count: 0,
+    books_year_only_count: 0,
+    books_unknown_date_count: 0,
+    books_without_page_total_count: 0,
+    total_pages_read: 1450,
+    total_audio_minutes: 180,
+    avg_pages_per_book: 340,
     avg_pages_per_day: 42.5,
     daily_pages_average: {
       avg_pages_per_day: 42.5,
-      included_pages: 3400,
-      distinct_active_days: 80,
-      excluded_residual_pages_no_start_date: 920,
+      included_pages: 1450,
+      distinct_active_days: 34,
+      excluded_residual_pages_no_start_date: 0,
       has_sufficient_data: true,
+    },
+    reading_speed_30d: {
+      pages_per_day: 25.5,
+      pages_in_window: 765,
+      window_days: 30,
+      is_clamped_since_first_read: false,
+    },
+    watchlist_forecast: {
+      estimated_date: '2027-06-15',
+      remaining_pages: 1200,
+      daily_pace: 25.5,
+    },
+    binge_record: {
+      max_pages: 185,
+      best_day: '2027-01-01',
+    },
+    recent_windows: {
+      books_last_30_days: 2,
+      pages_last_30_days: 765,
+      books_last_365_days: 5,
+      pages_last_365_days: 1450,
+    },
+    graveyard: {
+      abandoned: [{ work_id: 10, title: 'Libro Abbandonato', date: '2026-12-20' }],
+      on_hold: [{ work_id: 11, title: 'Libro In Pausa', date: '2026-12-28' }],
     },
     reading_streak_days: 7,
     best_streak_days: 21,
     completion_rate: {
-      percentage: 68,
-      read: 11,
-      reading: 2,
-      to_read: 5,
+      percentage: 75,
+      read: 4,
+      reading: 1,
+      to_read: 1,
       on_hold: 1,
       dropped: 1,
-      total_tracked: 20,
+      total_tracked: 8,
     },
-    status_breakdown: { read: 11, reading: 2, to_read: 5, on_hold: 1, dropped: 1 },
-    monthly_trend: [
-      { period: '2026-11', books: 2, new_reads: 2, rereads: 0, pages: 780, audio_minutes: 120 },
-      { period: '2026-12', books: 3, new_reads: 2, rereads: 1, pages: 1120, audio_minutes: 180 },
+    status_breakdown: { to_read: 1, reading: 1, read: 4, on_hold: 1, dropped: 1 },
+    recent_7_days: [
+      { label: 'Oggi', pages: 40, audio_minutes: 30 },
+      { label: 'Ieri', pages: 25, audio_minutes: 0 },
+      { label: 'Giovedì', pages: 0, audio_minutes: 60 },
+      { label: 'Mercoledì', pages: 15, audio_minutes: 0 },
+      { label: 'Martedì', pages: 50, audio_minutes: 0 },
+      { label: 'Lunedì', pages: 20, audio_minutes: 0 },
+      { label: 'Domenica', pages: 0, audio_minutes: 0 },
     ],
-    habits: {
-      by_weekday: {
-        Lun: { sessions: 4, pages: 180, audio_minutes: 0, avg_pages: 45 },
-        Dom: { sessions: 6, pages: 310, audio_minutes: 60, avg_pages: 51.7 },
-      },
-      by_hour: { '21': 5, '22': 8 },
-      sessions_with_known_hour_count: 13,
-      sessions_without_known_hour_count: 4,
+    time_is_audiobook_only: true,
+    monthly_trend: [
+      { period: '2027-01', books: 2, new_reads: 1, rereads: 1, pages: 765, audio_minutes: 180 },
+    ],
+    time_trend: {
+      '2027': [
+        { period: 'Gen', pages: 765, books: 2, audio_minutes: 180 },
+        { period: 'Feb', pages: 0, books: 0, audio_minutes: 0 },
+      ],
     },
     format_distribution: [
-      { key: 'paper', label: 'Carta', count: 9, percentage: 64.3 },
-      { key: 'ebook', label: 'eBook', count: 3, percentage: 21.4 },
-      { key: 'audiobook', label: 'Audiolibro', count: 2, percentage: 14.3 },
-    ],
-    language_distribution: [
-      { key: 'it', label: 'Italiano', count: 12, percentage: 85.7 },
-      { key: 'en', label: 'Inglese', count: 2, percentage: 14.3 },
+      { key: 'paper', label: 'Carta', count: 3, percentage: 60 },
+      { key: 'audiobook', label: 'Audiolibro', count: 2, percentage: 40 },
     ],
     genres_distribution: [
-      { key: 'Fantasy', label: 'Fantasy', count: 7, percentage: 50 },
-      { key: 'Fantascienza', label: 'Fantascienza', count: 5, percentage: 35.7 },
+      { key: 'Fantasy', label: 'Fantasy', count: 4, percentage: 50 },
+      { key: 'Fantascienza', label: 'Fantascienza', count: 3, percentage: 37.5 },
     ],
-    genres_multi_count_note: 'Un libro con più generi conta in ciascun genere.',
-    top_authors: [
-      { author: 'J. R. R. Tolkien', count: 4, pages: 1650, average_rating: 4.8 },
-      { author: 'Frank Herbert', count: 2, pages: 920, average_rating: 4.5 },
+    genres_completed_distribution: [
+      { key: 'Fantasy', label: 'Fantasy', count: 2, percentage: 50 },
     ],
-    authors_multi_count_note: 'Un libro con più autori conta in ciascun autore.',
     ratings: {
       average: 4.3,
-      rated_count: 10,
-      unrated_count: 4,
+      rated_count: 4,
+      unrated_count: 1,
       distribution: [
-        { rating: 4.0, count: 4 },
-        { rating: 4.5, count: 6 },
+        { rating: 4.0, count: 2 },
+        { rating: 4.5, count: 2 },
       ],
-      by_genre: [{ genre: 'Fantasy', average_rating: 4.6, count: 6 }],
+      by_genre: [{ genre: 'Fantasy', average_rating: 4.6, count: 3 }],
       top_rated_books: [
         {
           work_id: 1,
@@ -104,44 +128,27 @@ function makeFullStats(overrides: Partial<BookFullStatsResponse> = {}): BookFull
       ],
     },
     reread: {
-      total_new_reads: 11,
-      total_rereads: 3,
+      total_new_reads: 4,
+      total_rereads: 1,
       most_reread: [
         { work_id: 1, title: 'Lo Hobbit', reads_count: 3, rereads_count: 2, average_stars: 4.5 },
       ],
-    },
-    highlights: {
-      longest_book: {
-        work_id: 1,
-        title: 'Il Signore degli Anelli',
-        authors: ['J. R. R. Tolkien'],
-        cover_url: null,
-        pages: 1221,
-        rating: 10,
-        stars: 5.0,
-      },
-      highest_rated_book: {
-        work_id: 1,
-        title: 'Il Signore degli Anelli',
-        authors: ['J. R. R. Tolkien'],
-        cover_url: null,
-        pages: 1221,
-        rating: 10,
-        stars: 5.0,
-      },
+      guilty_pleasures: [
+        { work_id: 2, title: 'Guilty Book', reads_count: 2, average_stars: 2.5 },
+      ],
     },
     goal: {
-      year: 2026,
+      year: 2027,
       mode: 'both',
-      books_target: 20,
-      books_current: 14,
-      books_percentage: 70,
-      books_remaining: 6,
+      books_target: 24,
+      books_current: 5,
+      books_percentage: 20.8,
+      books_remaining: 19,
       books_exceeded_by: 0,
-      pages_target: 5000,
-      pages_current: 4320,
-      pages_percentage: 86.4,
-      pages_remaining: 680,
+      pages_target: 7200,
+      pages_current: 1450,
+      pages_percentage: 20.1,
+      pages_remaining: 5750,
       pages_exceeded_by: 0,
       is_configured: true,
       status: 'in_progress',
@@ -150,94 +157,133 @@ function makeFullStats(overrides: Partial<BookFullStatsResponse> = {}): BookFull
   };
 }
 
-describe('Blocco 7C — Statistiche 5 Tab e Permessi UI Admin', () => {
-  it('Generale, Voti, Abitudini e Rilettura mostrano i numeri esatti del server (audiolibri separati, ⓘ, mai falsi 0)', () => {
+function renderWithQuery(node: React.ReactElement): string {
+  const qc = new QueryClient();
+  return renderToStaticMarkup(<QueryClientProvider client={qc}>{node}</QueryClientProvider>);
+}
+
+describe('Blocco 7C-BIS — Obiettivi 24/7200, Statistiche allineate a Serie TV e Permessi Admin', () => {
+  it('Obiettivi predefiniti 24/7200 e barra in soli numeri assoluti (libri <-> pagine, mai %)', () => {
+    const defBooks = formatBookGoalHeader(undefined, 'books');
+    const defPages = formatBookGoalHeader(undefined, 'pages');
+    expect(defBooks.label).toBe('Obiettivo Annuale di Libri');
+    expect(defBooks.displayText).toBe('0 / 24 libri');
+    expect(defPages.label).toBe('Obiettivo Annuale di Pagine');
+    expect(defPages.displayText).toBe('0 / 7.200 pagine');
+
     const stats = makeFullStats();
-
-    const generalHtml = renderToStaticMarkup(
-      <BookGeneralStatsView stats={stats} onOpenGoalModal={vi.fn()} />
-    );
-    expect(generalHtml).toContain('14');
-    expect(generalHtml).toContain('11 NUOVI · 3 RILETTURE');
-    expect(generalHtml).toContain('15H 30M');
-    expect(generalHtml).toContain('J. R. R. Tolkien');
-    expect(generalHtml).toContain('Carta');
-    expect(generalHtml).toContain('Audiolibro');
-    expect(generalHtml).toContain('Italiano');
-    expect(generalHtml).toContain('aria-label="Note su pagine e date"');
-
-    const ratingsHtml = renderToStaticMarkup(<BookRatingsStatsView stats={stats} />);
-    expect(ratingsHtml).toContain('4.3 ★');
-    expect(ratingsHtml).toContain('4.6 ★');
-    expect(ratingsHtml).toContain('Il Signore degli Anelli');
-
-    const habitsHtml = renderToStaticMarkup(<BookHabitsStatsView stats={stats} />);
-    expect(habitsHtml).toContain('7 GG');
-    expect(habitsHtml).toContain('RECORD: 21 GG');
-    expect(habitsHtml).toContain('42.5');
-    expect(habitsHtml).toContain('1221 PAGINE');
-    expect(habitsHtml).toContain('Sessioni con ora nota (13)');
-
-    const rereadHtml = renderToStaticMarkup(<BookRereadStatsView stats={stats} />);
-    expect(rereadHtml).toContain('Lo Hobbit');
-    expect(rereadHtml).toContain('3 letture');
+    expect(formatBookGoalHeader(stats.goal, 'books').displayText).toBe('5 / 24 libri');
+    expect(formatBookGoalHeader(stats.goal, 'pages').displayText).toBe('1.450 / 7.200 pagine');
   });
 
-  it('Stato vuoto onesto: nessun dato mostra "—" e EmptyState, mai falsi 0', () => {
+  it('Generale, Voti, Abitudini e Rilettura rispecchiano Serie TV/Film senza icone info', () => {
+    const stats = makeFullStats();
+
+    const generalHtml = renderToStaticMarkup(<BookGeneralStatsView stats={stats} />);
+    expect(generalHtml).toContain('Velocità di lettura');
+    expect(generalHtml).toContain('25.5 pagine / giorno');
+    expect(generalHtml).toContain('MEDIA DEGLI ULTIMI 30 GIORNI');
+    expect(generalHtml).toContain('Completamento');
+    expect(generalHtml).toContain('Proiezioni Future');
+    expect(generalHtml).toContain('Binge record');
+    expect(generalHtml).toContain('185 PAG.');
+    expect(generalHtml).toContain('Negli ultimi 30 giorni');
+    expect(generalHtml).toContain('Negli ultimi 365 giorni');
+    expect(generalHtml).toContain('Il Cimitero dei Libri');
+    expect(generalHtml).toContain('Abbandonati');
+    expect(generalHtml).toContain('In pausa');
+    expect(generalHtml).toContain('Libro Abbandonato');
+    expect(generalHtml).not.toContain('Autori Più Letti');
+    expect(generalHtml).not.toContain('Lingue Lette');
+
+    const ratingsHtml = renderToStaticMarkup(<BookRatingsStatsView stats={stats} />);
+    expect(ratingsHtml).not.toContain('LETTURE VOTATE');
+    expect(ratingsHtml).not.toContain('Libro Più Votato');
+    expect(ratingsHtml).toContain('Il Profilo del Critico');
+    expect(ratingsHtml).toContain('Hall of Fame (Top 10)');
+    expect(ratingsHtml).toContain('Top 5 Generi (Per Voto Medio)');
+    expect(ratingsHtml).toContain('4.6 ★');
+
+    const habitsHtml = renderWithQuery(<BookHabitsStatsView stats={stats} />);
+    expect(habitsHtml).toContain('Ultimi 7 Giorni');
+    expect(habitsHtml).toContain('Pagine');
+    expect(habitsHtml).toContain('Ascolto');
+    expect(habitsHtml).toContain('Andamento Mensile 2027');
+    expect(habitsHtml).toContain('Obiettivo pagine annuale');
+    expect(habitsHtml).toContain('Obiettivo libri annuale');
+    expect(habitsHtml).toContain('I Tuoi Generi Preferiti (Top 5)');
+    expect(habitsHtml).toContain('Giorni consecutivi');
+    expect(habitsHtml).toContain('Record: 21 giorni');
+    expect(habitsHtml).toContain('In corso: 7 giorni');
+    expect(habitsHtml).toContain('Media pagine per libro');
+    expect(habitsHtml).toContain('340 pagine');
+    expect(habitsHtml).toContain('Top Formato');
+
+    // Streak in corso == record -> la nota "In corso" scompare!
+    const equalStreakHtml = renderWithQuery(
+      <BookHabitsStatsView stats={makeFullStats({ reading_streak_days: 15, best_streak_days: 15 })} />
+    );
+    expect(equalStreakHtml).toContain('Record: 15 giorni');
+    expect(equalStreakHtml).not.toContain('In corso:');
+    expect(equalStreakHtml).not.toContain('Nessuna serie in corso');
+
+    const rereadHtml = renderToStaticMarkup(<BookRereadStatsView stats={stats} />);
+    expect(rereadHtml).toContain('Comfort Zone');
+    expect(rereadHtml).toContain('Lo Hobbit');
+    expect(rereadHtml).toContain('Il Test del Tempo');
+    expect(rereadHtml).toContain('Guilty Book');
+    expect(rereadHtml).toContain('Esplorazione vs Nostalgia');
+    expect(rereadHtml).toContain('Nuove letture');
+    expect(rereadHtml).toContain('Riletture');
+  });
+
+  it('Stato vuoto onesto: nessun dato mostra "—", nessuna data inventata, singolare/plurale', () => {
     const emptyStats = makeFullStats({
       total_books_read: 0,
       new_reads_count: 0,
       rereads_count: 0,
-      total_pages_read: 0,
-      total_audio_minutes: 0,
+      avg_pages_per_book: null,
+      reading_speed_30d: { pages_per_day: null, pages_in_window: 0, window_days: 30, is_clamped_since_first_read: false },
+      watchlist_forecast: { estimated_date: null, remaining_pages: 0, daily_pace: null },
+      binge_record: { max_pages: 0, best_day: null },
+      graveyard: { abandoned: [], on_hold: [] },
       reading_streak_days: 0,
-      best_streak_days: 0,
-      daily_pages_average: {
-        avg_pages_per_day: null,
-        included_pages: 0,
-        distinct_active_days: 0,
-        excluded_residual_pages_no_start_date: 0,
-        has_sufficient_data: false,
-      },
-      habits: {
-        by_weekday: {},
-        by_hour: {},
-        sessions_with_known_hour_count: 0,
-        sessions_without_known_hour_count: 0,
-      },
-      ratings: {
-        average: null,
-        rated_count: 0,
-        unrated_count: 0,
-        distribution: [],
-        by_genre: [],
-        top_rated_books: [],
-      },
-      highlights: { longest_book: null, highest_rated_book: null },
-      reread: { total_new_reads: 0, total_rereads: 0, most_reread: [] },
+      best_streak_days: 1,
+      format_distribution: [],
+      genres_distribution: [],
+      genres_completed_distribution: [],
+      ratings: { average: null, rated_count: 0, unrated_count: 0, distribution: [], by_genre: [], top_rated_books: [] },
+      reread: { total_new_reads: 0, total_rereads: 0, most_reread: [], guilty_pleasures: [] },
     });
 
-    const habitsHtml = renderToStaticMarkup(<BookHabitsStatsView stats={emptyStats} />);
-    expect(habitsHtml).toContain('Nessuna sessione con orario registrato.');
-    expect(habitsHtml).toContain('DATI INSUFFICIENTI');
+    const genHtml = renderToStaticMarkup(<BookGeneralStatsView stats={emptyStats} />);
+    expect(genHtml).toContain('—');
+    expect(genHtml).toContain('Nessun libro abbandonato. Sei un vero completista!');
 
-    const ratingsHtml = renderToStaticMarkup(<BookRatingsStatsView stats={emptyStats} />);
-    expect(ratingsHtml).toContain('Nessun libro con voto salvato.');
+    const habHtml = renderWithQuery(<BookHabitsStatsView stats={emptyStats} />);
+    expect(habHtml).toContain('Record: 1 giorno');
+    expect(habHtml).toContain('Nessuna serie in corso');
+
+    const rereadHtml = renderToStaticMarkup(<BookRereadStatsView stats={emptyStats} />);
+    expect(rereadHtml).toContain('Nessun guilty pleasure trovato.');
   });
 
-  it('Utente normale non vede mai la voce Admin "Correggi dati" nella scheda Libro', () => {
-    const htmlNormal = renderToStaticMarkup(
-      <BookDetailHeader
-        onClose={vi.fn()}
-        isUserTracked={true}
-        status="read"
-        ownedFormats={[]}
-        genres={['Fantasy']}
-        listsWithBook={[]}
-        onOpenListManager={vi.fn()}
-        onOpenListDrawer={vi.fn()}
-      />
+  it('Menu ⋮ della scheda Libro: voce "Correggi dati" protetta per soli SuperUser e zero icone info in stats', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const modalSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/trackers/books/detail/BookDetailModal.tsx'),
+      'utf-8'
     );
-    expect(htmlNormal).not.toContain('Correggi dati');
+    const headerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/trackers/books/detail/BookDetailHeader.tsx'),
+      'utf-8'
+    );
+    expect(modalSrc).toContain('isSuperUser && logic.canonicalWorkId ? () => setIsAdminEditOpen(true) : undefined');
+    expect(headerSrc).toContain('{onOpenAdminEdit && (');
+    expect(headerSrc).toContain('Correggi dati');
+    expect(
+      fs.existsSync(path.resolve(process.cwd(), 'src/components/trackers/books/stats/BookStatsInfoHint.tsx'))
+    ).toBe(false);
   });
 });

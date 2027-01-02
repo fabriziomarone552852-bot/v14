@@ -280,10 +280,9 @@ def test_block5_edition_switch_abandoned_precisions_formats_audio_and_ebook_no_t
     assert fs_all.total_audio_minutes == 330
     # Streak: 12, 13, 14, 15 ott (include carta, audio e ebook% senza pagine!) = 4 giorni!
     assert fs_all.reading_streak_days == 4 and fs_all.best_streak_days == 4
-    # Generi unificati ("Mystery" -> "Giallo", "Historical Fiction" -> "Romanzo storico") + multi-autore
+    # Generi unificati ("Mystery" -> "Giallo", "Historical Fiction" -> "Romanzo storico")
     genre_labels = {g.label for g in fs_all.genres_distribution}
     assert "Giallo" in genre_labels and "Romanzo storico" in genre_labels
-    assert sum(a.count for a in fs_all.top_authors) > fs_all.total_books_read  # Eco & Calvino contati entrambi!
 
     # Verifica filtro Anno 2026: somma dei mesi + senza mese (1 solo anno) == totale anno (6)! Data ignota esclusa!
     fs_2026 = get_book_full_stats_sync(db_session, user_id=u.id, start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), now_utc=now)
@@ -335,10 +334,6 @@ def test_block5_rome_timezone_dst_leap_year_streak_yesterday_and_calendar_2_quer
     )
     fs_mar = get_book_full_stats_sync(db_session, user_id=u.id, now_utc=datetime(2026, 3, 31, 20, 0, tzinfo=timezone.utc))
     assert fs_mar.reading_streak_days == 2
-    assert fs_mar.habits.by_hour["03"] == 1  # ora legale 03:30 CEST!
-    assert fs_mar.habits.by_hour["00"] == 1  # 00:30 CET del 1° gennaio!
-    assert fs_mar.habits.sessions_with_known_hour_count == 2
-    assert fs_mar.habits.sessions_without_known_hour_count == 2  # 29 feb + 30 mar senza ora!
 
     # 5) Calendario: ESATTAMENTE <= 2 query SQL!
     q_cnt = 0
@@ -362,18 +357,16 @@ def test_block5_goals_modes_mutations_stats_delta_merge_revert_and_privacy(db_se
     admin = _mk_user(db_session, "u_adm", is_superuser=True)
     now = datetime(2026, 7, 10, 12, 0, tzinfo=timezone.utc)
 
-    # Nessun obiettivo impostato -> status='not_set', mai 0 su 0
+    # Obiettivo predefinito per tutti: 24 libri e 7200 pagine (Blocco 7C-BIS)
     g0 = get_book_yearly_goal_sync(db_session, user_id=u.id, year=2026, now_utc=now)
-    assert g0.mode == "books" and g0.books_target is None and g0.pages_target is None
-    assert g0.is_configured is False and g0.status == "not_set"
+    assert g0.mode == "both" and g0.books_target == 24 and g0.pages_target == 7200
+    assert g0.is_configured is True and g0.status == "in_progress"
 
-    # Imposta libri=1, poi cambia a pagine=500 -> libri=1 resta conservato! Poi passa a 'both'
-    g1 = update_book_yearly_goal_sync(db_session, user_id=u.id, payload=BookYearlyGoalUpdateRequest(year=2026, mode="books", books_target=1), now_utc=now)
-    assert g1.books_target == 1 and g1.status == "in_progress"
-    g2 = update_book_yearly_goal_sync(db_session, user_id=u.id, payload=BookYearlyGoalUpdateRequest(year=2026, mode="pages", pages_target=500), now_utc=now)
-    assert g2.mode == "pages" and g2.books_target == 1 and g2.pages_target == 500
-    g3 = update_book_yearly_goal_sync(db_session, user_id=u.id, payload=BookYearlyGoalUpdateRequest(year=2026, mode="both"), now_utc=now)
-    assert g3.mode == "both" and g3.books_target == 1 and g3.pages_target == 500
+    # Imposta libri=1 (pagine resta al predefinito 7200), poi pagine=500 -> libri=1 resta conservato!
+    g1 = update_book_yearly_goal_sync(db_session, user_id=u.id, payload=BookYearlyGoalUpdateRequest(year=2026, books_target=1), now_utc=now)
+    assert g1.books_target == 1 and g1.pages_target == 7200 and g1.status == "in_progress"
+    g2 = update_book_yearly_goal_sync(db_session, user_id=u.id, payload=BookYearlyGoalUpdateRequest(year=2026, pages_target=500), now_utc=now)
+    assert g2.mode == "both" and g2.books_target == 1 and g2.pages_target == 500
 
     # Aggiungi 2 libri e leggi -> stats_delta ricalcolato dal server + superamento obiettivo consentito!
     w1, ed1 = _mk_book(db_session, "Opera A", pages=300)
@@ -395,10 +388,11 @@ def test_block5_goals_modes_mutations_stats_delta_merge_revert_and_privacy(db_se
     assert m_done2.stats_delta["goal"]["pages_percentage"] == 130.0
     assert m_done2.stats_delta["goal"]["books_exceeded_by"] == 1 and m_done2.stats_delta["goal"]["pages_exceeded_by"] == 150
 
-    # Privacy: altro utente vede 0 ovunque!
+    # Privacy: altro utente vede 0 ovunque e i soli predefiniti 24/7200!
     other_dash = get_book_dashboard_stats_sync(db_session, user_id=other.id, year=2026, now_utc=now)
     other_cal = get_book_reading_calendar_sync(db_session, user_id=other.id, year=2026, month=7, now_utc=now)
-    assert other_dash.books_read_this_year == 0 and other_dash.pages_read_this_year == 0 and other_dash.goal.status == "not_set"
+    assert other_dash.books_read_this_year == 0 and other_dash.pages_read_this_year == 0
+    assert other_dash.goal.books_target == 24 and other_dash.goal.pages_target == 7200
     assert other_cal.total_sessions == 0 and other_cal.total_books_completed == 0
 
     # Unione Admin A -> B: totali libri/pagine/calendario/obiettivo invariati; distinct_works_read 2 -> 1; revert -> torna 2!

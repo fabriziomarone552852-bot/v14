@@ -19,6 +19,7 @@ import {
   formatBookGoalHeader,
   hasActiveBookFilters,
   hasPersonalOnlyBookFilter,
+  type BookGoalMetricView,
   type BookLibraryFilters,
   type BookLibraryTabId,
 } from '@/utils/bookDisplayUtils';
@@ -38,9 +39,8 @@ export function useBookPageLogic() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
-  const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
   const [isStatsModalOpen, setIsStatsModalOpen] = useState(false);
-  const [goalViewType, setGoalViewType] = useState<'fraction' | 'percent'>('fraction');
+  const [goalMetric, setGoalMetric] = useState<BookGoalMetricView>('books');
   const [isRandomModalOpen, setIsRandomModalOpen] = useState(false);
   const [isManualCreateModalOpen, setIsManualCreateModalOpen] = useState(false);
   const [isQuoteExpanded, setIsQuoteExpanded] = useState(false);
@@ -127,14 +127,13 @@ export function useBookPageLogic() {
     () => searchQuery.trim().length >= 2 && !hasPersonalOnlyBookFilter(filters),
     [searchQuery, filters]
   );
-  const goalHeader = useMemo(() => formatBookGoalHeader(stats?.goal), [stats?.goal]);
+  const goalHeader = useMemo(
+    () => formatBookGoalHeader(stats?.goal, goalMetric),
+    [stats?.goal, goalMetric]
+  );
   const handleHeaderGoalClick = useCallback(() => {
-    if (!stats?.goal?.is_configured) {
-      setIsGoalModalOpen(true);
-      return;
-    }
-    setGoalViewType((prev) => (prev === 'percent' ? 'fraction' : 'percent'));
-  }, [stats?.goal?.is_configured]);
+    setGoalMetric((prev) => (prev === 'books' ? 'pages' : 'books'));
+  }, []);
 
   const handleSearchChange = useCallback((value: string) => {
     setSearchQuery(value);
@@ -224,11 +223,9 @@ export function useBookPageLogic() {
     isOnlineSearchActive,
     isFilterModalOpen,
     setIsFilterModalOpen,
-    isGoalModalOpen,
-    setIsGoalModalOpen,
     isStatsModalOpen,
     setIsStatsModalOpen,
-    goalViewType,
+    goalMetric,
     handleHeaderGoalClick,
     isRandomModalOpen,
     setIsRandomModalOpen,

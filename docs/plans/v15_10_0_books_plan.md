@@ -586,7 +586,22 @@ Confronto elemento-per-elemento eseguito prima della scrittura del codice tra `M
    - Nuova scheda `Libri` dentro `AdminPage.tsx` (con badge conteggio proposte pendenti) articolata in 4 sotto-schede: `Catalogo` (ricerca, elenco paginato a cursore, modifica Opera/Edizione con blocco campi, controllo `409 ISBN_CONFLICT` con proposta di unione e avviso impatti su pagine/formato), `Possibili doppioni` (proposte affiancate con scelta destinazione, unione manuale, separazione edizione e registro unioni con `Annulla` + anteprima conteggi), `Saghe` (rinomina, nascondi/ripristina volume, aggiungi volume da catalogo o manuale, modifica numero, unisci due saghe, collega/scollega Opera, riattiva auto-link — applicato subito a tutti gli utenti) e `Fonti esterne` (pulisci/aggiorna trama o copertina di una fonte con anteprima conteggi).
    - Voce `"Correggi dati"` nel menu `⋮` della scheda libro (`BookDetailModal`), visibile esclusivamente ai SuperUser.
    - Privacy garantita lato server: nessun username, recensione, citazione, nota privata o lista privata altrui è mai esposto negli endpoint Admin Libri (solo conteggi numerici).
-5. **Note per `8A` (Mobile)**:
-   - Riportare su Mobile Libri le 5 schede Statistiche (`Generale`, `Voti`, `Abitudini`, `Rilettura`, `Calendario`) e la gestione Obiettivi (libri, pagine o entrambi) usando gli stessi endpoint Blocco 5 e le stesse regole di onestà visiva (zero falsi `0`, zero calcoli locali).
-   - Il pannello **Admin Libri** resta **solo Desktop**, coerentemente con l'intera `AdminPage.tsx` di Vita; la voce `"Correggi dati"` dal menu mobile non è richiesta finché l'Admin rimane Desktop.
-   - Le correzioni Admin su Opere, Edizioni e Saghe si rifletteranno automaticamente anche su Mobile perché condividono le stesse API backend.
+5. **Note per `8A` / `8B` (Mobile)**:
+   - Il pannello **Admin Libri** resta **solo Desktop**, coerentemente con l'intera `AdminPage.tsx` di Vita; le correzioni Admin su Opere, Edizioni e Saghe si riflettono automaticamente anche su Mobile.
+   - **Statistiche e Obiettivi su Mobile (`8B`)** dovranno seguire esattamente la versione definitiva del **Blocco 7C-BIS** qui sotto (obiettivi predefiniti `24` libri e `7.200` pagine senza selettore di modalità, barra che alterna libri ↔ pagine in numeri assoluti, 5 schede allineate a Serie TV/Film senza icone `ⓘ`, `Velocità di lettura 30g`, `Proiezioni future`, `Binge record`, `Il Cimitero dei Libri`, `Ultimi 7 Giorni` Pagine/Ascolto, `Andamento Mensile`, `Giorni consecutivi`, `Media pagine per libro`, `Top Formato`, `Comfort Zone`, `Il Test del Tempo` ed `Esplorazione vs Nostalgia`).
+
+---
+
+## 🔧 Aggiornamenti Blocco 7C-BIS — Obiettivi Predefiniti 24/7200 & Statistiche Libri Allineate 1:1 a Serie TV e Film
+
+1. **Obiettivi annuali (zero migrazioni DB)**:
+   - Predefiniti per tutti: **`24` libri** e **`7.200` pagine** (stesso meccanismo con fallback per anno `<= target_year` di Film e Serie TV su `user_yearly_goals`). Chi ha già salvato uno o entrambi gli obiettivi li conserva; l'altro usa il predefinito.
+   - Rimossa la scelta di modalità `libri / pagine / entrambi`: esistono sempre entrambi.
+   - Barra nella pagina Libri: il clic alterna **`X / Y libri`** ↔ **`X / Y pagine`** sempre in numeri assoluti (mai percentuale). Film e Serie TV invariati.
+2. **Statistiche Libri (`5` query SQL Core fisse `O(1)`, split di `book_stats_service.py` sotto 400 righe, rimosse tutte le icone `ⓘ`)**:
+   - **Generale**: 4 riquadri (`Velocità di lettura` 30g con denominatore `[7..30]` sulla distribuzione approvata, `Completamento`, `Proiezioni future` escludendo pausa/abbandonati/audiolibri con fallback media utente o `300`, `Binge record` solo sessioni reali + letture iniziate e finite lo stesso giorno); sotto a sinistra le due barre `Negli ultimi 30 giorni` / `Negli ultimi 365 giorni` (`X libri | X pagine`), a destra `Il Cimitero dei Libri` (`Abbandonati / In pausa`, clic apre la scheda).
+   - **Voti**: rimossi `Voto Medio` e `Libro Più Votato`; layout identico a Film e Serie TV (`Il Profilo del Critico`, `Hall of Fame Top 10`, `Top 5 Generi`).
+   - **Abitudini**: Riga 1 `Ultimi 7 Giorni` (`Media per Giorno` nel periodo) con selettore `Pagine / Ascolto` + `Andamento Mensile`; Riga 2 `Obiettivo pagine annuale` e `Obiettivo libri annuale` modificabili inline (aggiornano subito anche la barra della pagina); Riga 3 `I Tuoi Generi Preferiti (Top 5)` (`In lista / Completati`), `Giorni consecutivi` (nasconde la nota se in corso == record) + `Media pagine per libro`, `Top Formato`.
+   - **Rilettura**: `Comfort Zone` senza selettore, `Il Test del Tempo` (riletture con voto ordinate dal voto medio più basso in su, max 5, identico a Serie TV), `Esplorazione vs Nostalgia`.
+   - **Calendario**: invariato.
+3. **Pulizia server**: rimossi da `BookFullStatsResponse` i dati non più mostrati né usati altrove (`by_hour`, `top_authors`, `language_distribution`, `highlights`, note multi-conteggio), eliminando anche la 5ª query SQL (`hour_buckets` → da `6` a `5` query `O(1)`).

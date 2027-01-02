@@ -15,7 +15,6 @@ import { BookLibrary } from '@/components/trackers/books/BookLibrary';
 import { BookQuoteWidget } from '@/components/trackers/books/BookQuoteWidget';
 import { BookReadingSidebarWidget } from '@/components/trackers/books/BookReadingSidebarWidget';
 import { BookSidebarCalendarWidget } from '@/components/trackers/books/BookSidebarCalendarWidget';
-import { BookGoalModal } from '@/components/trackers/books/BookGoalModal';
 import { BookFilterModal } from '@/components/trackers/books/BookFilterModal';
 import {
   BookAddChoiceModal,
@@ -173,25 +172,25 @@ const BookPage: React.FC = () => {
     );
   }
 
-  const currentYear = logic.stats?.year ?? new Date().getFullYear();
-
   return (
     <div className="flex flex-col gap-5 max-w-[1600px] mx-auto min-h-full xl:h-full xl:overflow-hidden relative p-2 xl:p-0">
       <TrackerHeader
         title="Libri"
-        goalLabel="Obiettivo Annuale di Libri"
+        goalLabel={logic.goalHeader.label}
         goalPercent={logic.goalHeader.percent}
-        goalViewType={logic.goalViewType}
+        goalViewType="fraction"
         onToggleGoalViewType={logic.handleHeaderGoalClick}
-        currentCount={logic.stats?.goal.books_current ?? 0}
-        goalTotal={logic.stats?.goal.books_target ?? 0}
-        goalDisplayText={
-          !logic.stats?.goal?.is_configured
-            ? logic.goalHeader.displayText
-            : logic.goalViewType === 'percent'
-            ? `${logic.goalHeader.percent}%`
-            : logic.goalHeader.displayText
+        currentCount={
+          logic.goalMetric === 'pages'
+            ? (logic.stats?.goal.pages_current ?? 0)
+            : (logic.stats?.goal.books_current ?? 0)
         }
+        goalTotal={
+          logic.goalMetric === 'pages'
+            ? (logic.stats?.goal.pages_target ?? 7200)
+            : (logic.stats?.goal.books_target ?? 24)
+        }
+        goalDisplayText={logic.goalHeader.displayText}
         onOpenStats={() => logic.setIsStatsModalOpen(true)}
         statsButtonTitle="Vedi Statistiche Libri"
         onOpenRandom={() => logic.setIsRandomModalOpen(true)}
@@ -265,15 +264,6 @@ const BookPage: React.FC = () => {
           </div>
         </div>
       </div>
-
-      <BookGoalModal
-        isOpen={logic.isGoalModalOpen}
-        onClose={() => logic.setIsGoalModalOpen(false)}
-        goal={logic.stats?.goal}
-        year={currentYear}
-        isSaving={mutations.isUpdatingGoal}
-        onSave={(payload) => mutations.updateYearlyGoalAsync(payload)}
-      />
 
       <RandomTrackerModal<RandomBookItem>
         isOpen={logic.isRandomModalOpen}
@@ -350,7 +340,6 @@ const BookPage: React.FC = () => {
       {logic.isStatsModalOpen && (
         <BookStatsModal
           onClose={() => logic.setIsStatsModalOpen(false)}
-          onOpenGoalModal={() => logic.setIsGoalModalOpen(true)}
           onOpenBook={logic.handleOpenBookById}
         />
       )}

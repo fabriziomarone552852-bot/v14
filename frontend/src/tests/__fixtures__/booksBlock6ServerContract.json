@@ -17,6 +17,11 @@
       "preferred_format": "paper",
       "edition_format": "paper",
       "edition_language": "it",
+      "isbn_13": "9788845292613",
+      "apple_track_id": null,
+      "google_books_id": null,
+      "openlibrary_edition_key": null,
+      "openlibrary_work_id": null,
       "progress_unit": "pages",
       "current_page": 120,
       "progress_percent": 23.44,
@@ -41,10 +46,10 @@
       "first_published_year": 1980,
       "italy_release_date": null,
       "personal_italy_release_date": null,
-      "started_rome_date": "2026-06-01",
+      "started_rome_date": "2027-01-01",
       "last_finished_rome_date": null,
-      "added_at": "2026-12-29T22:23:34.954727",
-      "updated_at": "2026-12-29T22:23:35.632799"
+      "added_at": "2027-01-02T10:06:58.353528",
+      "updated_at": "2027-01-02T10:06:58.485472"
     }
   ],
   "detail": {
@@ -65,6 +70,16 @@
     "italy_release_date": null,
     "cover_url": "https://example.org/rosa.jpg",
     "cover_source": "apple_books",
+    "average_rating": null,
+    "average_rating_source": null,
+    "sources_used": [
+      {
+        "source": "apple_books",
+        "label": "Apple Books",
+        "url": null
+      }
+    ],
+    "enrichment_pending": false,
     "editions": [
       {
         "id": 1,
@@ -125,15 +140,15 @@
       "prior_segments_unlogged_pages": 0,
       "prior_segments_unlogged_audio_minutes": 0,
       "started_at": null,
-      "started_rome_date": "2026-06-01",
+      "started_rome_date": "2027-01-01",
       "dropped_rome_date": null,
       "dropped_unlogged_pages": 0,
       "dropped_unlogged_audio_minutes": 0,
-      "obtained_at": "2026-12-29T22:23:35.632799",
+      "obtained_at": "2027-01-02T10:06:58.485472",
       "custom_poster_path": null,
       "custom_backdrop_path": null,
-      "added_at": "2026-12-29T22:23:34.954727",
-      "updated_at": "2026-12-29T22:23:35.632799"
+      "added_at": "2027-01-02T10:06:58.353528",
+      "updated_at": "2027-01-02T10:06:58.485472"
     },
     "logs": [],
     "abandoned_attempts": [],
@@ -143,7 +158,7 @@
         "work_id": 1,
         "quote_text": "Stat rosa pristina nomine, nomina nuda tenemus.",
         "page_number": 503,
-        "created_at": "2026-12-29T22:23:35.827947"
+        "created_at": "2027-01-02T10:06:58.596752"
       }
     ],
     "ownerships": [
@@ -157,8 +172,8 @@
         "loaned_to": null,
         "loaned_at": null,
         "loan_notes": null,
-        "obtained_at": "2026-12-29T22:23:35.632799",
-        "created_at": "2026-12-29T22:23:35.632799"
+        "obtained_at": "2027-01-02T10:06:58.485472",
+        "created_at": "2027-01-02T10:06:58.485472"
       }
     ],
     "sessions_page": {
@@ -183,11 +198,11 @@
           "to_minutes": null,
           "audio_minutes_delta": 0,
           "duration_minutes": null,
-          "session_date": "2026-06-02T10:00:00",
-          "session_rome_date": "2026-06-02",
+          "session_date": "2027-01-02T11:00:00",
+          "session_rome_date": "2027-01-02",
           "session_rome_hour": null,
           "note": null,
-          "created_at": "2026-12-29T22:23:35.414545"
+          "created_at": "2027-01-02T10:06:58.401020"
         }
       ],
       "next_cursor": null,
@@ -218,11 +233,11 @@
         "to_minutes": null,
         "audio_minutes_delta": 0,
         "duration_minutes": null,
-        "session_date": "2026-06-02T10:00:00",
-        "session_rome_date": "2026-06-02",
+        "session_date": "2027-01-02T11:00:00",
+        "session_rome_date": "2027-01-02",
         "session_rome_hour": null,
         "note": null,
-        "created_at": "2026-12-29T22:23:35.414545"
+        "created_at": "2027-01-02T10:06:58.401020"
       }
     ],
     "next_cursor": null,
@@ -250,6 +265,11 @@
       "preferred_format": "paper",
       "edition_format": "paper",
       "edition_language": "it",
+      "isbn_13": "9788845292613",
+      "apple_track_id": null,
+      "google_books_id": null,
+      "openlibrary_edition_key": null,
+      "openlibrary_work_id": null,
       "progress_unit": "pages",
       "current_page": 120,
       "progress_percent": 23.44,
@@ -266,10 +286,10 @@
       "first_published_year": 1980,
       "italy_release_date": null,
       "personal_italy_release_date": null,
-      "started_rome_date": "2026-06-01",
+      "started_rome_date": "2027-01-01",
       "last_finished_rome_date": null,
-      "added_at": "2026-12-29T22:23:34.954727",
-      "updated_at": "2026-12-29T22:23:35.380428"
+      "added_at": "2027-01-02T10:06:58.353528",
+      "updated_at": "2027-01-02T10:06:58.387137"
     },
     "session": {
       "id": 1,
@@ -290,16 +310,16 @@
       "to_minutes": null,
       "audio_minutes_delta": 0,
       "duration_minutes": null,
-      "session_date": "2026-06-02T10:00:00",
-      "session_rome_date": "2026-06-02",
+      "session_date": "2027-01-02T11:00:00",
+      "session_rome_date": "2027-01-02",
       "session_rome_hour": null,
       "note": null,
-      "created_at": "2026-12-29T22:23:35.414545"
+      "created_at": "2027-01-02T10:06:58.401020"
     },
     "log": null,
     "abandoned_attempt": null,
     "stats_delta": {
-      "year": 2026,
+      "year": 2027,
       "books_read_this_year": 0,
       "rereads_this_year": 0,
       "pages_read_this_year": 70,
@@ -315,25 +335,25 @@
       "books_on_hold": 0,
       "books_dropped": 0,
       "books_read_status_count": 0,
-      "reading_streak_days": 0,
+      "reading_streak_days": 1,
       "best_streak_days": 1,
       "last_added_book": "Il nome della rosa",
       "last_read_book": null,
       "goal": {
-        "year": 2026,
-        "mode": "books",
-        "books_target": null,
+        "year": 2027,
+        "mode": "both",
+        "books_target": 24,
         "books_current": 0,
-        "books_percentage": null,
-        "books_remaining": null,
+        "books_percentage": 0.0,
+        "books_remaining": 24,
         "books_exceeded_by": 0,
-        "pages_target": null,
+        "pages_target": 7200,
         "pages_current": 70,
-        "pages_percentage": null,
-        "pages_remaining": null,
+        "pages_percentage": 1.0,
+        "pages_remaining": 7130,
         "pages_exceeded_by": 0,
-        "is_configured": false,
-        "status": "not_set"
+        "is_configured": true,
+        "status": "in_progress"
       }
     },
     "changed": true,
@@ -363,10 +383,10 @@
     "server_page": 120,
     "server_minutes": 0,
     "server_percent": 23.44,
-    "server_updated_at": "2026-12-29T22:23:35.380428+00:00",
+    "server_updated_at": "2027-01-02T10:06:58.387137+00:00",
     "client_unit": "pages",
     "client_value": 80.0,
-    "client_session_rome_date": "2026-06-01",
+    "client_session_rome_date": "2027-01-01",
     "message": "Sul server è già presente un avanzamento più recente (es. da un altro dispositivo). Scegli se mantenere la posizione del server o applicare comunque l'aggiornamento offline."
   },
   "ownership_mutation": {
@@ -383,8 +403,8 @@
         "loaned_to": null,
         "loaned_at": null,
         "loan_notes": null,
-        "obtained_at": "2026-12-29T22:23:35.632799",
-        "created_at": "2026-12-29T22:23:35.632799"
+        "obtained_at": "2027-01-02T10:06:58.485472",
+        "created_at": "2027-01-02T10:06:58.485472"
       }
     ],
     "owned_formats": [
@@ -408,6 +428,11 @@
       "preferred_format": "paper",
       "edition_format": "paper",
       "edition_language": "it",
+      "isbn_13": "9788845292613",
+      "apple_track_id": null,
+      "google_books_id": null,
+      "openlibrary_edition_key": null,
+      "openlibrary_work_id": null,
       "progress_unit": "pages",
       "current_page": 120,
       "progress_percent": 23.44,
@@ -426,13 +451,13 @@
       "first_published_year": 1980,
       "italy_release_date": null,
       "personal_italy_release_date": null,
-      "started_rome_date": "2026-06-01",
+      "started_rome_date": "2027-01-01",
       "last_finished_rome_date": null,
-      "added_at": "2026-12-29T22:23:34.954727",
-      "updated_at": "2026-12-29T22:23:35.632799"
+      "added_at": "2027-01-02T10:06:58.353528",
+      "updated_at": "2027-01-02T10:06:58.485472"
     },
     "stats_delta": {
-      "year": 2026,
+      "year": 2027,
       "books_read_this_year": 0,
       "rereads_this_year": 0,
       "pages_read_this_year": 70,
@@ -448,25 +473,25 @@
       "books_on_hold": 0,
       "books_dropped": 0,
       "books_read_status_count": 0,
-      "reading_streak_days": 0,
+      "reading_streak_days": 1,
       "best_streak_days": 1,
       "last_added_book": "Il nome della rosa",
       "last_read_book": null,
       "goal": {
-        "year": 2026,
-        "mode": "books",
-        "books_target": null,
+        "year": 2027,
+        "mode": "both",
+        "books_target": 24,
         "books_current": 0,
-        "books_percentage": null,
-        "books_remaining": null,
+        "books_percentage": 0.0,
+        "books_remaining": 24,
         "books_exceeded_by": 0,
-        "pages_target": null,
+        "pages_target": 7200,
         "pages_current": 70,
-        "pages_percentage": null,
-        "pages_remaining": null,
+        "pages_percentage": 1.0,
+        "pages_remaining": 7130,
         "pages_exceeded_by": 0,
-        "is_configured": false,
-        "status": "not_set"
+        "is_configured": true,
+        "status": "in_progress"
       }
     },
     "changed": true
@@ -541,6 +566,11 @@
       "preferred_format": "paper",
       "edition_format": "paper",
       "edition_language": "it",
+      "isbn_13": "9788845292613",
+      "apple_track_id": null,
+      "google_books_id": null,
+      "openlibrary_edition_key": null,
+      "openlibrary_work_id": null,
       "progress_unit": "pages",
       "current_page": 120,
       "progress_percent": 23.44,
@@ -565,15 +595,15 @@
       "first_published_year": 1980,
       "italy_release_date": null,
       "personal_italy_release_date": null,
-      "started_rome_date": "2026-06-01",
+      "started_rome_date": "2027-01-01",
       "last_finished_rome_date": null,
-      "added_at": "2026-12-29T22:23:34.954727",
-      "updated_at": "2026-12-29T22:23:35.632799"
+      "added_at": "2027-01-02T10:06:58.353528",
+      "updated_at": "2027-01-02T10:06:58.485472"
     },
     "deleted_saga_id": null,
     "unlinked_works_count": 0,
     "stats_delta": {
-      "year": 2026,
+      "year": 2027,
       "books_read_this_year": 0,
       "rereads_this_year": 0,
       "pages_read_this_year": 70,
@@ -589,25 +619,25 @@
       "books_on_hold": 0,
       "books_dropped": 0,
       "books_read_status_count": 0,
-      "reading_streak_days": 0,
+      "reading_streak_days": 1,
       "best_streak_days": 1,
       "last_added_book": "Il nome della rosa",
       "last_read_book": null,
       "goal": {
-        "year": 2026,
-        "mode": "books",
-        "books_target": null,
+        "year": 2027,
+        "mode": "both",
+        "books_target": 24,
         "books_current": 0,
-        "books_percentage": null,
-        "books_remaining": null,
+        "books_percentage": 0.0,
+        "books_remaining": 24,
         "books_exceeded_by": 0,
-        "pages_target": null,
+        "pages_target": 7200,
         "pages_current": 70,
-        "pages_percentage": null,
-        "pages_remaining": null,
+        "pages_percentage": 1.0,
+        "pages_remaining": 7130,
         "pages_exceeded_by": 0,
-        "is_configured": false,
-        "status": "not_set"
+        "is_configured": true,
+        "status": "in_progress"
       }
     }
   },
@@ -624,8 +654,8 @@
       "cover_url": "https://example.org/rosa.jpg",
       "quote_text": "Stat rosa pristina nomine, nomina nuda tenemus.",
       "page_number": 503,
-      "created_at": "2026-12-29T22:23:35.827947",
-      "updated_at": "2026-12-29T22:23:35.827947"
+      "created_at": "2027-01-02T10:06:58.596752",
+      "updated_at": "2027-01-02T10:06:58.596752"
     },
     "deleted_quote_id": null,
     "summary_item": {
@@ -645,6 +675,11 @@
       "preferred_format": "paper",
       "edition_format": "paper",
       "edition_language": "it",
+      "isbn_13": "9788845292613",
+      "apple_track_id": null,
+      "google_books_id": null,
+      "openlibrary_edition_key": null,
+      "openlibrary_work_id": null,
       "progress_unit": "pages",
       "current_page": 120,
       "progress_percent": 23.44,
@@ -669,13 +704,13 @@
       "first_published_year": 1980,
       "italy_release_date": null,
       "personal_italy_release_date": null,
-      "started_rome_date": "2026-06-01",
+      "started_rome_date": "2027-01-01",
       "last_finished_rome_date": null,
-      "added_at": "2026-12-29T22:23:34.954727",
-      "updated_at": "2026-12-29T22:23:35.632799"
+      "added_at": "2027-01-02T10:06:58.353528",
+      "updated_at": "2027-01-02T10:06:58.485472"
     },
     "stats_delta": {
-      "year": 2026,
+      "year": 2027,
       "books_read_this_year": 0,
       "rereads_this_year": 0,
       "pages_read_this_year": 70,
@@ -691,30 +726,30 @@
       "books_on_hold": 0,
       "books_dropped": 0,
       "books_read_status_count": 0,
-      "reading_streak_days": 0,
+      "reading_streak_days": 1,
       "best_streak_days": 1,
       "last_added_book": "Il nome della rosa",
       "last_read_book": null,
       "goal": {
-        "year": 2026,
-        "mode": "books",
-        "books_target": null,
+        "year": 2027,
+        "mode": "both",
+        "books_target": 24,
         "books_current": 0,
-        "books_percentage": null,
-        "books_remaining": null,
+        "books_percentage": 0.0,
+        "books_remaining": 24,
         "books_exceeded_by": 0,
-        "pages_target": null,
+        "pages_target": 7200,
         "pages_current": 70,
-        "pages_percentage": null,
-        "pages_remaining": null,
+        "pages_percentage": 1.0,
+        "pages_remaining": 7130,
         "pages_exceeded_by": 0,
-        "is_configured": false,
-        "status": "not_set"
+        "is_configured": true,
+        "status": "in_progress"
       }
     }
   },
   "stats": {
-    "year": 2026,
+    "year": 2027,
     "books_read_this_year": 0,
     "rereads_this_year": 0,
     "pages_read_this_year": 70,
@@ -730,12 +765,12 @@
     "books_on_hold": 0,
     "books_dropped": 0,
     "books_read_status_count": 0,
-    "reading_streak_days": 0,
+    "reading_streak_days": 1,
     "best_streak_days": 1,
     "last_added_book": "Il nome della rosa",
     "last_read_book": null,
     "goal": {
-      "year": 2026,
+      "year": 2027,
       "mode": "both",
       "books_target": 12,
       "books_current": 0,
@@ -765,12 +800,6 @@
     "books_without_page_total_count": 0,
     "total_pages_read": 70,
     "total_audio_minutes": 0,
-    "total_audio_time": {
-      "days": 0,
-      "hours": 0,
-      "minutes": 0,
-      "total_minutes": 0
-    },
     "avg_pages_per_book": null,
     "avg_pages_per_day": 35.0,
     "daily_pages_average": {
@@ -780,7 +809,32 @@
       "excluded_residual_pages_no_start_date": 0,
       "has_sufficient_data": true
     },
-    "reading_streak_days": 0,
+    "reading_speed_30d": {
+      "pages_per_day": 10.0,
+      "pages_in_window": 70.0,
+      "window_days": 7,
+      "is_clamped_since_first_read": true
+    },
+    "watchlist_forecast": {
+      "estimated_date": "2027-02-11",
+      "remaining_pages": 392,
+      "daily_pace": 10.0
+    },
+    "binge_record": {
+      "max_pages": 70,
+      "best_day": "2027-01-02"
+    },
+    "recent_windows": {
+      "books_last_30_days": 0,
+      "pages_last_30_days": 70,
+      "books_last_365_days": 0,
+      "pages_last_365_days": 70
+    },
+    "graveyard": {
+      "abandoned": [],
+      "on_hold": []
+    },
+    "reading_streak_days": 1,
     "best_streak_days": 1,
     "completion_rate": {
       "percentage": 0.0,
@@ -792,15 +846,53 @@
       "total_tracked": 1.0
     },
     "status_breakdown": {
-      "read": 0,
-      "reading": 1,
       "to_read": 0,
+      "reading": 1,
+      "read": 0,
       "on_hold": 0,
       "dropped": 0
     },
+    "recent_7_days": [
+      {
+        "label": "Oggi",
+        "pages": 70.0,
+        "audio_minutes": 0.0
+      },
+      {
+        "label": "Ieri",
+        "pages": 0.0,
+        "audio_minutes": 0.0
+      },
+      {
+        "label": "Giovedì",
+        "pages": 0.0,
+        "audio_minutes": 0.0
+      },
+      {
+        "label": "Mercoledì",
+        "pages": 0.0,
+        "audio_minutes": 0.0
+      },
+      {
+        "label": "Martedì",
+        "pages": 0.0,
+        "audio_minutes": 0.0
+      },
+      {
+        "label": "Lunedì",
+        "pages": 0.0,
+        "audio_minutes": 0.0
+      },
+      {
+        "label": "Domenica",
+        "pages": 0.0,
+        "audio_minutes": 0.0
+      }
+    ],
+    "time_is_audiobook_only": true,
     "monthly_trend": [
       {
-        "period": "2026-06",
+        "period": "2027-01",
         "books": 0,
         "new_reads": 0,
         "rereads": 0,
@@ -808,86 +900,98 @@
         "audio_minutes": 0
       }
     ],
-    "habits": {
-      "by_weekday": {
-        "Lunedì": {
-          "sessions": 0,
-          "pages": 0,
-          "audio_minutes": 0,
-          "avg_pages": 0.0
-        },
-        "Martedì": {
-          "sessions": 1,
+    "time_trend": {
+      "2027": [
+        {
+          "period": "Gen",
           "pages": 70,
-          "audio_minutes": 0,
-          "avg_pages": 70.0
+          "books": 0,
+          "audio_minutes": 0
         },
-        "Mercoledì": {
-          "sessions": 0,
+        {
+          "period": "Feb",
           "pages": 0,
-          "audio_minutes": 0,
-          "avg_pages": 0.0
+          "books": 0,
+          "audio_minutes": 0
         },
-        "Giovedì": {
-          "sessions": 0,
+        {
+          "period": "Mar",
           "pages": 0,
-          "audio_minutes": 0,
-          "avg_pages": 0.0
+          "books": 0,
+          "audio_minutes": 0
         },
-        "Venerdì": {
-          "sessions": 0,
+        {
+          "period": "Apr",
           "pages": 0,
-          "audio_minutes": 0,
-          "avg_pages": 0.0
+          "books": 0,
+          "audio_minutes": 0
         },
-        "Sabato": {
-          "sessions": 0,
+        {
+          "period": "Mag",
           "pages": 0,
-          "audio_minutes": 0,
-          "avg_pages": 0.0
+          "books": 0,
+          "audio_minutes": 0
         },
-        "Domenica": {
-          "sessions": 0,
+        {
+          "period": "Giu",
           "pages": 0,
-          "audio_minutes": 0,
-          "avg_pages": 0.0
+          "books": 0,
+          "audio_minutes": 0
+        },
+        {
+          "period": "Lug",
+          "pages": 0,
+          "books": 0,
+          "audio_minutes": 0
+        },
+        {
+          "period": "Ago",
+          "pages": 0,
+          "books": 0,
+          "audio_minutes": 0
+        },
+        {
+          "period": "Set",
+          "pages": 0,
+          "books": 0,
+          "audio_minutes": 0
+        },
+        {
+          "period": "Ott",
+          "pages": 0,
+          "books": 0,
+          "audio_minutes": 0
+        },
+        {
+          "period": "Nov",
+          "pages": 0,
+          "books": 0,
+          "audio_minutes": 0
+        },
+        {
+          "period": "Dic",
+          "pages": 0,
+          "books": 0,
+          "audio_minutes": 0
         }
-      },
-      "by_hour": {
-        "00": 0,
-        "01": 0,
-        "02": 0,
-        "03": 0,
-        "04": 0,
-        "05": 0,
-        "06": 0,
-        "07": 0,
-        "08": 0,
-        "09": 0,
-        "10": 0,
-        "11": 0,
-        "12": 0,
-        "13": 0,
-        "14": 0,
-        "15": 0,
-        "16": 0,
-        "17": 0,
-        "18": 0,
-        "19": 0,
-        "20": 0,
-        "21": 0,
-        "22": 0,
-        "23": 0
-      },
-      "sessions_with_known_hour_count": 0,
-      "sessions_without_known_hour_count": 1
+      ]
     },
     "format_distribution": [],
-    "language_distribution": [],
-    "genres_distribution": [],
-    "genres_multi_count_note": "Un libro con più generi conta in ognuno: la somma può superare il numero totale di libri.",
-    "top_authors": [],
-    "authors_multi_count_note": "Un libro con più autori conta in ognuno: la somma può superare il numero totale di libri.",
+    "genres_distribution": [
+      {
+        "key": "Giallo",
+        "label": "Giallo",
+        "count": 1,
+        "percentage": 50.0
+      },
+      {
+        "key": "Romanzo storico",
+        "label": "Romanzo storico",
+        "count": 1,
+        "percentage": 50.0
+      }
+    ],
+    "genres_completed_distribution": [],
     "ratings": {
       "average": null,
       "rated_count": 0,
@@ -940,14 +1044,11 @@
     "reread": {
       "total_new_reads": 0,
       "total_rereads": 0,
-      "most_reread": []
-    },
-    "highlights": {
-      "longest_book": null,
-      "highest_rated_book": null
+      "most_reread": [],
+      "guilty_pleasures": []
     },
     "goal": {
-      "year": 2026,
+      "year": 2027,
       "mode": "both",
       "books_target": 12,
       "books_current": 0,
@@ -964,18 +1065,18 @@
     }
   },
   "reading_calendar": {
-    "year": 2026,
-    "month": 6,
-    "start_date": "2026-06-01",
-    "end_date": "2026-06-30",
-    "today_rome": "2026-12-29",
+    "year": 2027,
+    "month": 1,
+    "start_date": "2027-01-01",
+    "end_date": "2027-01-31",
+    "today_rome": "2027-01-02",
     "total_sessions": 1,
     "total_pages": 70,
     "total_audio_minutes": 0,
     "total_books_completed": 0,
     "days": [
       {
-        "date_str": "2026-06-02",
+        "date_str": "2027-01-02",
         "sessions_count": 1,
         "session_pages": 70,
         "residual_pages": 0,
@@ -1001,7 +1102,7 @@
     ]
   },
   "goal": {
-    "year": 2026,
+    "year": 2027,
     "mode": "both",
     "books_target": 12,
     "books_current": 0,
@@ -1079,8 +1180,8 @@
         "cover_url": "https://example.org/rosa.jpg",
         "quote_text": "Stat rosa pristina nomine, nomina nuda tenemus.",
         "page_number": 503,
-        "created_at": "2026-12-29T22:23:35.827947",
-        "updated_at": "2026-12-29T22:23:35.827947"
+        "created_at": "2027-01-02T10:06:58.596752",
+        "updated_at": "2027-01-02T10:06:58.596752"
       }
     ],
     "next_cursor": null,
@@ -1099,10 +1200,10 @@
       "cover_url": "https://example.org/rosa.jpg",
       "quote_text": "Stat rosa pristina nomine, nomina nuda tenemus.",
       "page_number": 503,
-      "created_at": "2026-12-29T22:23:35.827947",
-      "updated_at": "2026-12-29T22:23:35.827947"
+      "created_at": "2027-01-02T10:06:58.596752",
+      "updated_at": "2027-01-02T10:06:58.596752"
     },
-    "rome_date": "2026-12-29",
+    "rome_date": "2027-01-02",
     "total_quotes": 1
   },
   "search_local": {
@@ -1283,12 +1384,14 @@
         "status_label": "Letto",
         "activity_count": 1,
         "activity_label": "Letto 1 volta",
+        "reviews_count": 1,
+        "reviews_label": null,
         "ratings_count": 1,
         "average_rating": 9.0,
         "average_stars": 4.5,
         "rounded_half_stars": 4.5,
         "display_stars": "4,5",
-        "last_visible_activity_date": "2026-05-10",
+        "last_visible_activity_date": "2027-01-01",
         "has_logs": true
       }
     ]
@@ -1304,6 +1407,8 @@
     "status_label": "Letto",
     "activity_count": 1,
     "activity_label": "Letto 1 volta",
+    "reviews_count": 1,
+    "reviews_label": null,
     "ratings_count": 1,
     "average_rating": 9.0,
     "average_stars": 4.5,
@@ -1321,8 +1426,8 @@
         "review_visibility": "friends_only",
         "notes": "Capolavoro assoluto.",
         "display_note": "Capolavoro assoluto.",
-        "activity_date": "2026-05-10",
-        "activity_year": 2026,
+        "activity_date": "2027-01-01",
+        "activity_year": 2027,
         "activity_date_precision": "day",
         "platform_name": null,
         "format": "paper",

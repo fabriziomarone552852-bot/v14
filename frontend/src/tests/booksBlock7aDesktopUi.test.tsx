@@ -191,37 +191,41 @@ describe('Blocco 7A-BIS — Web Desktop Libri allineati 1:1 ai Film', () => {
     useBookSyncConflictStore.getState().clear();
   });
 
-  it('Testata stessa altezza Film (senza terza riga, senza Statistiche, obiettivo libri/pagine/entrambi) e Film invariati', () => {
-    const unconfiguredGoal: BookYearlyGoalResponse = {
+  it('Testata stessa altezza Film (obiettivi predefiniti 24 libri / 7.200 pagine, toggle assoluto libri <-> pagine) e Film invariati', () => {
+    const defaultGoal: BookYearlyGoalResponse = {
       year: 2026,
-      mode: 'books',
-      books_target: null,
-      books_current: 0,
-      books_percentage: null,
-      books_remaining: null,
+      mode: 'both',
+      books_target: 24,
+      books_current: 5,
+      books_percentage: 20.8,
+      books_remaining: 19,
       books_exceeded_by: 0,
-      pages_target: null,
-      pages_current: 0,
-      pages_percentage: null,
-      pages_remaining: null,
+      pages_target: 7200,
+      pages_current: 1450,
+      pages_percentage: 20.1,
+      pages_remaining: 5750,
       pages_exceeded_by: 0,
-      is_configured: false,
-      status: 'not_set',
+      is_configured: true,
+      status: 'in_progress',
     };
-    const goalHeader = formatBookGoalHeader(unconfiguredGoal);
-    expect(goalHeader.displayText).toBe('Imposta obiettivo');
+    const booksHeader = formatBookGoalHeader(defaultGoal, 'books');
+    expect(booksHeader.label).toBe('Obiettivo Annuale di Libri');
+    expect(booksHeader.displayText).toBe('5 / 24 libri');
+
+    const pagesHeader = formatBookGoalHeader(defaultGoal, 'pages');
+    expect(pagesHeader.label).toBe('Obiettivo Annuale di Pagine');
+    expect(pagesHeader.displayText).toBe('1.450 / 7.200 pagine');
 
     const booksHeaderHtml = renderToStaticMarkup(
       <TrackerHeader
         title="Libri"
-        goalLabel="Obiettivo Annuale di Libri"
-        goalPercent={goalHeader.percent}
+        goalLabel={booksHeader.label}
+        goalPercent={booksHeader.percent}
         goalViewType="fraction"
         onToggleGoalViewType={() => undefined}
-        currentCount={0}
-        goalTotal={0}
-        goalDisplayText={goalHeader.displayText}
-        hideStatsButton={true}
+        currentCount={5}
+        goalTotal={24}
+        goalDisplayText={booksHeader.displayText}
         onOpenStats={() => undefined}
         onOpenRandom={() => undefined}
         randomButtonLabelTop="Cosa leggere oggi?"
@@ -229,38 +233,9 @@ describe('Blocco 7A-BIS — Web Desktop Libri allineati 1:1 ai Film', () => {
       />
     );
     expect(booksHeaderHtml).toContain('Obiettivo Annuale di Libri');
-    expect(booksHeaderHtml).toContain('Imposta obiettivo');
+    expect(booksHeaderHtml).toContain('5 / 24 libri');
     expect(booksHeaderHtml).not.toContain('0/0');
-    expect(booksHeaderHtml).not.toContain('Vedi Statistiche');
     expect(booksHeaderHtml).not.toContain('Tocca qui per scegliere');
-
-    // Solo libri: formato compatto "8/15" identico a Film "22/50"
-    const booksOnly = formatBookGoalHeader({
-      ...unconfiguredGoal,
-      mode: 'books',
-      books_target: 15,
-      books_current: 8,
-      books_percentage: 53,
-      is_configured: true,
-      status: 'in_progress',
-    });
-    expect(booksOnly.displayText).toBe('8/15');
-
-    // Entrambi: compatto sulla stessa riga
-    const bothGoal = formatBookGoalHeader({
-      ...unconfiguredGoal,
-      mode: 'both',
-      books_target: 20,
-      books_current: 8,
-      books_percentage: 40,
-      pages_target: 6000,
-      pages_current: 2400,
-      pages_percentage: 40,
-      is_configured: true,
-      status: 'in_progress',
-    });
-    expect(bothGoal.displayText).toContain('8/20');
-    expect(bothGoal.displayText).toContain('pag.');
 
     // Film / Serie TV invariati
     const moviesHeaderHtml = renderToStaticMarkup(
