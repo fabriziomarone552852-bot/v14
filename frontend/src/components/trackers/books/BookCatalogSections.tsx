@@ -1,11 +1,9 @@
 // src/components/trackers/books/BookCatalogSections.tsx
-// Sezioni libreria Libri Desktop: identico ritmo visivo di MovieCatalogSections / TVSeriesCatalogSections
-// (sezioni separate da gap-6, griglia 2/3/4/5 colonne con TrackerCard senza wrapper content-visibility
-// che tagliava il bordo colorato al group-hover:scale-105; React.memo + img lazy per fluidità con 500 libri).
+// Sezioni libreria Libri Desktop: identico ritmo visivo e scheda di MovieCatalogSections / TVSeriesCatalogSections
+// (solo copertina, bordo di stato e titolo; nessun badge voto o barra avanzamento sulla griglia).
 import React, { useMemo } from 'react';
 import { TrackerCard } from '@/components/trackers/shared/TrackerCard';
 import type { BookSummaryItem } from '@/types/books';
-import { formatBookNativeProgress, formatBookStarsFromRating } from '@/utils/bookDisplayUtils';
 
 export interface BookCatalogSectionsProps {
   books: ReadonlyArray<BookSummaryItem>;
@@ -21,29 +19,13 @@ const BookCatalogCardItem = React.memo<{
   book: BookSummaryItem;
   onOpenBook: (workId: number) => void;
 }>(({ book, onOpenBook }) => {
-  const starsText = formatBookStarsFromRating(book.my_rating);
-  const showProgress =
-    book.status === 'reading' || book.status === 'on_hold' || book.status === 'dropped';
-  const progressLabel = showProgress ? formatBookNativeProgress(book) : null;
-
   return (
     <TrackerCard
       id={book.work_id}
       title={book.title}
       posterPath={book.cover_url}
       status={book.status}
-      progressPercent={showProgress ? book.progress_percent : null}
-      progressMetaLabel={progressLabel}
       useBookCoverFallback={true}
-      topBadges={
-        starsText ? (
-          <div className="ml-auto">
-            <span className="px-1.5 py-0.5 rounded-md bg-black/70 text-amber-300 text-[10px] font-extrabold backdrop-blur-xs">
-              ★ {starsText}
-            </span>
-          </div>
-        ) : undefined
-      }
       onClick={() => onOpenBook(book.work_id)}
     />
   );

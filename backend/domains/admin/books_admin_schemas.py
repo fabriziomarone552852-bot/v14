@@ -23,6 +23,7 @@ class AdminBookWorkBrief(BaseModel):
     authors: List[str] = Field(default_factory=list)
     first_published_year: Optional[int] = None
     italy_release_date: Optional[date] = None
+    default_cover_url: Optional[str] = None
     merged_into_work_id: Optional[int] = None
     saga_auto_link_blocked: bool = False
     editions_count: int = 0

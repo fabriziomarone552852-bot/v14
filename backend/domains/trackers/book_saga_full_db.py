@@ -123,6 +123,7 @@ def load_saga_db_context_sync(
                         {
                             "saga_id": s.id,
                             "name": s.name,
+                            "admin_overrides": s.admin_overrides,
                             "db_volumes": by_saga.get(s.id, []),
                         }
                     )
@@ -279,3 +280,72 @@ def load_sibling_sagas_for_authors_sync(
                 "sample_authors": wa_list,
             }
     return list(seen_sagas.values())
+
+
+def build_db_volume_item(
+    dv: Dict[str, Any],
+    *,
+    user_books: Sequence[Dict[str, Any]],
+    canonical_wid: Optional[int],
+    author_hint: Optional[str],
+    position_override: Optional[str] = None,
+    use_position_override: bool = False,
+    current_year: Optional[int] = None,
+) -> Any:
+    """Costruisce un BookSagaFullVolumeItem da un volume DB locale evitando duplicazioni."""
+    from backend.domains.trackers.book_saga_full_schemas import BookSagaFullVolumeItem
+
+    ub = match_user_book_for_saga(
+        user_books,
+        work_id=dv["work_id"],
+        it_title=dv["title"],
+        en_title=dv.get("original_title"),
+        author_hint=author_hint,
+    )
+    pub_year = dv.get("published_year")
+    return BookSagaFullVolumeItem(
+        item_key=f"work:{dv['work_id']}",
+        work_id=dv["work_id"],
+        title=dv["title"],
+        original_title=dv.get("original_title"),
+        authors=list(dv.get("authors") or []),
+        position=position_override if use_position_override else dv.get("position"),
+        published_year=pub_year,
+        is_unreleased=bool(current_year and pub_year and pub_year > current_year and not ub),
+        cover_url=(ub.get("cover_url") if ub else None) or dv.get("cover_url"),
+        cover_source=(ub.get("cover_source") if ub else None) or dv.get("cover_source"),
+        isbn_13=dv.get("isbn_13"),
+        source="vita_catalog",
+        in_user_library=bool(ub),
+        user_status=ub["status"] if ub else None,
+        is_read=bool(ub and ub["is_read"]),
+        is_reading=bool(ub and ub["is_reading"]),
+        is_abandoned=bool(ub and ub["is_abandoned"]),
+        is_current=bool(canonical_wid and dv["work_id"] == canonical_wid),
+    )
+
+
+def build_db_only_saga_item(
+    linked_saga: Dict[str, Any],
+    *,
+    user_books: Sequence[Dict[str, Any]],
+    canonical_wid: Optional[int],
+    author_hint: Optional[str],
+    source_unavailable: bool,
+) -> Any:
+    """Costruisce un BookSagaFullItem dai soli volumi salvati nel DB locale (fallback o saga manuale)."""
+    from backend.domains.trackers.book_saga_full_schemas import BookSagaFullItem
+
+    items = [
+        build_db_volume_item(dv, user_books=user_books, canonical_wid=canonical_wid, author_hint=author_hint)
+        for dv in linked_saga["db_volumes"]
+    ]
+    return BookSagaFullItem(
+        saga_id=int(linked_saga["saga_id"]),
+        name=linked_saga["name"],
+        source_unavailable=source_unavailable,
+        total_volumes=len(items),
+        read_count=sum(1 for x in items if x.is_read),
+        in_library_count=sum(1 for x in items if x.in_user_library),
+        volumes=items,
+    )

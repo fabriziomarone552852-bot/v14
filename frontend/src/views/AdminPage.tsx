@@ -17,6 +17,8 @@ import { AdminTasksDataGridSection } from '@/components/admin/tasks/AdminTasksDa
 import { AdminCategoriesSection } from '@/components/admin/categories/AdminCategoriesSection';
 import { AdminHabitsGoalsSection } from '@/components/admin/habits_goals/AdminHabitsGoalsSection';
 import { AdminMediaSection } from '@/components/admin/media/AdminMediaSection';
+import { AdminBooksSection } from '@/components/admin/books/AdminBooksSection';
+import { adminBooksApi } from '@/api/adminBooksApi';
 import { AdminConfigSection } from '@/components/admin/AdminConfigSection';
 import { AdminCodesSection } from '@/components/admin/AdminCodesSection';
 import { AdminMaintenanceSection } from '@/components/admin/AdminMaintenanceSection';
@@ -33,6 +35,7 @@ type AdminTab =
   | 'categories'
   | 'habits-goals'
   | 'media'
+  | 'books'
   | 'config'
   | 'codes'
   | 'broadcast'
@@ -57,6 +60,7 @@ const AdminPage: React.FC = () => {
   const [configs, setConfigs] = useState<SystemConfigItem[]>([]);
   const [codes, setCodes] = useState<SystemConfigCodeItem[]>([]);
   const [users, setUsers] = useState<SystemUserItem[]>([]);
+  const [booksPendingCount, setBooksPendingCount] = useState<number>(0);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -70,13 +74,17 @@ const AdminPage: React.FC = () => {
         fetchSystemConfigs(),
         fetchSystemCodes(),
         fetchSystemUsers(),
+        adminBooksApi.getOverviewCounts(),
       ]);
 
       if (results[0].status === 'fulfilled') setConfigs(results[0].value);
       if (results[1].status === 'fulfilled') setCodes(results[1].value);
       if (results[2].status === 'fulfilled') setUsers(results[2].value);
+      if (results[3].status === 'fulfilled') {
+        setBooksPendingCount(results[3].value.pending_proposals_count);
+      }
 
-      const rejected = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+      const rejected = results.slice(0, 3).filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
       if (rejected.length > 0) {
         const errDetail = rejected[0].reason?.response?.data?.detail || rejected[0].reason?.message || 'Errore nel caricamento';
         setError(`Errore nel caricamento: ${errDetail}`);
@@ -168,6 +176,7 @@ const AdminPage: React.FC = () => {
           { id: 'categories', label: 'Categorie & Tag', icon: '🏷️', count: undefined, color: 'violet' },
           { id: 'habits-goals', label: 'Abitudini & Traguardi', icon: '🎯', count: undefined, color: 'amber' },
           { id: 'media', label: 'Media & Streaming', icon: '🎬', count: undefined, color: 'violet' },
+          { id: 'books', label: 'Libri', icon: '📚', count: booksPendingCount > 0 ? booksPendingCount : undefined, color: 'violet' },
           { id: 'config', label: 'Parametri', icon: '⚙️', count: configs.length, color: 'sky' },
           { id: 'codes', label: 'Vocabolari', icon: '🏷️', count: codes.length, color: 'sky' },
           { id: 'broadcast', label: 'Avvisi & Broadcast', icon: '📢', count: undefined, color: 'amber' },
@@ -226,6 +235,9 @@ const AdminPage: React.FC = () => {
           {activeTab === 'categories' && <AdminCategoriesSection />}
           {activeTab === 'habits-goals' && <AdminHabitsGoalsSection />}
           {activeTab === 'media' && <AdminMediaSection />}
+          {activeTab === 'books' && (
+            <AdminBooksSection onPendingCountChange={setBooksPendingCount} />
+          )}
           {activeTab === 'config' && <AdminConfigSection configs={configs} onRefresh={loadData} />}
           {activeTab === 'codes' && <AdminCodesSection codes={codes} onRefresh={loadData} />}
           {activeTab === 'broadcast' && <AdminBroadcastSection />}

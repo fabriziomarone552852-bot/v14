@@ -89,6 +89,7 @@ export const MediaStatsCalendarGrid: React.FC<MediaStatsCalendarGridProps> = ({
                 const isToday = isCurrentMonth && day === todayDayNumber;
                 const dayData = currentMonthDaysMap[day];
                 const hasWatches = Boolean(dayData && dayData.hasWatches);
+                const hasPosters = Boolean(hasWatches && dayData?.posters && dayData.posters.length > 0);
 
                 return (
                   <div
@@ -100,19 +101,23 @@ export const MediaStatsCalendarGrid: React.FC<MediaStatsCalendarGridProps> = ({
                     }}
                     className={`relative rounded-xl border transition-colors flex flex-col overflow-hidden select-none min-h-0 h-full ${
                       hasWatches
-                        ? 'cursor-pointer hover:shadow-md hover:border-blue-400 border-slate-300 z-0 hover:z-10'
+                        ? hasPosters
+                          ? 'cursor-pointer hover:shadow-md hover:border-blue-400 border-slate-300 z-0 hover:z-10'
+                          : 'cursor-pointer hover:shadow-md hover:border-blue-400 border-blue-200 bg-blue-50/75 z-0 hover:z-10'
                         : 'border-slate-200/70 bg-white hover:bg-slate-50/60'
                     } ${isToday ? 'ring-2 ring-blue-500 border-blue-500' : ''}`}
                   >
-                    {hasWatches && dayData?.posters && dayData.posters.length > 0 && (
+                    {hasPosters && dayData?.posters && (
                       <DayCellPostersGrid posters={dayData.posters} />
                     )}
 
                     <div className="relative z-10 flex items-center justify-between p-1 sm:p-1.5">
                       <span
                         className={`text-[11px] sm:text-xs leading-none px-1.5 py-0.5 rounded-md ${
-                          hasWatches
+                          hasPosters
                             ? 'bg-black/60 text-white backdrop-blur-xs font-black'
+                            : hasWatches
+                            ? 'bg-blue-600 text-white font-black shadow-2xs'
                             : isToday
                             ? 'bg-blue-500 text-white font-extrabold shadow-xs'
                             : 'text-slate-700 font-bold'
@@ -130,7 +135,11 @@ export const MediaStatsCalendarGrid: React.FC<MediaStatsCalendarGridProps> = ({
 
                     {hasWatches && dayData?.bottomTitle && (
                       <div className="relative z-10 mt-auto p-1 sm:p-1.5 w-full min-h-0">
-                        <p className="text-[9px] sm:text-[10px] font-extrabold text-white truncate drop-shadow-md leading-tight">
+                        <p
+                          className={`text-[9px] sm:text-[10px] font-extrabold truncate leading-tight ${
+                            hasPosters ? 'text-white drop-shadow-md' : 'text-slate-800'
+                          }`}
+                        >
                           {dayData.bottomTitle}
                         </p>
                       </div>

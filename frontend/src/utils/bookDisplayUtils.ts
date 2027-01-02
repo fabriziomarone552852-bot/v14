@@ -182,13 +182,6 @@ export function formatBookNativeProgress(book: BookSummaryItem): string | null {
   return pct > 0 ? `${pct}%` : null;
 }
 
-/** Converte il voto backend (1..10) in stelle su base 5 formattate all'italiana (es. "4,5"). */
-export function formatBookStarsFromRating(rating: number | null | undefined): string | null {
-  if (typeof rating !== 'number' || !Number.isFinite(rating) || rating <= 0) return null;
-  const stars = Math.round((rating / 2) * 10) / 10;
-  return stars.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-}
-
 export function getBookLanguageLabel(lang: string | null | undefined): string {
   if (!lang) return 'Sconosciuta';
   const norm = lang.trim().toLowerCase().slice(0, 2);

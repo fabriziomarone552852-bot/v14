@@ -1,14 +1,4 @@
-"""
-Servizio asincrono di incrocio fonti e riempimento campi vuoti per le Opere Libri (Blocco 7B-2 Parte 3).
-
-Garanzie `PERFORMANCE_GUIDE.md` & privacy/ToS:
-- ZERO sessioni DB aperte durante le chiamate HTTP (lettura snapshot -> HTTP -> scrittura breve in thread).
-- Lock per `work_id` (`KeyedAsyncLocks`): due aperture contemporanee della stessa Opera eseguono 1 solo fetch.
-- Throttle 30 giorni in `external_service_cache` (`namespace="book_work_enrichment_meta"`), senza modifiche allo schema DB.
-- Eseguito in sottofondo limitato (`adopt_background_cache_task`) dopo l'aggiunta o all'apertura scheda:
-  l'aggiunta resta immediata (0 ms extra) e non sposta il layout.
-- MAI sovrascrive dati inseriti a mano, scelte utente o modifiche Admin; MAI salva trama/copertina Google nel DB.
-"""
+"""Servizio asincrono di incrocio fonti e riempimento campi vuoti per le Opere Libri (Blocco 7B-2 / 7C)."""
 from __future__ import annotations
 
 import asyncio
@@ -210,14 +200,17 @@ def _apply_enrichment_plan_sync(
     edition_years = {e.published_year for e in eds_by_id.values() if e.published_year is not None}
     work_had_unverified_ol = is_unverified_openlibrary_olid_url(work.default_cover_url)
 
+    work_locked = {str(f) for f in (work.admin_locked_fields or []) if str(f).strip()}
     for col, val in plan.work_updates.items():
+        if col in work_locked:
+            continue
+        if col == "overview_source" and ("overview" in work_locked or "overview" not in plan.work_updates):
+            continue
+        if col == "cover_source" and ("default_cover_url" in work_locked or "default_cover_url" not in plan.work_updates):
+            continue
         if col == "overview" and work.overview_source == "manual":
             continue
         if col == "default_cover_url" and work.cover_source == "manual":
-            continue
-        if col == "overview_source" and "overview" not in plan.work_updates:
-            continue
-        if col == "cover_source" and "default_cover_url" not in plan.work_updates:
             continue
         cur = getattr(work, col, None)
         if col == "first_published_year":
@@ -246,8 +239,11 @@ def _apply_enrichment_plan_sync(
         ed = eds_by_id.get(ed_id)
         if ed is None or ed.source == "manual":
             continue
+        ed_locked = {str(f) for f in (ed.admin_locked_fields or []) if str(f).strip()}
         ed_had_unverified_ol = is_unverified_openlibrary_olid_url(ed.cover_url) and not ed.openlibrary_cover_id
         for col, val in patch.items():
+            if col in ed_locked or (col == "cover_source" and "cover_url" in ed_locked):
+                continue
             cur = getattr(ed, col, None)
             allow_repair_cover = col in ("cover_url", "cover_source") and ed_had_unverified_ol
             if not allow_repair_cover and cur is not None and not (isinstance(cur, str) and not cur.strip()):
@@ -263,7 +259,13 @@ def _apply_enrichment_plan_sync(
             changed = True
 
     for ed in eds_by_id.values():
-        if ed.source != "manual" and not ed.openlibrary_cover_id and is_unverified_openlibrary_olid_url(ed.cover_url):
+        ed_locked = {str(f) for f in (ed.admin_locked_fields or []) if str(f).strip()}
+        if (
+            "cover_url" not in ed_locked
+            and ed.source != "manual"
+            and not ed.openlibrary_cover_id
+            and is_unverified_openlibrary_olid_url(ed.cover_url)
+        ):
             ed.cover_url = None
             if ed.cover_source == "open_library":
                 ed.cover_source = None
@@ -286,12 +288,8 @@ def _apply_enrichment_plan_sync(
         "field_sources": plan.field_sources,
     }
     write_db_cache_entry_sync(
-        db,
-        ENRICHMENT_META_NAMESPACE,
-        _enrichment_raw_key(work.id),
-        meta_payload,
-        cached_at=ref_now,
-        max_entries=500,
+        db, ENRICHMENT_META_NAMESPACE, _enrichment_raw_key(work.id),
+        meta_payload, cached_at=ref_now, max_entries=500,
     )
     set_ram_entry(
         make_storage_key(ENRICHMENT_META_NAMESPACE, _enrichment_raw_key(work.id)),

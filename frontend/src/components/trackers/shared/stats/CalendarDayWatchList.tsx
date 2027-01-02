@@ -13,6 +13,8 @@ export interface CalendarDayWatchListProps {
   items: ReadonlyArray<CalendarDayGroupableItem>;
   variant: 'desktop' | 'mobile';
   initialExpandedKeys?: ReadonlySet<string>;
+  fallbackIcon?: string;
+  onItemClick?: (item: CalendarDayGroupableItem) => void;
 }
 
 const getPosterUrl = (path: string | null | undefined): string | null => {
@@ -24,6 +26,8 @@ export const CalendarDayWatchList: React.FC<CalendarDayWatchListProps> = ({
   items,
   variant,
   initialExpandedKeys,
+  fallbackIcon = '🎬',
+  onItemClick,
 }) => {
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(
     () => new Set(initialExpandedKeys ?? [])
@@ -46,10 +50,27 @@ export const CalendarDayWatchList: React.FC<CalendarDayWatchListProps> = ({
             <div
               key={`cal-flat-${idx}-${item.id}`}
               data-testid="calendar-day-flat-row"
+              role={onItemClick ? 'button' : undefined}
+              tabIndex={onItemClick ? 0 : undefined}
+              onClick={onItemClick ? () => onItemClick(item) : undefined}
+              onKeyDown={
+                onItemClick
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onItemClick(item);
+                      }
+                    }
+                  : undefined
+              }
               className={
                 isMobile
-                  ? 'flex items-center gap-2.5 p-2 rounded-xl border border-slate-100 bg-slate-50'
-                  : 'flex items-center gap-3 p-2.5 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100/80 transition-colors'
+                  ? `flex items-center gap-2.5 p-2 rounded-xl border border-slate-100 bg-slate-50 ${
+                      onItemClick ? 'cursor-pointer active:bg-slate-100' : ''
+                    }`
+                  : `flex items-center gap-3 p-2.5 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100/80 transition-colors ${
+                      onItemClick ? 'cursor-pointer' : ''
+                    }`
               }
             >
               {poster ? (
@@ -64,7 +85,7 @@ export const CalendarDayWatchList: React.FC<CalendarDayWatchListProps> = ({
                     isMobile ? 'text-[10px]' : 'text-xs'
                   }`}
                 >
-                  {isMobile ? item.typeFallbackLabel || 'MEDIA' : '🎬'}
+                  {isMobile ? item.typeFallbackLabel || 'MEDIA' : fallbackIcon}
                 </div>
               )}
               <div className="flex-1 min-w-0">

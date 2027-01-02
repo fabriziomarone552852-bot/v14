@@ -12,6 +12,7 @@ import {
   PauseCircle,
   PlayCircle,
   RotateCcw,
+  ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
 import type { MediaList } from '@/types/trackers';
@@ -30,6 +31,7 @@ export interface BookDetailHeaderProps {
   onOpenOwnershipModal?: () => void;
   onMarkHistoric?: () => void;
   onOpenEditionAndSaga?: () => void;
+  onOpenAdminEdit?: () => void;
   onPauseReading?: () => void;
   onResumeReading?: () => void;
   onDropBook?: () => void;
@@ -53,6 +55,7 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
   onOpenOwnershipModal,
   onMarkHistoric,
   onOpenEditionAndSaga,
+  onOpenAdminEdit,
   onPauseReading,
   onResumeReading,
   onDropBook,
@@ -259,6 +262,27 @@ export const BookDetailHeader: React.FC<BookDetailHeaderProps> = ({
                           {isDropped
                             ? 'Riprendi dalla pagina in cui ti eri fermato'
                             : 'Interrompi la lettura conservando le pagine lette'}
+                        </span>
+                      </div>
+                    </button>
+                  )}
+
+                  {/* 7. Correggi dati (visibile SOLO agli Admin SuperUser) */}
+                  {onOpenAdminEdit && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        onOpenAdminEdit();
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-bold flex items-center gap-2.5 hover:bg-white/15 transition-colors cursor-pointer text-indigo-300 border-t border-white/10 mt-1 pt-2.5"
+                    >
+                      <ShieldCheck className="w-4 h-4 text-indigo-400 shrink-0" />
+                      <div className="flex flex-col">
+                        <span>Correggi dati</span>
+                        <span className="text-[10px] font-normal text-gray-400">
+                          Modifica catalogo Opera/Edizione (Admin)
                         </span>
                       </div>
                     </button>

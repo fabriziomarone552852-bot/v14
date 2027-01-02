@@ -24,6 +24,7 @@ import {
 import { BookManualCreateModal } from '@/components/trackers/books/BookManualCreateModal';
 import { BookProgressModal } from '@/components/trackers/books/BookProgressModal';
 import { BookConflictModal } from '@/components/trackers/books/BookConflictModal';
+import { BookStatsModal } from '@/components/trackers/books/stats/BookStatsModal';
 import { BookDetailModal } from '@/components/trackers/books/detail/BookDetailModal';
 import type { BookReviewFormPreset } from '@/components/trackers/books/detail/useBookReviewTabLogic';
 import { useBookPageLogic } from '@/hooks/trackers/useBookPageLogic';
@@ -180,13 +181,19 @@ const BookPage: React.FC = () => {
         title="Libri"
         goalLabel="Obiettivo Annuale di Libri"
         goalPercent={logic.goalHeader.percent}
-        goalViewType="fraction"
-        onToggleGoalViewType={() => logic.setIsGoalModalOpen(true)}
+        goalViewType={logic.goalViewType}
+        onToggleGoalViewType={logic.handleHeaderGoalClick}
         currentCount={logic.stats?.goal.books_current ?? 0}
         goalTotal={logic.stats?.goal.books_target ?? 0}
-        goalDisplayText={logic.goalHeader.displayText}
-        hideStatsButton={true}
-        onOpenStats={() => undefined}
+        goalDisplayText={
+          !logic.stats?.goal?.is_configured
+            ? logic.goalHeader.displayText
+            : logic.goalViewType === 'percent'
+            ? `${logic.goalHeader.percent}%`
+            : logic.goalHeader.displayText
+        }
+        onOpenStats={() => logic.setIsStatsModalOpen(true)}
+        statsButtonTitle="Vedi Statistiche Libri"
         onOpenRandom={() => logic.setIsRandomModalOpen(true)}
         randomButtonTooltip="Cosa leggere oggi? Scegliamo un libro tra i tuoi Da leggere!"
         randomButtonLabelTop="Cosa leggere oggi?"
@@ -339,6 +346,14 @@ const BookPage: React.FC = () => {
           void queryClient.invalidateQueries({ queryKey: bookKeys.detail(workId), refetchType: 'active' });
         }}
       />
+
+      {logic.isStatsModalOpen && (
+        <BookStatsModal
+          onClose={() => logic.setIsStatsModalOpen(false)}
+          onOpenGoalModal={() => logic.setIsGoalModalOpen(true)}
+          onOpenBook={logic.handleOpenBookById}
+        />
+      )}
 
       {/* UNICA SCHEDA LIBRO (modalità anteprima o scheda normale) */}
       <BookDetailModal

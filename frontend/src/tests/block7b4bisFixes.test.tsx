@@ -243,7 +243,7 @@ describe('Blocco 7B-4-BIS — Saga, Ricerca cofanetti/pagine sospette e Voto in 
     expect(outlierEd.page_count).toBe(1831);
   });
 
-  it('Punto 5: la griglia mostra il voto ★ solo se presente e si aggiorna subito al cambio/rimozione su tutti i 5 stati', () => {
+  it('Parte 0 (7C): la griglia Libri è identica a Film e Serie TV (solo copertina, bordo di stato e titolo; niente ★ né barra avanzamento)', () => {
     const books: BookSummaryItem[] = [
       makeBook({ work_id: 1, title: 'Da leggere', status: 'to_read', my_rating: null }),
       makeBook({ work_id: 2, title: 'In lettura', status: 'reading', current_page: 120, effective_total_pages: 300, progress_percent: 40 }),
@@ -253,23 +253,17 @@ describe('Blocco 7B-4-BIS — Saga, Ricerca cofanetti/pagine sospette e Voto in 
       makeBook({ work_id: 6, title: 'Abbandonato', status: 'dropped', progress_percent: 15 }),
     ];
 
-    const htmlWithRating = renderToStaticMarkup(
+    const html = renderToStaticMarkup(
       <BookCatalogSections books={books} onOpenBook={vi.fn()} />
     );
 
-    expect(htmlWithRating).toContain('★ 4,5');
-    expect(htmlWithRating.match(/★ /g)?.length).toBe(1);
-    expect(htmlWithRating).toContain('border-gray-400');
-    expect(htmlWithRating).toContain('border-yellow-400');
-    expect(htmlWithRating).toContain('border-green-500');
-    expect(htmlWithRating).toContain('border-orange-400');
-    expect(htmlWithRating).toContain('border-red-500');
-
-    // Rimuovendo il voto, sparisce subito senza ricaricare
-    const updated = books.map((b) => (b.work_id === 3 ? { ...b, my_rating: null } : b));
-    const htmlWithoutRating = renderToStaticMarkup(
-      <BookCatalogSections books={updated} onOpenBook={vi.fn()} />
-    );
-    expect(htmlWithoutRating).not.toContain('★ ');
+    expect(html).not.toContain('★');
+    expect(html).not.toContain('bg-amber-400');
+    expect(html).not.toContain('120/300');
+    expect(html).toContain('border-gray-400');
+    expect(html).toContain('border-yellow-400');
+    expect(html).toContain('border-green-500');
+    expect(html).toContain('border-orange-400');
+    expect(html).toContain('border-red-500');
   });
 });

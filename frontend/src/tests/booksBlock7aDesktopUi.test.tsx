@@ -366,7 +366,9 @@ describe('Blocco 7A-BIS — Web Desktop Libri allineati 1:1 ai Film', () => {
       <BookCatalogSections books={books3} onOpenBook={() => undefined} />
     );
     expect(html3).toContain('data-testid="book-cover-fallback"');
-    expect(html3).toContain('25% · 120/480 pag.');
+    // Blocco 7C Parte 0: griglia Libri identica a Film e Serie TV (nessuna barra/progresso o stellina sulla card)
+    expect(html3).not.toContain('25% · 120/480 pag.');
+    expect(html3).not.toContain('★');
 
     const books500 = Array.from({ length: 500 }, (_, i) =>
       makeBook({

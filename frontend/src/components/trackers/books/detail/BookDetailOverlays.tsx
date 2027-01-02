@@ -1,12 +1,17 @@
 // src/components/trackers/books/detail/BookDetailOverlays.tsx
 // Modali secondari sovrapposti alla scheda Libro (tutti a z-[10050] con chiusura Esc prioritaria).
 import React from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { bookKeys } from '@/hooks/queries/bookKeys';
+import { AdminBookEditModal } from '@/components/admin/books/AdminBookEditModal';
+import { PersonDetailModal } from '@/components/trackers/shared/detail/PersonDetailModal';
 import { TrackerListManagerModal } from '@/components/trackers/shared/detail/TrackerListManagerModal';
 import { TrackerListDetailModal } from '@/components/trackers/shared/detail/TrackerListDetailModal';
 import { TrackerImageModal } from '@/components/trackers/shared/detail/TrackerImageModal';
 import { BookAddChoiceModal } from '@/components/trackers/books/BookAddChoiceModal';
 import { BookProgressModal } from '@/components/trackers/books/BookProgressModal';
-import type { BookSummaryItem } from '@/types/books';
+import type { BookAuthorWorkItem, BookSummaryItem } from '@/types/books';
+import { buildAuthorWorkPreviewGroup } from './bookDetailViewModel';
 import { BookEditSessionModal } from './BookReadingHistoryModals';
 import { BookOwnershipModal } from './BookOwnershipModal';
 import { BookEditionAndSagaModal } from './BookEditionAndSagaModal';
@@ -18,6 +23,12 @@ export interface BookDetailOverlaysProps {
   title: string;
   coverUrl: string | null;
   summaryForModals: BookSummaryItem | null;
+  allUserBooks: ReadonlyArray<BookSummaryItem>;
+  activeAuthor: { name: string; olKey?: string | null } | null;
+  onCloseAuthor: () => void;
+  isSuperUser: boolean;
+  isAdminEditOpen: boolean;
+  onCloseAdminEdit: () => void;
 }
 
 export const BookDetailOverlays: React.FC<BookDetailOverlaysProps> = ({
@@ -25,7 +36,14 @@ export const BookDetailOverlays: React.FC<BookDetailOverlaysProps> = ({
   title,
   coverUrl,
   summaryForModals,
+  allUserBooks,
+  activeAuthor,
+  onCloseAuthor,
+  isSuperUser,
+  isAdminEditOpen,
+  onCloseAdminEdit,
 }) => {
+  const queryClient = useQueryClient();
   const detail = logic.detail;
 
   const hasBookHistory = Boolean(
@@ -181,6 +199,41 @@ export const BookDetailOverlays: React.FC<BookDetailOverlaysProps> = ({
         isSubmitting={logic.mutations.isAddingBook}
         onConfirmAdd={logic.executeAddFromPreview}
       />
+
+      <PersonDetailModal
+        isOpen={Boolean(activeAuthor)}
+        bookAuthor={activeAuthor}
+        allUserBooks={allUserBooks}
+        zIndexClass="z-[10060]"
+        onClose={onCloseAuthor}
+        onSelectBookWork={(item: BookAuthorWorkItem) => {
+          onCloseAuthor();
+          if (item.work_id != null) {
+            if (item.work_id !== logic.canonicalWorkId) {
+              logic.pushTarget({ mode: 'work', workId: item.work_id });
+            }
+            return;
+          }
+          logic.pushTarget({ mode: 'preview', group: buildAuthorWorkPreviewGroup(item) });
+        }}
+      />
+
+      {isSuperUser && logic.canonicalWorkId && (
+        <AdminBookEditModal
+          isOpen={isAdminEditOpen}
+          workId={logic.canonicalWorkId}
+          onClose={onCloseAdminEdit}
+          onSaved={() => {
+            if (logic.canonicalWorkId) {
+              void queryClient.invalidateQueries({
+                queryKey: bookKeys.detail(logic.canonicalWorkId),
+                refetchType: 'active',
+              });
+            }
+            void queryClient.invalidateQueries({ queryKey: bookKeys.summary(), refetchType: 'active' });
+          }}
+        />
+      )}
     </>
   );
 };

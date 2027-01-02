@@ -566,3 +566,27 @@ Confronto elemento-per-elemento eseguito prima della scrittura del codice tra `M
        - `book_saga_full_service.py` applica le correzioni dell'Admin come ultimo passo deterministico dopo il merge DB + Wikidata (`hidden_qids` filtra i volumi nascosti, `position_overrides` sovrascrive i numeri, `added_volumes` aggiunge i volumi mancanti) con **0 query SQL aggiuntive** (`book_sagas` è già caricata!).
      - *Nota per `8A` (Mobile)*: la vista Saga mobile erediterà automaticamente le correzioni Admin perché legge lo stesso endpoint `/trackers/books/sagas/full`.
 4. **Nota per `8A` (Mobile)**: riportare su Mobile Libri la stessa logica per boxset/fumetti/pagine sospette nella ricerca, riconoscimento volume aperto in Saga e criterio medio `my_rating` dei Film.
+
+---
+
+## 🔧 Aggiornamenti Blocco 7C — Statistiche, Calendario, Obiettivi, Migrazione `p3d4e5f6a7b8` & Admin Libri (Web Desktop + Backend)
+
+1. **Parità Griglia Libri con Film e Serie TV (Parte 0)**:
+   - Rimossi stellina voto (`★`), barra di avanzamento e testo di progresso dalle schede nella griglia libreria (`BookCatalogSections.tsx`): né Film né Serie TV mostrano voto o barra di avanzamento sulle copertine della griglia Desktop. Rimossi i prop morti (`topBadges`, `progressMetaLabel`, `progressPercent`) da `TrackerCard.tsx` e l'helper inutilizzato `formatBookStarsFromRating`.
+   - Riconfermato il benchmark PG17 `/summary` con 500 libri dopo la modifica `my_rating`: `4` query SQL, `88,1 ms` totali (`16,9 KB` GZip).
+2. **Statistiche, Calendario e Obiettivi (`BookStatsModal`)**:
+   - Riabilitato il pulsante Statistiche nella testata Libri (`hideStatsButton={false}`) e allineato il clic sulla barra dell'obiettivo ai Film (quando impostato alterna frazione ↔ percentuale; se non impostato apre la finestra Obiettivo).
+   - `BookStatsModal` riusa `MediaStatsModalShell`, `useStatsPeriodState`, le 5 schede (`Generale`, `Voti`, `Abitudini`, `Rilettura`, `Calendario`) e i grafici condivisi (`StatsKpiCard`, `HorizontalBarList`, `MonthlyTrendBarChart`, `RatingDistributionChart`, `WeekdayBarChart`, `CalendarMonthView`, `CalendarDayDetailModal`).
+   - Zero calcoli sul browser: tutti i numeri provengono dal backend Blocco 5 (`/trackers/books/stats/full` caricato solo all'apertura del modale, `/trackers/books/calendar` caricato solo all'apertura della scheda `Calendario`). Spiegazioni compatte dentro icone `ⓘ`. Clic su un libro nel dettaglio giorno apre `BookDetailModal`.
+3. **Migrazione Additiva `p3d4e5f6a7b8` (sopra `n2c3d4e5f6a7`)**:
+   - Aggiunge 3 colonne JSON nullable: `book_sagas.admin_overrides`, `book_works.admin_locked_fields` e `book_editions.admin_locked_fields`.
+   - Downgrade protetto: si ferma con errore esplicito se esistono correzioni Admin che andrebbero perse. Compatibile con backup `.json.gz`, ripristino e rollback `v15.9.20`.
+   - `book_enrichment_service.py` rispetta sempre `admin_locked_fields` (anche se un campo è stato svuotato manualmente dall'Admin).
+4. **Admin Libri (`require_superuser`, `403` lato server per non-Admin)**:
+   - Nuova scheda `Libri` dentro `AdminPage.tsx` (con badge conteggio proposte pendenti) articolata in 4 sotto-schede: `Catalogo` (ricerca, elenco paginato a cursore, modifica Opera/Edizione con blocco campi, controllo `409 ISBN_CONFLICT` con proposta di unione e avviso impatti su pagine/formato), `Possibili doppioni` (proposte affiancate con scelta destinazione, unione manuale, separazione edizione e registro unioni con `Annulla` + anteprima conteggi), `Saghe` (rinomina, nascondi/ripristina volume, aggiungi volume da catalogo o manuale, modifica numero, unisci due saghe, collega/scollega Opera, riattiva auto-link — applicato subito a tutti gli utenti) e `Fonti esterne` (pulisci/aggiorna trama o copertina di una fonte con anteprima conteggi).
+   - Voce `"Correggi dati"` nel menu `⋮` della scheda libro (`BookDetailModal`), visibile esclusivamente ai SuperUser.
+   - Privacy garantita lato server: nessun username, recensione, citazione, nota privata o lista privata altrui è mai esposto negli endpoint Admin Libri (solo conteggi numerici).
+5. **Note per `8A` (Mobile)**:
+   - Riportare su Mobile Libri le 5 schede Statistiche (`Generale`, `Voti`, `Abitudini`, `Rilettura`, `Calendario`) e la gestione Obiettivi (libri, pagine o entrambi) usando gli stessi endpoint Blocco 5 e le stesse regole di onestà visiva (zero falsi `0`, zero calcoli locali).
+   - Il pannello **Admin Libri** resta **solo Desktop**, coerentemente con l'intera `AdminPage.tsx` di Vita; la voce `"Correggi dati"` dal menu mobile non è richiesta finché l'Admin rimane Desktop.
+   - Le correzioni Admin su Opere, Edizioni e Saghe si rifletteranno automaticamente anche su Mobile perché condividono le stesse API backend.

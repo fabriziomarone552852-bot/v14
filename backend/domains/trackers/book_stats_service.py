@@ -293,9 +293,10 @@ def get_book_full_stats_sync(
     genre_r: Dict[str, List[float]] = defaultdict(list)
     auth_c: Counter[str] = Counter()
     auth_p: Dict[str, int] = defaultdict(int)
-    auth_r: Dict[str, List[float]] = defaultdict(list)
-    rated_stars: List[float] = []
+    auth_raw_r: Dict[str, List[float]] = defaultdict(list)
+    rated_raw: List[float] = []
     work_r: Dict[int, List[float]] = defaultdict(list)
+    work_raw_r: Dict[int, List[float]] = defaultdict(list)
     work_reads: Dict[int, int] = defaultdict(int)
     book_pages_list: List[int] = []
     longest_item: Optional[BookHighlightItem] = None
@@ -321,9 +322,11 @@ def get_book_full_stats_sync(
                 )
 
         stars = db_rating_to_stars(lg.rating)
-        if stars is not None:
-            rated_stars.append(stars)
+        if stars is not None and lg.rating is not None:
+            raw_val = float(lg.rating)
+            rated_raw.append(raw_val)
             work_r[lg.work_id].append(stars)
+            work_raw_r[lg.work_id].append(raw_val)
         for glabel in _cached_genre_labels(meta.genres):
             genre_c[glabel] += 1
             if stars is not None:
@@ -332,8 +335,8 @@ def get_book_full_stats_sync(
             auth_c[auth] += 1
             if fmt != "audiobook":
                 auth_p[auth] += read_pages
-            if stars is not None:
-                auth_r[auth].append(stars)
+            if stars is not None and lg.rating is not None:
+                auth_raw_r[auth].append(float(lg.rating))
 
     top_rated = sorted(
         [
@@ -350,7 +353,7 @@ def get_book_full_stats_sync(
         [
             BookRereadItem(
                 work_id=wid, title=tracked_by_work[wid].title, reads_count=cnt, rereads_count=cnt - 1,
-                average_stars=compute_average_star_rating(work_r.get(wid, [])),
+                average_stars=compute_average_star_rating(work_raw_r.get(wid, [])),
             )
             for wid, cnt in work_reads.items() if cnt > 1 and wid in tracked_by_work
         ],
@@ -404,14 +407,14 @@ def get_book_full_stats_sync(
         genres_distribution=_to_dist(genre_c),
         top_authors=[
             BookAuthorStatItem(
-                author=a, count=c, pages=auth_p[a], average_rating=compute_average_star_rating(auth_r[a])
+                author=a, count=c, pages=auth_p[a], average_rating=compute_average_star_rating(auth_raw_r[a])
             )
             for a, c in sorted(auth_c.items(), key=lambda kv: (-kv[1], kv[0].lower()))[:15]
         ],
         ratings=BookRatingsStatsResponse(
-            average=compute_average_star_rating(rated_stars),
-            rated_count=len(rated_stars), unrated_count=max(0, total_books_read - len(rated_stars)),
-            distribution=[BookRatingDistributionItem(rating=float(d["rating"]), count=int(d["count"])) for d in build_half_star_distribution(rated_stars)],
+            average=compute_average_star_rating(rated_raw),
+            rated_count=len(rated_raw), unrated_count=max(0, total_books_read - len(rated_raw)),
+            distribution=[BookRatingDistributionItem(rating=float(d["rating"]), count=int(d["count"])) for d in build_half_star_distribution(rated_raw)],
             by_genre=[
                 BookGenreRatingItem(genre=g, average_rating=round(sum(v) / len(v), 2), count=len(v))
                 for g, v in sorted(genre_r.items(), key=lambda kv: (-sum(kv[1]) / len(kv[1]), kv[0].lower())) if v

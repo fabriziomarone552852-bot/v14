@@ -1,11 +1,4 @@
-"""
-Servizio Saga completa Libri (Blocco 7B-3-BIS / 7B-4-BIS):
-- Solo regole generali valide per tutte le saghe (ZERO eccezioni, QID o elenchi per singole saghe/libri/autori).
-- Volumi principali numerati oppure romanzi degli autori principali (supporto multi-autore);
-  racconti e libri collegati dopo, solo con edizione italiana confermata.
-- Date future segnaposto (es. `2030-01-01`) -> `is_unreleased=True` con `published_year=None` ("In uscita" senza data).
-- Elenco identico da qualunque volume lo si apra; libro aperto sempre riconosciuto con spunta e `is_current=True`.
-"""
+"""Servizio Saga completa Libri (Blocco 7B-3-BIS / 7B-4-BIS / 7C): solo regole generali + override Admin."""
 from __future__ import annotations
 
 import asyncio
@@ -22,6 +15,8 @@ from backend.domains.trackers.book_enrichment_types import (
     extract_title_lookup_variants,
 )
 from backend.domains.trackers.book_saga_full_db import (
+    build_db_only_saga_item,
+    build_db_volume_item,
     load_saga_db_context_sync,
     match_user_book_for_saga,
 )
@@ -34,6 +29,7 @@ from backend.domains.trackers.book_saga_full_helpers import (
     match_candidate_for_volume,
 )
 from backend.domains.trackers.book_saga_full_rules import (
+    apply_admin_saga_overrides,
     classify_future_date as _classify_future_date,
     collect_core_saga_authors as _collect_core_saga_authors,
 )
@@ -259,25 +255,11 @@ def _build_full_saga_from_wikidata(
         t_key = _norm_clean(dv.get("title"))
         if wid in seen_work_ids or (t_key and t_key in seen_title_keys):
             continue
-        ub_match = match_user_book_for_saga(
-            user_books, work_id=wid, it_title=dv.get("title"), en_title=dv.get("original_title"), author_hint=author_hint,
-        )
-        volumes.append(
-            BookSagaFullVolumeItem(
-                item_key=f"work:{wid}", work_id=wid, title=dv["title"], original_title=dv.get("original_title"),
-                authors=list(dv.get("authors") or []), position=dv.get("position") if order_consistent else None,
-                published_year=dv.get("published_year"),
-                is_unreleased=bool(dv.get("published_year") and dv["published_year"] > current_year and not ub_match),
-                cover_url=(ub_match.get("cover_url") if ub_match else None) or dv.get("cover_url"),
-                cover_source=(ub_match.get("cover_source") if ub_match else None) or dv.get("cover_source"),
-                isbn_13=dv.get("isbn_13"), source="vita_catalog", in_user_library=bool(ub_match),
-                user_status=ub_match["status"] if ub_match else None,
-                is_read=bool(ub_match and ub_match["is_read"]),
-                is_reading=bool(ub_match and ub_match["is_reading"]),
-                is_abandoned=bool(ub_match and ub_match["is_abandoned"]),
-                is_current=bool(current_work_id and wid == current_work_id),
-            )
-        )
+        volumes.append(build_db_volume_item(
+            dv, user_books=user_books, canonical_wid=current_work_id, author_hint=author_hint,
+            position_override=dv.get("position") if order_consistent else None,
+            use_position_override=True, current_year=current_year,
+        ))
 
     return BookSagaFullItem(
         saga_id=saga_id, saga_qid=saga_qid, name=saga_name, source_url=source_url,
@@ -374,43 +356,40 @@ async def get_full_sagas_for_book(
                 current_original_title=eff_orig,
                 author_hint=author_hint,
             )
-            if len(full_item.volumes) >= 2:
+            if linked_match and linked_match.get("admin_overrides"):
+                full_item = apply_admin_saga_overrides(
+                    full_item,
+                    linked_match.get("admin_overrides"),
+                    user_books=user_books,
+                    current_work_id=canonical_wid,
+                    match_user_book_fn=match_user_book_for_saga,
+                )
+            if len(full_item.volumes) >= 1:
                 result_sagas.append(full_item)
 
     for ls in linked_sagas:
         sid = int(ls["saga_id"])
         if sid in matched_db_saga_ids and not source_unavailable:
             continue
-        db_vols = ls["db_volumes"]
-        if len(db_vols) < 2 and not source_unavailable:
+        has_overrides = bool(ls.get("admin_overrides"))
+        if len(ls["db_volumes"]) < 2 and not source_unavailable and not has_overrides:
             continue
-        items = []
-        for dv in db_vols:
-            ub = match_user_book_for_saga(
-                user_books, work_id=dv["work_id"], it_title=dv["title"],
-                en_title=dv.get("original_title"), author_hint=author_hint,
+        db_saga_item = build_db_only_saga_item(
+            ls,
+            user_books=user_books,
+            canonical_wid=canonical_wid,
+            author_hint=author_hint,
+            source_unavailable=source_unavailable,
+        )
+        if has_overrides:
+            db_saga_item = apply_admin_saga_overrides(
+                db_saga_item,
+                ls.get("admin_overrides"),
+                user_books=user_books,
+                current_work_id=canonical_wid,
+                match_user_book_fn=match_user_book_for_saga,
             )
-            items.append(
-                BookSagaFullVolumeItem(
-                    item_key=f"work:{dv['work_id']}", work_id=dv["work_id"], title=dv["title"],
-                    original_title=dv.get("original_title"), authors=list(dv.get("authors") or []),
-                    position=dv.get("position"), published_year=dv.get("published_year"),
-                    cover_url=(ub.get("cover_url") if ub else None) or dv.get("cover_url"),
-                    cover_source=(ub.get("cover_source") if ub else None) or dv.get("cover_source"),
-                    isbn_13=dv.get("isbn_13"), source="vita_catalog", in_user_library=bool(ub),
-                    user_status=ub["status"] if ub else None,
-                    is_read=bool(ub and ub["is_read"]), is_reading=bool(ub and ub["is_reading"]),
-                    is_abandoned=bool(ub and ub["is_abandoned"]),
-                    is_current=bool(canonical_wid and dv["work_id"] == canonical_wid),
-                )
-            )
-        if items:
-            result_sagas.append(
-                BookSagaFullItem(
-                    saga_id=sid, name=ls["name"], source_unavailable=source_unavailable,
-                    total_volumes=len(items), read_count=sum(1 for x in items if x.is_read),
-                    in_library_count=sum(1 for x in items if x.in_user_library), volumes=items,
-                )
-            )
+        if db_saga_item.volumes:
+            result_sagas.append(db_saga_item)
 
     return BookSagaFullResponse(sagas=result_sagas, source_unavailable=source_unavailable)

@@ -39,6 +39,8 @@ export function useBookPageLogic() {
 
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
+  const [isStatsModalOpen, setIsStatsModalOpen] = useState(false);
+  const [goalViewType, setGoalViewType] = useState<'fraction' | 'percent'>('fraction');
   const [isRandomModalOpen, setIsRandomModalOpen] = useState(false);
   const [isManualCreateModalOpen, setIsManualCreateModalOpen] = useState(false);
   const [isQuoteExpanded, setIsQuoteExpanded] = useState(false);
@@ -126,6 +128,13 @@ export function useBookPageLogic() {
     [searchQuery, filters]
   );
   const goalHeader = useMemo(() => formatBookGoalHeader(stats?.goal), [stats?.goal]);
+  const handleHeaderGoalClick = useCallback(() => {
+    if (!stats?.goal?.is_configured) {
+      setIsGoalModalOpen(true);
+      return;
+    }
+    setGoalViewType((prev) => (prev === 'percent' ? 'fraction' : 'percent'));
+  }, [stats?.goal?.is_configured]);
 
   const handleSearchChange = useCallback((value: string) => {
     setSearchQuery(value);
@@ -217,6 +226,10 @@ export function useBookPageLogic() {
     setIsFilterModalOpen,
     isGoalModalOpen,
     setIsGoalModalOpen,
+    isStatsModalOpen,
+    setIsStatsModalOpen,
+    goalViewType,
+    handleHeaderGoalClick,
     isRandomModalOpen,
     setIsRandomModalOpen,
     isManualCreateModalOpen,

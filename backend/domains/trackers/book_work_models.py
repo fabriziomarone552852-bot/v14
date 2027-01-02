@@ -84,6 +84,8 @@ class BookWork(Base):
         default=False,
         server_default=text("false"),
     )
+    # Campi corretti o svuotati dall'Admin: l'arricchimento automatico non li sovrascrive mai
+    admin_locked_fields: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
 
     created_by_user_id: Mapped[Optional[int]] = mapped_column(
         Integer,
@@ -179,6 +181,8 @@ class BookEdition(Base):
     is_default_italian: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
+    # Campi corretti o svuotati dall'Admin: l'arricchimento automatico non li sovrascrive mai
+    admin_locked_fields: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     created_by_user_id: Mapped[Optional[int]] = mapped_column(
         Integer,
         ForeignKey("users.id", ondelete="SET NULL"),

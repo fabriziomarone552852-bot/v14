@@ -122,7 +122,9 @@ def list_merge_proposals_page(
             authors=[str(a) for a in (w.authors or [])],
             first_published_year=w.first_published_year,
             italy_release_date=w.italy_release_date,
+            default_cover_url=w.default_cover_url,
             merged_into_work_id=w.merged_into_work_id,
+            saga_auto_link_blocked=bool(w.saga_auto_link_blocked),
             editions_count=ed_counts.get(w.id, 0),
         )
 

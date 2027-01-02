@@ -73,3 +73,137 @@ def collect_core_saga_authors(
         if weight >= 2 and not any(are_author_names_compatible(disp, c) for c in core):
             core.append(disp)
     return core
+
+
+def normalize_admin_saga_overrides(raw: Any) -> Dict[str, Any]:
+    """Normalizza `book_sagas.admin_overrides` in un dizionario deterministico e sicuro."""
+    if not isinstance(raw, dict):
+        return {
+            "hidden_keys": [],
+            "hidden_qids": [],
+            "position_overrides": {},
+            "added_volumes": [],
+        }
+    hidden_keys = [str(x).strip() for x in (raw.get("hidden_keys") or []) if str(x).strip()]
+    hidden_qids = [str(x).strip() for x in (raw.get("hidden_qids") or []) if str(x).strip()]
+    pos_raw = raw.get("position_overrides")
+    pos_overrides: Dict[str, Optional[str]] = {}
+    if isinstance(pos_raw, dict):
+        for k, v in pos_raw.items():
+            ck = str(k).strip()
+            if ck:
+                pos_overrides[ck] = str(v).strip() if v is not None and str(v).strip() else None
+    added: List[Dict[str, Any]] = []
+    for item in (raw.get("added_volumes") or []):
+        if isinstance(item, dict) and str(item.get("title") or "").strip():
+            added.append(
+                {
+                    "key": str(item.get("key") or f"manual:{len(added)+1}"),
+                    "work_id": item.get("work_id"),
+                    "title": str(item["title"]).strip(),
+                    "authors": [str(a).strip() for a in (item.get("authors") or []) if str(a).strip()],
+                    "position": str(item["position"]).strip() if item.get("position") else None,
+                    "published_year": item.get("published_year"),
+                }
+            )
+    return {
+        "hidden_keys": sorted(set(hidden_keys)),
+        "hidden_qids": sorted(set(hidden_qids)),
+        "position_overrides": pos_overrides,
+        "added_volumes": added,
+    }
+
+
+def _parse_sort_position(pos: Optional[str]) -> Tuple[int, float]:
+    if not pos:
+        return (1, 9999.0)
+    try:
+        return (0, float(str(pos).strip().replace(",", ".")))
+    except ValueError:
+        return (1, 9999.0)
+
+
+def apply_admin_saga_overrides(
+    saga_item: Any,
+    raw_overrides: Any,
+    *,
+    user_books: Sequence[Dict[str, Any]],
+    current_work_id: Optional[int],
+    match_user_book_fn: Any,
+) -> Any:
+    """
+    Applica le correzioni manuali Admin (`hidden_keys`/`hidden_qids`, `position_overrides`,
+    `added_volumes`) come ultimo passo deterministico su una saga (Wikidata o manuale).
+    """
+    from backend.domains.trackers.book_saga_full_schemas import BookSagaFullVolumeItem
+
+    ov = normalize_admin_saga_overrides(raw_overrides)
+    if not any(ov.values()):
+        return saga_item
+
+    hidden_keys = set(ov["hidden_keys"])
+    hidden_qids = set(ov["hidden_qids"])
+    pos_map: Dict[str, Optional[str]] = ov["position_overrides"]
+
+    kept: List[Any] = []
+    seen_keys: set[str] = set()
+    for vol in saga_item.volumes:
+        ikey = vol.item_key
+        wkey = f"work:{vol.work_id}" if vol.work_id else None
+        if ikey in hidden_keys or (vol.wikidata_qid and vol.wikidata_qid in hidden_qids):
+            continue
+        if wkey and wkey in hidden_keys:
+            continue
+        if ikey in pos_map:
+            vol.position = pos_map[ikey]
+        elif wkey and wkey in pos_map:
+            vol.position = pos_map[wkey]
+        kept.append(vol)
+        seen_keys.add(ikey)
+        if wkey:
+            seen_keys.add(wkey)
+
+    for av in ov["added_volumes"]:
+        akey = str(av["key"])
+        if akey in hidden_keys or akey in seen_keys:
+            continue
+        wid = av.get("work_id")
+        if wid and f"work:{wid}" in seen_keys:
+            continue
+        ub = match_user_book_fn(
+            user_books,
+            work_id=wid,
+            it_title=av["title"],
+            en_title=None,
+            author_hint=(av["authors"][0] if av["authors"] else None),
+        )
+        eff_pos = pos_map[akey] if akey in pos_map else av.get("position")
+        kept.append(
+            BookSagaFullVolumeItem(
+                item_key=akey,
+                work_id=ub["work_id"] if ub else wid,
+                title=av["title"],
+                authors=list(av["authors"]),
+                position=eff_pos,
+                published_year=av.get("published_year"),
+                cover_url=ub.get("cover_url") if ub else None,
+                cover_source=ub.get("cover_source") if ub else None,
+                source="manual_admin",
+                in_user_library=bool(ub),
+                user_status=ub["status"] if ub else None,
+                is_read=bool(ub and ub["is_read"]),
+                is_reading=bool(ub and ub["is_reading"]),
+                is_abandoned=bool(ub and ub["is_abandoned"]),
+                is_current=bool(current_work_id and (wid == current_work_id or (ub and ub["work_id"] == current_work_id))),
+            )
+        )
+        seen_keys.add(akey)
+
+    if pos_map or ov["added_volumes"]:
+        kept.sort(key=lambda v: (*_parse_sort_position(v.position), v.published_year or 9999, v.title.casefold()))
+
+    saga_item.volumes = kept
+    saga_item.total_volumes = len(kept)
+    saga_item.read_count = sum(1 for v in kept if v.is_read)
+    saga_item.in_library_count = sum(1 for v in kept if v.in_user_library)
+    return saga_item

@@ -20,10 +20,14 @@ export interface CalendarDayDetailModalProps {
   dayNumber: number;
   monthName: string;
   year: number;
+  headerTitlePrefix?: string;
+  closeAriaLabel?: string;
+  fallbackIcon?: string;
   itemTypeLabelSingular?: string;
   itemTypeLabelPlural?: string;
   items: CalendarDayWatchItem[];
   initialExpandedGroupKeys?: ReadonlySet<string>;
+  onItemClick?: (item: CalendarDayWatchItem) => void;
 }
 
 export const CalendarDayDetailModal: React.FC<CalendarDayDetailModalProps> = ({
@@ -32,10 +36,14 @@ export const CalendarDayDetailModal: React.FC<CalendarDayDetailModalProps> = ({
   dayNumber,
   monthName,
   year,
+  headerTitlePrefix = 'Visioni di',
+  closeAriaLabel = 'Chiudi dettaglio visioni',
+  fallbackIcon = '🎬',
   itemTypeLabelSingular = 'visione registrata',
   itemTypeLabelPlural = 'visioni registrate',
   items = [],
   initialExpandedGroupKeys,
+  onItemClick,
 }) => {
   if (!isOpen) return null;
 
@@ -50,7 +58,7 @@ export const CalendarDayDetailModal: React.FC<CalendarDayDetailModalProps> = ({
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div>
             <h3 className="text-base font-black text-slate-800">
-              Visioni di {dayNumber} {monthName} {year}
+              {headerTitlePrefix} {dayNumber} {monthName} {year}
             </h3>
             <p className="text-xs text-slate-400 font-bold">
               {items.length}{' '}
@@ -61,7 +69,7 @@ export const CalendarDayDetailModal: React.FC<CalendarDayDetailModalProps> = ({
             type="button"
             onClick={onClose}
             className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-            aria-label="Chiudi dettaglio visioni"
+            aria-label={closeAriaLabel}
           >
             ✕
           </button>
@@ -73,7 +81,9 @@ export const CalendarDayDetailModal: React.FC<CalendarDayDetailModalProps> = ({
             key={`${year}-${monthName}-${dayNumber}`}
             items={items}
             variant="desktop"
+            fallbackIcon={fallbackIcon}
             initialExpandedKeys={initialExpandedGroupKeys}
+            onItemClick={onItemClick}
           />
         </div>
 

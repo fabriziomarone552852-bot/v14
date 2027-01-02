@@ -1,13 +1,9 @@
 // src/components/trackers/books/detail/BookDetailModal.tsx
-// Unica scheda Desktop del Libro (Blocco 7B-3-BIS) allineata 1:1 a MovieDetailModal:
-// - Modalità anteprima se il libro non è in libreria; "+" aggiunge e passa subito a scheda normale.
-// - Saga completa subito (anche in anteprima e con 1 solo libro in libreria).
-// - Recensioni, "L'ho letto" e "Inserimento Storico" tutte inline dentro la tab Recensioni & Citazioni.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import BaseModal from '@/components/shared/dialog/BaseModal';
-import { PersonDetailModal } from '@/components/trackers/shared/detail/PersonDetailModal';
 import { TrackerDetailListsDrawer } from '@/components/trackers/shared/detail/TrackerDetailListsDrawer';
-import type { BookAuthorWorkItem, BookFormat, BookSummaryItem } from '@/types/books';
+import type { BookFormat, BookSummaryItem } from '@/types/books';
 import { BookDetailHeader } from './BookDetailHeader';
 import { BookDetailSidebar } from './BookDetailSidebar';
 import { BookOverviewTab } from './BookOverviewTab';
@@ -16,10 +12,7 @@ import { BookReviewTab } from './BookReviewTab';
 import { BookSagaTab } from './BookSagaTab';
 import { BookDetailOverlays } from './BookDetailOverlays';
 import type { BookReviewFormPreset } from './useBookReviewTabLogic';
-import {
-  buildAuthorWorkPreviewGroup,
-  deriveBookDetailViewModel,
-} from './bookDetailViewModel';
+import { deriveBookDetailViewModel } from './bookDetailViewModel';
 import {
   useBookDetailModalLogic,
   type BookDetailTarget,
@@ -59,13 +52,17 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
   onPreviouslyReadNotice,
   zIndexClass = 'z-[10020]',
 }) => {
+  const { user } = useAuth();
+  const isSuperUser = Boolean(user?.is_superuser);
   const posterRef = useRef<HTMLDivElement>(null);
-  const [activeAuthor, setActiveAuthor] = useState<{ name: string; workId: number | null } | null>(
-    null
-  );
+  const [activeAuthor, setActiveAuthor] = useState<{ name: string; workId: number | null } | null>(null);
+  const [isAdminEditOpen, setIsAdminEditOpen] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) setActiveAuthor(null);
+    if (!isOpen) {
+      setActiveAuthor(null);
+      setIsAdminEditOpen(false);
+    }
   }, [isOpen]);
 
   const logic = useBookDetailModalLogic({
@@ -148,6 +145,9 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
           onOpenOwnershipModal={() => logic.setIsOwnershipModalOpen(true)}
           onMarkHistoric={() => logic.openInlineReviewForm('historic')}
           onOpenEditionAndSaga={() => logic.setIsEditionAndSagaOpen(true)}
+          onOpenAdminEdit={
+            isSuperUser && logic.canonicalWorkId ? () => setIsAdminEditOpen(true) : undefined
+          }
           onPauseReading={() => patchStatus('on_hold')}
           onResumeReading={() => {
             if (logic.canonicalWorkId)
@@ -374,24 +374,12 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
         title={vm.title}
         coverUrl={vm.coverUrl}
         summaryForModals={vm.summaryForModals}
-      />
-
-      <PersonDetailModal
-        isOpen={Boolean(activeAuthor)}
-        bookAuthor={activeAuthor}
         allUserBooks={allUserBooks}
-        zIndexClass="z-[10060]"
-        onClose={() => setActiveAuthor(null)}
-        onSelectBookWork={(item: BookAuthorWorkItem) => {
-          setActiveAuthor(null);
-          if (item.work_id != null) {
-            if (item.work_id !== logic.canonicalWorkId) {
-              logic.pushTarget({ mode: 'work', workId: item.work_id });
-            }
-            return;
-          }
-          logic.pushTarget({ mode: 'preview', group: buildAuthorWorkPreviewGroup(item) });
-        }}
+        activeAuthor={activeAuthor}
+        onCloseAuthor={() => setActiveAuthor(null)}
+        isSuperUser={isSuperUser}
+        isAdminEditOpen={isAdminEditOpen}
+        onCloseAdminEdit={() => setIsAdminEditOpen(false)}
       />
     </BaseModal>
   );

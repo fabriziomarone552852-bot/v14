@@ -262,16 +262,19 @@ def build_sagas_summary_for_ids(
 
 
 def get_user_sagas_summary_sync(db: Session, *, user_id: int) -> List[BookSagaSummaryItem]:
-    """Restituisce tutte le saghe presenti nella libreria dell'utente in 6 query SQL fisse `O(1)`."""
+    """Restituisce tutte le saghe presenti nella libreria dell'utente in query SQL fisse `O(1)`."""
+    saga_ids_subq = (
+        select(BookWorkSaga.saga_id)
+        .join(
+            UserBookTracking,
+            (UserBookTracking.work_id == BookWorkSaga.work_id) & (UserBookTracking.user_id == user_id),
+        )
+        .distinct()
+    )
     sagas = list(
         db.execute(
             select(BookSaga)
-            .join(BookWorkSaga, BookWorkSaga.saga_id == BookSaga.id)
-            .join(
-                UserBookTracking,
-                (UserBookTracking.work_id == BookWorkSaga.work_id) & (UserBookTracking.user_id == user_id),
-            )
-            .distinct()
+            .where(BookSaga.id.in_(saga_ids_subq))
             .order_by(BookSaga.normalized_name.asc(), BookSaga.id.asc())
         ).scalars().all()
     )

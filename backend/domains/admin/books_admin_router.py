@@ -10,10 +10,23 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from backend.core import deps
+from backend.domains.admin import books_admin_catalog_service as catalog_service
 from backend.domains.admin import books_admin_merge_service as merge_service
 from backend.domains.admin import books_admin_revert_service as revert_service
+from backend.domains.admin import books_admin_sagas_service as sagas_service
 from backend.domains.admin import books_admin_service as admin_books_service
 from backend.domains.admin import books_admin_split_service as split_service
+from backend.domains.admin.books_admin_catalog_schemas import (
+    AdminBookEditionUpdateRequest,
+    AdminBookSagaDetailResponse,
+    AdminBookSagaMergeRequest,
+    AdminBookSagaSummaryItem,
+    AdminBookSagaUpdateRequest,
+    AdminBooksOverviewCountsResponse,
+    AdminBookWorkDetailItem,
+    AdminBookWorksPageResponse,
+    AdminBookWorkUpdateRequest,
+)
 from backend.domains.admin.books_admin_schemas import (
     AdminBookItalyReleaseDateUpdate,
     AdminBookMergeActionResponse,
@@ -38,6 +51,82 @@ books_admin_router = APIRouter(
     tags=["admin-books"],
     dependencies=[Depends(deps.require_superuser)],
 )
+
+
+@books_admin_router.get("/overview-counts", response_model=AdminBooksOverviewCountsResponse)
+def get_admin_books_overview_counts(
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Conteggi O(1) per il badge Admin Libri (proposte in attesa, opere, saghe)."""
+    return catalog_service.get_admin_books_overview_counts(db)
+
+
+@books_admin_router.get("/works", response_model=AdminBookWorksPageResponse)
+def list_admin_book_works(
+    q: Optional[str] = Query(None),
+    cursor: Optional[str] = Query(None),
+    limit: int = Query(20, ge=1, le=50),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Elenco a cursore del catalogo Opere & Edizioni Libri (solo metadati catalogo + conteggi)."""
+    return catalog_service.list_admin_book_works(db, q=q, cursor=cursor, limit=limit)
+
+
+@books_admin_router.patch("/editions/{edition_id}", response_model=AdminBookWorkDetailItem)
+def update_admin_book_edition(
+    edition_id: int,
+    payload: AdminBookEditionUpdateRequest,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Corregge i dati di un'Edizione (ISBN controllato, 409 su conflitto, blocca campi toccati)."""
+    return catalog_service.update_admin_book_edition(db, edition_id=edition_id, payload=payload)
+
+
+@books_admin_router.get("/sagas", response_model=List[AdminBookSagaSummaryItem])
+def list_admin_book_sagas(
+    q: Optional[str] = Query(None),
+    limit: int = Query(200, ge=1, le=500),
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Elenco limitato delle saghe Libri (comprese quelle create a mano)."""
+    return sagas_service.list_admin_book_sagas(db, q=q, limit=limit)
+
+
+@books_admin_router.get("/sagas/{saga_id}", response_model=AdminBookSagaDetailResponse)
+async def get_admin_book_saga_detail(
+    saga_id: int,
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Dettaglio completo di una saga per l'Admin (DB + Wikidata + volumi aggiunti/nascosti)."""
+    return await sagas_service.get_admin_book_saga_detail_async(saga_id)
+
+
+@books_admin_router.patch("/sagas/{saga_id}", response_model=AdminBookSagaSummaryItem)
+def update_admin_book_saga(
+    saga_id: int,
+    payload: AdminBookSagaUpdateRequest,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Modifica nome, volumi nascosti/ripristinati, numeri, volumi aggiunti e collegamenti saga."""
+    return sagas_service.update_admin_book_saga_sync(db, saga_id=saga_id, payload=payload)
+
+
+@books_admin_router.post("/sagas/{saga_id}/merge", response_model=AdminBookSagaSummaryItem)
+def merge_admin_book_sagas(
+    saga_id: int,
+    payload: AdminBookSagaMergeRequest,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Unisce `source_saga_id` nella saga `saga_id` in una sola transazione."""
+    return sagas_service.merge_admin_book_sagas_sync(
+        db, target_saga_id=saga_id, source_saga_id=payload.source_saga_id
+    )
 
 
 @books_admin_router.get("/merge-proposals", response_model=AdminBookMergeProposalsPage)
@@ -139,6 +228,27 @@ def execute_book_split_edition(
         admin_user_id=current_user.id,
         new_canonical_title=payload.new_canonical_title,
     )
+
+
+@books_admin_router.get("/works/{work_id}", response_model=AdminBookWorkDetailItem)
+def get_admin_book_work_detail(
+    work_id: int,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Dettaglio catalogo di un'Opera con tutte le sue Edizioni e conteggi aggregati."""
+    return catalog_service.get_admin_book_work_detail(db, work_id=work_id)
+
+
+@books_admin_router.patch("/works/{work_id}", response_model=AdminBookWorkDetailItem)
+def update_admin_book_work(
+    work_id: int,
+    payload: AdminBookWorkUpdateRequest,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_superuser),
+):
+    """Corregge i dati catalogo dell'Opera bloccando i campi toccati dall'auto-arricchimento."""
+    return catalog_service.update_admin_book_work(db, work_id=work_id, payload=payload)
 
 
 @books_admin_router.get("/merge-ledger", response_model=AdminBookMergeLedgerPage)

@@ -49,6 +49,8 @@ class BookSaga(Base):
         String(32), nullable=False, default="manual", server_default="manual"
     )
     external_saga_key: Mapped[Optional[str]] = mapped_column(String(120), nullable=True, index=True)
+    # Correzioni manuali Admin sulla saga (volumi nascosti, numeri corretti, volumi aggiunti)
+    admin_overrides: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
     created_by_user_id: Mapped[Optional[int]] = mapped_column(
         Integer,
