@@ -11,9 +11,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BookGeneralStatsView } from '@/components/trackers/books/stats/BookGeneralStatsView';
 import { BookRatingsStatsView } from '@/components/trackers/books/stats/BookRatingsStatsView';
 import { BookHabitsStatsView } from '@/components/trackers/books/stats/BookHabitsStatsView';
+import { BookAuthorsSagasStatsView } from '@/components/trackers/books/stats/BookAuthorsSagasStatsView';
 import { BookRereadStatsView } from '@/components/trackers/books/stats/BookRereadStatsView';
+import { bookKeys } from '@/hooks/queries/bookKeys';
 import { formatBookGoalHeader } from '@/utils/bookDisplayUtils';
-import type { BookFullStatsResponse } from '@/types/bookStats';
+import { formatCompactCount, formatItalianFullInt } from '@/utils/numberFormatUtils';
+import type { BookAuthorsSagasStatsResponse, BookFullStatsResponse } from '@/types/bookStats';
 
 function makeFullStats(overrides: Partial<BookFullStatsResponse> = {}): BookFullStatsResponse {
   return {
@@ -174,14 +177,30 @@ describe('Blocco 7C-BIS — Obiettivi 24/7200, Statistiche allineate a Serie TV 
     const stats = makeFullStats();
     expect(formatBookGoalHeader(stats.goal, 'books').displayText).toBe('5 / 24 libri');
     expect(formatBookGoalHeader(stats.goal, 'pages').displayText).toBe('1.450 / 7.200 pagine');
+
+    // Regola 7C-TER numeri grandi >= 10.000 (arrotondamento SEMPRE per difetto, virgola, max 1 decimale)
+    expect(formatCompactCount(9999)).toBe('9.999');
+    expect(formatCompactCount(10000)).toBe('10K');
+    expect(formatCompactCount(10099)).toBe('10K');
+    expect(formatCompactCount(10250)).toBe('10,2K');
+    expect(formatCompactCount(10299)).toBe('10,2K');
+    expect(formatCompactCount(125000)).toBe('125K');
+    expect(formatItalianFullInt(10250)).toBe('10.250');
+
+    const bigGoalHeader = formatBookGoalHeader(
+      { ...stats.goal, pages_current: 10250, pages_target: 12000 },
+      'pages'
+    );
+    expect(bigGoalHeader.displayText).toBe('10,2K / 12K pagine');
+    expect(bigGoalHeader.tooltipText).toBe('10.250 / 12.000 pagine');
   });
 
-  it('Generale, Voti, Abitudini e Rilettura rispecchiano Serie TV/Film senza icone info', () => {
+  it('Generale, Voti, Abitudini, Autori e saghe e Rilettura rispecchiano Serie TV/Film senza icone info', () => {
     const stats = makeFullStats();
 
     const generalHtml = renderToStaticMarkup(<BookGeneralStatsView stats={stats} />);
     expect(generalHtml).toContain('Velocità di lettura');
-    expect(generalHtml).toContain('25.5 pagine / giorno');
+    expect(generalHtml).toContain('25,5 pagine / giorno');
     expect(generalHtml).toContain('MEDIA DEGLI ULTIMI 30 GIORNI');
     expect(generalHtml).toContain('Completamento');
     expect(generalHtml).toContain('Proiezioni Future');
@@ -196,6 +215,27 @@ describe('Blocco 7C-BIS — Obiettivi 24/7200, Statistiche allineate a Serie TV 
     expect(generalHtml).not.toContain('Autori Più Letti');
     expect(generalHtml).not.toContain('Lingue Lette');
 
+    // Con filtro periodo: velocità mostra "MEDIA DEL PERIODO" e streak mostra "MIGLIORE NEL PERIODO" senza "In corso"
+    const periodStats = makeFullStats({
+      is_period_filtered: true,
+      reading_speed_30d: {
+        pages_per_day: 12.4,
+        pages_in_window: 372,
+        window_days: 30,
+        is_clamped_since_first_read: false,
+        is_period_average: true,
+      },
+      best_streak_days: 4,
+      reading_streak_days: 7,
+    });
+    const periodGenHtml = renderToStaticMarkup(<BookGeneralStatsView stats={periodStats} />);
+    expect(periodGenHtml).toContain('12,4 pagine / giorno');
+    expect(periodGenHtml).toContain('MEDIA DEL PERIODO');
+    const periodHabHtml = renderWithQuery(<BookHabitsStatsView stats={periodStats} />);
+    expect(periodHabHtml).toContain('4 giorni');
+    expect(periodHabHtml).toContain('MIGLIORE NEL PERIODO');
+    expect(periodHabHtml).not.toContain('In corso:');
+
     const ratingsHtml = renderToStaticMarkup(<BookRatingsStatsView stats={stats} />);
     expect(ratingsHtml).not.toContain('LETTURE VOTATE');
     expect(ratingsHtml).not.toContain('Libro Più Votato');
@@ -209,8 +249,9 @@ describe('Blocco 7C-BIS — Obiettivi 24/7200, Statistiche allineate a Serie TV 
     expect(habitsHtml).toContain('Pagine');
     expect(habitsHtml).toContain('Ascolto');
     expect(habitsHtml).toContain('Andamento Mensile 2027');
-    expect(habitsHtml).toContain('Obiettivo pagine annuale');
-    expect(habitsHtml).toContain('Obiettivo libri annuale');
+    expect(habitsHtml).toContain('Obiettivo annuale: 5 / 24 libri · 1.450 / 7.200 pagine');
+    expect(habitsHtml).not.toContain('Obiettivo pagine annuale');
+    expect(habitsHtml).not.toContain('Obiettivo libri annuale');
     expect(habitsHtml).toContain('I Tuoi Generi Preferiti (Top 5)');
     expect(habitsHtml).toContain('Giorni consecutivi');
     expect(habitsHtml).toContain('Record: 21 giorni');
@@ -226,6 +267,76 @@ describe('Blocco 7C-BIS — Obiettivi 24/7200, Statistiche allineate a Serie TV 
     expect(equalStreakHtml).toContain('Record: 15 giorni');
     expect(equalStreakHtml).not.toContain('In corso:');
     expect(equalStreakHtml).not.toContain('Nessuna serie in corso');
+
+    // Nuova scheda "Autori e saghe"
+    const qcAuthors = new QueryClient();
+    const authorsPayload: BookAuthorsSagasStatsResponse = {
+      is_period_filtered: false,
+      filter_start_date: null,
+      filter_end_date: null,
+      total_distinct_books_read: 4,
+      authors: [
+        {
+          author_key: 'j r r tolkien',
+          display_name: 'J. R. R. Tolkien',
+          photo_url: null,
+          books_count: 2,
+          percentage: 50,
+          last_read_date: '2026-05-01',
+          context_work_id: 1,
+        },
+      ],
+      in_progress_sagas: [
+        {
+          saga_id: 10,
+          name: 'Terra di Mezzo',
+          cover_url: null,
+          read_volumes: 1,
+          total_volumes: 3,
+          total_reliable: true,
+          percentage: 33.3,
+          is_completed: false,
+          next_volume_title: 'Le due torri',
+          next_volume_position: '2',
+          last_read_work_id: 1,
+          last_read_date: '2026-05-01',
+        },
+        {
+          saga_id: 11,
+          name: 'Collana Senza Totale',
+          cover_url: null,
+          read_volumes: 3,
+          total_volumes: null,
+          total_reliable: false,
+          percentage: null,
+          is_completed: false,
+          next_volume_title: null,
+          next_volume_position: null,
+          last_read_work_id: 2,
+          last_read_date: '2026-04-01',
+        },
+      ],
+      completed_sagas: [],
+    };
+    qcAuthors.setQueryData(bookKeys.authorsSagasStats(null, null), authorsPayload);
+    const authorsHtml = renderToStaticMarkup(
+      <QueryClientProvider client={qcAuthors}>
+        <BookAuthorsSagasStatsView
+          periodRange={{ preset: 'all', startDate: null, endDate: null }}
+          isPeriodFiltered={false}
+        />
+      </QueryClientProvider>
+    );
+    expect(authorsHtml).toContain('I tuoi autori');
+    expect(authorsHtml).toContain('J. R. R. Tolkien');
+    expect(authorsHtml).toContain('2 libri');
+    expect(authorsHtml).toContain('50%');
+    expect(authorsHtml).toContain('Le tue saghe');
+    expect(authorsHtml).toContain('Terra di Mezzo');
+    expect(authorsHtml).toContain('1 / 3 volumi');
+    expect(authorsHtml).toContain('Le due torri');
+    expect(authorsHtml).toContain('Collana Senza Totale');
+    expect(authorsHtml).toContain('3 letti');
 
     const rereadHtml = renderToStaticMarkup(<BookRereadStatsView stats={stats} />);
     expect(rereadHtml).toContain('Comfort Zone');
@@ -284,6 +395,9 @@ describe('Blocco 7C-BIS — Obiettivi 24/7200, Statistiche allineate a Serie TV 
     expect(headerSrc).toContain('Correggi dati');
     expect(
       fs.existsSync(path.resolve(process.cwd(), 'src/components/trackers/books/stats/BookStatsInfoHint.tsx'))
+    ).toBe(false);
+    expect(
+      fs.existsSync(path.resolve(process.cwd(), 'src/components/trackers/books/stats/BookHabitsGoalCards.tsx'))
     ).toBe(false);
   });
 });

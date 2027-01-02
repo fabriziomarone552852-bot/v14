@@ -76,12 +76,16 @@ def build_recent_7_days_and_time_trend(
     f_start: Optional[date],
     f_end: Optional[date],
     today_rome: date,
+    daily_audio_sessions: Optional[Dict[date, float]] = None,
 ) -> Tuple[List[BookHabitDayItem], Dict[str, List[BookTimeTrendItem]]]:
     """Costruisce `recent_7_days` (o `Media per Giorno` se periodo attivo) e `time_trend` annuale."""
-    daily_audio: Dict[date, float] = defaultdict(float)
-    for s in all_sessions:
-        if s.audio_minutes > 0:
-            daily_audio[s.session_rome_date] += float(s.audio_minutes)
+    if daily_audio_sessions is not None:
+        daily_audio: Dict[date, float] = defaultdict(float, daily_audio_sessions)
+    else:
+        daily_audio = defaultdict(float)
+        for s in all_sessions:
+            if s.audio_minutes > 0:
+                daily_audio[s.session_rome_date] += float(s.audio_minutes)
     for lg in all_logs:
         if lg.finished_date_precision == "day" and lg.finished_rome_date is not None and lg.residual_audio_minutes > 0:
             daily_audio[lg.finished_rome_date] += float(lg.residual_audio_minutes)
@@ -200,21 +204,25 @@ def build_genres_and_ratings_rereads(
             for glabel in cached_genre_labels(meta.genres):
                 genre_r[glabel].append(stars)
 
-    top_rated = sorted(
-        [
-            BookHighlightItem(
-                work_id=wid,
-                title=tracked_by_work[wid].title,
-                authors=tracked_by_work[wid].authors,
-                cover_url=tracked_by_work[wid].cover_url,
-                rating=round((sum(vals) / len(vals)) * 2.0, 2),
-                stars=round(sum(vals) / len(vals), 2),
-            )
+    top_rated_pairs = sorted(
+        (
+            (wid, round(sum(vals) / len(vals), 2))
             for wid, vals in work_stars.items()
             if wid in tracked_by_work and vals
-        ],
-        key=lambda b: (-(b.stars or 0.0), b.title.lower()),
-    )
+        ),
+        key=lambda item: (-item[1], tracked_by_work[item[0]].title.lower()),
+    )[:10]
+    top_rated = [
+        BookHighlightItem(
+            work_id=wid,
+            title=tracked_by_work[wid].title,
+            authors=tracked_by_work[wid].authors,
+            cover_url=tracked_by_work[wid].cover_url,
+            rating=round(avg_s * 2.0, 2),
+            stars=avg_s,
+        )
+        for wid, avg_s in top_rated_pairs
+    ]
     most_reread = sorted(
         [
             BookRereadItem(

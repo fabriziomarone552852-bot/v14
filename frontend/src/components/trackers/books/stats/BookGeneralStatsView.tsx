@@ -1,13 +1,15 @@
 // src/components/trackers/books/stats/BookGeneralStatsView.tsx
-// Tab "Generale" Statistiche Libri allineata 1:1 a Serie TV e Film (Blocco 7C-BIS):
-// - 4 riquadri in alto: Velocità di lettura (30g), Completamento, Proiezioni future, Binge record.
+// Tab "Generale" Statistiche Libri allineata 1:1 a Serie TV e Film (Blocco 7C-BIS / 7C-TER):
+// - 4 riquadri in alto: Velocità di lettura (30g in Generale / media del periodo se filtrato),
+//   Completamento (solo Generale), Proiezioni future, Binge record.
 // - Sotto a sinistra (solo Generale): due barre Negli ultimi 30 / 365 giorni (X libri | X pagine).
 // - Sotto a destra: "Il Cimitero dei Libri" con selettore Abbandonati / In pausa (clic = scheda).
+// - Numeri >= 10.000 in formato compatto per difetto ("10,2K") con numero intero nel tooltip.
 import React, { useState } from 'react';
 import type { BookFullStatsResponse } from '@/types/bookStats';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
 import { StatHighlightCard } from '@/components/trackers/shared/stats';
-import { formatItalianInt } from '@/utils/bookDisplayUtils';
+import { formatCompactCount, formatItalianFullInt } from '@/utils/numberFormatUtils';
 
 export interface BookGeneralStatsViewProps {
   stats: BookFullStatsResponse;
@@ -31,8 +33,15 @@ export const BookGeneralStatsView: React.FC<BookGeneralStatsViewProps> = ({
   const speedVal = stats.reading_speed_30d?.pages_per_day;
   const speedText =
     typeof speedVal === 'number' && speedVal > 0
-      ? `${Number.isInteger(speedVal) ? speedVal : speedVal.toFixed(1)} pagine / giorno`
+      ? `${
+          speedVal >= 10_000
+            ? formatCompactCount(speedVal)
+            : Number.isInteger(speedVal)
+            ? formatCompactCount(speedVal)
+            : speedVal.toFixed(1).replace('.', ',')
+        } pagine / giorno`
       : '—';
+  const speedSubtitle = isPeriodFiltered ? 'MEDIA DEL PERIODO' : 'MEDIA DEGLI ULTIMI 30 GIORNI';
 
   const completionPct =
     typeof stats.completion_rate?.percentage === 'number' ? stats.completion_rate.percentage : 0;
@@ -68,7 +77,7 @@ export const BookGeneralStatsView: React.FC<BookGeneralStatsViewProps> = ({
         <StatHighlightCard
           label="Velocità di lettura"
           value={speedText}
-          subtitle="MEDIA DEGLI ULTIMI 30 GIORNI"
+          subtitle={speedSubtitle}
           valueColorClass="text-blue-600"
           valueSizeClass="text-xl"
         />
@@ -77,7 +86,7 @@ export const BookGeneralStatsView: React.FC<BookGeneralStatsViewProps> = ({
           <StatHighlightCard
             label="Completamento"
             value={`${completionPct}%`}
-            subtitle={`${readCount} ${readCount === 1 ? 'LETTO' : 'LETTI'}, ${droppedCount} ${
+            subtitle={`${formatCompactCount(readCount)} ${readCount === 1 ? 'LETTO' : 'LETTI'}, ${formatCompactCount(droppedCount)} ${
               droppedCount === 1 ? 'ABBANDONATO' : 'ABBANDONATI'
             }`}
             valueColorClass="text-green-500"
@@ -96,12 +105,14 @@ export const BookGeneralStatsView: React.FC<BookGeneralStatsViewProps> = ({
           valueSizeClass="text-xl"
         />
 
-        <StatHighlightCard
-          label="Binge record"
-          value={bingeMax > 0 ? `${formatItalianInt(bingeMax)} PAG.` : '—'}
-          subtitle={bingeDateStr ? `SOLO IL ${bingeDateStr}` : 'NESSUN RECORD'}
-          valueColorClass="text-orange-500"
-        />
+        <div title={bingeMax > 0 ? `${formatItalianFullInt(bingeMax)} pagine` : undefined}>
+          <StatHighlightCard
+            label="Binge record"
+            value={bingeMax > 0 ? `${formatCompactCount(bingeMax)} PAG.` : '—'}
+            subtitle={bingeDateStr ? `SOLO IL ${bingeDateStr}` : 'NESSUN RECORD'}
+            valueColorClass="text-orange-500"
+          />
+        </div>
       </div>
 
       {/* 2. Finestre temporali (solo Generale) & Il Cimitero dei Libri */}
@@ -117,15 +128,20 @@ export const BookGeneralStatsView: React.FC<BookGeneralStatsViewProps> = ({
                 Negli ultimi 30 giorni
               </h3>
               <div className="flex items-center justify-between gap-4 pt-1">
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl sm:text-3xl font-black text-blue-600">{b30}</span>
+                <div className="flex items-baseline gap-1.5" title={`${formatItalianFullInt(b30)} ${b30 === 1 ? 'libro' : 'libri'}`}>
+                  <span className="text-2xl sm:text-3xl font-black text-blue-600">
+                    {formatCompactCount(b30)}
+                  </span>
                   <span className="text-sm font-bold text-slate-500 uppercase">
                     {b30 === 1 ? 'libro' : 'libri'}
                   </span>
                 </div>
-                <div className="flex items-baseline gap-1.5 text-right">
+                <div
+                  className="flex items-baseline gap-1.5 text-right"
+                  title={`${formatItalianFullInt(p30)} ${p30 === 1 ? 'pagina' : 'pagine'}`}
+                >
                   <span className="text-lg sm:text-2xl font-black text-indigo-600">
-                    {formatItalianInt(p30)}
+                    {formatCompactCount(p30)}
                   </span>
                   <span className="text-sm font-bold text-slate-500 uppercase">
                     {p30 === 1 ? 'pagina' : 'pagine'}
@@ -139,15 +155,20 @@ export const BookGeneralStatsView: React.FC<BookGeneralStatsViewProps> = ({
                 Negli ultimi 365 giorni
               </h3>
               <div className="flex items-center justify-between gap-4 pt-1">
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl sm:text-3xl font-black text-blue-600">{b365}</span>
+                <div className="flex items-baseline gap-1.5" title={`${formatItalianFullInt(b365)} ${b365 === 1 ? 'libro' : 'libri'}`}>
+                  <span className="text-2xl sm:text-3xl font-black text-blue-600">
+                    {formatCompactCount(b365)}
+                  </span>
                   <span className="text-sm font-bold text-slate-500 uppercase">
                     {b365 === 1 ? 'libro' : 'libri'}
                   </span>
                 </div>
-                <div className="flex items-baseline gap-1.5 text-right">
+                <div
+                  className="flex items-baseline gap-1.5 text-right"
+                  title={`${formatItalianFullInt(p365)} ${p365 === 1 ? 'pagina' : 'pagine'}`}
+                >
                   <span className="text-lg sm:text-2xl font-black text-indigo-600">
-                    {formatItalianInt(p365)}
+                    {formatCompactCount(p365)}
                   </span>
                   <span className="text-sm font-bold text-slate-500 uppercase">
                     {p365 === 1 ? 'pagina' : 'pagine'}

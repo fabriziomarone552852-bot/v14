@@ -18,7 +18,12 @@ import type {
   BookSagaLinkWorkRequest,
   BookSagaUpdateRequest,
 } from '@/types/bookSocial';
-import type { BookDashboardStatsResponse, BookFullStatsResponse, BookYearlyGoalUpdateRequest } from '@/types/bookStats';
+import type {
+  BookDashboardStatsResponse,
+  BookFullStatsResponse,
+  BookYearlyGoalResponse,
+  BookYearlyGoalUpdateRequest,
+} from '@/types/bookStats';
 
 export function useBookSocialMutations() {
   const queryClient = useQueryClient();
@@ -138,7 +143,10 @@ export function useBookSocialMutations() {
     mutationFn: (payload: BookYearlyGoalUpdateRequest) => booksApi.updateYearlyGoal(payload),
     onSuccess: (goal) => {
       if (!goal || isOfflineQueuedBookResponse(goal)) return;
-      queryClient.setQueryData(bookKeys.goal(), goal);
+      queryClient.setQueryData<BookYearlyGoalResponse | undefined>(
+        bookKeys.goal(),
+        (prev) => (!prev || prev.year === goal.year ? goal : prev)
+      );
       queryClient.setQueryData(bookKeys.goal(goal.year), goal);
       queryClient.setQueryData<BookDashboardStatsResponse | undefined>(
         bookKeys.stats(),

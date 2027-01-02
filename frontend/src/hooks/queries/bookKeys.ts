@@ -29,6 +29,9 @@ export const bookKeys = {
   fullStatsAll: () => ['trackers', 'books', 'full-stats'] as const,
   fullStats: (startDate?: string | null, endDate?: string | null) =>
     ['trackers', 'books', 'full-stats', startDate ?? null, endDate ?? null] as const,
+  authorsSagasStatsAll: () => ['trackers', 'books', 'authors-sagas-stats'] as const,
+  authorsSagasStats: (startDate?: string | null, endDate?: string | null) =>
+    ['trackers', 'books', 'authors-sagas-stats', startDate ?? null, endDate ?? null] as const,
   readingCalendarAll: () => ['trackers', 'books', 'reading-calendar'] as const,
   readingCalendar: (year: number, month: number) =>
     ['trackers', 'books', 'reading-calendar', year, month] as const,

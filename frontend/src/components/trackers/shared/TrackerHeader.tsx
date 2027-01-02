@@ -16,6 +16,8 @@ export interface TrackerHeaderProps {
   hideStatsButton?: boolean;
   /** Facoltativo: testo personalizzato per il valore obiettivo (es. "Imposta obiettivo" o multi-unità). */
   goalDisplayText?: string;
+  /** Facoltativo: tooltip con i numeri interi completi quando il valore usa il formato compatto (es. 10,2K). */
+  goalDisplayTooltip?: string;
   /** Facoltativo: righe etichetta pulsante Random (default Film/Serie TV invariato). */
   randomButtonLabelTop?: string;
   randomButtonLabelBottom?: string;
@@ -35,6 +37,7 @@ export const TrackerHeader: React.FC<TrackerHeaderProps> = ({
   randomButtonTooltip = 'Non sai cosa guardare? Scegliamo noi per te!',
   hideStatsButton = false,
   goalDisplayText,
+  goalDisplayTooltip,
   randomButtonLabelTop = 'Non sai cosa guardare?',
   randomButtonLabelBottom = 'Scegliamo noi per te!',
 }) => {
@@ -89,6 +92,7 @@ export const TrackerHeader: React.FC<TrackerHeaderProps> = ({
               {goalLabel}
             </span>
             <span
+              title={goalDisplayTooltip}
               className={`${
                 goalDisplayText ? 'text-sm md:text-base xl:text-lg' : 'text-lg'
               } font-bold text-blue-600 whitespace-nowrap shrink-0`}

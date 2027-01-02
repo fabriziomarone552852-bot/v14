@@ -31,6 +31,7 @@ from backend.domains.trackers import book_recs_service as work_recs_service
 from backend.domains.trackers import book_saga_auto_link_service as saga_auto_link_service
 from backend.domains.trackers import book_saga_suggestion_service as saga_suggestion_service
 from backend.domains.trackers import book_search_service as search_service
+from backend.domains.trackers import book_stats_authors_sagas_service as authors_sagas_service
 from backend.domains.trackers import book_stats_service as stats_service
 from backend.domains.trackers import book_summary_service as summary_service
 from backend.domains.trackers.book_preview_router import preview_static_router
@@ -51,6 +52,9 @@ from backend.domains.trackers.book_read_schemas import (
 )
 from backend.domains.trackers.book_recs_provider_base import BookWorkRecommendationsResponse
 from backend.domains.trackers.book_schemas import BookPaginatedSearch
+from backend.domains.trackers.book_stats_authors_sagas_schemas import (
+    BookAuthorsSagasStatsResponse,
+)
 from backend.domains.trackers.book_stats_schemas import (
     BookDashboardStatsResponse,
     BookFullStatsResponse,
@@ -166,6 +170,19 @@ def get_full_stats(
 ):
     """Statistiche complete `O(1)` in `Europe/Rome` con filtro periodo, media giornaliera e distribuzioni."""
     return stats_service.get_book_full_stats_sync(
+        db, user_id=current_user.id, start_date=start_date, end_date=end_date
+    )
+
+
+@router.get("/stats/authors-sagas", response_model=BookAuthorsSagasStatsResponse)
+def get_authors_sagas_stats(
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_app_user),
+):
+    """Scheda Statistiche 'Autori e saghe' (`O(1)`, zero chiamate esterne, caricata solo aprendo la scheda)."""
+    return authors_sagas_service.get_book_authors_sagas_stats_sync(
         db, user_id=current_user.id, start_date=start_date, end_date=end_date
     )
 

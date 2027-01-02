@@ -4,6 +4,7 @@
 import { api } from './apiService';
 import { booksProgressApi } from './booksProgressApi';
 import { booksSocialApi } from './booksSocialApi';
+import { booksStatsApi } from './booksStatsApi';
 import type {
   BookAuthorDetailResponse,
   BookEditionDetailItem,
@@ -20,13 +21,6 @@ import type {
   BookWorkManualCreateRequest,
   BookWorkRecommendationsResponse,
 } from '@/types/books';
-import type {
-  BookDashboardStatsResponse,
-  BookFullStatsResponse,
-  BookReadingCalendarMonthResponse,
-  BookYearlyGoalResponse,
-  BookYearlyGoalUpdateRequest,
-} from '@/types/bookStats';
 import type {
   BookSagaFullResponse,
   BookSagaSuggestionResponse,
@@ -281,34 +275,8 @@ export const booksApi = {
   // --- Possesso, Saghe & Citazioni (Blocco 4C-1, delegati a booksSocialApi) ---
   ...booksSocialApi,
 
-  // --- Statistiche, Calendario & Obiettivi (Blocco 5) ---
-  getDashboardStats: async (
-    options?: { year?: number | null; signal?: AbortSignal }
-  ): Promise<BookDashboardStatsResponse> => {
-    const qs = options?.year != null ? `?year=${options.year}` : '';
-    const res = await api.get<BookDashboardStatsResponse>(`/trackers/books/stats${qs}`, {
-      signal: options?.signal,
-    });
-    if (!res) throw new Error('Impossibile caricare i contatori libri.');
-    return res;
-  },
-
-  getFullStats: async (options?: {
-    startDate?: string | null;
-    endDate?: string | null;
-    signal?: AbortSignal;
-  }): Promise<BookFullStatsResponse> => {
-    const params = new URLSearchParams();
-    if (options?.startDate) params.set('start_date', options.startDate);
-    if (options?.endDate) params.set('end_date', options.endDate);
-    const qs = params.toString();
-    const res = await api.get<BookFullStatsResponse>(
-      `/trackers/books/full-stats${qs ? `?${qs}` : ''}`,
-      { signal: options?.signal }
-    );
-    if (!res) throw new Error('Impossibile caricare le statistiche complete libri.');
-    return res;
-  },
+  // --- Statistiche, Autori e Saghe, Calendario & Obiettivi (delegati a booksStatsApi) ---
+  ...booksStatsApi,
 
   getAuthorDetail: async (
     name: string,
@@ -355,40 +323,5 @@ export const booksApi = {
       { signal }
     );
     return res ?? { sagas: [], source_unavailable: false };
-  },
-
-  getReadingCalendar: async (
-    year: number,
-    month: number,
-    signal?: AbortSignal
-  ): Promise<BookReadingCalendarMonthResponse> => {
-    const res = await api.get<BookReadingCalendarMonthResponse>(
-      `/trackers/books/reading-calendar?year=${year}&month=${month}`,
-      { signal }
-    );
-    if (!res) throw new Error('Impossibile caricare il calendario di lettura.');
-    return res;
-  },
-
-  getYearlyGoal: async (
-    options?: { year?: number | null; signal?: AbortSignal }
-  ): Promise<BookYearlyGoalResponse> => {
-    const qs = options?.year != null ? `?year=${options.year}` : '';
-    const res = await api.get<BookYearlyGoalResponse>(`/trackers/books/goal${qs}`, {
-      signal: options?.signal,
-    });
-    if (!res) throw new Error("Impossibile caricare l'obiettivo annuale libri.");
-    return res;
-  },
-
-  updateYearlyGoal: async (
-    payload: BookYearlyGoalUpdateRequest
-  ): Promise<BookYearlyGoalResponse> => {
-    const res = await api.put<BookYearlyGoalResponse, BookYearlyGoalUpdateRequest>(
-      '/trackers/books/goal',
-      payload
-    );
-    if (!res) throw new Error("Impossibile aggiornare l'obiettivo annuale libri.");
-    return res;
   },
 };

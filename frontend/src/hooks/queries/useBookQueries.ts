@@ -22,19 +22,20 @@ import type {
   BookSagaFullResponse,
   BookSagaSummaryItem,
 } from '@/types/bookSocial';
-import type {
-  BookDashboardStatsResponse,
-  BookFullStatsResponse,
-  BookReadingCalendarMonthResponse,
-  BookYearlyGoalResponse,
-} from '@/types/bookStats';
-import type { StatsPeriodRange } from '@/types/statsPeriod';
+import type { BookDashboardStatsResponse } from '@/types/bookStats';
+export {
+  BOOK_CALENDAR_STALE_MS,
+  BOOK_FULL_STATS_STALE_MS,
+  BOOK_STATS_STALE_MS,
+  useBookAuthorsSagasStats,
+  useBookFullStats,
+  useBookReadingCalendar,
+  useBookYearlyGoal,
+} from './useBookStatsQueries';
+import { BOOK_STATS_STALE_MS } from './useBookStatsQueries';
 
 export const BOOKS_SUMMARY_STALE_MS = 1000 * 60 * 15; // 15 min (mutazioni aggiornano 0ms/0 GET)
 export const BOOK_DETAIL_STALE_MS = 1000 * 60 * 5;
-export const BOOK_STATS_STALE_MS = 1000 * 60 * 3;
-export const BOOK_FULL_STATS_STALE_MS = 1000 * 60 * 5;
-export const BOOK_CALENDAR_STALE_MS = 1000 * 60 * 5;
 export const BOOK_SAGAS_STALE_MS = 1000 * 60 * 10;
 export const BOOK_QUOTES_STALE_MS = 1000 * 60 * 5;
 export const BOOK_RECS_STALE_MS = 1000 * 60 * 15;
@@ -257,54 +258,6 @@ export function useBookPreview(
     queryFn: ({ signal }) => booksApi.getPreview(params as BookPreviewQueryParams, signal),
     enabled: active,
     staleTime: BOOK_PREVIEW_STALE_MS,
-    refetchOnWindowFocus: false,
-  });
-}
-
-/**
- * Statistiche complete: abilitate solo a schermata pronta / apertura modale statistiche (`enabled` default `false`).
- */
-export function useBookFullStats(
-  period?: StatsPeriodRange,
-  options?: BookQueryGateOptions
-) {
-  const startDate = period?.startDate ?? null;
-  const endDate = period?.endDate ?? null;
-  return useQuery<BookFullStatsResponse>({
-    queryKey: bookKeys.fullStats(startDate, endDate),
-    queryFn: ({ signal }) => booksApi.getFullStats({ startDate, endDate, signal }),
-    enabled: isBookQueryActive({ ...options, enabled: options?.enabled ?? false }),
-    staleTime: BOOK_FULL_STATS_STALE_MS,
-    refetchOnWindowFocus: false,
-  });
-}
-
-/**
- * Calendario mensile lettura (`Europe/Rome`): abilitato solo quando aperto (`enabled` default `false`).
- */
-export function useBookReadingCalendar(
-  year: number,
-  month: number,
-  options?: BookQueryGateOptions
-) {
-  return useQuery<BookReadingCalendarMonthResponse>({
-    queryKey: bookKeys.readingCalendar(year, month),
-    queryFn: ({ signal }) => booksApi.getReadingCalendar(year, month, signal),
-    enabled: isBookQueryActive({ ...options, enabled: options?.enabled ?? false }),
-    staleTime: BOOK_CALENDAR_STALE_MS,
-    refetchOnWindowFocus: false,
-  });
-}
-
-export function useBookYearlyGoal(
-  year?: number | null,
-  options?: BookQueryGateOptions
-) {
-  return useQuery<BookYearlyGoalResponse>({
-    queryKey: bookKeys.goal(year),
-    queryFn: ({ signal }) => booksApi.getYearlyGoal({ year, signal }),
-    enabled: isBookQueryActive(options),
-    staleTime: BOOK_STATS_STALE_MS,
     refetchOnWindowFocus: false,
   });
 }

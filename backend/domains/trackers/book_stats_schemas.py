@@ -82,12 +82,13 @@ class BookDailyPagesAverageResponse(BaseModel):
 
 
 class BookReadingSpeedResponse(BaseModel):
-    """Velocità di lettura ultimi 30 giorni (`pages_30d / denom`, denom in [7..30], None senza pagine utili)."""
+    """Velocità di lettura in pagine/giorno (ultimi 30g in Generale, oppure media del periodo scelto)."""
 
     pages_per_day: Optional[float] = None
     pages_in_window: float = 0.0
     window_days: int = 30
     is_clamped_since_first_read: bool = False
+    is_period_average: bool = False
 
 
 class BookWatchlistForecastResponse(BaseModel):

@@ -48,8 +48,8 @@
       "personal_italy_release_date": null,
       "started_rome_date": "2027-01-01",
       "last_finished_rome_date": null,
-      "added_at": "2027-01-02T10:06:58.353528",
-      "updated_at": "2027-01-02T10:06:58.485472"
+      "added_at": "2027-01-02T11:08:45.021955",
+      "updated_at": "2027-01-02T11:08:45.144875"
     }
   ],
   "detail": {
@@ -144,11 +144,11 @@
       "dropped_rome_date": null,
       "dropped_unlogged_pages": 0,
       "dropped_unlogged_audio_minutes": 0,
-      "obtained_at": "2027-01-02T10:06:58.485472",
+      "obtained_at": "2027-01-02T11:08:45.144875",
       "custom_poster_path": null,
       "custom_backdrop_path": null,
-      "added_at": "2027-01-02T10:06:58.353528",
-      "updated_at": "2027-01-02T10:06:58.485472"
+      "added_at": "2027-01-02T11:08:45.021955",
+      "updated_at": "2027-01-02T11:08:45.144875"
     },
     "logs": [],
     "abandoned_attempts": [],
@@ -158,7 +158,7 @@
         "work_id": 1,
         "quote_text": "Stat rosa pristina nomine, nomina nuda tenemus.",
         "page_number": 503,
-        "created_at": "2027-01-02T10:06:58.596752"
+        "created_at": "2027-01-02T11:08:45.251225"
       }
     ],
     "ownerships": [
@@ -172,8 +172,8 @@
         "loaned_to": null,
         "loaned_at": null,
         "loan_notes": null,
-        "obtained_at": "2027-01-02T10:06:58.485472",
-        "created_at": "2027-01-02T10:06:58.485472"
+        "obtained_at": "2027-01-02T11:08:45.144875",
+        "created_at": "2027-01-02T11:08:45.144875"
       }
     ],
     "sessions_page": {
@@ -202,7 +202,7 @@
           "session_rome_date": "2027-01-02",
           "session_rome_hour": null,
           "note": null,
-          "created_at": "2027-01-02T10:06:58.401020"
+          "created_at": "2027-01-02T11:08:45.068601"
         }
       ],
       "next_cursor": null,
@@ -237,7 +237,7 @@
         "session_rome_date": "2027-01-02",
         "session_rome_hour": null,
         "note": null,
-        "created_at": "2027-01-02T10:06:58.401020"
+        "created_at": "2027-01-02T11:08:45.068601"
       }
     ],
     "next_cursor": null,
@@ -288,8 +288,8 @@
       "personal_italy_release_date": null,
       "started_rome_date": "2027-01-01",
       "last_finished_rome_date": null,
-      "added_at": "2027-01-02T10:06:58.353528",
-      "updated_at": "2027-01-02T10:06:58.387137"
+      "added_at": "2027-01-02T11:08:45.021955",
+      "updated_at": "2027-01-02T11:08:45.048237"
     },
     "session": {
       "id": 1,
@@ -314,7 +314,7 @@
       "session_rome_date": "2027-01-02",
       "session_rome_hour": null,
       "note": null,
-      "created_at": "2027-01-02T10:06:58.401020"
+      "created_at": "2027-01-02T11:08:45.068601"
     },
     "log": null,
     "abandoned_attempt": null,
@@ -383,7 +383,7 @@
     "server_page": 120,
     "server_minutes": 0,
     "server_percent": 23.44,
-    "server_updated_at": "2027-01-02T10:06:58.387137+00:00",
+    "server_updated_at": "2027-01-02T11:08:45.048237+00:00",
     "client_unit": "pages",
     "client_value": 80.0,
     "client_session_rome_date": "2027-01-01",
@@ -403,8 +403,8 @@
         "loaned_to": null,
         "loaned_at": null,
         "loan_notes": null,
-        "obtained_at": "2027-01-02T10:06:58.485472",
-        "created_at": "2027-01-02T10:06:58.485472"
+        "obtained_at": "2027-01-02T11:08:45.144875",
+        "created_at": "2027-01-02T11:08:45.144875"
       }
     ],
     "owned_formats": [
@@ -453,8 +453,8 @@
       "personal_italy_release_date": null,
       "started_rome_date": "2027-01-01",
       "last_finished_rome_date": null,
-      "added_at": "2027-01-02T10:06:58.353528",
-      "updated_at": "2027-01-02T10:06:58.485472"
+      "added_at": "2027-01-02T11:08:45.021955",
+      "updated_at": "2027-01-02T11:08:45.144875"
     },
     "stats_delta": {
       "year": 2027,
@@ -597,8 +597,8 @@
       "personal_italy_release_date": null,
       "started_rome_date": "2027-01-01",
       "last_finished_rome_date": null,
-      "added_at": "2027-01-02T10:06:58.353528",
-      "updated_at": "2027-01-02T10:06:58.485472"
+      "added_at": "2027-01-02T11:08:45.021955",
+      "updated_at": "2027-01-02T11:08:45.144875"
     },
     "deleted_saga_id": null,
     "unlinked_works_count": 0,
@@ -654,8 +654,8 @@
       "cover_url": "https://example.org/rosa.jpg",
       "quote_text": "Stat rosa pristina nomine, nomina nuda tenemus.",
       "page_number": 503,
-      "created_at": "2027-01-02T10:06:58.596752",
-      "updated_at": "2027-01-02T10:06:58.596752"
+      "created_at": "2027-01-02T11:08:45.251225",
+      "updated_at": "2027-01-02T11:08:45.251225"
     },
     "deleted_quote_id": null,
     "summary_item": {
@@ -706,8 +706,8 @@
       "personal_italy_release_date": null,
       "started_rome_date": "2027-01-01",
       "last_finished_rome_date": null,
-      "added_at": "2027-01-02T10:06:58.353528",
-      "updated_at": "2027-01-02T10:06:58.485472"
+      "added_at": "2027-01-02T11:08:45.021955",
+      "updated_at": "2027-01-02T11:08:45.144875"
     },
     "stats_delta": {
       "year": 2027,
@@ -813,7 +813,8 @@
       "pages_per_day": 10.0,
       "pages_in_window": 70.0,
       "window_days": 7,
-      "is_clamped_since_first_read": true
+      "is_clamped_since_first_read": true,
+      "is_period_average": false
     },
     "watchlist_forecast": {
       "estimated_date": "2027-02-11",
@@ -1180,8 +1181,8 @@
         "cover_url": "https://example.org/rosa.jpg",
         "quote_text": "Stat rosa pristina nomine, nomina nuda tenemus.",
         "page_number": 503,
-        "created_at": "2027-01-02T10:06:58.596752",
-        "updated_at": "2027-01-02T10:06:58.596752"
+        "created_at": "2027-01-02T11:08:45.251225",
+        "updated_at": "2027-01-02T11:08:45.251225"
       }
     ],
     "next_cursor": null,
@@ -1200,8 +1201,8 @@
       "cover_url": "https://example.org/rosa.jpg",
       "quote_text": "Stat rosa pristina nomine, nomina nuda tenemus.",
       "page_number": 503,
-      "created_at": "2027-01-02T10:06:58.596752",
-      "updated_at": "2027-01-02T10:06:58.596752"
+      "created_at": "2027-01-02T11:08:45.251225",
+      "updated_at": "2027-01-02T11:08:45.251225"
     },
     "rome_date": "2027-01-02",
     "total_quotes": 1

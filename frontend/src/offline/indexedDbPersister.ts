@@ -73,6 +73,7 @@ const VOLATILE_TRACKER_SEGMENTS = new Set<string>([
   'detail',
   'tag-reviews',
   'full-stats',
+  'authors-sagas-stats',
   'watch-calendar',
   'reading-calendar',
   'collections-summary',

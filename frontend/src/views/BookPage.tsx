@@ -25,13 +25,16 @@ import { BookProgressModal } from '@/components/trackers/books/BookProgressModal
 import { BookConflictModal } from '@/components/trackers/books/BookConflictModal';
 import { BookStatsModal } from '@/components/trackers/books/stats/BookStatsModal';
 import { BookDetailModal } from '@/components/trackers/books/detail/BookDetailModal';
+import { buildAuthorWorkPreviewGroup } from '@/components/trackers/books/detail/bookDetailViewModel';
 import type { BookReviewFormPreset } from '@/components/trackers/books/detail/useBookReviewTabLogic';
+import { PersonDetailModal } from '@/components/trackers/shared/detail/PersonDetailModal';
 import { useBookPageLogic } from '@/hooks/trackers/useBookPageLogic';
 import { useBookProgressiveSearch } from '@/hooks/queries/useBookProgressiveSearch';
 import { useBookMutations } from '@/hooks/mutations/useBookMutations';
 import { bookKeys } from '@/hooks/queries/bookKeys';
 import { pickPreferredEdition } from '@/utils/bookDisplayUtils';
 import type {
+  BookAuthorWorkItem,
   BookSearchResult,
   BookSearchVisualGroup,
   BookWorkAddRequest,
@@ -89,6 +92,7 @@ const BookPage: React.FC = () => {
     initialItem: BookSearchResult;
   } | null>(null);
   const [previouslyReadBanner, setPreviouslyReadBanner] = useState<string | null>(null);
+  const [statsAuthor, setStatsAuthor] = useState<{ name: string; workId: number | null } | null>(null);
 
   const handleIngestResultFeedback = useCallback((res: BookWorkIngestResponse) => {
     if (res.previously_read) {
@@ -191,6 +195,7 @@ const BookPage: React.FC = () => {
             : (logic.stats?.goal.books_target ?? 24)
         }
         goalDisplayText={logic.goalHeader.displayText}
+        goalDisplayTooltip={logic.goalHeader.tooltipText}
         onOpenStats={() => logic.setIsStatsModalOpen(true)}
         statsButtonTitle="Vedi Statistiche Libri"
         onOpenRandom={() => logic.setIsRandomModalOpen(true)}
@@ -341,8 +346,30 @@ const BookPage: React.FC = () => {
         <BookStatsModal
           onClose={() => logic.setIsStatsModalOpen(false)}
           onOpenBook={logic.handleOpenBookById}
+          onOpenBookSaga={(workId) => {
+            setDeepLinkReview({ tab: 'saga' });
+            logic.handleOpenBookById(workId);
+          }}
+          onOpenAuthor={(author) => setStatsAuthor(author)}
         />
       )}
+
+      <PersonDetailModal
+        isOpen={Boolean(statsAuthor)}
+        bookAuthor={statsAuthor}
+        allUserBooks={logic.books}
+        zIndexClass="z-[10060]"
+        onClose={() => setStatsAuthor(null)}
+        onSelectBookWork={(item: BookAuthorWorkItem) => {
+          setStatsAuthor(null);
+          logic.setIsStatsModalOpen(false);
+          if (item.work_id != null) {
+            logic.handleOpenBookById(item.work_id);
+            return;
+          }
+          logic.handleOpenPreviewGroup(buildAuthorWorkPreviewGroup(item));
+        }}
+      />
 
       {/* UNICA SCHEDA LIBRO (modalità anteprima o scheda normale) */}
       <BookDetailModal

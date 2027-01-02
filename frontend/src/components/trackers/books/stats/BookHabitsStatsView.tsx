@@ -1,8 +1,8 @@
 // src/components/trackers/books/stats/BookHabitsStatsView.tsx
-// Tab "Abitudini" Statistiche Libri allineata a Serie TV (Blocco 7C-BIS):
-// - Riga 1: "Ultimi 7 Giorni" (o "Media per Giorno") Pagine/Ascolto + "Andamento Mensile" (< anno >).
-// - Riga 2: "Obiettivo pagine annuale" e "Obiettivo libri annuale" affiancati, modificabili inline.
-// - Riga 3: "I Tuoi Generi Preferiti (Top 5)" | "Giorni consecutivi" + "Media pagine per libro" | "Top Formato".
+// Tab "Abitudini" Statistiche Libri allineata 1:1 a Serie TV (Blocco 7C-TER):
+// - Riga 1: "Ultimi 7 Giorni" (o "Media per Giorno") Pagine/Ascolto + "Andamento Mensile"
+//   con "Obiettivo annuale" nella testata (BookHabitsMonthlyGoalInline).
+// - Riga 2: "I Tuoi Generi Preferiti (Top 5)" | "Giorni consecutivi" + "Media pagine per libro" | "Top Formato".
 import React, { useMemo, useState } from 'react';
 import type { BookFullStatsResponse } from '@/types/bookStats';
 import { EmptyState } from '@/components/shared/utils/EmptyState';
@@ -10,7 +10,8 @@ import {
   GenreDistributionList,
   PlatformDistributionList,
 } from '@/components/trackers/shared/stats';
-import { BookHabitsGoalCards } from './BookHabitsGoalCards';
+import { formatCompactCount, formatItalianFullInt } from '@/utils/numberFormatUtils';
+import { BookHabitsMonthlyGoalInline } from './BookHabitsMonthlyGoalInline';
 
 export interface BookHabitsStatsViewProps {
   stats: BookFullStatsResponse;
@@ -28,10 +29,21 @@ const formatDaysUnit = (n: number): string => (n === 1 ? 'giorno' : 'giorni');
 
 export const BookHabitsStatsView: React.FC<BookHabitsStatsViewProps> = ({ stats }) => {
   const isPeriodFiltered = Boolean(stats.is_period_filtered);
-  const currentYear = stats.goal?.year ?? new Date().getFullYear();
-  const [selectedYear, setSelectedYear] = useState<string>(String(currentYear));
+  const baseGoalYear = stats.goal?.year ?? new Date().getFullYear();
+  const [selectedYear, setSelectedYear] = useState<string>(String(baseGoalYear));
   const [habitViewMode, setHabitViewMode] = useState<'pages' | 'time'>('pages');
   const [genreViewMode, setGenreViewMode] = useState<'in_list' | 'completed'>('in_list');
+
+  const selectedYearNum = parseInt(selectedYear, 10) || baseGoalYear;
+  const yearTrend = stats.time_trend?.[selectedYear];
+  const fallbackYearBooks = useMemo(
+    () => (yearTrend || []).reduce((acc, m) => acc + (m.books || 0), 0),
+    [yearTrend]
+  );
+  const fallbackYearPages = useMemo(
+    () => (yearTrend || []).reduce((acc, m) => acc + (m.pages || 0), 0),
+    [yearTrend]
+  );
 
   const timeToggleLabel = stats.time_is_audiobook_only ? 'Ascolto' : 'Tempo';
   const dayItems = stats.recent_7_days || [];
@@ -40,7 +52,6 @@ export const BookHabitsStatsView: React.FC<BookHabitsStatsViewProps> = ({ stats 
     ...dayItems.map((d) => (habitViewMode === 'time' ? d.audio_minutes : d.pages))
   );
 
-  const yearTrend = stats.time_trend?.[selectedYear];
   const maxMonthVal = useMemo(() => {
     if (!yearTrend) return 1;
     return Math.max(
@@ -70,21 +81,21 @@ export const BookHabitsStatsView: React.FC<BookHabitsStatsViewProps> = ({ stats 
 
   const bestStreak = stats.best_streak_days ?? 0;
   const curStreak = stats.reading_streak_days ?? 0;
-  const showCurrentStreakNote = bestStreak === 0 || curStreak !== bestStreak;
+  const showCurrentStreakNote = !isPeriodFiltered && (bestStreak === 0 || curStreak !== bestStreak);
   const streakNoteText =
     curStreak > 0 ? `In corso: ${curStreak} ${formatDaysUnit(curStreak)}` : 'Nessuna serie in corso';
 
   const avgPagesBook = stats.avg_pages_per_book;
+  const avgPagesRounded =
+    typeof avgPagesBook === 'number' && avgPagesBook > 0 ? Math.round(avgPagesBook) : null;
   const avgPagesBookLabel =
-    typeof avgPagesBook === 'number' && avgPagesBook > 0
-      ? `${Math.round(avgPagesBook).toLocaleString('it-IT')} ${
-          Math.round(avgPagesBook) === 1 ? 'pagina' : 'pagine'
-        }`
+    avgPagesRounded !== null
+      ? `${formatCompactCount(avgPagesRounded)} ${avgPagesRounded === 1 ? 'pagina' : 'pagine'}`
       : '—';
 
   return (
-    <div className="gap-5 animate-in slide-in-from-bottom-4 duration-500 flex flex-col h-full text-left">
-      {/* Riga 1: Ultimi 7 Giorni / Media per Giorno + Andamento Mensile (come Serie TV) */}
+    <div className="gap-6 animate-in slide-in-from-bottom-4 duration-500 flex flex-col h-full text-left">
+      {/* Riga 1: Ultimi 7 Giorni / Media per Giorno + Andamento Mensile (identica a Serie TV) */}
       <div
         className={`grid grid-cols-1 ${
           isPeriodFiltered ? '' : 'lg:grid-cols-3'
@@ -132,7 +143,13 @@ export const BookHabitsStatsView: React.FC<BookHabitsStatsViewProps> = ({ stats 
               const displayStr =
                 habitViewMode === 'time'
                   ? formatAudioMins(rawVal)
-                  : `${Number.isInteger(rawVal) ? rawVal : rawVal.toFixed(1)} pag`;
+                  : `${
+                      rawVal >= 10_000
+                        ? formatCompactCount(rawVal)
+                        : Number.isInteger(rawVal)
+                        ? formatCompactCount(rawVal)
+                        : rawVal.toFixed(1).replace('.', ',')
+                    } pag`;
               return (
                 <div key={d.label} className="flex items-center gap-2">
                   <span className="w-24 text-xs font-bold text-slate-600 truncate" title={d.label}>
@@ -144,7 +161,12 @@ export const BookHabitsStatsView: React.FC<BookHabitsStatsViewProps> = ({ stats 
                       style={{ width: `${pct}%`, opacity: Math.max(0.2, pct / 100) }}
                     />
                   </div>
-                  <span className="w-16 text-right text-[10px] font-bold text-slate-400 tabular-nums">
+                  <span
+                    className="w-16 text-right text-[10px] font-bold text-slate-400 tabular-nums"
+                    title={
+                      habitViewMode === 'pages' ? `${formatItalianFullInt(rawVal)} pagine` : undefined
+                    }
+                  >
                     {displayStr}
                   </span>
                 </div>
@@ -159,14 +181,22 @@ export const BookHabitsStatsView: React.FC<BookHabitsStatsViewProps> = ({ stats 
             onClick={() => setHabitViewMode((m) => (m === 'pages' ? 'time' : 'pages'))}
             title={`Clicca per alternare Pagine / ${timeToggleLabel}`}
           >
-            <div className="flex justify-between items-center mb-2 border-b border-slate-100 pb-1 shrink-0">
-              <h3 className="text-sm font-extrabold text-slate-800 select-none">
+            <div className="flex justify-between items-center mb-2 border-b border-slate-100 pb-1 shrink-0 gap-2 group/goal">
+              <h3 className="text-sm font-extrabold text-slate-800 select-none whitespace-nowrap">
                 Andamento Mensile {selectedYear}
               </h3>
-              <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
+
+              <BookHabitsMonthlyGoalInline
+                selectedYear={selectedYearNum}
+                baseGoal={stats.goal}
+                fallbackYearBooks={fallbackYearBooks}
+                fallbackYearPages={fallbackYearPages}
+              />
+
+              <div className="flex gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
                 <button
                   type="button"
-                  onClick={() => setSelectedYear((y) => String(parseInt(y, 10) - 1))}
+                  onClick={() => setSelectedYear((y) => String((parseInt(y, 10) || baseGoalYear) - 1))}
                   className="p-1 rounded-lg hover:bg-slate-100 text-slate-600 transition-colors border border-slate-200 shadow-sm bg-white flex items-center justify-center cursor-pointer"
                   title="Anno precedente"
                 >
@@ -176,7 +206,7 @@ export const BookHabitsStatsView: React.FC<BookHabitsStatsViewProps> = ({ stats 
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedYear((y) => String(parseInt(y, 10) + 1))}
+                  onClick={() => setSelectedYear((y) => String((parseInt(y, 10) || baseGoalYear) + 1))}
                   className="p-1 rounded-lg hover:bg-slate-100 text-slate-600 transition-colors border border-slate-200 shadow-sm bg-white flex items-center justify-center cursor-pointer"
                   title="Anno successivo"
                 >
@@ -196,9 +226,16 @@ export const BookHabitsStatsView: React.FC<BookHabitsStatsViewProps> = ({ stats 
                     <div
                       key={t.period}
                       className="flex flex-col items-center gap-1 w-full group h-full justify-end relative"
+                      title={
+                        habitViewMode === 'pages'
+                          ? `${formatItalianFullInt(val)} pagine`
+                          : formatAudioMins(val)
+                      }
                     >
                       <span className="text-[10px] font-bold text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity absolute -top-4 whitespace-nowrap">
-                        {habitViewMode === 'time' ? formatAudioMins(val) : `${val} pag`}
+                        {habitViewMode === 'time'
+                          ? formatAudioMins(val)
+                          : `${formatCompactCount(val)} pag`}
                       </span>
                       <div
                         className="w-full max-w-[32px] bg-blue-400 rounded-t-sm transition-all duration-300 group-hover:bg-blue-500"
@@ -223,10 +260,7 @@ export const BookHabitsStatsView: React.FC<BookHabitsStatsViewProps> = ({ stats 
         )}
       </div>
 
-      {/* Riga 2: Obiettivo pagine annuale e Obiettivo libri annuale affiancati, modificabili qui */}
-      <BookHabitsGoalCards goal={stats.goal} />
-
-      {/* Riga 3: Generi (Top 5) | Giorni consecutivi + Media pagine per libro | Top Formato */}
+      {/* Riga 2: Generi (Top 5) | Giorni consecutivi + Media pagine per libro | Top Formato */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 min-h-0">
         <GenreDistributionList
           distribution={activeGenres}
@@ -274,11 +308,28 @@ export const BookHabitsStatsView: React.FC<BookHabitsStatsViewProps> = ({ stats 
             <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">
               Giorni consecutivi
             </span>
-            <span className="text-2xl font-black text-orange-500">
-              {bestStreak > 0 ? `Record: ${bestStreak} ${formatDaysUnit(bestStreak)}` : '—'}
+            <span
+              className="text-2xl font-black text-orange-500"
+              title={
+                bestStreak > 0
+                  ? `${formatItalianFullInt(bestStreak)} ${formatDaysUnit(bestStreak)}`
+                  : undefined
+              }
+            >
+              {bestStreak > 0
+                ? isPeriodFiltered
+                  ? `${formatCompactCount(bestStreak)} ${formatDaysUnit(bestStreak)}`
+                  : `Record: ${formatCompactCount(bestStreak)} ${formatDaysUnit(bestStreak)}`
+                : '—'}
             </span>
-            {showCurrentStreakNote && (
-              <span className="text-xs font-bold text-slate-500 mt-1">{streakNoteText}</span>
+            {isPeriodFiltered ? (
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-1">
+                {bestStreak > 0 ? 'MIGLIORE NEL PERIODO' : 'NESSUN DATO'}
+              </span>
+            ) : (
+              showCurrentStreakNote && (
+                <span className="text-xs font-bold text-slate-500 mt-1">{streakNoteText}</span>
+              )
             )}
           </div>
 
@@ -286,9 +337,18 @@ export const BookHabitsStatsView: React.FC<BookHabitsStatsViewProps> = ({ stats 
             <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">
               Media pagine per libro
             </span>
-            <span className="text-2xl font-black text-blue-600">{avgPagesBookLabel}</span>
+            <span
+              className="text-2xl font-black text-blue-600"
+              title={
+                avgPagesRounded !== null
+                  ? `${formatItalianFullInt(avgPagesRounded)} pagine`
+                  : undefined
+              }
+            >
+              {avgPagesBookLabel}
+            </span>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-1">
-              {avgPagesBook !== null ? 'SUI LIBRI FINITI CON PAGINE' : 'NESSUN DATO'}
+              {avgPagesRounded !== null ? 'SUI LIBRI FINITI CON PAGINE' : 'NESSUN DATO'}
             </span>
           </div>
         </div>

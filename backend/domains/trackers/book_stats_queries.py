@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 from sqlalchemy import Connection, case, func, select
 
@@ -29,11 +29,12 @@ from backend.domains.trackers.book_work_models import (
 )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class TrackedBookStatsRow:
     work_id: int
     status: str
     preferred_format: Optional[str]
+    is_audiobook: bool
     current_page: int
     total_pages_override: Optional[int]
     total_minutes_override: Optional[int]
@@ -46,11 +47,19 @@ class TrackedBookStatsRow:
     updated_at: Optional[datetime]
     added_at: Optional[datetime]
     title: str
-    authors: List[str]
+    raw_authors: Any
     genres: Optional[str]
-    cover_url: Optional[str]
+    cover_args: Tuple[Any, ...]
     edition_page_count: Optional[int]
     edition_language: Optional[str]
+
+    @property
+    def authors(self) -> List[str]:
+        return canonicalize_authors_list(str(a) for a in (self.raw_authors or []) if str(a).strip())
+
+    @property
+    def cover_url(self) -> Optional[str]:
+        return resolve_stats_row_cover(*self.cover_args)
 
     @property
     def effective_page_count(self) -> int:
@@ -61,13 +70,14 @@ class TrackedBookStatsRow:
         return 0
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class BookLogStatsRow:
     log_id: int
     work_id: int
     cycle_number: int
     rating: Optional[float]
     reading_format: Optional[str]
+    is_audiobook: bool
     started_rome_date: Optional[date]
     finished_date_precision: str
     finished_rome_date: Optional[date]
@@ -78,23 +88,25 @@ class BookLogStatsRow:
     edition_language: Optional[str]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class BookAbandonedStatsRow:
     work_id: int
     cycle_number: int
     reading_format: str
+    is_audiobook: bool
     started_rome_date: Optional[date]
     dropped_rome_date: Optional[date]
     unlogged_pages: int
     unlogged_audio_minutes: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class BookSessionBucketRow:
     work_id: int
     cycle_number: int
     session_rome_date: date
     reading_format: str
+    is_audiobook: bool
     sessions_count: int
     pages_read: int
     audio_minutes: int
@@ -134,13 +146,16 @@ def fetch_full_stats_inputs_core(
     tracked = [
         TrackedBookStatsRow(
             work_id=int(r[0]), status=str(r[1]), preferred_format=r[2],
+            is_audiobook=(str(r[2] or "paper").strip().lower() == "audiobook"),
             current_page=int(r[3] or 0), total_pages_override=r[4], total_minutes_override=r[5],
             custom_poster_path=r[6], current_cycle_number=int(r[7] or 1),
             started_rome_date=r[8], dropped_rome_date=r[9],
-            dropped_unlogged_pages=int(r[10] or 0), dropped_unlogged_audio_minutes=int(r[11] or 0),
+            dropped_unlogged_pages=max(0, int(r[10] or 0)),
+            dropped_unlogged_audio_minutes=max(0, int(r[11] or 0)),
             updated_at=r[12], added_at=r[13],
-            title=str(r[14]), authors=canonicalize_authors_list(str(a) for a in (r[15] or []) if str(a).strip()),
-            genres=r[16], cover_url=resolve_stats_row_cover(r[6], r[21], r[22], r[23], r[24], r[25], r[17], r[18]),
+            title=str(r[14]), raw_authors=r[15],
+            genres=r[16],
+            cover_args=(r[6], r[21], r[22], r[23], r[24], r[25], r[17], r[18]),
             edition_page_count=r[19], edition_language=r[20],
         )
         for r in tr_rows
@@ -175,9 +190,10 @@ def fetch_full_stats_inputs_core(
         BookLogStatsRow(
             log_id=int(r[0]), work_id=int(r[1]), cycle_number=int(r[2] or 1),
             rating=float(r[3]) if r[3] is not None else None, reading_format=r[4],
+            is_audiobook=(str(r[4] or "").strip().lower() == "audiobook"),
             started_rome_date=r[5], finished_date_precision=(str(r[6] or "day")).strip().lower(),
             finished_rome_date=r[7], finished_year=int(r[8]) if r[8] is not None else None,
-            residual_pages=int(r[9] or 0), residual_audio_minutes=int(r[10] or 0),
+            residual_pages=max(0, int(r[9] or 0)), residual_audio_minutes=max(0, int(r[10] or 0)),
             edition_page_count=r[11], edition_language=r[12],
         )
         for r in lg_rows
@@ -197,8 +213,9 @@ def fetch_full_stats_inputs_core(
     attempts = [
         BookAbandonedStatsRow(
             work_id=int(r[0]), cycle_number=int(r[1] or 1), reading_format=str(r[2] or "paper"),
+            is_audiobook=(str(r[2] or "paper").strip().lower() == "audiobook"),
             started_rome_date=r[3], dropped_rome_date=r[4],
-            unlogged_pages=int(r[5] or 0), unlogged_audio_minutes=int(r[6] or 0),
+            unlogged_pages=max(0, int(r[5] or 0)), unlogged_audio_minutes=max(0, int(r[6] or 0)),
         )
         for r in att_rows
         if int(r[0]) in tracked_set
@@ -222,8 +239,10 @@ def fetch_full_stats_inputs_core(
     sessions = [
         BookSessionBucketRow(
             work_id=int(r[0]), cycle_number=int(r[1] or 1), session_rome_date=r[2],
-            reading_format=str(r[3] or "paper"), sessions_count=int(r[4] or 0),
-            pages_read=int(r[5] or 0), audio_minutes=int(r[6] or 0),
+            reading_format=str(r[3] or "paper"),
+            is_audiobook=(str(r[3] or "paper").strip().lower() == "audiobook"),
+            sessions_count=int(r[4] or 0),
+            pages_read=max(0, int(r[5] or 0)), audio_minutes=max(0, int(r[6] or 0)),
         )
         for r in sess_rows
         if isinstance(r[2], date) and int(r[0]) in tracked_set

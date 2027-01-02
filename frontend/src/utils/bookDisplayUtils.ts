@@ -6,6 +6,7 @@ import type {
   BookSummaryItem,
 } from '@/types/books';
 import type { BookYearlyGoalResponse } from '@/types/bookStats';
+import { formatCompactCount, formatItalianFullInt } from '@/utils/numberFormatUtils';
 import type { GenreFilterRule } from '@/utils/trackerFilterUtils';
 import { EMPTY_GENRE_FILTER, isGenreFilterActive, matchesGenreFilterRule } from '@/utils/trackerFilterUtils';
 
@@ -217,6 +218,7 @@ export type BookGoalMetricView = 'books' | 'pages';
 export interface BookGoalHeaderDisplay {
   label: string;
   displayText: string;
+  tooltipText: string;
   percent: number;
 }
 
@@ -224,13 +226,14 @@ export const DEFAULT_BOOKS_YEARLY_GOAL = 24;
 export const DEFAULT_BOOK_PAGES_YEARLY_GOAL = 7200;
 
 export function formatItalianInt(value: number): string {
-  return Math.round(value).toLocaleString('it-IT', { useGrouping: 'always' });
+  return formatItalianFullInt(value);
 }
 
 /**
- * Formatta la barra obiettivo nella testata Libri (Blocco 7C-BIS):
+ * Formatta la barra obiettivo nella testata Libri (Blocco 7C-BIS / 7C-TER):
  * - Entrambi gli obiettivi esistono sempre (predefiniti 24 libri e 7.200 pagine);
- * - Il clic sulla barra alterna libri e pagine, sempre in numeri assoluti (mai percentuale).
+ * - Il clic sulla barra alterna libri e pagine, sempre in numeri assoluti (mai percentuale);
+ * - Da 10.000 in su usa il formato compatto per difetto (es. 10,2K) con intero nel tooltip.
  */
 export function formatBookGoalHeader(
   goal: BookYearlyGoalResponse | undefined,
@@ -245,7 +248,8 @@ export function formatBookGoalHeader(
     const pct = goal?.pages_percentage ?? Math.round((pagesCur / pagesTgt) * 100);
     return {
       label: 'Obiettivo Annuale di Pagine',
-      displayText: `${formatItalianInt(pagesCur)} / ${formatItalianInt(pagesTgt)} pagine`,
+      displayText: `${formatCompactCount(pagesCur)} / ${formatCompactCount(pagesTgt)} pagine`,
+      tooltipText: `${formatItalianFullInt(pagesCur)} / ${formatItalianFullInt(pagesTgt)} pagine`,
       percent: Math.round(pct),
     };
   }
@@ -253,7 +257,8 @@ export function formatBookGoalHeader(
   const pct = goal?.books_percentage ?? Math.round((booksCur / booksTgt) * 100);
   return {
     label: 'Obiettivo Annuale di Libri',
-    displayText: `${formatItalianInt(booksCur)} / ${formatItalianInt(booksTgt)} libri`,
+    displayText: `${formatCompactCount(booksCur)} / ${formatCompactCount(booksTgt)} libri`,
+    tooltipText: `${formatItalianFullInt(booksCur)} / ${formatItalianFullInt(booksTgt)} libri`,
     percent: Math.round(pct),
   };
 }

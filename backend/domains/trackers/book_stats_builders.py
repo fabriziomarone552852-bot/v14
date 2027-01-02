@@ -53,46 +53,50 @@ def compute_binge_record(
     logs: Sequence[BookLogStatsRow],
     attempts: Sequence[BookAbandonedStatsRow],
     open_drops: Sequence[TrackedBookStatsRow],
+    session_day_pages: Optional[Dict[date, int]] = None,
 ) -> BookBingeRecordResponse:
     """
     Giorno con più pagine lette: SOLO sessioni reali (audiolibri esclusi) e residui di letture
     iniziate e finite lo stesso giorno (`started == end`). Mai pagine distribuite su più giorni.
     """
-    day_totals: Dict[date, int] = defaultdict(int)
-    for s in sessions:
-        if (s.reading_format or "").strip().lower() != "audiobook" and s.pages_read > 0:
-            day_totals[s.session_rome_date] += int(s.pages_read)
+    if session_day_pages is not None:
+        day_totals: Dict[date, int] = defaultdict(int, session_day_pages)
+    else:
+        day_totals = defaultdict(int)
+        for s in sessions:
+            if not s.is_audiobook and s.pages_read > 0:
+                day_totals[s.session_rome_date] += s.pages_read
 
     for lg in logs:
         if (
-            (lg.reading_format or "").strip().lower() != "audiobook"
+            not lg.is_audiobook
             and lg.finished_date_precision == "day"
             and lg.started_rome_date is not None
             and lg.finished_rome_date is not None
             and lg.started_rome_date == lg.finished_rome_date
             and lg.residual_pages > 0
         ):
-            day_totals[lg.finished_rome_date] += int(lg.residual_pages)
+            day_totals[lg.finished_rome_date] += lg.residual_pages
 
     for att in attempts:
         if (
-            (att.reading_format or "").strip().lower() != "audiobook"
+            not att.is_audiobook
             and att.started_rome_date is not None
             and att.dropped_rome_date is not None
             and att.started_rome_date == att.dropped_rome_date
             and att.unlogged_pages > 0
         ):
-            day_totals[att.dropped_rome_date] += int(att.unlogged_pages)
+            day_totals[att.dropped_rome_date] += att.unlogged_pages
 
     for t in open_drops:
         if (
-            (t.preferred_format or "paper").strip().lower() != "audiobook"
+            not t.is_audiobook
             and t.started_rome_date is not None
             and t.dropped_rome_date is not None
             and t.started_rome_date == t.dropped_rome_date
             and t.dropped_unlogged_pages > 0
         ):
-            day_totals[t.dropped_rome_date] += int(t.dropped_unlogged_pages)
+            day_totals[t.dropped_rome_date] += t.dropped_unlogged_pages
 
     if not day_totals:
         return BookBingeRecordResponse(max_pages=0, best_day=None)
@@ -154,49 +158,49 @@ def build_recent_windows(
     all_attempts: Sequence[BookAbandonedStatsRow],
     tracked: Sequence[TrackedBookStatsRow],
     today_rome: date,
+    session_pages_30d: Optional[int] = None,
+    session_pages_365d: Optional[int] = None,
 ) -> BookRecentWindowsResponse:
-    """Finestre fisse ultimi 30 e 365 giorni (non dipendono dal filtro periodo)."""
+    """Finestre fisse ultimi 30 e 365 giorni (non dipendono dal filtro periodo, singolo passaggio)."""
     s30 = today_rome - timedelta(days=29)
     s365 = today_rome - timedelta(days=364)
 
-    def _calc(start_d: date) -> Tuple[int, int]:
-        books_cnt = sum(
-            1 for lg in all_logs
-            if lg.finished_date_precision == "day"
-            and lg.finished_rome_date is not None
-            and start_d <= lg.finished_rome_date <= today_rome
-        )
-        pages_sum = (
-            sum(
-                max(0, s.pages_read)
-                for s in all_sessions
-                if (s.reading_format or "").strip().lower() != "audiobook"
-                and start_d <= s.session_rome_date <= today_rome
-            )
-            + sum(
-                max(0, lg.residual_pages)
-                for lg in all_logs
-                if lg.finished_date_precision == "day"
-                and lg.finished_rome_date is not None
-                and start_d <= lg.finished_rome_date <= today_rome
-            )
-            + sum(
-                max(0, a.unlogged_pages)
-                for a in all_attempts
-                if a.dropped_rome_date is not None and start_d <= a.dropped_rome_date <= today_rome
-            )
-            + sum(
-                max(0, t.dropped_unlogged_pages)
-                for t in tracked
-                if t.status == "dropped"
-                and t.dropped_rome_date is not None
-                and start_d <= t.dropped_rome_date <= today_rome
-            )
-        )
-        return books_cnt, pages_sum
+    b30 = b365 = 0
+    p30 = session_pages_30d if session_pages_30d is not None else 0
+    p365 = session_pages_365d if session_pages_365d is not None else 0
 
-    b30, p30 = _calc(s30)
-    b365, p365 = _calc(s365)
+    if session_pages_30d is None or session_pages_365d is None:
+        p30 = p365 = 0
+        for s in all_sessions:
+            if not s.is_audiobook and s.pages_read > 0 and s.session_rome_date <= today_rome:
+                if s.session_rome_date >= s365:
+                    p365 += s.pages_read
+                    if s.session_rome_date >= s30:
+                        p30 += s.pages_read
+
+    for lg in all_logs:
+        if lg.finished_date_precision == "day" and lg.finished_rome_date is not None and lg.finished_rome_date <= today_rome:
+            if lg.finished_rome_date >= s365:
+                b365 += 1
+                p365 += lg.residual_pages
+                if lg.finished_rome_date >= s30:
+                    b30 += 1
+                    p30 += lg.residual_pages
+
+    for a in all_attempts:
+        if a.dropped_rome_date is not None and a.dropped_rome_date <= today_rome:
+            if a.dropped_rome_date >= s365:
+                p365 += a.unlogged_pages
+                if a.dropped_rome_date >= s30:
+                    p30 += a.unlogged_pages
+
+    for t in tracked:
+        if t.status == "dropped" and t.dropped_rome_date is not None and t.dropped_rome_date <= today_rome:
+            if t.dropped_rome_date >= s365:
+                p365 += t.dropped_unlogged_pages
+                if t.dropped_rome_date >= s30:
+                    p30 += t.dropped_unlogged_pages
+
     return BookRecentWindowsResponse(
         books_last_30_days=b30,
         pages_last_30_days=p30,

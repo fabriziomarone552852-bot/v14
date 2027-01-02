@@ -67,6 +67,7 @@ export interface BookReadingSpeedResponse {
   pages_in_window: number;
   window_days: number;
   is_clamped_since_first_read: boolean;
+  is_period_average?: boolean;
 }
 
 export interface BookWatchlistForecastResponse {
@@ -276,4 +277,39 @@ export interface BookReadingCalendarMonthResponse {
   total_audio_minutes: number;
   total_books_completed: number;
   days: BookReadingCalendarDayResponse[];
+}
+
+export interface BookAuthorStatItem {
+  author_key: string;
+  display_name: string;
+  photo_url: string | null;
+  books_count: number;
+  percentage: number;
+  last_read_date: string | null;
+  context_work_id: number | null;
+}
+
+export interface BookSagaStatItem {
+  saga_id: number;
+  name: string;
+  cover_url: string | null;
+  read_volumes: number;
+  total_volumes: number | null;
+  total_reliable: boolean;
+  percentage: number | null;
+  is_completed: boolean;
+  next_volume_title: string | null;
+  next_volume_position: string | null;
+  last_read_work_id: number;
+  last_read_date: string | null;
+}
+
+export interface BookAuthorsSagasStatsResponse {
+  is_period_filtered: boolean;
+  filter_start_date: string | null;
+  filter_end_date: string | null;
+  total_distinct_books_read: number;
+  authors: BookAuthorStatItem[];
+  in_progress_sagas: BookSagaStatItem[];
+  completed_sagas: BookSagaStatItem[];
 }

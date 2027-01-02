@@ -22,7 +22,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 from backend.domains.trackers.book_stats_schemas import BookDailyPagesAverageResponse
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class DailyAvgSessionInput:
     work_id: int
     cycle_number: int
@@ -31,7 +31,7 @@ class DailyAvgSessionInput:
     pages_read: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class DailyAvgCycleInput:
     """Ciclo chiuso (lettura finita o abbandono) o aperto (in lettura/pausa) per il calcolo della media."""
 
@@ -123,9 +123,10 @@ def compute_daily_pages_average(
     # Raggruppa le sessioni con pagine reali (audiolibri sempre esclusi) per (work_id, cycle_number)
     sessions_by_cycle: Dict[Tuple[int, int], List[DailyAvgSessionInput]] = defaultdict(list)
     for s in sessions:
-        if (s.reading_format or "").strip().lower() == "audiobook":
-            continue
         if s.pages_read <= 0:
+            continue
+        is_ab = getattr(s, "is_audiobook", None)
+        if is_ab is True or (is_ab is None and (s.reading_format or "").strip().lower() == "audiobook"):
             continue
         sessions_by_cycle[(s.work_id, s.cycle_number)].append(s)
 
@@ -254,6 +255,7 @@ def compute_daily_pages_distribution_map(
     *,
     sessions: Sequence[DailyAvgSessionInput],
     cycles: Sequence[DailyAvgCycleInput],
+    precomputed_session_daily: Optional[Dict[date, float]] = None,
 ) -> Tuple[Dict[date, float], Optional[date]]:
     """
     Costruisce la mappa `{data_rome: pagine_esatte}` usando la distribuzione approvata:
@@ -261,11 +263,16 @@ def compute_daily_pages_distribution_map(
     - residui distribuiti uniformemente su `[started_rome_date, end_rome_date]` SOLO se esiste
       `started_rome_date` esplicita e `end_precision == 'day'` (mai letture senza data di inizio).
     """
-    daily: Dict[date, float] = defaultdict(float)
-    for s in sessions:
-        if (s.reading_format or "").strip().lower() == "audiobook":
-            continue
-        if s.pages_read > 0:
+    if precomputed_session_daily is not None:
+        daily: Dict[date, float] = defaultdict(float, precomputed_session_daily)
+    else:
+        daily = defaultdict(float)
+        for s in sessions:
+            if s.pages_read <= 0:
+                continue
+            is_ab = getattr(s, "is_audiobook", None)
+            if is_ab is True or (is_ab is None and (s.reading_format or "").strip().lower() == "audiobook"):
+                continue
             daily[s.session_rome_date] += float(s.pages_read)
 
     seen_cycles: Set[Tuple[int, int]] = set()
@@ -321,3 +328,48 @@ def compute_reading_speed_30d(
         clamped = False
 
     return round(pages_30d / float(denom), 1), round(pages_30d, 2), denom, clamped
+
+
+def compute_reading_speed_for_period(
+    daily_pages: Dict[date, float],
+    *,
+    filter_start: Optional[date],
+    filter_end: Optional[date],
+    today_rome: date,
+) -> Tuple[Optional[float], float, int]:
+    """
+    Velocità di lettura media nel periodo scelto `[filter_start, filter_end]`:
+    - somma solo le pagine reali/distribuite nei giorni del periodo fino a `today_rome` (mai giorni futuri);
+    - divide per i giorni del periodo già trascorsi (compresi quelli senza lettura);
+    - se il periodo è interamente futuro o senza pagine utili, ritorna `(None, 0.0, 0)`.
+    """
+    s_d, e_d = filter_start, filter_end
+    if s_d is not None and e_d is not None and e_d < s_d:
+        s_d, e_d = e_d, s_d
+
+    if s_d is not None and s_d > today_rome:
+        return None, 0.0, 0
+
+    eff_end = min(e_d, today_rome) if e_d is not None else today_rome
+    period_dates = [
+        d for d, p in daily_pages.items()
+        if p > 0.0 and (s_d is None or d >= s_d) and d <= eff_end
+    ]
+    if not period_dates:
+        elapsed = max(0, (eff_end - s_d).days + 1) if s_d is not None and eff_end >= s_d else 0
+        return None, 0.0, elapsed
+
+    eff_start = s_d if s_d is not None else min(period_dates)
+    if eff_end < eff_start:
+        return None, 0.0, 0
+
+    elapsed_days = (eff_end - eff_start).days + 1
+    period_pages = sum(daily_pages[d] for d in period_dates)
+    if period_pages <= 0.0 or elapsed_days <= 0:
+        return None, 0.0, max(0, elapsed_days)
+
+    raw_pace = period_pages / float(elapsed_days)
+    pace = round(raw_pace, 1)
+    if pace <= 0.0:
+        pace = 0.1
+    return pace, round(period_pages, 2), elapsed_days

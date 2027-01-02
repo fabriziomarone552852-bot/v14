@@ -8,8 +8,8 @@ puri (`book_stats_builders.py`). Riesporta inoltre dashboard, calendario e obiet
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import date, datetime
-from typing import Dict, List, Optional, Tuple
+from datetime import date, datetime, timedelta
+from typing import Dict, List, Optional, Set, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -32,10 +32,10 @@ from backend.domains.trackers.book_stats_calendar_service import (
 )
 from backend.domains.trackers.book_stats_daily_avg import (
     DailyAvgCycleInput,
-    DailyAvgSessionInput,
     compute_daily_pages_average,
     compute_daily_pages_distribution_map,
     compute_reading_speed_30d,
+    compute_reading_speed_for_period,
     compute_reading_streaks,
 )
 from backend.domains.trackers.book_stats_goal_service import (
@@ -44,6 +44,7 @@ from backend.domains.trackers.book_stats_goal_service import (
 )
 from backend.domains.trackers.book_stats_queries import (
     BookLogStatsRow,
+    BookSessionBucketRow,
     TrackedBookStatsRow,
     fetch_full_stats_inputs_core,
 )
@@ -52,7 +53,6 @@ from backend.domains.trackers.book_stats_schemas import (
     BookMonthlyTrendItem,
     BookReadingSpeedResponse,
 )
-from backend.domains.trackers.stats_period_utils import compute_effective_period_days
 
 __all__ = [
     "build_book_stats_delta_dict",
@@ -106,6 +106,7 @@ def get_book_full_stats_sync(
     """Statistiche complete Libri (`GET /trackers/books/full-stats`, 5 query SQL fisse `O(1)`)."""
     today = today_rome_date(now_utc)
     period_active, f_start, f_end = _normalize_filter_dates(start_date, end_date)
+    goal_year = f_end.year if (f_start and f_end and f_start.year == f_end.year) else today.year
     conn = db.connection()
 
     tracked, all_logs, all_attempts, all_sessions = fetch_full_stats_inputs_core(conn, user_id=user_id)
@@ -115,27 +116,71 @@ def get_book_full_stats_sync(
     for lg in all_logs:
         first_log_id_by_work.setdefault(lg.work_id, lg.log_id)
 
-    f_logs = [lg for lg in all_logs if _log_in_filter(lg, f_start, f_end)]
-    f_sessions = [s for s in all_sessions if _date_in_filter(s.session_rome_date, f_start, f_end)]
-    f_attempts = [a for a in all_attempts if _date_in_filter(a.dropped_rome_date, f_start, f_end)]
+    f_logs = [lg for lg in all_logs if _log_in_filter(lg, f_start, f_end)] if period_active else all_logs
+    f_attempts = [a for a in all_attempts if _date_in_filter(a.dropped_rome_date, f_start, f_end)] if period_active else all_attempts
     f_open_drops = [t for t in tracked if t.status == "dropped" and _date_in_filter(t.dropped_rome_date, f_start, f_end)]
 
+    # Singolo passaggio su `all_sessions` (taglia 12 cicli ripetuti su 5.000+ sessioni)
+    s30 = today - timedelta(days=29)
+    s365 = today - timedelta(days=364)
+    f_sessions: List[BookSessionBucketRow] = []
     pages_by_cycle_all: Dict[Tuple[int, int], int] = defaultdict(int)
+    session_daily_pages_all: Dict[date, float] = defaultdict(float)
+    session_daily_audio_all: Dict[date, float] = defaultdict(float)
+    binge_session_days: Dict[date, int] = defaultdict(int)
+    m_pages: Dict[str, int] = defaultdict(int)
+    m_audio: Dict[str, int] = defaultdict(int)
+    all_sess_dates: Set[date] = set()
+    f_sess_dates: Set[date] = set()
+    sess_pages_filtered = 0
+    sess_audio_filtered = 0
+    sess_pages_30d = 0
+    sess_pages_365d = 0
+    g_pages_cur = 0
+
     for s in all_sessions:
-        if (s.reading_format or "").strip().lower() != "audiobook":
-            pages_by_cycle_all[(s.work_id, s.cycle_number)] += max(0, s.pages_read)
+        sd = s.session_rome_date
+        all_sess_dates.add(sd)
+        p = s.pages_read
+        am = s.audio_minutes
+        non_audio_p = 0 if s.is_audiobook else p
+
+        if non_audio_p > 0:
+            pages_by_cycle_all[(s.work_id, s.cycle_number)] += non_audio_p
+            session_daily_pages_all[sd] += float(non_audio_p)
+            if sd <= today and sd >= s365:
+                sess_pages_365d += non_audio_p
+                if sd >= s30:
+                    sess_pages_30d += non_audio_p
+            if sd.year == goal_year:
+                g_pages_cur += non_audio_p
+        if am > 0:
+            session_daily_audio_all[sd] += float(am)
+
+        in_f = (not period_active) or ((f_start is None or sd >= f_start) and (f_end is None or sd <= f_end))
+        if in_f:
+            f_sessions.append(s)
+            f_sess_dates.add(sd)
+            mk = f"{sd.year}-{sd.month:02d}"
+            if non_audio_p > 0:
+                sess_pages_filtered += non_audio_p
+                binge_session_days[sd] += non_audio_p
+                m_pages[mk] += non_audio_p
+            if am > 0:
+                sess_audio_filtered += am
+                m_audio[mk] += am
 
     total_pages_read = (
-        sum(max(0, s.pages_read) for s in f_sessions if (s.reading_format or "").strip().lower() != "audiobook")
-        + sum(max(0, lg.residual_pages) for lg in f_logs)
-        + sum(max(0, a.unlogged_pages) for a in f_attempts)
-        + sum(max(0, t.dropped_unlogged_pages) for t in f_open_drops)
+        sess_pages_filtered
+        + sum(lg.residual_pages for lg in f_logs)
+        + sum(a.unlogged_pages for a in f_attempts)
+        + sum(t.dropped_unlogged_pages for t in f_open_drops)
     )
     total_audio_minutes = (
-        sum(max(0, s.audio_minutes) for s in f_sessions)
-        + sum(max(0, lg.residual_audio_minutes) for lg in f_logs)
-        + sum(max(0, a.unlogged_audio_minutes) for a in f_attempts)
-        + sum(max(0, t.dropped_unlogged_audio_minutes) for t in f_open_drops)
+        sess_audio_filtered
+        + sum(lg.residual_audio_minutes for lg in f_logs)
+        + sum(a.unlogged_audio_minutes for a in f_attempts)
+        + sum(t.dropped_unlogged_audio_minutes for t in f_open_drops)
     )
 
     total_books_read = len(f_logs)
@@ -155,13 +200,9 @@ def get_book_full_stats_sync(
     )
     books_without_page_total = sum(
         1 for t in check_rows
-        if (t.preferred_format or "paper").strip().lower() != "audiobook" and t.effective_page_count <= 0
+        if not t.is_audiobook and t.effective_page_count <= 0
     )
 
-    da_sessions = [
-        DailyAvgSessionInput(s.work_id, s.cycle_number, s.session_rome_date, s.reading_format, s.pages_read)
-        for s in all_sessions
-    ]
     da_cycles: List[DailyAvgCycleInput] = [
         DailyAvgCycleInput(
             lg.work_id, lg.cycle_number, "log", lg.started_rome_date, lg.finished_rome_date,
@@ -187,32 +228,44 @@ def get_book_full_stats_sync(
         if t.status in ("dropped", "reading", "on_hold")
     ]
     daily_avg = compute_daily_pages_average(
-        sessions=da_sessions, cycles=da_cycles, filter_start=f_start, filter_end=f_end
+        sessions=all_sessions, cycles=da_cycles, filter_start=f_start, filter_end=f_end  # type: ignore[arg-type]
     )
     daily_pages_all, first_useful_date = compute_daily_pages_distribution_map(
-        sessions=da_sessions, cycles=da_cycles
-    )
-    speed_ppd, speed_pages_30d, speed_denom, speed_clamped = compute_reading_speed_30d(
-        daily_pages_all, first_useful_date, today_rome=today
-    )
-    reading_speed_30d = BookReadingSpeedResponse(
-        pages_per_day=speed_ppd,
-        pages_in_window=speed_pages_30d,
-        window_days=speed_denom,
-        is_clamped_since_first_read=speed_clamped,
+        sessions=all_sessions, cycles=da_cycles, precomputed_session_daily=session_daily_pages_all  # type: ignore[arg-type]
     )
 
-    # Media pagine per libro (esclusi audiolibri e libri senza pagine) - all-time e nel periodo
+    if period_active:
+        speed_ppd, speed_pages, speed_denom = compute_reading_speed_for_period(
+            daily_pages_all, filter_start=f_start, filter_end=f_end, today_rome=today
+        )
+        reading_speed_30d = BookReadingSpeedResponse(
+            pages_per_day=speed_ppd,
+            pages_in_window=speed_pages,
+            window_days=speed_denom,
+            is_clamped_since_first_read=False,
+            is_period_average=True,
+        )
+    else:
+        speed_ppd, speed_pages_30d, speed_denom, speed_clamped = compute_reading_speed_30d(
+            daily_pages_all, first_useful_date, today_rome=today
+        )
+        reading_speed_30d = BookReadingSpeedResponse(
+            pages_per_day=speed_ppd,
+            pages_in_window=speed_pages_30d,
+            window_days=speed_denom,
+            is_clamped_since_first_read=speed_clamped,
+            is_period_average=False,
+        )
+
     def _compute_avg_book_pages(target_logs: List[BookLogStatsRow]) -> Optional[float]:
         vals: List[int] = []
         for lg in target_logs:
             meta = tracked_by_work.get(lg.work_id)
             if meta is None:
                 continue
-            fmt = (lg.reading_format or meta.preferred_format or "paper").strip().lower()
-            if fmt == "audiobook":
+            if lg.is_audiobook or (not lg.reading_format and meta.is_audiobook):
                 continue
-            p_tot = pages_by_cycle_all.get((lg.work_id, lg.cycle_number), 0) + max(0, lg.residual_pages)
+            p_tot = pages_by_cycle_all.get((lg.work_id, lg.cycle_number), 0) + lg.residual_pages
             if p_tot > 0:
                 vals.append(p_tot)
         return round(sum(vals) / len(vals), 1) if vals else None
@@ -220,35 +273,28 @@ def get_book_full_stats_sync(
     avg_pages_per_book = _compute_avg_book_pages(f_logs)
     global_avg_pages_per_book = _compute_avg_book_pages(all_logs) if period_active else avg_pages_per_book
 
-    # Proiezioni future: in Generale usa velocità 30g; con filtro periodo usa ritmo del periodo
-    forecast_pace = speed_ppd
-    if period_active:
-        period_dates = [d for d in daily_pages_all if _date_in_filter(d, f_start, f_end)]
-        period_pages = sum(daily_pages_all[d] for d in period_dates)
-        _, _, range_days, _ = compute_effective_period_days(
-            start_date=f_start, end_date=f_end, log_dates=period_dates, today=today
-        )
-        forecast_pace = round(period_pages / max(1, range_days), 1) if period_pages > 0 else None
-
+    # Proiezioni future: usa SEMPRE la stessa velocità mostrata nel riquadro accanto
     watchlist_forecast = build_watchlist_forecast(
         tracked=tracked,
         fallback_avg_pages=global_avg_pages_per_book,
-        speed_pages_per_day=forecast_pace,
+        speed_pages_per_day=reading_speed_30d.pages_per_day,
         today_rome=today,
     )
     binge_record = compute_binge_record(
-        sessions=f_sessions, logs=f_logs, attempts=f_attempts, open_drops=f_open_drops
+        sessions=f_sessions, logs=f_logs, attempts=f_attempts, open_drops=f_open_drops,
+        session_day_pages=binge_session_days,
     )
     recent_windows = build_recent_windows(
-        all_logs=all_logs, all_sessions=all_sessions, all_attempts=all_attempts, tracked=tracked, today_rome=today
+        all_logs=all_logs, all_sessions=all_sessions, all_attempts=all_attempts, tracked=tracked,
+        today_rome=today, session_pages_30d=sess_pages_30d, session_pages_365d=sess_pages_365d,
     )
     graveyard = build_graveyard(
         tracked=tracked, period_active=period_active, f_start=f_start, f_end=f_end
     )
 
-    cur_streak, best_all = compute_reading_streaks((s.session_rome_date for s in all_sessions), today_rome=today)
+    cur_streak, best_all = compute_reading_streaks(all_sess_dates, today_rome=today)
     best_streak = (
-        compute_reading_streaks((s.session_rome_date for s in f_sessions), today_rome=today)[1]
+        compute_reading_streaks(f_sess_dates, today_rome=today)[1]
         if period_active
         else best_all
     )
@@ -257,30 +303,23 @@ def get_book_full_stats_sync(
     m_books: Dict[str, int] = defaultdict(int)
     m_new: Dict[str, int] = defaultdict(int)
     m_rereads: Dict[str, int] = defaultdict(int)
-    m_pages: Dict[str, int] = defaultdict(int)
-    m_audio: Dict[str, int] = defaultdict(int)
     for lg in f_logs:
         if lg.finished_date_precision == "day" and lg.finished_rome_date is not None:
             mk = f"{lg.finished_rome_date.year}-{lg.finished_rome_date.month:02d}"
             m_books[mk] += 1
             (m_new if first_log_id_by_work.get(lg.work_id) == lg.log_id else m_rereads)[mk] += 1
-            m_pages[mk] += max(0, lg.residual_pages)
-            m_audio[mk] += max(0, lg.residual_audio_minutes)
-    for s in f_sessions:
-        mk = f"{s.session_rome_date.year}-{s.session_rome_date.month:02d}"
-        if (s.reading_format or "").strip().lower() != "audiobook":
-            m_pages[mk] += max(0, s.pages_read)
-        m_audio[mk] += max(0, s.audio_minutes)
+            m_pages[mk] += lg.residual_pages
+            m_audio[mk] += lg.residual_audio_minutes
     for att in f_attempts:
         if att.dropped_rome_date is not None:
             mk = f"{att.dropped_rome_date.year}-{att.dropped_rome_date.month:02d}"
-            m_pages[mk] += max(0, att.unlogged_pages)
-            m_audio[mk] += max(0, att.unlogged_audio_minutes)
+            m_pages[mk] += att.unlogged_pages
+            m_audio[mk] += att.unlogged_audio_minutes
     for t in f_open_drops:
         if t.dropped_rome_date is not None:
             mk = f"{t.dropped_rome_date.year}-{t.dropped_rome_date.month:02d}"
-            m_pages[mk] += max(0, t.dropped_unlogged_pages)
-            m_audio[mk] += max(0, t.dropped_unlogged_audio_minutes)
+            m_pages[mk] += t.dropped_unlogged_pages
+            m_audio[mk] += t.dropped_unlogged_audio_minutes
 
     monthly_trend = [
         BookMonthlyTrendItem(
@@ -291,7 +330,8 @@ def get_book_full_stats_sync(
     ]
     recent_7_days, time_trend = build_recent_7_days_and_time_trend(
         daily_pages_all=daily_pages_all, all_sessions=all_sessions, all_logs=all_logs,
-        monthly_trend=monthly_trend, period_active=period_active, f_start=f_start, f_end=f_end, today_rome=today,
+        monthly_trend=monthly_trend, period_active=period_active, f_start=f_start, f_end=f_end,
+        today_rome=today, daily_audio_sessions=session_daily_audio_all,
     )
 
     fmt_c: Counter[str] = Counter()
@@ -308,14 +348,12 @@ def get_book_full_stats_sync(
     st_counts = Counter(t.status for t in tracked)
     tot_tr = len(tracked)
     read_st = st_counts.get("read", 0)
-    goal_year = f_end.year if (f_start and f_end and f_start.year == f_end.year) else today.year
     g_mode, g_bt, g_pt = fetch_raw_book_goals_for_year(conn, user_id, goal_year)
     g_books_cur = sum(1 for lg in all_logs if lg.finished_year == goal_year)
-    g_pages_cur = (
-        sum(max(0, s.pages_read) for s in all_sessions if s.session_rome_date.year == goal_year and (s.reading_format or "").strip().lower() != "audiobook")
-        + sum(max(0, lg.residual_pages) for lg in all_logs if lg.finished_year == goal_year)
-        + sum(max(0, a.unlogged_pages) for a in all_attempts if a.dropped_rome_date is not None and a.dropped_rome_date.year == goal_year)
-        + sum(max(0, t.dropped_unlogged_pages) for t in tracked if t.status == "dropped" and t.dropped_rome_date is not None and t.dropped_rome_date.year == goal_year)
+    g_pages_cur += (
+        sum(lg.residual_pages for lg in all_logs if lg.finished_year == goal_year)
+        + sum(a.unlogged_pages for a in all_attempts if a.dropped_rome_date is not None and a.dropped_rome_date.year == goal_year)
+        + sum(t.dropped_unlogged_pages for t in tracked if t.status == "dropped" and t.dropped_rome_date is not None and t.dropped_rome_date.year == goal_year)
     )
 
     return BookFullStatsResponse(

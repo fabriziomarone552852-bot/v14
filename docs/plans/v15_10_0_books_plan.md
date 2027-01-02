@@ -420,6 +420,7 @@ Un **unico componente condiviso** (`UnifiedFriendsSection` in `frontend/src/comp
     - `BIG_BOOK_API_KEY` (bottone opzionale *"Altri libri simili"*; se assente il motore consigliati di Vita resta pienamente operativo);
     - `WIKIMEDIA_CONTACT` (User-Agent obbligatorio Wikimedia/Wikidata per Scheda Autore e saghe; se assente il server scrive un `WARNING` chiaro all'avvio e l'app funziona comunque senza saghe/biografie Wikidata).
     Dopo ogni modifica a `/opt/vita/.env` ricreare **entrambi** i container: `docker compose -f docker-compose.proxmox.yml up -d --force-recreate backend frontend`.
+  - **Operazioni manuali Admin post-pubblicazione (`TRACKERS-074`)**: subito dopo la pubblicazione dei Libri, eseguire a mano dal pannello Admin (zero eccezioni nel codice) la creazione delle saghe *I Bastardi di Pizzofalcone*, *Rocco Schiavone* e *Il commissario Ricciardi*, e la correzione dei titoli imprecisi di *The Witcher* e *Mistborn*.
   - **Nota Saghe Automatiche (STOP Blocco 7B-2-BIS)**: lo schema congelato `k9f0a1b2c3d4` non ha una colonna permanente su `book_works` per ricordare se un Admin ha scollegato o corretto una saga (`book_work_sagas` elimina la riga fisicamente, mentre `external_service_cache` è transitoria e non entra nei backup). Per rispettare la regola *"se un Admin toglie o corregge una saga, non rimetterla mai da sola"*, il collegamento automatico delle saghe resta spento finché non verrà approvata una piccola migrazione additiva dedicata (es. `saga_auto_link_blocked BOOLEAN NOT NULL DEFAULT FALSE` o `saga_admin_locked_at` su `book_works`). Nel frattempo resta attiva la proposta Wikidata precompilata in *"Personalizza edizione e saga"*.
 
 ---
@@ -588,7 +589,7 @@ Confronto elemento-per-elemento eseguito prima della scrittura del codice tra `M
    - Privacy garantita lato server: nessun username, recensione, citazione, nota privata o lista privata altrui è mai esposto negli endpoint Admin Libri (solo conteggi numerici).
 5. **Note per `8A` / `8B` (Mobile)**:
    - Il pannello **Admin Libri** resta **solo Desktop**, coerentemente con l'intera `AdminPage.tsx` di Vita; le correzioni Admin su Opere, Edizioni e Saghe si riflettono automaticamente anche su Mobile.
-   - **Statistiche e Obiettivi su Mobile (`8B`)** dovranno seguire esattamente la versione definitiva del **Blocco 7C-BIS** qui sotto (obiettivi predefiniti `24` libri e `7.200` pagine senza selettore di modalità, barra che alterna libri ↔ pagine in numeri assoluti, 5 schede allineate a Serie TV/Film senza icone `ⓘ`, `Velocità di lettura 30g`, `Proiezioni future`, `Binge record`, `Il Cimitero dei Libri`, `Ultimi 7 Giorni` Pagine/Ascolto, `Andamento Mensile`, `Giorni consecutivi`, `Media pagine per libro`, `Top Formato`, `Comfort Zone`, `Il Test del Tempo` ed `Esplorazione vs Nostalgia`).
+   - **Statistiche e Obiettivi su Mobile (`8B`)** dovranno seguire esattamente la versione definitiva dei **Blocchi 7C-BIS + 7C-TER** qui sotto (obiettivi predefiniti `24` libri e `7.200` pagine senza selettore di modalità, barra che alterna libri ↔ pagine in numeri assoluti, numeri `>= 10.000` in formato compatto per difetto `"10,2K"` con intero nel tooltip e nei campi di modifica tramite `formatCompactCount`, **6 schede** allineate a Serie TV/Film senza icone `ⓘ`: `Generale`, `Voti`, `Abitudini` con obiettivo nella testata di `Andamento Mensile` sincronizzato con l'anno delle frecce, **`Autori e saghe`** caricata on-demand con `"I tuoi autori"` e `"Le tue saghe"` `In corso / Completate`, `Rilettura` e `Calendario`; periodo che trasforma `Velocità di lettura` in `"media del periodo"` su giorni trascorsi mai futuri, `Proiezioni future` sempre allineata alla stessa velocità e `Giorni consecutivi` in `"migliore nel periodo"` senza `"In corso"`).
 
 ---
 
@@ -605,3 +606,24 @@ Confronto elemento-per-elemento eseguito prima della scrittura del codice tra `M
    - **Rilettura**: `Comfort Zone` senza selettore, `Il Test del Tempo` (riletture con voto ordinate dal voto medio più basso in su, max 5, identico a Serie TV), `Esplorazione vs Nostalgia`.
    - **Calendario**: invariato.
 3. **Pulizia server**: rimossi da `BookFullStatsResponse` i dati non più mostrati né usati altrove (`by_hour`, `top_authors`, `language_distribution`, `highlights`, note multi-conteggio), eliminando anche la 5ª query SQL (`hour_buckets` → da `6` a `5` query `O(1)`).
+
+---
+
+## 🔧 Aggiornamenti Blocco 7C-TER — Ritocchi Statistiche, Numeri Compatti `10,2K`, Scheda "Autori e saghe" & Ottimizzazione `full-stats`
+
+1. **Obiettivi nella testata di `Andamento Mensile` (come Serie TV)**:
+   - Rimosse le due card separate `Obiettivo pagine annuale` e `Obiettivo libri annuale` (`BookHabitsGoalCards.tsx` eliminato).
+   - Inserito `"Obiettivo annuale: X / Y libri · A / B pagine"` direttamente nella testata di `Andamento Mensile` (`BookHabitsMonthlyGoalInline.tsx`), modificabile inline con numeri interi e sincronizzato con l'anno selezionato dalle frecce `< >`.
+2. **Coerenza filtro Periodo**:
+   - `Velocità di lettura`: in `Generale` resta la media ultimi 30g; con periodo scelto diventa la media del periodo (`"MEDIA DEL PERIODO"`) dividendo per i soli giorni già trascorsi nel periodo (mai giorni futuri, compresi i giorni vuoti), usando solo la distribuzione approvata (stato vuoto senza dati).
+   - `Proiezioni future`: usa sempre la stessa velocità mostrata nel riquadro accanto.
+   - `Giorni consecutivi`: con periodo scelto mostra la serie migliore strettamente dentro quel periodo (`"MIGLIORE NEL PERIODO"`, senza `"In corso"`).
+3. **Numeri grandi (`frontend/src/utils/numberFormatUtils.ts` → `formatCompactCount`)**:
+   - Funzione comune riutilizzabile in futuro anche da Film e Serie TV: fino a `9.999` intero con punto (`7.200`, `9.999`); da `10.000` in su compatto con virgola e max 1 decimale **sempre arrotondato per difetto** (`10K`, `10,2K`, `125K`), con numero intero completo nel tooltip e nei campi di modifica.
+4. **Nuova scheda `"Autori e saghe"` (`GET /trackers/books/stats/authors-sagas`, zero chiamate esterne, zero migrazioni, 7 SELECT fisse `O(1)`)**:
+   - Posizionata tra `Abitudini` e `Rilettura`, caricata **solo aprendo la scheda** (`enabled: activeTab === 'authors_sagas'`, esclusa da IndexedDB).
+   - Sinistra **`"I tuoi autori"`**: Top 10 per libri diversi finiti (riletture escluse, multi-autore conta per ognuno, dedup con `book_author_identity`, tie-break lettura più recente, foto solo da `external_service_cache` verificata altrimenti iniziali, clic → `PersonDetailModal`).
+   - Destra **`"Le tue saghe"`** (`In corso / Completate`): riusa `_build_full_saga_from_wikidata`, `build_db_only_saga_item` e `apply_admin_saga_overrides` dalla sola cache/DB; totale non affidabile mostra solo `"N letti"` senza barra né percentuale; ordinamento per lettura più recente; filtro periodo seleziona le saghe con un volume finito nel periodo mantenendo l'avanzamento totale; clic → `BookDetailModal` sull'ultimo volume letto aperto direttamente sul tab `Saga`.
+   - **Mobile (`8B`)**: dovrà replicare la scheda `"Autori e saghe"`, i ritocchi di periodo/obiettivi e `formatCompactCount`.
+5. **Ottimizzazione `full-stats` (500 libri / 5.000 sessioni)**:
+   - Unificati i passaggi ripetuti sulle sessioni in un singolo ciclo in `book_stats_service.py`, aggiunti `slots=True` + `is_audiobook` precalcolato in `book_stats_queries.py` e risoluzione lazy di `authors`/`cover_url` sui soli Top 10 votati.
